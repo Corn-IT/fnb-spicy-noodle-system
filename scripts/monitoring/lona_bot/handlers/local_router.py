@@ -39,17 +39,31 @@ from .local_superlatives import (
     _answer_top_product_superlative,
     _handle_period_comparison,
 )
-from ..nlu.semantic_engine import match_semantic_intent
+from ..nlu.semantic_engine import (
+    extract_hour_range,
+    extract_order_direction,
+    match_semantic_intent,
+)
 
 def _answer_order_count(
     period_arg: str,
     order_type_filter: str | None = None,
     order_status_filter: str | None = None,
+    hour_range: tuple[int, int] | None = None,
     cfg: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     period = parse_period_spec(period_arg or "homnay")
     start_sql, end_sql = _vn_bounds_sql(period["fromDate"], period["toDate"])
     type_clause = f" AND o.order_type = {_sql_quote(order_type_filter)}" if order_type_filter else ""
+    hour_clause = ""
+    period_display = period["label"]
+    if hour_range is not None:
+        sh, eh = int(hour_range[0]), int(hour_range[1])
+        hour_clause = (
+            f" AND EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) >= {sh}"
+            f" AND EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) < {eh}"
+        )
+        period_display = f"{period['label']} (khung giờ {sh}h–{eh}h)"
     rows = run_readonly_sql_json(
         f"""
         SELECT
@@ -62,7 +76,7 @@ def _answer_order_count(
           COUNT(*) FILTER (WHERE o.status <> 'VOIDED' AND o.order_type = 'DINE_IN') AS dine_in_count,
           COALESCE(SUM(o.total_amount) FILTER (WHERE o.status <> 'VOIDED'), 0) AS total_amount
         FROM orders o
-        WHERE o.created_at >= {start_sql} AND o.created_at < {end_sql}{type_clause}
+        WHERE o.created_at >= {start_sql} AND o.created_at < {end_sql}{type_clause}{hour_clause}
         """,
         max_rows=1,
         cfg=cfg,
@@ -80,17 +94,17 @@ def _answer_order_count(
     if order_status_filter == "UNPAID":
         unpaid_cnt = serving + pending
         return {
-            "text": f"📦 Kỳ <b>{html.escape(period['label'])}</b> có <b>{unpaid_cnt} đơn chưa thanh toán</b> ({serving} đang phục vụ · {pending} chờ xác nhận).",
+            "text": f"📦 Kỳ <b>{html.escape(period_display)}</b> có <b>{unpaid_cnt} đơn chưa thanh toán</b> ({serving} đang phục vụ · {pending} chờ xác nhận).",
             "slots": {"intent": "order_count", "period_raw": period_arg or "homnay", "order_type_filter": order_type_filter or ""},
         }
     if order_status_filter == "PENDING":
         return {
-            "text": f"📦 Kỳ <b>{html.escape(period['label'])}</b> có <b>{pending} đơn chờ xác nhận</b>.",
+            "text": f"📦 Kỳ <b>{html.escape(period_display)}</b> có <b>{pending} đơn chờ xác nhận</b>.",
             "slots": {"intent": "order_count", "period_raw": period_arg or "homnay", "order_type_filter": order_type_filter or ""},
         }
     if order_status_filter == "SERVING":
         return {
-            "text": f"📦 Kỳ <b>{html.escape(period['label'])}</b> có <b>{serving} đơn đang phục vụ</b>.",
+            "text": f"📦 Kỳ <b>{html.escape(period_display)}</b> có <b>{serving} đơn đang phục vụ</b>.",
             "slots": {"intent": "order_count", "period_raw": period_arg or "homnay", "order_type_filter": order_type_filter or ""},
         }
 
@@ -111,9 +125,9 @@ def _answer_order_count(
         parts.append(f"{voided} đã hủy")
     detail = f" — {' · '.join(parts)}" if parts else ""
     text = (
-        f"📦 Kỳ <b>{html.escape(period['label'])}</b> có <b>{active} {type_lbl}</b>{extra}{detail} · tổng giá trị <b>{total_amt}</b>."
+        f"📦 Kỳ <b>{html.escape(period_display)}</b> có <b>{active} {type_lbl}</b>{extra}{detail} · tổng giá trị <b>{total_amt}</b>."
         if active > 0
-        else f"📦 Kỳ <b>{html.escape(period['label'])}</b> chưa ghi nhận {type_lbl} nào" + (f" (có {voided} đơn đã hủy)." if voided > 0 else ".")
+        else f"📦 Kỳ <b>{html.escape(period_display)}</b> chưa ghi nhận {type_lbl} nào" + (f" (có {voided} đơn đã hủy)." if voided > 0 else ".")
     )
     return {
         "text": text,
@@ -127,9 +141,14 @@ def _answer_recent_orders_filtered(
     order_status_filter: str | None = None,
     limit: int = 5,
     explicit_period: bool = False,
+    order_direction: str = "DESC",
+    hour_range: tuple[int, int] | None = None,
     cfg: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    lim = max(1, min(20, int(limit or 5)))
+    is_asc = str(order_direction or "DESC").upper() == "ASC"
+    has_hr = hour_range is not None
+    default_lim = 10 if has_hr else (1 if is_asc else 5)
+    lim = max(1, min(20, int(limit or default_lim)))
     if order_status_filter == "UNPAID":
         where_parts = ["o.status IN ('PENDING', 'SERVING')"]
     elif order_status_filter in ("PAID", "SERVING", "PENDING"):
@@ -138,11 +157,20 @@ def _answer_recent_orders_filtered(
         where_parts = ["o.status <> 'VOIDED'"]
     if order_type_filter:
         where_parts.append(f"o.order_type = {_sql_quote(order_type_filter)}")
-    if explicit_period and period_arg:
-        period = parse_period_spec(period_arg)
+    apply_period = bool(explicit_period or is_asc or has_hr)
+    period = parse_period_spec(period_arg or "homnay")
+    if apply_period:
         s_sql, e_sql = _vn_bounds_sql(period["fromDate"], period["toDate"])
         where_parts.append(f"o.created_at >= {s_sql} AND o.created_at < {e_sql}")
+    if has_hr and hour_range is not None:
+        sh, eh = int(hour_range[0]), int(hour_range[1])
+        where_parts.append(
+            f"EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) >= {sh}"
+            f" AND EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) < {eh}"
+        )
 
+    order_sql = "ORDER BY o.created_at ASC, o.id ASC" if is_asc else "ORDER BY o.created_at DESC, o.id DESC"
+    fetch_cap = 200 if has_hr else lim
     rows = run_readonly_sql_json(
         f"""
         SELECT o.order_code, o.order_type, o.takeaway_number, dt.name AS table_name,
@@ -151,9 +179,9 @@ def _answer_recent_orders_filtered(
         FROM orders o
         LEFT JOIN dining_tables dt ON dt.id = o.table_id
         WHERE {' AND '.join(where_parts)}
-        ORDER BY o.created_at DESC, o.id DESC
+        {order_sql}
         """,
-        max_rows=lim,
+        max_rows=fetch_cap,
         cfg=cfg,
     )
     type_lbl = (
@@ -165,29 +193,57 @@ def _answer_recent_orders_filtered(
         "intent": "recent_orders",
         "period_raw": period_arg or "homnay",
         "order_type_filter": order_type_filter or "",
+        "order_direction": "ASC" if is_asc else "DESC",
         "limit": lim,
-        "explicit_period": explicit_period,
+        "explicit_period": apply_period,
     }
     if rows:
         slots["order_code"] = str(rows[0]["order_code"])
 
     status_vi = {"PAID": "Đã thanh toán", "SERVING": "Đang phục vụ", "PENDING": "Chờ xác nhận"}
+    if has_hr and hour_range is not None:
+        sh, eh = int(hour_range[0]), int(hour_range[1])
+        hr_label = f"{sh}h–{eh}h"
+        if not rows:
+            return {
+                "text": f"🧾 Trong khung giờ <b>{hr_label}</b> ({html.escape(period['label'].lower())}) chưa ghi nhận {type_lbl} nào.",
+                "slots": slots,
+            }
+        total_val = fmt_vnd(sum(float(r.get("total_amount") or 0) for r in rows))
+        lines = [
+            f"🧾 Trong khung giờ <b>{hr_label}</b> ({html.escape(period['label'].lower())}) có <b>{len(rows)} {type_lbl}</b> (tổng <b>{total_val}</b>):"
+        ]
+        for r in rows[:lim]:
+            loc = r.get("table_name") or (f"Mang về #{r['takeaway_number']}" if r.get("takeaway_number") else "Mang về")
+            st_lbl = status_vi.get(str(r.get("status") or ""), str(r.get("status") or ""))
+            lines.append(
+                f"• <code>{html.escape(str(r['order_code']))}</code> ({html.escape(str(loc))}) — "
+                f"<b>{fmt_vnd(r['total_amount'])}</b> · {html.escape(st_lbl)} ({html.escape(str(r['created_vn']))})"
+            )
+        if len(rows) > lim:
+            lines.append(f"<i>… và {len(rows) - lim} đơn khác.</i>")
+        return {"text": "\n".join(lines), "slots": slots}
+
     if not rows:
-        return {"text": f"🧾 Chưa ghi nhận {type_lbl} nào gần đây.", "slots": slots}
+        adj_empty = "đầu ngày" if is_asc else "gần đây"
+        return {"text": f"🧾 Chưa ghi nhận {type_lbl} nào {adj_empty}.", "slots": slots}
 
     if lim == 1:
         r = rows[0]
         loc = r.get("table_name") or (f"Mang về #{r['takeaway_number']}" if r.get("takeaway_number") else "Mang về")
         st_lbl = status_vi.get(str(r.get("status") or ""), str(r.get("status") or ""))
+        order_adj = f"đầu tiên ({period['label'].lower()})" if is_asc else "gần nhất"
         return {
             "text": (
-                f"🧾 {type_lbl.capitalize()} gần nhất là <code>{html.escape(str(r['order_code']))}</code> "
+                f"🧾 {type_lbl.capitalize()} {order_adj} là <code>{html.escape(str(r['order_code']))}</code> "
                 f"({html.escape(str(loc))}) · <b>{fmt_vnd(r['total_amount'])}</b> · {html.escape(st_lbl)} lúc {html.escape(str(r['created_vn']))}."
             ),
             "slots": slots,
         }
 
-    lines = [f"🧾 <b>{len(rows)} {type_lbl} gần nhất</b>"]
+    dir_lbl = "đầu tiên" if is_asc else "gần nhất"
+    scope_lbl = f" ({period['label'].lower()})" if apply_period else ""
+    lines = [f"🧾 <b>{len(rows)} {type_lbl} {dir_lbl}{html.escape(scope_lbl)}</b>"]
     for r in rows[:lim]:
         loc = r.get("table_name") or (f"Mang về #{r['takeaway_number']}" if r.get("takeaway_number") else "Mang về")
         st_lbl = status_vi.get(str(r.get("status") or ""), str(r.get("status") or ""))
@@ -233,7 +289,12 @@ def _handle_followup_local(
         return {"text": handle_topmon(arg, cfg=cfg), "slots": slots}
 
     # 2. Follow-up about previously mentioned order_code ("Đơn đó là ăn tại quán hay mang đi?", "Ai thu ngân?", "Hết mấy tiền?")
-    if slots.get("order_code"):
+    if (
+        slots.get("order_code")
+        and extract_order_direction(norm_q) != "ASC"
+        and extract_hour_range(norm_q) is None
+        and not any(k in norm_q for k in ("dau tien", "som nhat", "mo hang", "gan nhat", "moi nhat", "khung gio", "bao nhieu don", "co may don"))
+    ):
         ocode = str(slots["order_code"])
         refers_order = any(k in norm_q for k in ("don do", "don nay", "don vua roi")) or (
             len(norm_q.split()) <= 10
@@ -485,13 +546,24 @@ def _dispatch_semantic_match(
                 return {**sl_tbl, "route": "fast_path", "intent_id": iid}
         return {"text": handle_ban(cfg=cfg), "slots": {"intent": "ban"}, "route": "fast_path", "intent_id": iid}
     if iid == "recent_orders":
-        lim = int(sem.get("top_limit") or 5) if sem.get("explicit_limit") else 5
+        ord_dir = str(sem.get("order_direction") or "DESC")
+        hr_range = sem.get("hour_range")
+        if sem.get("explicit_limit"):
+            lim = int(sem.get("top_limit") or 5)
+        elif hr_range is not None:
+            lim = 10
+        elif ord_dir == "ASC":
+            lim = 1
+        else:
+            lim = 5
         res = _answer_recent_orders_filtered(
             period_arg,
             order_type_filter=sem.get("order_type_filter"),
             order_status_filter=sem.get("order_status_filter"),
             limit=lim,
             explicit_period=bool(sem.get("explicit_period")),
+            order_direction=ord_dir,
+            hour_range=hr_range,
             cfg=cfg,
         )
         return {**res, "route": "local_semantic", "intent_id": iid}
@@ -500,6 +572,7 @@ def _dispatch_semantic_match(
             period_arg,
             order_type_filter=sem.get("order_type_filter"),
             order_status_filter=sem.get("order_status_filter"),
+            hour_range=sem.get("hour_range"),
             cfg=cfg,
         )
         return {**res, "route": "local_semantic", "intent_id": iid}

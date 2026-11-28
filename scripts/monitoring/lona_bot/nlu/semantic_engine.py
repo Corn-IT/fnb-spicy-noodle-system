@@ -21,6 +21,11 @@ _VI_SMALL_NUMBERS = {
     "mot": 1, "hai": 2, "ba": 3, "bon": 4, "nam": 5,
     "sau": 6, "bay": 7, "tam": 8, "chin": 9, "muoi": 10,
 }
+_HOUR_RANGE_RE = re.compile(
+    r"(?:(?:khung\s+gio|tu\s+luc|gio)\s+)?\b(\d{1,2})\s*(?::\d{2}|h(?:\d{2})?)\s*(?:-|den|toi)\s*(\d{1,2})\s*(?::\d{2}|h(?:\d{2})?)?\b"
+    r"|\b(\d{1,2})\s*(?:-|den|toi)\s*(\d{1,2})\s*(?::\d{2}|h(?:\d{2})?)\b"
+    r"|(?:khung\s+gio|tu\s+luc|khoang\s+gio)\s+(\d{1,2})\s*(?:-|den|toi)\s*(\d{1,2})\b"
+)
 
 
 def extract_period_code(raw_or_norm: str, spec: dict[str, Any] | None = None) -> tuple[str, str, bool]:
@@ -30,6 +35,35 @@ def extract_period_code(raw_or_norm: str, spec: dict[str, Any] | None = None) ->
         if has_phrase(norm_text, rule.get("phrases") or ()):
             return str(rule["period"]), str(rule["label"]), True
     return "homnay", "Hôm nay", False
+
+
+def extract_order_direction(raw_or_norm: str) -> str:
+    norm_text = strip_vi(raw_or_norm)
+    if has_phrase(norm_text, ["dau tien", "som nhat", "mo hang", "dau ngay", "tu dau ngay"]) and not has_phrase(
+        norm_text, ["gan nhat", "moi nhat", "vua roi", "cuoi cung", "sau cung"]
+    ):
+        return "ASC"
+    return "DESC"
+
+
+def extract_hour_range(raw_or_norm: str) -> tuple[int, int] | None:
+    norm_text = strip_vi(raw_or_norm)
+    m = _HOUR_RANGE_RE.search(norm_text)
+    if m:
+        s_raw = int(m.group(1) or m.group(3) or m.group(5))
+        e_raw = int(m.group(2) or m.group(4) or m.group(6))
+        if 0 <= s_raw <= 23 and 1 <= e_raw <= 24 and s_raw < e_raw:
+            return (s_raw, e_raw)
+    if not has_phrase(norm_text, ["ca sang", "ca trua", "ca chieu", "ca toi", "ca dem"]):
+        if has_phrase(norm_text, ["buoi sang"]):
+            return (6, 11)
+        if has_phrase(norm_text, ["buoi trua"]):
+            return (11, 14)
+        if has_phrase(norm_text, ["buoi chieu"]):
+            return (14, 18)
+        if has_phrase(norm_text, ["buoi toi"]):
+            return (18, 23)
+    return None
 
 
 def extract_limit_with_flag(raw_or_norm: str, fallback: int = 5) -> tuple[int, bool]:
@@ -44,7 +78,7 @@ def extract_limit_with_flag(raw_or_norm: str, fallback: int = 5) -> tuple[int, b
         val = _VI_SMALL_NUMBERS.get(mw.group(1), 0)
         if val >= 1:
             return val, True
-    if has_phrase(norm_text, ["don vua roi", "don cuoi cung", "don sau cung"]):
+    if has_phrase(norm_text, ["don vua roi", "don cuoi cung", "don sau cung", "dau tien", "som nhat", "mo hang"]):
         return 1, True
     return fallback, False
 
@@ -156,6 +190,8 @@ def match_semantic_intent(raw_text: str, bot_username: str = "POS_Lona_bot") -> 
     table_m = _TABLE_NO_RE.search(norm_clean)
     intent_map = {str(d["id"]): d for d in (spec.get("intentDefinitions") or []) if isinstance(d, dict) and d.get("id")}
     top_limit, explicit_limit = extract_limit_with_flag(norm_clean, 5)
+    order_direction = extract_order_direction(norm_clean)
+    hour_range = extract_hour_range(norm_clean)
     order_type_filter = extract_order_type_filter(norm_clean)
     order_status_filter = extract_order_status_filter(norm_clean)
 
@@ -169,6 +205,8 @@ def match_semantic_intent(raw_text: str, bot_username: str = "POS_Lona_bot") -> 
         "explicit_period": explicit_period,
         "top_limit": top_limit,
         "explicit_limit": explicit_limit,
+        "order_direction": order_direction,
+        "hour_range": hour_range,
         "order_type_filter": order_type_filter,
         "order_status_filter": order_status_filter,
         "order_code": order_m.group(1).upper() if order_m else None,
@@ -256,7 +294,7 @@ def match_semantic_intent(raw_text: str, bot_username: str = "POS_Lona_bot") -> 
             iid = "product_list_popularity" if has_list_cue else "product_top_popularity"
             return _build_result(iid, "local_semantic", base, intent_map, 0.97)
 
-    if has_e("hour"):
+    if has_e("hour") and not hour_range:
         if has_m("density_low") or has_phrase(norm_clean, ["it khach nhat", "vang nhat"]):
             return _build_result("hour_quiet_density", "local_semantic", base, intent_map, 0.92)
         if has_m("density_high") or has_m("popularity_high") or has_m("revenue_high") or has_superlative:
@@ -376,8 +414,17 @@ def match_semantic_intent(raw_text: str, bot_username: str = "POS_Lona_bot") -> 
             return _build_result("order_count", "local_semantic", base, intent_map, 0.94)
         if (
             has_m("recent_list")
+            or order_direction == "ASC"
+            or hour_range is not None
             or order_status_filter is not None
-            or has_phrase(norm_clean, ["cac don", "nhung don", "don nao", "liet ke don", "danh sach don", "xem don", "don vua roi", "don cuoi cung", "don ca dem"])
+            or has_phrase(
+                norm_clean,
+                [
+                    "cac don", "nhung don", "don nao", "liet ke don", "danh sach don",
+                    "xem don", "don vua roi", "don cuoi cung", "don sau cung",
+                    "don dau tien", "don som nhat", "don mo hang", "don ca dem",
+                ],
+            )
         ):
             return _build_result("recent_orders", "local_semantic", base, intent_map, 0.94)
 

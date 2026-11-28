@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   AiEngineRoute,
+  AiHourRange,
   AiPeriodCode,
   AiPersonaProfile,
   AuthPrincipal,
@@ -61,6 +62,36 @@ function fmtVnd(val: unknown): string {
   const num = Number(val ?? 0);
   if (!Number.isFinite(num)) return '0đ';
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(num))}đ`;
+}
+
+function getVietnamHour(dtVal: Date): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour: '2-digit',
+      hour12: false,
+    }).formatToParts(dtVal);
+    const hr = Number(parts.find((p) => p.type === 'hour')?.value ?? NaN);
+    return Number.isInteger(hr) ? hr % 24 : dtVal.getUTCHours();
+  } catch {
+    return (dtVal.getUTCHours() + 7) % 24;
+  }
+}
+
+function filterRowsByHourRange<T extends { createdAt?: Date | null }>(
+  rows: readonly T[],
+  hourRange: AiHourRange | null | undefined,
+): T[] {
+  if (!hourRange) return [...rows];
+  return rows.filter((r) => {
+    if (!r.createdAt) return false;
+    const hr = getVietnamHour(r.createdAt);
+    return hr >= hourRange.startHour && hr < hourRange.endHour;
+  });
+}
+
+function formatHourRangeLabel(hr: AiHourRange): string {
+  return `${hr.startHour}h–${hr.endHour}h`;
 }
 
 function addDaysIso(isoDate: string, deltaDays: number): string {
@@ -248,7 +279,14 @@ export class LocalAiEngineService {
     }
 
     // 4. Contextual follow-up shift ("còn hôm qua?") or refinement ("một đơn thôi", "đơn đó gồm món gì")
-    if (!sem.matched && !sem.tableNumber && !sem.orderCode && params.slots?.lastOrderCode) {
+    if (
+      !sem.matched &&
+      !sem.tableNumber &&
+      !sem.orderCode &&
+      !sem.hourRange &&
+      sem.orderDirection !== 'ASC' &&
+      params.slots?.lastOrderCode
+    ) {
       const prevCode = String(params.slots.lastOrderCode);
       const norm = sem.normText;
       if (
@@ -921,14 +959,18 @@ export class LocalAiEngineService {
     }
 
     if (intentId === 'order_count') {
-      const rows = await this.prisma.order.findMany({
+      const rawRows = await this.prisma.order.findMany({
         where: {
           createdAt: { gte: startUtc, lt: endUtc },
           ...(sem.orderTypeFilter ? { orderType: sem.orderTypeFilter } : {}),
         },
-        select: { status: true, orderType: true, totalAmount: true },
+        select: { status: true, orderType: true, totalAmount: true, createdAt: true },
         take: 5000,
       });
+      const rows = filterRowsByHourRange(rawRows, sem.hourRange);
+      const periodDesc = sem.hourRange
+        ? `${periodSpec.label} (khung giờ ${formatHourRangeLabel(sem.hourRange)})`
+        : periodSpec.label;
       const activeRows = rows.filter((r) => (r.status ?? 'PAID') !== 'VOIDED');
       const paidCount = activeRows.filter((r) => (r.status ?? 'PAID') === 'PAID').length;
       const servingCount = activeRows.filter((r) => r.status === 'SERVING').length;
@@ -955,7 +997,7 @@ export class LocalAiEngineService {
           intentId,
           period: sem.period,
           updatedSlots: { lastIntent: intentId, lastPeriod: sem.period, lastOrderType: sem.orderTypeFilter ?? '' },
-          reply: `${g} kỳ ${periodSpec.label} có **${matchingStatus.length} đơn ${statusText}** (tổng ${fmtVnd(stSum)})${e}.`,
+          reply: `${g} kỳ ${periodDesc} có **${matchingStatus.length} đơn ${statusText}** (tổng ${fmtVnd(stSum)})${e}.`,
         };
       }
       const totalVal = activeRows.reduce((acc, r) => acc + Number(r.totalAmount ?? 0), 0);
@@ -987,27 +1029,36 @@ export class LocalAiEngineService {
         updatedSlots: { lastIntent: intentId, lastPeriod: sem.period, lastOrderType: sem.orderTypeFilter ?? '' },
         reply:
           activeRows.length > 0
-            ? `${g} kỳ ${periodSpec.label} có **${activeRows.length} ${typeLabel}**${customerNote}${extraType}${statusDetail} · tổng giá trị **${fmtVnd(totalVal)}**${e}.`
-            : `${g} kỳ ${periodSpec.label} chưa có ${typeLabel} nào${voidCount > 0 ? ` (có ${voidCount} đơn đã hủy)` : ''}${e}.`,
+            ? `${g} kỳ ${periodDesc} có **${activeRows.length} ${typeLabel}**${customerNote}${extraType}${statusDetail} · tổng giá trị **${fmtVnd(totalVal)}**${e}.`
+            : `${g} kỳ ${periodDesc} chưa có ${typeLabel} nào${voidCount > 0 ? ` (có ${voidCount} đơn đã hủy)` : ''}${e}.`,
       };
     }
 
     if (intentId === 'recent_orders') {
-      const limit = sem.explicitLimit ? Math.min(20, Math.max(1, sem.topLimit)) : 5;
+      const isAsc = sem.orderDirection === 'ASC';
+      const hasHourRange = Boolean(sem.hourRange);
+      const limit = sem.explicitLimit
+        ? Math.min(20, Math.max(1, sem.topLimit))
+        : hasHourRange
+          ? 10
+          : isAsc
+            ? 1
+            : 5;
       const statusClause =
         sem.orderStatusFilter === 'UNPAID'
           ? { status: { in: ['PENDING', 'SERVING'] } }
           : sem.orderStatusFilter
             ? { status: sem.orderStatusFilter }
             : { status: { not: 'VOIDED' } };
-      const rows = await this.prisma.order.findMany({
+      const applyPeriodFilter = sem.explicitPeriod || isAsc || hasHourRange;
+      const queriedRows = await this.prisma.order.findMany({
         where: {
           ...statusClause,
           ...(sem.orderTypeFilter ? { orderType: sem.orderTypeFilter } : {}),
-          ...(sem.explicitPeriod ? { createdAt: { gte: startUtc, lt: endUtc } } : {}),
+          ...(applyPeriodFilter ? { createdAt: { gte: startUtc, lt: endUtc } } : {}),
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: limit,
+        orderBy: isAsc ? [{ createdAt: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: hasHourRange ? 2000 : limit,
         select: {
           orderCode: true,
           orderType: true,
@@ -1019,6 +1070,8 @@ export class LocalAiEngineService {
           table: { select: { name: true } },
         },
       });
+      const matchedRows = filterRowsByHourRange(queriedRows, sem.hourRange);
+      const rows = matchedRows.slice(0, limit);
       const typeLabel =
         sem.orderTypeFilter === 'TAKEAWAY'
           ? 'đơn mang về'
@@ -1060,7 +1113,40 @@ export class LocalAiEngineService {
         lastPeriod: sem.period,
         lastOrderType: sem.orderTypeFilter ?? '',
         lastLimit: limit,
+        lastOrderDirection: sem.orderDirection,
       };
+
+      if (hasHourRange && sem.hourRange) {
+        const hrLabel = formatHourRangeLabel(sem.hourRange);
+        const periodLow = periodSpec.label.toLowerCase();
+        if (matchedRows.length === 0) {
+          return {
+            handled: true,
+            route: 'local_semantic',
+            intentId,
+            period: sem.period,
+            updatedSlots: slotsOut,
+            reply: `${g} trong khung giờ **${hrLabel}** (${periodLow}) chưa ghi nhận ${typeLabel} nào${e}.`,
+          };
+        }
+        const totalWindowVal = matchedRows.reduce((acc, r) => acc + Number(r.totalAmount ?? 0), 0);
+        const listLines = rows
+          .map((r) => {
+            const tStr = fmtTime(r.createdAt);
+            return `• **${r.orderCode}** (${fmtLoc(r)}): ${fmtVnd(r.totalAmount)} · ${statusVi(r.status)}${tStr ? ` (${tStr})` : ''}`;
+          })
+          .join('\n');
+        const extraTrunc =
+          matchedRows.length > rows.length ? `\n… và còn ${matchedRows.length - rows.length} đơn khác.` : '';
+        return {
+          handled: true,
+          route: 'local_semantic',
+          intentId,
+          period: sem.period,
+          updatedSlots: slotsOut,
+          reply: `${g} trong khung giờ **${hrLabel}** (${periodLow}) có **${matchedRows.length} ${typeLabel}** (tổng giá trị **${fmtVnd(totalWindowVal)}**)${e}:\n${listLines}${extraTrunc}`,
+        };
+      }
 
       if (rows.length === 0) {
         return {
@@ -1069,29 +1155,32 @@ export class LocalAiEngineService {
           intentId,
           period: sem.period,
           updatedSlots: slotsOut,
-          reply: `${g} chưa ghi nhận ${typeLabel} nào gần đây${sem.explicitPeriod ? ` (${periodSpec.label})` : ''}${e}.`,
+          reply: `${g} chưa ghi nhận ${typeLabel} nào${isAsc ? ' đầu ngày' : ' gần đây'}${applyPeriodFilter ? ` (${periodSpec.label})` : ''}${e}.`,
         };
       }
 
       if (limit === 1) {
         const r = rows[0]!;
         const tStr = fmtTime(r.createdAt);
+        const orderAdj = isAsc ? `đầu tiên (${periodSpec.label.toLowerCase()})` : 'gần nhất';
         return {
           handled: true,
           route: 'local_semantic',
           intentId,
           period: sem.period,
           updatedSlots: slotsOut,
-          reply: `${g} ${typeLabel} gần nhất là **${r.orderCode}** (${fmtLoc(r)}) · **${fmtVnd(r.totalAmount)}** · ${statusVi(r.status)}${tStr ? ` lúc ${tStr}` : ''}${e}.`,
+          reply: `${g} ${typeLabel} ${orderAdj} là **${r.orderCode}** (${fmtLoc(r)}) · **${fmtVnd(r.totalAmount)}** · ${statusVi(r.status)}${tStr ? ` lúc ${tStr}` : ''}${e}.`,
         };
       }
 
+      const directionText = isAsc ? 'đầu tiên' : 'gần nhất';
+      const scopeSuffix = applyPeriodFilter ? ` (${periodSpec.label.toLowerCase()})` : '';
       const headerLabel =
         sem.orderTypeFilter === 'TAKEAWAY'
-          ? `${rows.length} đơn mang về gần nhất`
+          ? `${rows.length} đơn mang về ${directionText}${scopeSuffix}`
           : sem.orderTypeFilter === 'DINE_IN'
-            ? `${rows.length} đơn tại bàn gần nhất`
-            : `${rows.length} hóa đơn gần nhất`;
+            ? `${rows.length} đơn tại bàn ${directionText}${scopeSuffix}`
+            : `${rows.length} hóa đơn ${directionText}${scopeSuffix}`;
       return {
         handled: true,
         route: 'local_semantic',

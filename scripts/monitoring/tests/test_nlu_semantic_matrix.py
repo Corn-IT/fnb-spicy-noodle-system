@@ -93,6 +93,35 @@ class TestNluAndSemanticMatrix(unittest.TestCase):
         self.assertNotIn("table", sell["entities"])
         self.assertEqual(sell["intent_id"], "product_top_popularity")
 
+        # Chronological ASC/DESC & VN hour-range extraction (0 tokens)
+        self.assertEqual(semantic_engine.extract_order_direction("Đơn mang về đầu tiên là đơn nào?"), "ASC")
+        self.assertEqual(semantic_engine.extract_order_direction("Đơn mở hàng sáng nay"), "ASC")
+        self.assertEqual(semantic_engine.extract_order_direction("Đơn mang về gần nhất"), "DESC")
+        self.assertEqual(semantic_engine.extract_hour_range("Đơn mang về ở khung giờ 15 - 17h."), (15, 17))
+        self.assertEqual(semantic_engine.extract_hour_range("Đơn buổi chiều hôm nay"), (14, 18))
+        self.assertIsNone(semantic_engine.extract_hour_range("Cho xem 1 - 3 đơn gần nhất"))
+
+        for q_first in (
+            "1 đơn mang về đầu tiên",
+            "Đơn mang về đầu tiên là đơn nào?",
+            "Đơn mang về đầu tiên trong ngày",
+        ):
+            r_first = semantic_engine.match_semantic_intent(q_first)
+            self.assertEqual(r_first["intent_id"], "recent_orders", q_first)
+            self.assertEqual(r_first["order_type_filter"], "TAKEAWAY", q_first)
+            self.assertEqual(r_first["order_direction"], "ASC", q_first)
+            self.assertEqual(r_first["top_limit"], 1, q_first)
+
+        r_hr = semantic_engine.match_semantic_intent("Đơn mang về ở khung giờ 15 - 17h.")
+        self.assertEqual(r_hr["intent_id"], "recent_orders")
+        self.assertEqual(r_hr["order_type_filter"], "TAKEAWAY")
+        self.assertEqual(r_hr["hour_range"], (15, 17))
+
+        r_hr_cnt = semantic_engine.match_semantic_intent("Từ 15h đến 17h hôm nay có bao nhiêu đơn mang về?")
+        self.assertEqual(r_hr_cnt["intent_id"], "order_count")
+        self.assertEqual(r_hr_cnt["order_type_filter"], "TAKEAWAY")
+        self.assertEqual(r_hr_cnt["hour_range"], (15, 17))
+
     def test_invocation_and_fast_path_detection(self) -> None:
         self.assertFalse(invocation.detect_bot_invocation("Chào buổi sáng mọi người")[0])
         inv, mode, clean = invocation.detect_bot_invocation("Lona ơi doanh thu hôm qua thế nào?")

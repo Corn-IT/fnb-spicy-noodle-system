@@ -53,13 +53,19 @@ def _wrap_reply_text(
     route: str,
     total_tokens: int = 0,
     include_badge: bool = True,
+    escalated_from_local_repeat: bool = False,
 ) -> str:
     prefix = f"{mention_html}\n" if mention_html else ""
     if not include_badge:
         return f"{prefix}{body_html}"
     if route == "gemini":
         tok_txt = f"{max(0, int(total_tokens)):,}".replace(",", ".")
-        badge = f"<i>🤖 Gemini AI (~{tok_txt} token)</i>" if total_tokens > 0 else "<i>🤖 Gemini AI</i>"
+        escalate_tag = " · Tự chuyển sau 2 lần lặp Cục bộ" if escalated_from_local_repeat else ""
+        badge = (
+            f"<i>🤖 Gemini AI{escalate_tag} (~{tok_txt} token)</i>"
+            if total_tokens > 0
+            else f"<i>🤖 Gemini AI{escalate_tag}</i>"
+        )
     else:
         badge = "<i>⚡ Cục bộ · 0 token</i>"
     return f"{prefix}{body_html}\n\n{badge}"
@@ -311,6 +317,8 @@ def dispatch_message_detailed(
         }
 
     off_topic_tail = format_hybrid_offtopic_tail(persona_key) if contains_off_topic_content(clean_q) else ""
+    escalated_from_local_repeat = False
+    effective_reply_context = reply_context
 
     if toggles["local_enabled"]:
         local_res = try_answer_locally(
@@ -326,46 +334,79 @@ def dispatch_message_detailed(
             allow_kb_fallback=not toggles["gemini_enabled"],
         )
         if local_res is not None:
-            emit("local")
             body = str(local_res["text"]) + off_topic_tail
-            if memory is not None:
-                merged_slots = {**extract_slots_from_text(body), **(local_res.get("slots") or {}), "persona": persona_key}
-                memory.append_turn(mem_key, clean_q, body, slots=merged_slots)
-            return {
-                "text": _wrap_reply_text(body, header_tag, "local"),
-                "route": str(local_res.get("route") or "local"),
-                "is_refusal": False,
-                "usage": dict(zero_usage),
-                "trigger_mode": trigger_mode,
-                "sender_label": sender_label,
-                "clean_question": clean_q,
-            }
+            local_route = str(local_res.get("route") or "local")
+            should_escalate = bool(
+                toggles["gemini_enabled"]
+                and memory is not None
+                and memory.has_consecutive_local_repeat(mem_key, body, threshold=2)
+            )
+            if should_escalate:
+                escalated_from_local_repeat = True
+                extra_note = (
+                    "Ngữ cảnh chuyển tiếp: AI Cục bộ vừa trả lời cùng một nội dung lặp lại lần thứ 3 liên tiếp. "
+                    "Hãy dùng tool truy vấn dữ liệu trực tiếp để trả lời đúng trọng tâm câu hỏi mới nhất."
+                )
+                effective_reply_context = (
+                    f"{reply_context}\n{extra_note}" if reply_context else extra_note
+                )
+            else:
+                emit("local")
+                if memory is not None:
+                    merged_slots = {**extract_slots_from_text(body), **(local_res.get("slots") or {}), "persona": persona_key}
+                    memory.append_turn(mem_key, clean_q, body, slots=merged_slots, route=local_route)
+                return {
+                    "text": _wrap_reply_text(body, header_tag, "local"),
+                    "route": local_route,
+                    "is_refusal": False,
+                    "escalated_from_local_repeat": False,
+                    "usage": dict(zero_usage),
+                    "trigger_mode": trigger_mode,
+                    "sender_label": sender_label,
+                    "clean_question": clean_q,
+                }
 
-        if not is_system_doc_question(clean_q):
+        if not escalated_from_local_repeat and not is_system_doc_question(clean_q):
             fast_match = classify_fast_path(clean_q)
             if fast_match is not None:
                 key, arg = fast_match
                 handler = COMMAND_HANDLERS.get(key)
                 if handler:
-                    emit("local")
                     body = handler(arg, cfg) + off_topic_tail
-                    if memory is not None:
-                        fp_slots: dict[str, Any] = dict(extract_slots_from_text(body))
-                        fp_slots["persona"] = persona_key
-                        if key in _SLOT_BY_CMD:
-                            fp_slots["intent"] = _SLOT_BY_CMD[key]
-                            if arg:
-                                fp_slots["period_raw"] = arg
-                        memory.append_turn(mem_key, clean_q, body, slots=fp_slots)
-                    return {
-                        "text": _wrap_reply_text(body, header_tag, "fast_path"),
-                        "route": "fast_path",
-                        "is_refusal": False,
-                        "usage": dict(zero_usage),
-                        "trigger_mode": trigger_mode,
-                        "sender_label": sender_label,
-                        "clean_question": clean_q,
-                    }
+                    should_escalate = bool(
+                        toggles["gemini_enabled"]
+                        and memory is not None
+                        and memory.has_consecutive_local_repeat(mem_key, body, threshold=2)
+                    )
+                    if should_escalate:
+                        escalated_from_local_repeat = True
+                        extra_note = (
+                            "Ngữ cảnh chuyển tiếp: AI Cục bộ vừa trả lời cùng một nội dung lặp lại lần thứ 3 liên tiếp. "
+                            "Hãy dùng tool truy vấn dữ liệu trực tiếp để trả lời đúng trọng tâm câu hỏi mới nhất."
+                        )
+                        effective_reply_context = (
+                            f"{reply_context}\n{extra_note}" if reply_context else extra_note
+                        )
+                    else:
+                        emit("local")
+                        if memory is not None:
+                            fp_slots: dict[str, Any] = dict(extract_slots_from_text(body))
+                            fp_slots["persona"] = persona_key
+                            if key in _SLOT_BY_CMD:
+                                fp_slots["intent"] = _SLOT_BY_CMD[key]
+                                if arg:
+                                    fp_slots["period_raw"] = arg
+                            memory.append_turn(mem_key, clean_q, body, slots=fp_slots, route="fast_path")
+                        return {
+                            "text": _wrap_reply_text(body, header_tag, "fast_path"),
+                            "route": "fast_path",
+                            "is_refusal": False,
+                            "escalated_from_local_repeat": False,
+                            "usage": dict(zero_usage),
+                            "trigger_mode": trigger_mode,
+                            "sender_label": sender_label,
+                            "clean_question": clean_q,
+                        }
 
     sem = match_semantic_intent(clean_q, bot_username=bot_username)
     miss_candidate = not sem["guard_blocked"] and not is_system_doc_question(clean_q) and not bool(off_topic_tail)
@@ -393,7 +434,7 @@ def dispatch_message_detailed(
         cfg=cfg,
         rate_limiter=rate_limiter,
         history=history,
-        reply_context=reply_context,
+        reply_context=effective_reply_context,
         persona_key=persona_key,
     )
     usage = ai_res.get("usage") or dict(zero_usage)
@@ -401,11 +442,18 @@ def dispatch_message_detailed(
     route = "guardrail_block" if (is_ref and usage.get("total_tokens", 0) == 0) else "gemini"
     if memory is not None and not is_ref:
         inferred = {**extract_slots_from_text(str(ai_res["text"])), "persona": persona_key}
-        memory.append_turn(mem_key, clean_q, str(ai_res["text"]), slots=inferred)
+        memory.append_turn(mem_key, clean_q, str(ai_res["text"]), slots=inferred, route=route)
     return {
-        "text": _wrap_reply_text(str(ai_res["text"]), header_tag, route, usage.get("total_tokens", 0)),
+        "text": _wrap_reply_text(
+            str(ai_res["text"]),
+            header_tag,
+            route,
+            usage.get("total_tokens", 0),
+            escalated_from_local_repeat=escalated_from_local_repeat,
+        ),
         "route": route,
         "is_refusal": is_ref,
+        "escalated_from_local_repeat": escalated_from_local_repeat and route == "gemini",
         "nlu_miss_candidate": miss_candidate and not is_ref,
         "usage": usage,
         "model_used": ai_res.get("model_used", ""),

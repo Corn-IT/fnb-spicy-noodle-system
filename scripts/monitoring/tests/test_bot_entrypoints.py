@@ -233,3 +233,63 @@ class TestBotEntrypointsAndDispatcher(unittest.TestCase):
         self.assertTrue(callable(biz_bot_queries.handle_tongquan))
         self.assertTrue(callable(biz_bot_ai.answer_with_gemini_detailed))
         self.assertTrue(hasattr(biz_bot_state, "TelemetryStore"))
+
+    def test_consecutive_local_repeat_triggers_gemini_on_third_turn(self) -> None:
+        from lona_bot import dispatcher_chat
+        from lona_bot.state.memory import AiRateLimiter, ConversationMemory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mem_path = Path(tmp) / "mem.json"
+            mem = ConversationMemory(persist_path=str(mem_path))
+            rl = AiRateLimiter(max_per_min=20)
+            gem_mock = mock.MagicMock(
+                return_value={
+                    "text": "Dạ Gemini AI đã kiểm tra sâu dữ liệu theo yêu cầu mới nhất ạ.",
+                    "is_refusal": False,
+                    "model_used": "gemini-3.5-flash-lite",
+                    "usage": {"prompt_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+                }
+            )
+            repeated_local = {"text": "📊 Doanh thu hôm nay: <b>1.500.000đ</b>.", "slots": {"intent": "doanhthu"}, "route": "fast_path"}
+            with (
+                mock.patch.object(dispatcher_chat, "resolve_ai_engine_toggles", return_value={"enabled": True, "local_enabled": True, "gemini_enabled": True}),
+                mock.patch.object(dispatcher_chat, "try_answer_locally", return_value=repeated_local),
+                mock.patch.object(dispatcher_chat, "answer_with_gemini_detailed", gem_mock),
+            ):
+                r1 = dispatcher_chat.dispatch_message_detailed(
+                    "Doanh thu hôm nay?",
+                    cfg=self.cfg,
+                    rate_limiter=rl,
+                    is_direct=True,
+                    memory=mem,
+                    chat_id="-1001",
+                )
+                r2 = dispatcher_chat.dispatch_message_detailed(
+                    "Doanh thu hôm nay?",
+                    cfg=self.cfg,
+                    rate_limiter=rl,
+                    is_direct=True,
+                    memory=mem,
+                    chat_id="-1001",
+                )
+                r3 = dispatcher_chat.dispatch_message_detailed(
+                    "Doanh thu hôm nay?",
+                    cfg=self.cfg,
+                    rate_limiter=rl,
+                    is_direct=True,
+                    memory=mem,
+                    chat_id="-1001",
+                )
+            self.assertEqual(r1["route"], "fast_path")
+            self.assertFalse(r1["escalated_from_local_repeat"])
+            self.assertEqual(r2["route"], "fast_path")
+            self.assertFalse(r2["escalated_from_local_repeat"])
+            self.assertEqual(r3["route"], "gemini")
+            self.assertTrue(r3["escalated_from_local_repeat"])
+            self.assertIn("Tự chuyển sau 2 lần lặp Cục bộ", r3["text"])
+            gem_mock.assert_called_once()
+            self.assertIn("lặp lại lần thứ 3 liên tiếp", gem_mock.call_args.kwargs.get("reply_context") or "")
+
+            # Reloading persisted memory retains turn route metadata
+            reloaded = ConversationMemory(persist_path=str(mem_path))
+            self.assertTrue(any(t.get("route") == "gemini" for t in reloaded.get_history("-1001")))

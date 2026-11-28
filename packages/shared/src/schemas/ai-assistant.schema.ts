@@ -15,6 +15,10 @@ export const AiEngineRouteValues = [
 export type AiEngineRoute = (typeof AiEngineRouteValues)[number];
 export const AiEngineRouteSchema = z.enum(AiEngineRouteValues);
 
+export const AiPreferredModeValues = ['auto', 'local', 'gemini'] as const;
+export type AiPreferredMode = (typeof AiPreferredModeValues)[number];
+export const AiPreferredModeSchema = z.enum(AiPreferredModeValues);
+
 export const AiAddressingModeValues = [
   'em_anh_chi',
   'em_anh',
@@ -95,6 +99,7 @@ export const AiChatTurnSchema = z.object({
   tokensUsed: z.number().int().min(0).default(0),
   latencyMs: z.number().int().min(0).optional(),
   modelUsed: z.string().nullable().optional(),
+  escalatedFromLocalRepeat: z.boolean().optional(),
   timestamp: IsoDateTimeSchema,
 });
 export type AiChatTurn = z.infer<typeof AiChatTurnSchema>;
@@ -114,6 +119,7 @@ export const AiChatRequestSchema = z
       .regex(/^[a-zA-Z0-9._:-]+$/, 'Mã phiên chat không hợp lệ')
       .optional(),
     personaHint: z.string().trim().max(32).optional(),
+    preferredMode: AiPreferredModeSchema.optional(),
   })
   .strict();
 export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;
@@ -131,6 +137,7 @@ export const AiChatResponseSchema = z.object({
   quotaStatus: AiQuotaStatusSchema,
   suggestions: z.array(AiSuggestionChipSchema).max(12).default([]),
   modelUsed: z.string().nullable().default(null),
+  escalatedFromLocalRepeat: z.boolean().default(false),
 });
 export type AiChatResponse = z.infer<typeof AiChatResponseSchema>;
 

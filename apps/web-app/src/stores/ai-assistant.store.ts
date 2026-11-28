@@ -1,9 +1,32 @@
 import type {
   AiChatTurn,
   AiEngineRoute,
+  AiPreferredMode,
   AiQuotaStatus,
 } from '@fnb/shared';
 import { create } from 'zustand';
+
+export const AI_PREFERRED_MODE_STORAGE_KEY = 'fnb-ai-preferred-mode';
+
+function readPersistedPreferredMode(): AiPreferredMode {
+  try {
+    const raw = window.localStorage.getItem(AI_PREFERRED_MODE_STORAGE_KEY);
+    if (raw === 'auto' || raw === 'local' || raw === 'gemini') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage unavailability in restricted browser contexts
+  }
+  return 'auto';
+}
+
+function writePersistedPreferredMode(mode: AiPreferredMode): void {
+  try {
+    window.localStorage.setItem(AI_PREFERRED_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage unavailability
+  }
+}
 
 function generateClientSessionId(): string {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -14,6 +37,7 @@ export interface AiAssistantUiState {
   isOpen: boolean;
   isExpanded: boolean;
   clientSessionId: string;
+  preferredMode: AiPreferredMode;
   turns: AiChatTurn[];
   quotaStatus: AiQuotaStatus | null;
   lastRoute: AiEngineRoute | null;
@@ -22,6 +46,7 @@ export interface AiAssistantUiState {
   toggleDrawer: () => void;
   setOpen: (open: boolean) => void;
   setExpanded: (expanded: boolean) => void;
+  setPreferredMode: (mode: AiPreferredMode) => void;
   appendExchange: (payload: {
     userTurn: AiChatTurn;
     assistantTurn: AiChatTurn;
@@ -38,6 +63,7 @@ export const useAiAssistantStore = create<AiAssistantUiState>((set) => ({
   isOpen: false,
   isExpanded: false,
   clientSessionId: generateClientSessionId(),
+  preferredMode: readPersistedPreferredMode(),
   turns: [],
   quotaStatus: null,
   lastRoute: null,
@@ -47,6 +73,10 @@ export const useAiAssistantStore = create<AiAssistantUiState>((set) => ({
   toggleDrawer: () => set((state) => ({ isOpen: !state.isOpen })),
   setOpen: (open) => set({ isOpen: open }),
   setExpanded: (expanded) => set({ isExpanded: expanded }),
+  setPreferredMode: (mode) => {
+    writePersistedPreferredMode(mode);
+    set({ preferredMode: mode });
+  },
 
   appendExchange: ({ userTurn, assistantTurn, quotaStatus }) =>
     set((state) => ({
@@ -69,6 +99,7 @@ export const useAiAssistantStore = create<AiAssistantUiState>((set) => ({
       isOpen: false,
       isExpanded: false,
       clientSessionId: generateClientSessionId(),
+      preferredMode: readPersistedPreferredMode(),
       turns: [],
       quotaStatus: null,
       lastRoute: null,
