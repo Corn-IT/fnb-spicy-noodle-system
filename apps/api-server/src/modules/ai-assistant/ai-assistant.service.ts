@@ -1,16 +1,19 @@
 import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
+import type {
+  AiActiveEngines,
+  AiChatRequest,
+  AiChatResponse,
+  AiPersonaProfile,
+  AiPreferredMode,
+  AiStatusResponse,
+  AuthPrincipal,
+} from '@fnb/shared';
 import {
   ErrorCodes,
   checkGuardrailBlock,
   detectAddressingMode,
   detectSystemDocQuestion,
   matchSemanticIntent,
-  type AiActiveEngines,
-  type AiChatRequest,
-  type AiChatResponse,
-  type AiPersonaProfile,
-  type AiStatusResponse,
-  type AuthPrincipal,
 } from '@fnb/shared';
 import { StoreSettingsService } from '../store-settings/store-settings.service';
 import { AiSessionMemoryService } from './ai-session-memory.service';
@@ -90,6 +93,7 @@ export class AiAssistantService {
     const persona = detectAddressingMode(input.message, input.personaHint);
     const quotaBefore = this.geminiPool.getQuotaStatus(principal, now);
     const suggestions = this.rbacPolicy.getSuggestionChips(principal, activeEngines.geminiEnabled);
+    const preferredMode: AiPreferredMode = input.preferredMode ?? 'auto';
 
     if (!activeEngines.localEnabled && !activeEngines.geminiEnabled) {
       return {
@@ -105,6 +109,43 @@ export class AiAssistantService {
         quotaStatus: quotaBefore,
         suggestions,
         modelUsed: null,
+        escalatedFromLocalRepeat: false,
+      };
+    }
+
+    // Respect explicit user mode against Admin hard switches in /settings
+    if (preferredMode === 'local' && !activeEngines.localEnabled) {
+      return {
+        reply: `Dạ nhánh AI Cục bộ hiện đang tạm tắt trong Cài đặt của quán, ${persona.userCall} có thể chuyển sang chế độ Tự động hoặc Gemini AI ngay trên khung chat ạ.`,
+        route: 'engine_disabled',
+        intentId: null,
+        period: null,
+        persona,
+        tokensUsed: 0,
+        latencyMs: Math.max(1, Date.now() - t0),
+        nluMissCandidate: false,
+        activeEngines,
+        quotaStatus: quotaBefore,
+        suggestions,
+        modelUsed: null,
+        escalatedFromLocalRepeat: false,
+      };
+    }
+    if (preferredMode === 'gemini' && !activeEngines.geminiEnabled) {
+      return {
+        reply: `Dạ nhánh Gemini AI hiện đang tạm tắt trong Cài đặt của quán, ${persona.userCall} có thể chuyển sang chế độ Tự động hoặc Cục bộ ngay trên khung chat ạ.`,
+        route: 'engine_disabled',
+        intentId: null,
+        period: null,
+        persona,
+        tokensUsed: 0,
+        latencyMs: Math.max(1, Date.now() - t0),
+        nluMissCandidate: false,
+        activeEngines,
+        quotaStatus: quotaBefore,
+        suggestions,
+        modelUsed: null,
+        escalatedFromLocalRepeat: false,
       };
     }
 
@@ -124,11 +165,15 @@ export class AiAssistantService {
         quotaStatus: quotaBefore,
         suggestions,
         modelUsed: null,
+        escalatedFromLocalRepeat: false,
       };
     }
 
-    // Layer 2: Local NLU & System KB Engine (when enabled)
-    if (activeEngines.localEnabled) {
+    let escalatedFromLocalRepeat = false;
+    let escalationNote: string | null = null;
+
+    // Layer 2: Local NLU & System KB Engine (when enabled and not bypassed by explicit Gemini mode)
+    if (preferredMode !== 'gemini' && activeEngines.localEnabled) {
       const localRes = await this.localEngine.tryAnswerLocally({
         message: input.message,
         principal,
@@ -138,61 +183,89 @@ export class AiAssistantService {
       });
 
       if (localRes.handled && localRes.reply && localRes.route) {
-        const latencyMs = Math.max(1, Date.now() - t0);
-        this.logger.log(
-          `AI chat route=${localRes.route} intent=${localRes.intentId ?? 'meta'} entities=[${localRes.match?.entities.join(',') ?? ''}] tokens=0 miss=false ms=${latencyMs}`,
-        );
-        this.sessionMemory.appendInteraction(
-          principal.id,
-          input.clientSessionId,
-          {
-            userText: input.message,
-            assistantText: localRes.reply,
+        const canAutoEscalate =
+          preferredMode === 'auto' &&
+          activeEngines.geminiEnabled &&
+          quotaBefore.geminiAvailableForUser &&
+          localRes.route !== 'rbac_block' &&
+          localRes.route !== 'guardrail_block' &&
+          this.sessionMemory.hasConsecutiveLocalRepeat(
+            principal.id,
+            input.clientSessionId,
+            localRes.reply,
+            2,
+            now.getTime(),
+          );
+
+        if (canAutoEscalate) {
+          escalatedFromLocalRepeat = true;
+          escalationNote =
+            `Bộ máy AI Cục bộ vừa tạo cùng một câu trả lời lặp lại lần thứ 3 liên tiếp không giải quyết đúng yêu cầu hiện tại ("${localRes.reply.slice(0, 180)}"). Hãy dùng tool truy vấn trực tiếp lại dữ liệu chính xác và trả lời trọng tâm cho câu hỏi mới nhất.`;
+          this.logger.log(
+            `AI chat loop-breaker mode=auto repeatedLocalRoute=${localRes.route} intent=${localRes.intentId ?? 'meta'} -> escalating to Gemini`,
+          );
+        } else {
+          const latencyMs = Math.max(1, Date.now() - t0);
+          this.logger.log(
+            `AI chat mode=${preferredMode} route=${localRes.route} intent=${localRes.intentId ?? 'meta'} entities=[${localRes.match?.entities.join(',') ?? ''}] tokens=0 miss=false ms=${latencyMs}`,
+          );
+          this.sessionMemory.appendInteraction(
+            principal.id,
+            input.clientSessionId,
+            {
+              userText: input.message,
+              assistantText: localRes.reply,
+              route: localRes.route,
+              intentId: localRes.intentId ?? null,
+              tokensUsed: 0,
+              latencyMs,
+              persona,
+              slots: localRes.updatedSlots,
+            },
+            now.getTime(),
+          );
+          return {
+            reply: localRes.reply,
             route: localRes.route,
             intentId: localRes.intentId ?? null,
+            period: localRes.period ?? null,
+            persona,
             tokensUsed: 0,
             latencyMs,
-            persona,
-            slots: localRes.updatedSlots,
-          },
-          now.getTime(),
-        );
-        return {
-          reply: localRes.reply,
-          route: localRes.route,
-          intentId: localRes.intentId ?? null,
-          period: localRes.period ?? null,
-          persona,
-          tokensUsed: 0,
-          latencyMs,
-          nluMissCandidate: false,
-          activeEngines,
-          quotaStatus: quotaBefore,
-          suggestions,
-          modelUsed: null,
-        };
+            nluMissCandidate: false,
+            activeEngines,
+            quotaStatus: quotaBefore,
+            suggestions,
+            modelUsed: null,
+            escalatedFromLocalRepeat: false,
+          };
+        }
       }
     }
 
     const semCheck = matchSemanticIntent(input.message);
     const isMissCandidate = !semCheck.guardBlocked && !detectSystemDocQuestion(semCheck.normText);
 
-    // Local-only mode: do not call Gemini API when geminiEnabled === false
-    if (!activeEngines.geminiEnabled) {
+    // Local-only mode (explicit user choice or admin disabled Gemini): do not call Gemini API
+    if (preferredMode === 'local' || !activeEngines.geminiEnabled) {
       if (isMissCandidate) {
         this.sessionMemory.recordMissedIntent(semCheck.normText, input.message, now.getTime());
       }
       const latencyMs = Math.max(1, Date.now() - t0);
       this.logger.log(
-        `AI chat route=engine_disabled intent=none guard=${semCheck.guardId ?? 'none'} entities=[${semCheck.entities.join(',')}] metrics=[${semCheck.metrics.join(',')}] miss=${isMissCandidate} len=${semCheck.normText.length} ms=${latencyMs}`,
+        `AI chat mode=${preferredMode} route=engine_disabled intent=none guard=${semCheck.guardId ?? 'none'} entities=[${semCheck.entities.join(',')}] metrics=[${semCheck.metrics.join(',')}] miss=${isMissCandidate} len=${semCheck.normText.length} ms=${latencyMs}`,
       );
       const topExamples = suggestions
         .slice(0, 3)
         .map((s) => `• "${s.prompt}"`)
         .join('\n');
+      const reasonPrefix =
+        preferredMode === 'local' && activeEngines.geminiEnabled
+          ? `Dạ anh/chị đang chọn chế độ **Cục bộ (0 token)** nên ${persona.botSelf} chưa gọi Gemini AI cho câu hỏi cần suy luận sâu này. Anh/chị có thể chuyển sang **Tự động** hoặc **Gemini AI** trên khung chat để xử lý tiếp`
+          : `Dạ nhánh AI Gemini hiện đang tạm tắt nên ${persona.botSelf} chỉ xử lý các tra cứu cục bộ 0-token (món bán chạy/chậm, giờ cao điểm, doanh thu, bàn trống, két tiền, hóa đơn, nhân sự, hướng dẫn POS)`;
       return {
         reply:
-          `Dạ nhánh AI Gemini hiện đang tạm tắt nên ${persona.botSelf} chỉ xử lý các tra cứu cục bộ 0-token (món bán chạy/chậm, giờ cao điểm, doanh thu, bàn trống, két tiền, hóa đơn, nhân sự, hướng dẫn POS).` +
+          `${reasonPrefix}.` +
           (topExamples ? `\n${persona.userCall} thử hỏi trực tiếp theo gợi ý:\n${topExamples}` : ''),
         route: 'engine_disabled',
         intentId: null,
@@ -205,6 +278,7 @@ export class AiAssistantService {
         quotaStatus: quotaBefore,
         suggestions,
         modelUsed: null,
+        escalatedFromLocalRepeat: false,
       };
     }
 
@@ -214,12 +288,13 @@ export class AiAssistantService {
       principal,
       persona,
       history: existingSession?.turns,
+      escalationNote,
       now,
     });
     const latencyMs = Math.max(1, Date.now() - t0);
     const route = aiRes.guardrailBlocked ? 'guardrail_block' : 'gemini';
     this.logger.log(
-      `AI chat route=${route} model=${aiRes.modelUsed ?? 'none'} tokens=${aiRes.tokensUsed} miss=${isMissCandidate && !aiRes.guardrailBlocked} guard=${semCheck.guardId ?? 'none'} ms=${latencyMs}`,
+      `AI chat mode=${preferredMode} route=${route} model=${aiRes.modelUsed ?? 'none'} tokens=${aiRes.tokensUsed} escalated=${escalatedFromLocalRepeat} miss=${isMissCandidate && !aiRes.guardrailBlocked} guard=${semCheck.guardId ?? 'none'} ms=${latencyMs}`,
     );
 
     if (isMissCandidate && !aiRes.guardrailBlocked) {
@@ -238,6 +313,7 @@ export class AiAssistantService {
           tokensUsed: aiRes.tokensUsed,
           latencyMs,
           modelUsed: aiRes.modelUsed,
+          escalatedFromLocalRepeat,
           persona,
         },
         now.getTime(),
@@ -257,6 +333,7 @@ export class AiAssistantService {
       quotaStatus: this.geminiPool.getQuotaStatus(principal, now),
       suggestions,
       modelUsed: aiRes.modelUsed,
+      escalatedFromLocalRepeat,
     };
   }
 }

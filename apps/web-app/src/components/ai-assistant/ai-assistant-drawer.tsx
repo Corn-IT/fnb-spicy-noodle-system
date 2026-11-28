@@ -1,6 +1,7 @@
 import {
   type AiChatTurn,
   type AiEngineRoute,
+  type AiPreferredMode,
   type AiQuotaStatus,
   type AiStatusResponse,
   type AiSuggestionChip,
@@ -225,11 +226,13 @@ export function AiAssistantDrawer() {
   const isOpen = useAiAssistantStore((state) => state.isOpen);
   const isExpanded = useAiAssistantStore((state) => state.isExpanded);
   const clientSessionId = useAiAssistantStore((state) => state.clientSessionId);
+  const preferredMode = useAiAssistantStore((state) => state.preferredMode);
   const turns = useAiAssistantStore((state) => state.turns);
   const quotaStatus = useAiAssistantStore((state) => state.quotaStatus);
   const setOpen = useAiAssistantStore((state) => state.setOpen);
   const toggleDrawer = useAiAssistantStore((state) => state.toggleDrawer);
   const setExpanded = useAiAssistantStore((state) => state.setExpanded);
+  const setPreferredMode = useAiAssistantStore((state) => state.setPreferredMode);
   const appendExchange = useAiAssistantStore((state) => state.appendExchange);
   const setQuotaStatus = useAiAssistantStore((state) => state.setQuotaStatus);
   const clearConversation = useAiAssistantStore((state) => state.clearConversation);
@@ -283,11 +286,24 @@ export function AiAssistantDrawer() {
     }
   }, [turns.length, isOpen]);
 
+  const effectiveEngines = statusQuery.data?.activeEngines ?? aiConfig;
+  const canSendChat =
+    effectiveEngines.enabled &&
+    (effectiveEngines.localEnabled || effectiveEngines.geminiEnabled);
+
+  const resolvedPreferredMode: AiPreferredMode =
+    preferredMode === 'local' && !effectiveEngines.localEnabled && effectiveEngines.geminiEnabled
+      ? 'gemini'
+      : preferredMode === 'gemini' && !effectiveEngines.geminiEnabled && effectiveEngines.localEnabled
+        ? 'local'
+        : preferredMode;
+
   const chatMutation = useMutation({
     mutationFn: (messageText: string) =>
       sendAiAssistantMessage({
         message: messageText,
         clientSessionId,
+        preferredMode: resolvedPreferredMode,
       }),
     onMutate: () => {
       setErrorBanner(null);
@@ -311,6 +327,7 @@ export function AiAssistantDrawer() {
           tokensUsed: response.tokensUsed,
           latencyMs: response.latencyMs,
           modelUsed: response.modelUsed ?? null,
+          escalatedFromLocalRepeat: response.escalatedFromLocalRepeat ?? false,
           timestamp: nowIso,
         },
         quotaStatus: response.quotaStatus,
@@ -348,11 +365,6 @@ export function AiAssistantDrawer() {
     return null;
   }
 
-  const effectiveEngines = statusQuery.data?.activeEngines ?? aiConfig;
-  const canSendChat =
-    effectiveEngines.enabled &&
-    (effectiveEngines.localEnabled || effectiveEngines.geminiEnabled);
-
   const suggestions =
     statusQuery.data?.suggestions && statusQuery.data.suggestions.length > 0
       ? statusQuery.data.suggestions
@@ -364,11 +376,41 @@ export function AiAssistantDrawer() {
 
   const modeBadgeLabel = !effectiveEngines.localEnabled && !effectiveEngines.geminiEnabled
     ? 'Đang tạm tắt cả 2 nhánh'
-    : effectiveEngines.localEnabled && effectiveEngines.geminiEnabled
-      ? 'Local 0-token + Gemini AI'
-      : effectiveEngines.localEnabled
-        ? 'Chỉ Local 0-token'
-        : 'Chỉ Gemini AI';
+    : resolvedPreferredMode === 'local'
+      ? 'Đang chọn: Cục bộ · 0 token'
+      : resolvedPreferredMode === 'gemini'
+        ? 'Đang chọn: Gemini AI'
+        : effectiveEngines.localEnabled && effectiveEngines.geminiEnabled
+          ? 'Tự động · Cục bộ 0-token + Gemini AI'
+          : effectiveEngines.localEnabled
+            ? 'Chỉ Local 0-token'
+            : 'Chỉ Gemini AI';
+
+  const modeOptions: ReadonlyArray<{
+    value: AiPreferredMode;
+    label: string;
+    hint: string;
+    disabled: boolean;
+  }> = [
+    {
+      value: 'auto',
+      label: 'Tự động',
+      hint: 'Ưu tiên Cục bộ 0-token; tự chuyển Gemini nếu Cục bộ lặp lại quá 2 lần',
+      disabled: !canSendChat,
+    },
+    {
+      value: 'local',
+      label: 'Cục bộ',
+      hint: 'Chỉ chạy NLU Cục bộ 0 token',
+      disabled: !effectiveEngines.enabled || !effectiveEngines.localEnabled,
+    },
+    {
+      value: 'gemini',
+      label: 'Gemini AI',
+      hint: 'Đi thẳng tới Gemini AI có tool truy vấn',
+      disabled: !effectiveEngines.enabled || !effectiveEngines.geminiEnabled,
+    },
+  ];
 
   const quotaInfo = formatQuotaBanner(
     statusQuery.data,
@@ -452,6 +494,36 @@ export function AiAssistantDrawer() {
             <Zap className="h-3.5 w-3.5 shrink-0 text-amber-500" />
             <span className="truncate">{quotaInfo.text}</span>
           </div>
+
+          <div
+            role="group"
+            aria-label="Chọn mô hình xử lý AI"
+            data-testid="ai-mode-selector"
+            className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-border/70 bg-muted/40 p-1"
+          >
+            {modeOptions.map((option) => {
+              const selected = resolvedPreferredMode === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  title={option.hint}
+                  aria-pressed={selected}
+                  disabled={option.disabled || chatMutation.isPending}
+                  data-testid={`ai-mode-option-${option.value}`}
+                  onClick={() => setPreferredMode(option.value)}
+                  className={cn(
+                    'rounded-md px-2 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                    selected
+                      ? 'bg-background text-foreground shadow-2xs border border-border/60'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </SheetHeader>
 
         {/* Nội dung hội thoại */}
@@ -528,6 +600,15 @@ export function AiAssistantDrawer() {
                       <Badge variant={badgeMeta.variant} className="px-1.5 py-0 text-[10px]">
                         {badgeMeta.label}
                       </Badge>
+                      {turn.escalatedFromLocalRepeat ? (
+                        <Badge
+                          variant="warning"
+                          data-testid="ai-turn-escalated-badge"
+                          className="px-1.5 py-0 text-[10px]"
+                        >
+                          Tự chuyển Gemini sau 2 lần lặp Cục bộ
+                        </Badge>
+                      ) : null}
                       {typeof turn.latencyMs === 'number' ? (
                         <span className="text-[10px] text-muted-foreground tabular-nums">
                           {turn.latencyMs}ms

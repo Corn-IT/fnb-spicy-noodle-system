@@ -252,3 +252,50 @@ class TestLocalHandlers(unittest.TestCase):
                 self.assertIn("1 danh mục", cat_r["text"])
             frag_r = local_router.try_answer_locally("Quán có bán mì cay không?", cfg=self.cfg, cache=EntityCache(ttl_sec=300))
             self.assertIn("Mì Cay Bò", frag_r["text"])
+
+        # ASC first-order takeaway ignores stale slots["order_code"] (fixes #47 follow-up hijack)
+        first_row = [
+            {
+                "order_code": "HD-20261128-0001",
+                "order_type": "TAKEAWAY",
+                "takeaway_number": 1,
+                "table_name": None,
+                "status": "PAID",
+                "total_amount": 55000,
+                "created_vn": "08:15 28/11",
+            }
+        ]
+        sql_calls: list[str] = []
+
+        def fake_sql(query: str, max_rows: int = 20, cfg: dict | None = None):
+            sql_calls.append(query)
+            return first_row
+
+        with mock.patch.object(local_router, "run_readonly_sql_json", side_effect=fake_sql):
+            first_res = local_router.try_answer_locally(
+                "Đơn mang về đầu tiên là đơn nào?",
+                cfg=self.cfg,
+                slots={"intent": "recent_orders", "order_code": "HD-20261128-0181"},
+            )
+            self.assertIn("HD-20261128-0001", first_res["text"])
+            self.assertIn("đầu tiên", first_res["text"])
+            self.assertNotIn("HD-20261128-0181", first_res["text"])
+            self.assertIn("ORDER BY o.created_at ASC", sql_calls[-1])
+
+        # Hour-range recent orders & order count (0 tokens)
+        hr_rows = [
+            {"order_code": "HD-20261128-0080", "order_type": "TAKEAWAY", "takeaway_number": 20, "table_name": None, "status": "PAID", "total_amount": 135000, "created_vn": "15:05 28/11"},
+            {"order_code": "HD-20261128-0087", "order_type": "TAKEAWAY", "takeaway_number": 24, "table_name": None, "status": "PAID", "total_amount": 120000, "created_vn": "16:52 28/11"},
+        ]
+        with mock.patch.object(local_router, "run_readonly_sql_json", return_value=hr_rows):
+            hr_res = local_router.try_answer_locally("Đơn mang về ở khung giờ 15 - 17h.", cfg=self.cfg)
+            self.assertIn("15h–17h", hr_res["text"])
+            self.assertIn("2 đơn mang về", hr_res["text"])
+            self.assertIn("255.000đ", hr_res["text"])
+        with mock.patch.object(local_router, "run_readonly_sql_json", return_value=[]):
+            empty_hr = local_router.try_answer_locally("Đơn mang về khung giờ 06 - 08h.", cfg=self.cfg)
+            self.assertIn("06h–08h" if "06h" in empty_hr["text"] else "6h–8h", empty_hr["text"])
+        with mock.patch.object(local_router, "run_readonly_sql_json", return_value=[{"active_total": 2, "paid_count": 2, "serving_count": 0, "pending_count": 0, "void_count": 0, "takeaway_count": 2, "dine_in_count": 0, "total_amount": 255000}]):
+            hr_cnt = local_router.try_answer_locally("Từ 15h đến 17h hôm nay có bao nhiêu đơn mang về?", cfg=self.cfg)
+            self.assertIn("15h–17h", hr_cnt["text"])
+            self.assertIn("2 đơn Mang về", hr_cnt["text"])

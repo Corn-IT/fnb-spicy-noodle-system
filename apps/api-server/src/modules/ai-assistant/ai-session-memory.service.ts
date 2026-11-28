@@ -1,5 +1,23 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
-import type { AiChatTurn, AiPersonaProfile } from '@fnb/shared';
+import { stripVietnamese, type AiChatTurn, type AiEngineRoute, type AiPersonaProfile } from '@fnb/shared';
+
+const LOCAL_ENGINE_ROUTES = new Set<AiEngineRoute | undefined>([
+  'local_semantic',
+  'fast_path',
+  'system_kb',
+]);
+
+/** Produces a whitespace/markdown-insensitive fingerprint to detect identical repeated Local replies. */
+export function normalizeAiReplyFingerprint(text: string): string {
+  return stripVietnamese(
+    String(text ?? '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[*_`~]/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, ' '),
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 export interface AiSessionState {
   readonly key: string;
@@ -66,6 +84,28 @@ export class AiSessionMemoryService implements OnModuleDestroy {
     return this.sessions.get(key) ?? null;
   }
 
+  /** Returns true when `threshold` most recent consecutive assistant replies were Local and match `candidateReply`. */
+  hasConsecutiveLocalRepeat(
+    userId: number,
+    clientSessionId: string | undefined,
+    candidateReply: string,
+    threshold = 2,
+    nowMs = Date.now(),
+  ): boolean {
+    const candidateFp = normalizeAiReplyFingerprint(candidateReply);
+    if (!candidateFp || threshold < 1) return false;
+    const session = this.getSession(userId, clientSessionId, nowMs);
+    if (!session) return false;
+    const assistantTurns = session.turns.filter((turn) => turn.role === 'assistant');
+    if (assistantTurns.length < threshold) return false;
+    const recent = assistantTurns.slice(-threshold);
+    return recent.every(
+      (turn) =>
+        LOCAL_ENGINE_ROUTES.has(turn.route) &&
+        normalizeAiReplyFingerprint(turn.text) === candidateFp,
+    );
+  }
+
   appendInteraction(
     userId: number,
     clientSessionId: string | undefined,
@@ -77,6 +117,7 @@ export class AiSessionMemoryService implements OnModuleDestroy {
       tokensUsed: number;
       latencyMs: number;
       modelUsed?: string | null;
+      escalatedFromLocalRepeat?: boolean;
       persona: AiPersonaProfile;
       slots?: Record<string, string | number | null | undefined>;
     },
@@ -114,6 +155,7 @@ export class AiSessionMemoryService implements OnModuleDestroy {
       tokensUsed: Math.max(0, params.tokensUsed),
       latencyMs: Math.max(0, params.latencyMs),
       modelUsed: params.modelUsed ?? null,
+      ...(params.escalatedFromLocalRepeat ? { escalatedFromLocalRepeat: true } : {}),
       timestamp: isoNow,
     };
     const nextTurns: AiChatTurn[] = [

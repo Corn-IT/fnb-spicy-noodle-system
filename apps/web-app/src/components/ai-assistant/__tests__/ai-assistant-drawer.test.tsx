@@ -118,6 +118,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
       quotaStatus: statusPayload.quotaStatus,
       suggestions: statusPayload.suggestions,
       modelUsed: null,
+      escalatedFromLocalRepeat: false,
     };
 
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
@@ -217,5 +218,134 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
     fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
     expect(useAiAssistantStore.getState().isOpen).toBe(false);
     expect(screen.queryByTestId('ai-assistant-drawer')).not.toBeInTheDocument();
+  });
+
+  it('switches AI preferredMode (auto/local/gemini), persists across reset, disables unavailable branches, and displays escalation badge', async () => {
+    const serverSettings = makePublicSettings({ enabled: true, localEnabled: true, geminiEnabled: true });
+    localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(serverSettings));
+
+    const statusPayload: AiStatusResponse = {
+      activeEngines: serverSettings.aiAssistant,
+      modeSummary: '⚡ Local 0-token + 🤖 Gemini AI',
+      canChat: true,
+      quotaStatus: {
+        dateKey: '2026-11-28',
+        webDailyLimit: null,
+        webUsedToday: 0,
+        webRemainingToday: null,
+        poolRemainingEstimate: 1000,
+        geminiAvailableForUser: true,
+        reserveProtected: false,
+      },
+      suggestions: [],
+      greeting: 'Chào anh/chị!',
+      sessionTurnCount: 0,
+      isSuperAdmin: true,
+    };
+
+    const escalatedReply: AiChatResponse = {
+      reply: 'Dạ kết quả sau khi tự chuyển sang Gemini AI ạ.',
+      route: 'gemini',
+      intentId: null,
+      period: 'homnay',
+      persona: { mode: 'em_anh_chi', botSelf: 'em', userCall: 'anh/chị' },
+      tokensUsed: 320,
+      latencyMs: 950,
+      nluMissCandidate: false,
+      activeEngines: serverSettings.aiAssistant,
+      quotaStatus: statusPayload.quotaStatus,
+      suggestions: [],
+      modelUsed: 'gemini-3.5-flash-lite',
+      escalatedFromLocalRepeat: true,
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/public/store-settings') return serverSettings;
+      if (url.startsWith('/api/v1/ai-assistant/status')) return statusPayload;
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue(escalatedReply);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, serverSettings);
+    useAiAssistantStore.getState().setOpen(true);
+
+    render(
+      <QueryProvider client={queryClient}>
+        <MemoryRouter future={routerFutureFlags}>
+          <AiAssistantDrawer />
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    const autoBtn = screen.getByTestId('ai-mode-option-auto');
+    const localBtn = screen.getByTestId('ai-mode-option-local');
+    const geminiBtn = screen.getByTestId('ai-mode-option-gemini');
+    expect(autoBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(localBtn).not.toBeDisabled();
+    expect(geminiBtn).not.toBeDisabled();
+
+    // Switch to 'local', verify persisted and sent in payload
+    fireEvent.click(localBtn);
+    expect(localBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem('fnb-ai-preferred-mode')).toBe('local');
+
+    const input = screen.getByTestId('ai-drawer-input');
+    fireEvent.change(input, { target: { value: 'Đơn mang về đầu tiên' } });
+    fireEvent.click(screen.getByTestId('ai-drawer-send-btn'));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/ai-assistant/chat',
+        expect.objectContaining({ message: 'Đơn mang về đầu tiên', preferredMode: 'local' }),
+        { timeoutMs: 65_000 },
+      );
+      expect(screen.getByTestId('ai-turn-escalated-badge')).toHaveTextContent(
+        'Tự chuyển Gemini sau 2 lần lặp Cục bộ',
+      );
+    });
+
+    // Resetting session keeps user's preferredMode intact
+    useAiAssistantStore.getState().reset();
+    expect(useAiAssistantStore.getState().preferredMode).toBe('local');
+  });
+
+  it('disables Local pill button when Admin turns off localEnabled', async () => {
+    const gemOnlySettings = makePublicSettings({ enabled: true, localEnabled: false, geminiEnabled: true });
+    localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(gemOnlySettings));
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      activeEngines: gemOnlySettings.aiAssistant,
+      modeSummary: '🤖 Chỉ AI Gemini',
+      canChat: true,
+      quotaStatus: {
+        dateKey: '2026-11-28',
+        webDailyLimit: null,
+        webUsedToday: 0,
+        webRemainingToday: null,
+        geminiAvailableForUser: true,
+        reserveProtected: false,
+      },
+      suggestions: [],
+      greeting: 'Chào anh/chị!',
+      sessionTurnCount: 0,
+      isSuperAdmin: true,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, gemOnlySettings);
+    useAiAssistantStore.getState().setPreferredMode('local');
+    useAiAssistantStore.getState().setOpen(true);
+
+    render(
+      <QueryProvider client={queryClient}>
+        <MemoryRouter future={routerFutureFlags}>
+          <AiAssistantDrawer />
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-mode-option-local')).toBeDisabled();
+      expect(screen.getByTestId('ai-mode-option-gemini')).toHaveAttribute('aria-pressed', 'true');
+    });
   });
 });

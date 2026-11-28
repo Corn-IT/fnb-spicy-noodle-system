@@ -3,6 +3,7 @@ import {
   AI_CHAT_TIMEOUT_MS,
   AI_STATUS_TIMEOUT_MS,
   fetchAiAssistantStatus,
+  resetAiAssistantSession,
   sendAiAssistantMessage,
 } from '@/lib/ai-assistant.api';
 import { ApiClientError, apiClient } from '@/lib/api-client';
@@ -109,11 +110,42 @@ describe('ai-assistant.api & custom apiClient timeoutMs', () => {
       timeoutMs: AI_STATUS_TIMEOUT_MS,
     });
 
-    await sendAiAssistantMessage({ message: 'Doanh thu hôm nay', clientSessionId: 'tab_1' });
+    await sendAiAssistantMessage({ message: 'Doanh thu hôm nay', clientSessionId: 'tab_1', preferredMode: 'gemini' });
     expect(postSpy).toHaveBeenCalledWith(
       '/api/v1/ai-assistant/chat',
-      { message: 'Doanh thu hôm nay', clientSessionId: 'tab_1' },
+      { message: 'Doanh thu hôm nay', clientSessionId: 'tab_1', preferredMode: 'gemini' },
       { timeoutMs: AI_CHAT_TIMEOUT_MS },
     );
+
+    postSpy.mockResolvedValueOnce({ cleared: true });
+    expect(await resetAiAssistantSession('tab_1')).toEqual({ cleared: true });
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/ai-assistant/reset', { clientSessionId: 'tab_1' });
+
+    postSpy.mockResolvedValueOnce({ cleared: true });
+    expect(await resetAiAssistantSession()).toEqual({ cleared: true });
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/ai-assistant/reset', {});
+
+    getSpy.mockResolvedValueOnce({
+      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false },
+      modeSummary: 'Local + Gemini',
+      canChat: true,
+      quotaStatus: {
+        dateKey: '2026-11-28',
+        webDailyLimit: null,
+        webUsedToday: 0,
+        webRemainingToday: null,
+        geminiAvailableForUser: true,
+        reserveProtected: false,
+      },
+      suggestions: [],
+      greeting: 'Chào anh/chị!',
+      sessionTurnCount: 0,
+      isSuperAdmin: true,
+    });
+    await fetchAiAssistantStatus();
+    expect(getSpy).toHaveBeenLastCalledWith('/api/v1/ai-assistant/status', {
+      params: undefined,
+      timeoutMs: AI_STATUS_TIMEOUT_MS,
+    });
   });
 });

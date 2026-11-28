@@ -22,6 +22,10 @@ SLOT_KEYS = (
     "intent",
     "period_raw",
     "period_label",
+    "order_type_filter",
+    "order_direction",
+    "limit",
+    "explicit_period",
     "product_id",
     "product_name",
     "employee_id",
@@ -30,6 +34,15 @@ SLOT_KEYS = (
     "order_code",
     "persona",
 )
+
+_LOCAL_ROUTES = {"local", "local_semantic", "fast_path", "system_kb"}
+
+
+def normalize_ai_reply_fingerprint(text: str) -> str:
+    """Normalize reply text for repeat detection across Local AI turns."""
+    cleaned = re.sub(r"<[^>]+>", " ", str(text or ""))
+    cleaned = re.sub(r"[*_`~]", "", cleaned)
+    return re.sub(r"\s+", " ", strip_vi(cleaned)).strip()
 
 
 def extract_slots_from_text(text: str) -> dict[str, Any]:
@@ -83,7 +96,11 @@ class ConversationMemory:
             self._store[str(cid)] = {
                 "ts": ts,
                 "turns": [
-                    {"q": str(t.get("q", "")), "a": str(t.get("a", ""))}
+                    {
+                        "q": str(t.get("q", "")),
+                        "a": str(t.get("a", "")),
+                        **({"route": str(t["route"])} if t.get("route") else {}),
+                    }
                     for t in turns[-self.max_turns :]
                     if isinstance(t, dict)
                 ],
@@ -116,12 +133,30 @@ class ConversationMemory:
         entry = self._get_fresh_entry(chat_id)
         return dict(entry["slots"]) if entry else {}
 
+    def has_consecutive_local_repeat(self, chat_id: str, candidate_reply: str, threshold: int = 2) -> bool:
+        candidate_fp = normalize_ai_reply_fingerprint(candidate_reply)
+        if not candidate_fp or threshold < 1:
+            return False
+        entry = self._get_fresh_entry(chat_id)
+        if not entry:
+            return False
+        turns = list(entry.get("turns") or [])
+        if len(turns) < threshold:
+            return False
+        recent = turns[-threshold:]
+        return all(
+            str(t.get("route") or "") in _LOCAL_ROUTES
+            and normalize_ai_reply_fingerprint(str(t.get("a") or "")) == candidate_fp
+            for t in recent
+        )
+
     def append_turn(
         self,
         chat_id: str,
         question: str,
         answer: str,
         slots: dict[str, Any] | None = None,
+        route: str | None = None,
     ) -> None:
         if not chat_id:
             return
@@ -129,10 +164,13 @@ class ConversationMemory:
         turns = list(existing["turns"]) if existing else []
         merged_slots = dict(existing["slots"]) if existing else {}
 
-        turns.append({
+        turn_entry: dict[str, Any] = {
             "q": plain_snippet(question, limit=300),
             "a": plain_snippet(answer, limit=500),
-        })
+        }
+        if route:
+            turn_entry["route"] = str(route)
+        turns.append(turn_entry)
         if len(turns) > self.max_turns:
             turns = turns[-self.max_turns :]
 
