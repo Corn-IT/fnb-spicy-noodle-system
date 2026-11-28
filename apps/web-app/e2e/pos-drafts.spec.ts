@@ -117,7 +117,12 @@ async function mockDraftApi(page: Page) {
     setDeleteWait: (wait: Promise<void>) => { deleteWait = wait; },
     submittedBodies,
     submitAttempts,
-    setOccupiedTableId: (tableId: number | null) => { occupiedTableId = tableId; },
+    setOccupiedTableId: (tableId: number | null) => {
+      occupiedTableId = tableId;
+      if (tableId !== null && draft?.tableId === tableId) {
+        draft = { ...draft, orderType: null, tableId: null, tableName: null, revision: draft.revision + 1 };
+      }
+    },
     getDraft: () => draft,
     getOrderCreateCalls: () => orderCreateCalls,
   };
@@ -193,12 +198,13 @@ test.describe('POS drafts — Desktop', () => {
     await page.getByTestId('pos-quick-add-product-1').click();
     await page.getByTestId('pos-save-draft-btn').click();
     await expect(page.getByTestId('pos-resume-draft-draft-e2e-1')).toBeVisible();
-    await page.getByTestId('pos-delete-draft-draft-e2e-1').click();
-
+    await page.getByTestId('pos-resume-draft-draft-e2e-1').click();
+    await page.getByTestId('pos-discard-draft-btn').click();
+    await page.getByTestId('confirm-discard-draft').click();
     await expect(page.getByTestId('pos-resume-draft-draft-e2e-1')).toHaveCount(0);
   });
 
-  test('keeps a draft when QR takes its saved table, then allows reassignment and submit', async ({ page }) => {
+  test('releases a saved table draft when QR takes its table, then allows reassignment and submit', async ({ page }) => {
     await setupMockApi(page);
     const draftApi = await mockDraftApi(page);
     const tableState = await mockTablesWithQrOccupiedTable10(page);
@@ -207,36 +213,49 @@ test.describe('POS drafts — Desktop', () => {
     await page.getByTestId('table-card-10').click();
     await page.getByTestId('pos-quick-add-product-1').click();
     await page.getByTestId('pos-save-draft-btn').click();
-    await expect(page.getByTestId('pos-resume-draft-draft-e2e-1')).toContainText('Bàn 10 · 1 món');
+    await expect(page.getByTestId('pos-resume-draft-draft-e2e-1')).toContainText('Bàn 10');
 
     // Another customer completes a QR order for Bàn 10 while the saved POS draft is parked.
     tableState.acceptQrOrderForTable10();
     draftApi.setOccupiedTableId(10);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('table-card-10')).toContainText('45.000 đ');
+    await expect(page.getByTestId('pos-resume-draft-draft-e2e-1')).toContainText('Chưa gán bàn');
     await page.getByTestId('pos-resume-draft-draft-e2e-1').click();
-    await page.getByTestId('pos-submit-new-order-btn').click();
-
     await expect(page.getByTestId('draft-item-0')).toBeVisible();
-    await expect(page.getByText(/giỏ nháp vẫn được giữ lại/i)).toBeVisible();
-    expect(draftApi.submitAttempts).toHaveLength(1);
+    expect(draftApi.submitAttempts).toHaveLength(0);
     expect(draftApi.submittedBodies).toHaveLength(0);
-    expect(draftApi.getDraft()).toMatchObject({ tableId: 10, revision: 1 });
+    expect(draftApi.getDraft()).toMatchObject({ tableId: null, revision: 2 });
 
-    await page.getByRole('button', { name: 'Đổi bàn hoặc chọn Mang về' }).click();
+    await page.getByRole('button', { name: 'Gán bàn hoặc chọn Mang về' }).click();
     await page.getByTestId('table-card-3').click();
     await expect(page.getByTestId('invoice-header-label')).toContainText('Bàn 03');
     await page.getByTestId('pos-submit-new-order-btn').click();
 
     await expect.poll(() => draftApi.submittedBodies.length).toBe(1);
-    expect(draftApi.submitAttempts).toHaveLength(2);
-    expect(draftApi.getDraft()).toMatchObject({ tableId: 3, revision: 2 });
+    expect(draftApi.submitAttempts).toHaveLength(1);
+    expect(draftApi.getDraft()).toMatchObject({ tableId: 3, revision: 3 });
     expect(draftApi.getOrderCreateCalls()).toBe(0);
   });
 });
 
 test.describe('POS drafts — Touch', () => {
   test.use({ viewport: { width: 1366, height: 768 }, hasTouch: true });
+
+  test('saves an unsaved cart when returning to the table board without a popup', async ({ page }) => {
+    await setupMockApi(page);
+    const draftApi = await mockDraftApi(page);
+    await page.goto('/pos/touch', { waitUntil: 'domcontentloaded' });
+
+    await page.getByTestId('touch-new-untargeted-draft').tap();
+    await page.getByTestId('touch-product-1').tap();
+    await page.getByTestId('touch-back-to-tables').tap();
+
+    await expect(page.getByTestId('touch-table-board')).toBeVisible();
+    await expect(page.getByTestId('pos-resume-draft-draft-e2e-1')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(draftApi.getDraft()?.items).toHaveLength(1);
+  });
 
   test('shows one unassigned-cart tile in All, Takeaway and Drafts, and opens it from Drafts', async ({ page }) => {
     await setupMockApi(page);
@@ -327,6 +346,22 @@ for (const touch of [false, true]) {
       await page.getByTestId('pos-resume-draft-draft-e2e-1').tap();
       await expect(page.getByTestId(ids.item)).toBeVisible();
     };
+
+    test('removes all dishes while keeping the saved draft open', async ({ page }) => {
+      const draftApi = await setupCashierDraftApi(page);
+      if (touch) await page.setViewportSize({ width: 960, height: 540 });
+      await goto(page);
+      await startCart(page);
+      await saveAndResume(page);
+
+      await page.getByTestId(`${ids.discard}-clear`).tap();
+      await expect(page.getByText('Bỏ hết món trong giỏ?')).toBeVisible();
+      await page.getByTestId('confirm-discard-draft').tap();
+
+      await expect(page.getByTestId(ids.item)).toHaveCount(0);
+      expect(draftApi.getDraft()).toMatchObject({ id: 'draft-e2e-1', items: [] });
+      expect(draftApi.deletionRevisions).toHaveLength(0);
+    });
 
     test('confirms before clearing all local items and returns to the board without a server write', async ({ page }) => {
       const api = await setupCashierDraftApi(page);
@@ -426,7 +461,7 @@ for (const touch of [false, true]) {
       await expect(page.getByTestId(ids.discard)).toHaveCount(0);
     });
 
-    test('renders a square saved card with a separate visible 44px delete target', async ({ page }) => {
+    test('renders a square saved card without a delete icon', async ({ page }) => {
       const api = await setupCashierDraftApi(page);
       api.setTableName('Bàn khu vực phục vụ có nhãn rất dài để kiểm tra tràn chữ và nút xóa');
       if (touch) await page.addInitScript(() => localStorage.setItem('fnb-pos-touch-layout', JSON.stringify({ tableColumns: 4, menuColumns: 'auto' })));
@@ -436,8 +471,7 @@ for (const touch of [false, true]) {
       await page.getByTestId(ids.save).tap();
       const card = page.getByTestId('pos-draft-card-draft-e2e-1');
       const resume = page.getByTestId('pos-resume-draft-draft-e2e-1');
-      const remove = page.getByTestId('pos-delete-draft-draft-e2e-1');
-      await expect(remove).toBeVisible();
+      await expect(page.getByTestId('pos-delete-draft-draft-e2e-1')).toHaveCount(0);
       for (const width of [1024, 1366]) {
         await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
         await page.setViewportSize({ width, height: 900 });
@@ -445,16 +479,12 @@ for (const touch of [false, true]) {
           const box = await card.boundingBox();
           return box ? Math.abs(box.width - box.height) : 100;
         }).toBeLessThan(2);
-        const target = await remove.boundingBox();
-        expect(target?.width).toBeGreaterThanOrEqual(44);
-        expect(target?.height).toBeGreaterThanOrEqual(44);
       }
-      expect(await resume.locator('button').count()).toBe(0);
-      const resumeBox = await resume.boundingBox();
-      const deleteBox = await remove.boundingBox();
-      expect(resumeBox!.y + resumeBox!.height).toBeLessThanOrEqual(deleteBox!.y);
+      await expect(resume).toBeVisible();
       if (touch) await expect(page.getByTestId('touch-table-grid')).toHaveAttribute('data-columns', '4');
-      await remove.tap();
+      await resume.tap();
+      await page.getByTestId(ids.discard).tap();
+      await page.getByTestId('confirm-discard-draft').tap();
       await expect(card).toHaveCount(0);
     });
   });

@@ -210,6 +210,7 @@ export function usePosBillingActions({
         takeawayLabelFormat: bill.takeawayLabelFormat ?? currentOrder?.takeawayLabelFormat,
         cashierName,
         createdAt: currentOrder?.createdAt,
+        openedAt: currentOrder?.openedAt ?? currentOrder?.createdAt,
       });
       notifyPaymentQrNotice(bill, notify);
       notify('pos.provisional.printSuccess', {
@@ -278,6 +279,7 @@ export function usePosBillingActions({
           tableLabel: resolvePosTableLabel(orderSnapshot),
           cashierName,
           paidAt: response.paidAt,
+          openedAt: orderSnapshot.openedAt ?? orderSnapshot.createdAt,
           paymentMethod: payload.paymentMethod,
           cashAmount: payload.cashAmount,
           transferAmount: payload.transferAmount,
@@ -338,6 +340,7 @@ export function usePosBillingActions({
         tableLabel: currentOrder.tableLabel,
         cashierName,
         createdAt: currentOrder.createdAt,
+        openedAt: currentOrder.openedAt ?? currentOrder.createdAt,
       });
       setSplitDialogMode(null);
       notifyPaymentQrNotice(bill, notify);
@@ -377,6 +380,7 @@ export function usePosBillingActions({
           tableLabel: resolvePosTableLabel(orderSnapshot),
           cashierName,
           paidAt: response.paidAt,
+          openedAt: orderSnapshot.openedAt ?? orderSnapshot.createdAt,
           paymentMethod: payload.paymentMethod,
           cashAmount: payload.cashAmount,
           transferAmount: payload.transferAmount,

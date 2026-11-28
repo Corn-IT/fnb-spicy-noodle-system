@@ -443,6 +443,7 @@ export async function getProvisionalBillHelper(deps: PosRuntimeDeps, id: number,
 
   return ProvisionalBillResponseSchema.parse({
     orderId: order.id,
+    openedAt: (order.openedAt ?? order.createdAt ?? new Date(0)).toISOString(),
     orderCode: order.orderCode,
     orderType: order.orderType,
     tableId: order.tableId,
@@ -567,6 +568,7 @@ export async function getSplitProvisionalBillHelper(
 
   return ProvisionalBillResponseSchema.parse({
     orderId: order.id,
+    openedAt: (order.openedAt ?? order.createdAt ?? new Date(0)).toISOString(),
     orderCode: order.orderCode,
     orderType: order.orderType,
     tableId: order.tableId,
@@ -849,6 +851,7 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
         cashierId,
         note: `Tách thanh toán từ đơn ${order.orderCode}`,
         createdAt: paidAt,
+        openedAt: order.openedAt ?? order.createdAt,
         paidAt,
       },
     });

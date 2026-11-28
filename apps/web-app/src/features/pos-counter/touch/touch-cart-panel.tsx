@@ -109,8 +109,8 @@ function DraftCart({ workspace, askConfirm }: { workspace: PosWorkspace; askConf
               : 'Đổi bàn hoặc chọn Mang về'}
           </Button>
         ) : null}
-        {permissions.canDiscardDraft && draftTarget ? (
-          <DraftDiscardButton testId="touch-discard-draft" disabled={false} pending={pending.isDraftPending} onDiscard={actions.discardDraft} />
+        {draftTarget && (permissions.canDiscardDraft || permissions.canSaveDraft) ? (
+          <DraftDiscardButton testId="touch-discard-draft" disabled={false} pending={pending.isDraftPending} canCancel={permissions.canDiscardDraft} canClear={permissions.canSaveDraft} onDiscard={actions.discardDraft} onClearItems={actions.clearDraftItems} itemCount={draftItems.length} />
         ) : null}
         <Button
           type="button"

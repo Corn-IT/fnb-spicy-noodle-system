@@ -144,9 +144,9 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 #### 3.1. Chế độ POS Cảm ứng Toàn màn hình kiểu iPOS (`/pos/touch/*`)
 - Chuyển nhanh từ Navbar hoặc đăng nhập thẳng vào `/pos/touch` trên máy tính bảng / máy POS `iMin D3-505`.
 - **Sơ đồ 4 Tab trên thanh trên cùng:**
-  - **Tất cả (Mặc định):** Ô **`+ Đơn mang về mới`**, một thẻ **`Giỏ chưa gán bàn`**, các thẻ **`Mang về #NN`** đang phục vụ rồi đến `Bàn 01`. Thẻ `Giỏ chưa gán bàn` chỉ xuất hiện một lần.
+  - **Tất cả (Mặc định):** Thẻ **`Giỏ chưa gán bàn`**, các giỏ **`Lưu tạm`**, ô **`+ Đơn mang về mới`**, các thẻ **`Mang về #NN`** đang phục vụ rồi đến `Bàn 01`. Thẻ `Giỏ chưa gán bàn` chỉ xuất hiện một lần.
   - **Phòng bàn:** Chỉ hiển thị lưới bàn vật lý (`Bàn 01`..`Bàn N`).
-  - **Mang về:** Ô `+ Đơn mang về mới`, một thẻ `Giỏ chưa gán bàn` và danh sách đơn mang về đang mở.
+  - **Mang về:** Thẻ `Giỏ chưa gán bàn`, ô `+ Đơn mang về mới` và danh sách đơn mang về đang mở.
   - **Lưu tạm:** Thẻ `Giỏ chưa gán bàn` ở đầu lưới để bắt đầu giỏ mới, sau đó là danh sách các giỏ đã lưu. Thẻ tạo giỏ cũng có một lần xuất hiện ở tab này.
 - **Thanh điều hướng đáy 4 nút (`Bán hàng · Hoá đơn · Kết ca · Quản lý`):** Tự ẩn khi vào màn gọi món/tính tiền (`TouchOrderScreen`). Bấm **Quản lý** mở **Hub (`/pos/touch/hub`)** gồm 4 thẻ nổi bật (**Tổng quan**, **Cài đặt**, **Mã giảm giá**, **Thực đơn**) và lưới ô quầy (**Báo hết món 1 chạm**, **Máy in & Két tiền**, **Hoá đơn**, **Kết ca**, **Nhập hàng**, **Mã QR TT**, **Hồ sơ**).
 
@@ -163,10 +163,10 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 
 #### 3.3. Giỏ tạm POS dùng chung giữa các máy
 - Có thể bắt đầu giỏ từ một bàn trống, từ **`+ Đơn mang về mới`**, hoặc chọn **`Giỏ chưa gán bàn`** để gọi món trước rồi chọn bàn/Mang về sau.
-- Bấm **`Lưu tạm`** để lưu giỏ vào danh sách giỏ tạm của POS. Giỏ đã lưu xuất hiện trên các máy POS khác; thu ngân có thể mở lại, tiếp tục gọi món hoặc xoá.
+- Bấm **`Lưu tạm`** hoặc trở về **Sơ đồ bàn** để lưu giỏ vào danh sách giỏ tạm của POS. **Bỏ hết món** chỉ xóa các món và giữ giỏ đang mở; **Hủy đơn** mới xóa giỏ. Giỏ đã lưu xuất hiện trên các máy POS khác; thu ngân có thể mở lại, tiếp tục gọi món hoặc xoá.
 - Giỏ tạm không tạo hoá đơn, không chiếm bàn, không gửi phiếu bếp và không thể thanh toán. Khi bấm gửi, hệ thống dùng giá món hiện hành. Bàn phải còn trống; nếu bàn đã có khách hoặc món không còn hợp lệ, giỏ vẫn được giữ để sửa/đổi đích.
 - Draft được đồng bộ bằng thông báo staff POS. Khách QR không xem được danh sách giỏ tạm.
-- Trong tab **Lưu tạm**, các giỏ hiển thị thành ô vuông. Chạm vào ô để mở lại; nút thùng rác riêng dùng để xóa giỏ. Nút này yêu cầu quyền **Xóa giỏ lưu tạm** (`pos.deleteDrafts`), được cấp mặc định cho thu ngân; quyền này không cho phép hủy đơn đã xác nhận.
+- Trong tab **Lưu tạm**, các giỏ hiển thị thành ô vuông. Chạm vào ô để mở lại; dùng nút **Hủy đơn** bên trong giỏ để xóa. Nút này yêu cầu quyền **Xóa giỏ lưu tạm** (`pos.deleteDrafts`), được cấp mặc định cho thu ngân; quyền này không cho phép hủy đơn đã xác nhận.
 - Thẻ **Giỏ chưa gán bàn** có cùng hành vi ở các tab **Tất cả**, **Mang về** và **Lưu tạm**: mở một giỏ mới để gọi món trước, rồi chọn bàn hoặc Mang về sau. Tab **Phòng bàn** chỉ hiển thị bàn vật lý.
 - Trước **Xác nhận tạo đơn**, bấm **Bỏ toàn bộ giỏ** rồi xác nhận để bỏ tất cả món cùng lúc. Với giỏ đã lưu, hệ thống chỉ xóa nội dung trên máy sau khi server xóa thành công đúng phiên bản. Nếu lỗi mạng hoặc giỏ đã được sửa ở máy khác, món và bàn đã chọn vẫn được giữ lại. Xóa giỏ không giải phóng hoặc thay đổi bàn đang có đơn QR.
 

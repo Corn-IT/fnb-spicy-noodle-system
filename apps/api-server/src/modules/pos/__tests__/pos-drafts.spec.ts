@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { KitchenSplitService } from '../kitchen-split.service';
+import { releaseDraftsForOccupiedTable } from '../helpers/pos-drafts.helper';
 import { PosService } from '../pos.service';
 import { TableTransferService } from '../table-transfer.service';
 
@@ -19,6 +20,7 @@ function createHarness() {
     posDraft: {
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       delete: vi.fn(),
     },
     order: {
@@ -59,6 +61,16 @@ function createHarness() {
 }
 
 describe('POS parked drafts', () => {
+  it('releases only unsubmitted drafts and advances their revisions when a table becomes occupied', async () => {
+    const harness = createHarness();
+    await releaseDraftsForOccupiedTable(harness.tx as never, 7);
+    const [parts, tableId] = harness.tx.$executeRaw.mock.calls[0] as unknown as [TemplateStringsArray, number];
+    expect(parts.join('?')).toContain('order_type = NULL, table_id = NULL');
+    expect(parts.join('?')).toContain('revision = revision + 1');
+    expect(parts.join('?')).toContain('submitted_order_id IS NULL');
+    expect(tableId).toBe(7);
+  });
+
   it('deletes only the draft when a QR order now occupies its saved table', async () => {
     const harness = createHarness();
     harness.tx.posDraft.findUnique.mockResolvedValue(storedDraft);
@@ -101,7 +113,9 @@ describe('POS parked drafts', () => {
   it('submits a draft once at current menu prices and replays the idempotent result', async () => {
     const harness = createHarness();
     harness.tx.posDraft.findUnique
+      .mockResolvedValueOnce({ tableId: 7 })
       .mockResolvedValueOnce(storedDraft)
+      .mockResolvedValueOnce({ tableId: 7 })
       .mockResolvedValueOnce({ ...storedDraft, submittedOrderId: 81, submitIdempotencyKey: 'draft-submit-key-123456', submittedAt: new Date() });
     harness.tx.order.findUnique.mockResolvedValue({
       id: 81,
@@ -628,26 +642,26 @@ describe('POS parked drafts', () => {
     await expect(svc2.rotateTableQr(999, 1)).rejects.toMatchObject({ status: 404 });
 
     // 8. submitPosDraft error guards (404, conflicting idempotencyKey, stale revision, empty items, null orderType, null tableId)
-    h.tx.posDraft.findUnique.mockResolvedValueOnce(null);
+    h.tx.posDraft.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     await expect(svc2.submitPosDraft('missing', { expectedRevision: 1, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({ status: 404 });
 
-    h.tx.posDraft.findUnique.mockResolvedValueOnce({ ...storedDraft, submittedOrderId: 90, submitIdempotencyKey: 'other-key-1234567890' });
+    h.tx.posDraft.findUnique.mockResolvedValueOnce({ tableId: 7 }).mockResolvedValueOnce({ ...storedDraft, submittedOrderId: 90, submitIdempotencyKey: 'other-key-1234567890' });
     await expect(svc2.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({
       response: { code: 'POS_DRAFT_ALREADY_SUBMITTED' },
     });
 
-    h.tx.posDraft.findUnique.mockResolvedValueOnce({ ...storedDraft, revision: 9 });
+    h.tx.posDraft.findUnique.mockResolvedValueOnce({ tableId: 7 }).mockResolvedValueOnce({ ...storedDraft, revision: 9 });
     await expect(svc2.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({
       response: { code: 'POS_DRAFT_CONCURRENT_MODIFICATION' },
     });
 
-    h.tx.posDraft.findUnique.mockResolvedValueOnce({ ...storedDraft, items: [] });
+    h.tx.posDraft.findUnique.mockResolvedValueOnce({ tableId: 7 }).mockResolvedValueOnce({ ...storedDraft, items: [] });
     await expect(svc2.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({ status: 400 });
 
-    h.tx.posDraft.findUnique.mockResolvedValueOnce({ ...storedDraft, orderType: null, tableId: null });
+    h.tx.posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...storedDraft, orderType: null, tableId: null });
     await expect(svc2.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({ status: 400 });
 
-    h.tx.posDraft.findUnique.mockResolvedValueOnce({ ...storedDraft, orderType: 'DINE_IN', tableId: null });
+    h.tx.posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...storedDraft, orderType: 'DINE_IN', tableId: null });
     await expect(svc2.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({ status: 400 });
   });
 });

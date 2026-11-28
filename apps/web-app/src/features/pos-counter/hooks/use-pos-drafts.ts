@@ -256,6 +256,61 @@ export function usePosDrafts({
     }
   };
 
+  const handleParkDraftOnLeave = async (): Promise<boolean> => {
+    if (draftOperationRef.current) return false;
+    if (!draftTarget || (!activeSavedDraft && draftItems.length === 0 && !draftIsDirty)) return true;
+    if (!draftIsDirty && activeSavedDraft) return true;
+    if (!(activeSavedDraft ? canUpdateOrder : canCreateOrder)) return false;
+    draftOperationRef.current = true;
+    setDraftOperationPending(true);
+    try {
+      await persistCurrentDraft();
+      return true;
+    } catch (err) {
+      notifyErr('pos.draft.saveError', err);
+      return false;
+    } finally {
+      draftOperationRef.current = false;
+      setDraftOperationPending(false);
+    }
+  };
+
+  const handleClearDraftItems = async (): Promise<boolean> => {
+    if (draftOperationRef.current || !draftTarget || draftItems.length === 0) return false;
+    if (!activeSavedDraft) {
+      setDraftItems([]);
+      setDraftIsDirty(true);
+      return true;
+    }
+    if (!canUpdateOrder) return false;
+    draftOperationRef.current = true;
+    setDraftOperationPending(true);
+    try {
+      const updated = await updateDraftMutation.mutateAsync({
+        id: activeSavedDraft.id,
+        input: { ...draftStateForSave(), items: [], expectedRevision: activeSavedDraft.revision },
+      });
+      setDraftItems([]);
+      setActiveSavedDraft({ id: updated.id, revision: updated.revision });
+      setDraftIsDirty(false);
+      return true;
+    } catch (err) {
+      notifyErr('pos.draft.saveError', err);
+      return false;
+    } finally {
+      draftOperationRef.current = false;
+      setDraftOperationPending(false);
+    }
+  };
+
+  const syncReleasedTable = (draft?: PosDraftResponse) => {
+    if (draftTarget?.orderType !== 'DINE_IN') return;
+    if (activeSavedDraft && (!draft || draft.id !== activeSavedDraft.id || draft.orderType !== null)) return;
+    setDraftTarget({ orderType: null });
+    setDraftIsDirty(true);
+    if (draft) setActiveSavedDraft({ id: draft.id, revision: draft.revision });
+  };
+
   const handleResumeDraft = (draft: PosDraftResponse) => {
     if (draftOperationRef.current) return;
     if (draftTarget && draftIsDirty && draftItems.length > 0) {
@@ -372,6 +427,9 @@ export function usePosDrafts({
     handleUpdateDraftQty,
     handleRemoveDraftItem,
     handleSaveDraft,
+    handleParkDraftOnLeave,
+    handleClearDraftItems,
+    syncReleasedTable,
     handleResumeDraft,
     handleDeleteDraft,
     handleDiscardDraft,

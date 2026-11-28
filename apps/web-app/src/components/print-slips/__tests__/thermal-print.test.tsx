@@ -1071,6 +1071,8 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
               },
               totalAmount: 180000,
               status: 'SERVING',
+              openedAt: '2026-11-16T20:05:12.000Z',
+              printedAt: '2026-11-17T01:00:30.000Z',
               paymentAccount: {
                 id: 1,
                 label: 'VPBank',
@@ -1098,6 +1100,8 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(screen.getByTestId('provisional-discount-line')).toHaveTextContent('GIẢM GIÁ (GIAM10)');
       expect(screen.getByTestId('provisional-discount-line')).toHaveTextContent('-20.000 đ');
       expect(screen.getByTestId('provisional-total-amount')).toHaveTextContent('180.000 đ');
+      expect(screen.getByTestId('provisional-vietqr-slip')).toHaveTextContent('Giờ vào: 03:05:12 17/11/2026');
+      expect(screen.getByTestId('provisional-vietqr-slip')).toHaveTextContent('Giờ ra: 08:00:30 17/11/2026');
       unmount();
 
       render(
@@ -1141,6 +1145,8 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
             tableLabel="Bàn 02"
             cashierName="Nguyễn Minh Quân"
             paidAt="2026-11-16T23:58:55.562Z"
+            openedAt="2026-11-16T20:05:12.000Z"
+            printedAt="2026-11-17T01:00:30.000Z"
             paymentMethod="SPLIT"
             cashAmount={49000}
             transferAmount={100000}
@@ -1160,7 +1166,8 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       );
 
       const slip = screen.getByTestId('official-receipt-slip');
-      expect(slip).toHaveTextContent('06:58:55 17/11/2026');
+      expect(slip).toHaveTextContent('Giờ vào: 03:05:12 17/11/2026');
+      expect(slip).toHaveTextContent('Giờ ra: 08:00:30 17/11/2026');
       expect(slip.textContent).not.toContain('2026-11-16T23:58:55.562Z');
       expect(screen.getByTestId('official-receipt-payment-method')).toHaveTextContent(
         'HỖN HỢP TIỀN MẶT + QR (SPLIT)',

@@ -15,6 +15,7 @@ import {
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { recomputeOrderTotals } from './order-totals.helper';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
+import { releaseDraftsForOccupiedTable } from './helpers/pos-drafts.helper';
 
 const activeStatuses = ['PENDING', 'SERVING'];
 
@@ -225,6 +226,7 @@ export class TableTransferService {
           where: { id: targetTable.id },
           data: { status: source.status === 'PENDING' ? 'PENDING' : 'OCCUPIED', activeOrderId: source.id },
         });
+        await releaseDraftsForOccupiedTable(tx, targetTable.id);
       } else if (parsed.action === 'MERGE') {
         if (targetTable.status !== 'OCCUPIED' || targetOrderId === null) {
           throw this.conflict(ErrorCodes.POS_TABLE_NOT_OCCUPIED, 'Bàn đích chưa có khách');
@@ -332,6 +334,8 @@ export class TableTransferService {
           where: { id: targetTable.id },
           data: { status: 'OCCUPIED', activeOrderId: source.id },
         });
+        await releaseDraftsForOccupiedTable(tx, sourceTable.id);
+        await releaseDraftsForOccupiedTable(tx, targetTable.id);
         affectedStations = [...new Set([...sourceStations, ...this.printedStations(targetOrder.items)])];
         secondRedirect = {
           orderId: targetOrder.id,

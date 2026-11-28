@@ -10,6 +10,7 @@ function createHarness() {
   const lockSql: string[] = [];
   let takeawaySequence = 0;
   const tx = {
+    $executeRaw: vi.fn(async () => 1),
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
       const sql = strings.raw.join('');
       lockSql.push(sql);

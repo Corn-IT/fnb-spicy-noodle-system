@@ -19,6 +19,7 @@ import {
   resolveStoreTakeawayLabelFormat,
 } from '../../../common/utils/takeaway-format.util';
 import { allocateTakeawayNumber } from '../takeaway-sequence.helper';
+import { releaseDraftsForOccupiedTable } from './pos-drafts.helper';
 import {
   RetryQrOrderWithActiveSession,
   appendOrderItems,
@@ -277,6 +278,7 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
         },
       });
       await tx.diningTable.update({ where: { id: table.id }, data: { status: 'PENDING', activeOrderId: order.id } });
+      await releaseDraftsForOccupiedTable(tx, table.id);
       const response = QrOrderResponseSchema.parse({
         orderId: order.id,
         activeOrderId: order.id,

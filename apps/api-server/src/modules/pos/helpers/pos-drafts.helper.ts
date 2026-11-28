@@ -39,6 +39,21 @@ function posDraftData(state: PosDraftState): Pick<Prisma.PosDraftUncheckedCreate
   };
 }
 
+export async function releaseDraftsForOccupiedTable(tx: Prisma.TransactionClient, tableId: number) {
+  await tx.$executeRaw`
+    UPDATE pos_drafts SET order_type = NULL, table_id = NULL,
+      revision = revision + 1, updated_at = NOW()
+    WHERE table_id = ${tableId} AND submitted_order_id IS NULL
+  `;
+}
+
+async function availableDraftState(tx: Prisma.TransactionClient, state: PosDraftState): Promise<PosDraftState> {
+  if (state.orderType !== 'DINE_IN' || state.tableId === null) return state;
+  const table = await tx.diningTable.findUnique({ where: { id: state.tableId }, select: { status: true, activeOrderId: true } });
+  return table?.status === 'AVAILABLE' && table.activeOrderId === null
+    ? state : { ...state, orderType: null, tableId: null };
+}
+
 function posDraftResponse(row: {
   id: string;
   orderType: string | null;
@@ -72,13 +87,13 @@ export async function listPosDraftsHelper(deps: PosRuntimeDeps) {
 
 export async function createPosDraftHelper(deps: PosRuntimeDeps, input: CreatePosDraftRequest, userId: number) {
   const state = parseRequest(CreatePosDraftRequestSchema, input);
-  const row = await deps.prisma.posDraft.create({
-    data: {
-      ...posDraftData(state),
-      createdBy: userId,
-      updatedBy: userId,
-    },
-    include: { table: { select: { name: true } } },
+  const row = await deps.prisma.$transaction(async (tx) => {
+    if (state.tableId !== null) await lockTables(tx, [state.tableId]);
+    const safeState = await availableDraftState(tx, state);
+    return tx.posDraft.create({
+      data: { ...posDraftData(safeState), createdBy: userId, updatedBy: userId },
+      include: { table: { select: { name: true } } },
+    });
   });
   const draft = posDraftResponse(row);
   await deps.auditLogService?.record({
@@ -108,9 +123,10 @@ export async function updatePosDraftHelper(deps: PosRuntimeDeps, id: string, inp
     if (current.revision !== parsed.expectedRevision) {
       throw posConflict(ErrorCodes.POS_DRAFT_CONCURRENT_MODIFICATION, 'Giỏ nháp đã được cập nhật ở thiết bị khác; hãy tải lại trước khi lưu');
     }
+    const safeState = await availableDraftState(tx, state);
     return tx.posDraft.update({
       where: { id },
-      data: { ...posDraftData(state), revision: { increment: 1 }, updatedBy: userId },
+      data: { ...posDraftData(safeState), revision: { increment: 1 }, updatedBy: userId },
       include: { table: { select: { name: true } } },
     });
   });
@@ -149,6 +165,8 @@ export async function deletePosDraftHelper(deps: PosRuntimeDeps, id: string, exp
 export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, input: SubmitPosDraftRequest, cashierId: number) {
   const parsed = parseRequest(SubmitPosDraftRequestSchema, input);
   const result = await deps.prisma.$transaction(async (tx) => {
+    const target = await tx.posDraft.findUnique({ where: { id }, select: { tableId: true } });
+    if (target?.tableId !== null && target?.tableId !== undefined) await lockTables(tx, [target.tableId]);
     await tx.$queryRaw`SELECT id FROM pos_drafts WHERE id = ${id} FOR UPDATE`;
     const draft = await tx.posDraft.findUnique({ where: { id } });
     if (!draft) throw new NotFoundException({ message: 'Không tìm thấy giỏ nháp' });
@@ -166,6 +184,9 @@ export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, inp
     if (draft.revision !== parsed.expectedRevision) {
       throw posConflict(ErrorCodes.POS_DRAFT_CONCURRENT_MODIFICATION, 'Giỏ nháp đã được cập nhật ở thiết bị khác; hãy tải lại trước khi gửi');
     }
+    if (draft.tableId !== target?.tableId) {
+      throw posConflict(ErrorCodes.POS_DRAFT_CONCURRENT_MODIFICATION, 'Bàn của giỏ nháp đã thay đổi; hãy tải lại');
+    }
 
     const state = PosDraftStateSchema.parse({
       orderType: draft.orderType,
@@ -181,7 +202,6 @@ export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, inp
 
     let table: { id: number; name: string; status: string; activeOrderId: number | null } | null = null;
     if (state.orderType === 'DINE_IN') {
-      await lockTables(tx, [state.tableId!]);
       table = await tx.diningTable.findUnique({ where: { id: state.tableId! } });
       if (!table || table.status !== 'AVAILABLE' || table.activeOrderId !== null) {
         throw posConflict(ErrorCodes.POS_TABLE_NOT_AVAILABLE, 'Bàn đã có khách hoặc không còn trống; giỏ nháp vẫn được giữ lại');
@@ -223,6 +243,7 @@ export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, inp
       where: { id },
       data: { submittedOrderId: order.id, submitIdempotencyKey: parsed.idempotencyKey, submittedAt: now },
     });
+    if (table) await releaseDraftsForOccupiedTable(tx, table.id);
     const response = createdOrderResponse(order as OrderRow, table?.name ?? null);
     await deps.auditLogService?.record({
       module: 'POS', action: 'Tạo đơn từ giỏ nháp', detail: `${response.orderCode} (${response.tableLabel ?? 'Mang về'})`,

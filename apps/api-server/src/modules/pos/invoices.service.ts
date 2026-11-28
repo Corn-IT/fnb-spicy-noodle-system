@@ -247,6 +247,7 @@ export class InvoicesService {
       totalAmount: order.totalAmount.toNumber(),
       note: order.note,
       createdAt: order.createdAt.toISOString(),
+      openedAt: (order.openedAt ?? order.createdAt).toISOString(),
       paidAt: order.paidAt?.toISOString() ?? null,
       pendingPaymentEdit: (() => {
         const raw = (order as { pendingPaymentEdit?: unknown }).pendingPaymentEdit;

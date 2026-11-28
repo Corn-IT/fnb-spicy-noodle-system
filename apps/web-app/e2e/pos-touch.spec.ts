@@ -228,7 +228,7 @@ test.describe('POS cảm ứng — đơn mang về', () => {
 test.describe('POS cảm ứng — các tab của sơ đồ bàn', () => {
   test.use({ viewport: { width: 1280, height: 720 }, hasTouch: true });
 
-  test('shows new takeaway and numbered orders before tables in the All grid', async ({ page }) => {
+  test('shows the unassigned cart before takeaway orders and tables in the All grid', async ({ page }) => {
     await setupMockApi(page);
     await page.route('**/api/v1/pos/tables', async (route) => {
       await route.fulfill({
@@ -289,8 +289,11 @@ test.describe('POS cảm ứng — các tab của sơ đồ bàn', () => {
     await expect(tableBoard).toHaveAttribute('data-tab', 'all');
     await expect(grid.locator(':scope > *').first()).toHaveAttribute(
       'data-testid',
-      'touch-new-takeaway',
+      'touch-new-untargeted-draft',
     );
+    const newCart = await page.getByTestId('touch-new-untargeted-draft').boundingBox();
+    const newTakeaway = await page.getByTestId('touch-new-takeaway').boundingBox();
+    expect(newCart!.x).toBeLessThan(newTakeaway!.x);
     await expect(page.getByTestId('touch-new-takeaway')).toBeAttached();
     await expect(page.getByTestId('touch-takeaway-card-801')).toContainText('#01');
     await expect(page.getByTestId('touch-takeaway-card-802')).toContainText('#02');

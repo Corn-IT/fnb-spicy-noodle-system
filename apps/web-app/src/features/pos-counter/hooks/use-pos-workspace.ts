@@ -112,6 +112,16 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
     onClearEditingTarget: () => clearEditingTargetRef.current(),
     notifyErr,
   });
+  React.useEffect(() => {
+    if (drafts.draftTarget?.orderType !== 'DINE_IN') return;
+    const targetTableId = drafts.draftTarget.tableId;
+    const table = gridData?.tables.find((candidate) => candidate.id === targetTableId);
+    if (table && table.status === 'AVAILABLE' && table.activeOrderId === null) return;
+    if (!gridData) return;
+    const saved = parkedDrafts.find((candidate) => candidate.id === drafts.activeSavedDraft?.id);
+    if (drafts.activeSavedDraft && (!saved || saved.orderType !== null)) return;
+    drafts.syncReleasedTable(saved);
+  }, [gridData, parkedDrafts, drafts.draftTarget, drafts.activeSavedDraft]);
 
   const orderItems = usePosOrderItems({
     selectedOrderId,
@@ -350,6 +360,8 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       removeDraftItem: drafts.handleRemoveDraftItem,
       openEditDraftItem: orderItems.openEditDraftItem,
       saveDraft: drafts.handleSaveDraft,
+      parkDraftOnLeave: drafts.handleParkDraftOnLeave,
+      clearDraftItems: drafts.handleClearDraftItems,
       resumeDraft: drafts.handleResumeDraft,
       deleteDraft: drafts.handleDeleteDraft,
       discardDraft: drafts.handleDiscardDraft,

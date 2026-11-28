@@ -121,6 +121,7 @@ export function InvoiceDetailModal({
             : 'Tại bàn'),
         cashierName: user?.fullName || user?.username || 'Thu ngân',
         paidAt: formatDateTimeVi(printableDetail.paidAt ?? printableDetail.createdAt),
+        openedAt: printableDetail.openedAt ?? printableDetail.createdAt,
         paymentMethod: printableDetail.paymentMethod ?? 'CASH',
         cashAmount: printableDetail.cashAmount,
         transferAmount: printableDetail.transferAmount,

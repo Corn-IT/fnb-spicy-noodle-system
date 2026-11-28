@@ -15,6 +15,7 @@ import {
 } from './print-template.util';
 import { generateVietQrDataUrl } from './vietqr-emv.util';
 import { buildVietQrTransferMemo } from './vietqr-url.util';
+import { formatPrintTime } from './print-time.util';
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   SERVING: 'Đang phục vụ',
@@ -230,6 +231,8 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
             Thu ngân: {bill.cashierName || 'Thu ngân'}
           </div>
         ) : null}
+        <div data-print-kind="text" data-print-scale="0.9">Giờ vào: {formatPrintTime(bill.openedAt || bill.createdAt || new Date().toISOString())}</div>
+        <div data-print-kind="text" data-print-scale="0.9">Giờ ra: {formatPrintTime(bill.printedAt || new Date().toISOString())}</div>
       </div>
 
       {/* Bordered 3-column Items Table: Tên món | SL | T.Tiền */}

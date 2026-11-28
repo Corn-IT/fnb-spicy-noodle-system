@@ -96,7 +96,7 @@ export function PosTouchPage() {
       }
     },
   });
-  const { tableGridQuery, gridData, productsQuery, selectedOrderId, draftTarget, draftItems } =
+  const { tableGridQuery, gridData, productsQuery, selectedOrderId, draftTarget } =
     workspace;
 
   // Deep-link từ Web Push Notification (`/pos/touch?orderId=42`) -> tự mở đúng đơn đang chờ.
@@ -157,26 +157,8 @@ export function PosTouchPage() {
     setScreen('tables');
   };
 
-  const draftDiscardDescription = () => {
-    if (workspace.activeDraftId) {
-      return workspace.draftIsDirty
-        ? 'Các thay đổi chưa lưu sẽ bị bỏ; phiên bản giỏ tạm đã lưu vẫn còn trong danh sách.'
-        : 'Giỏ tạm đã lưu vẫn còn trong danh sách để mở lại sau.';
-    }
-    return `${draftItems.length} món chưa được tạo đơn sẽ bị xoá khỏi giỏ đang chọn.`;
-  };
-
-  const handleBack = () => {
-    if (!workspace.currentOrder && draftItems.length > 0) {
-      confirm.ask({
-        title: 'Bỏ đơn đang chọn dở?',
-        description: draftDiscardDescription(),
-        confirmLabel: 'Bỏ đơn',
-        tone: 'destructive',
-        onConfirm: leaveOrderScreen,
-      });
-      return;
-    }
+  const handleBack = async () => {
+    if (!workspace.currentOrder && !(await workspace.actions.parkDraftOnLeave())) return;
     leaveOrderScreen();
   };
 
@@ -195,17 +177,9 @@ export function PosTouchPage() {
       workspace.actions.clearSelection();
       navigate(TOUCH_PATHS.HUB);
     };
-    if (!workspace.currentOrder && draftItems.length > 0) {
-      confirm.ask({
-        title: 'Bỏ đơn đang chọn dở để sang Quản lý?',
-        description: draftDiscardDescription(),
-        confirmLabel: 'Bỏ đơn & Mở Quản lý',
-        tone: 'destructive',
-        onConfirm: goHub,
-      });
-      return;
-    }
-    goHub();
+    if (!workspace.currentOrder) {
+      void workspace.actions.parkDraftOnLeave().then((saved) => { if (saved) goHub(); });
+    } else goHub();
   };
 
   const kioskActions: TouchSheetAction[] = [

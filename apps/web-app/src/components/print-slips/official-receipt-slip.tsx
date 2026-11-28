@@ -5,6 +5,7 @@ import {
   type PublicStoreSettingsResponse,
 } from '@fnb/shared';
 import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings';
+import { formatPrintTime } from './print-time.util';
 import {
   consolidateReceiptPrintItems,
   getThermalSlipRootStyle,
@@ -27,6 +28,8 @@ export interface OfficialReceiptSlipProps {
   tableLabel: string;
   cashierName?: string | null;
   paidAt?: string | null;
+  openedAt?: string | null;
+  printedAt?: string | null;
   paymentMethod: PaymentMethod;
   cashAmount: number;
   transferAmount: number;
@@ -44,44 +47,13 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   SPLIT: 'HỖN HỢP TIỀN MẶT + QR (SPLIT)',
 };
 
-function formatReceiptPaidAt(paidAt?: string | null): string {
-  if (paidAt && paidAt.trim()) {
-    const trimmed = paidAt.trim();
-    const isIsoTimestamp = /^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}/.test(trimmed);
-    if (!isIsoTimestamp) {
-      return trimmed;
-    }
-    const parsed = new Date(trimmed);
-    if (!Number.isNaN(parsed.getTime())) {
-      return new Intl.DateTimeFormat('vi-VN', {
-        timeZone: 'Asia/Ho_Chi_Minh',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }).format(parsed);
-    }
-    return trimmed;
-  }
-
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date());
-}
-
 export function OfficialReceiptSlip({
   orderCode,
   tableLabel,
   cashierName,
   paidAt,
+  openedAt,
+  printedAt,
   paymentMethod,
   cashAmount,
   transferAmount,
@@ -107,7 +79,6 @@ export function OfficialReceiptSlip({
     activeSettings.receipt.footerNote.trim() ||
     PRINT_TEMPLATE_DEFAULTS.official.footerNoteFallback;
 
-  const formattedPaidAt = formatReceiptPaidAt(paidAt);
 
   return (
     <div
@@ -172,9 +143,10 @@ export function OfficialReceiptSlip({
           <span>Bàn: {tableLabel.toUpperCase()}</span>
         </div>
         <div data-print-kind="pair" data-print-scale="0.9" className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <span>Ngày: {formattedPaidAt}</span>
+          <span>Giờ vào: {formatPrintTime(openedAt || paidAt || new Date().toISOString())}</span>
           {tpl.blocks.cashier ? <span>Thu ngân: {cashierName || 'Thu ngân'}</span> : <span />}
         </div>
+        <div data-print-kind="text" data-print-scale="0.9">Giờ ra: {formatPrintTime(printedAt || new Date().toISOString())}</div>
         <div data-print-kind="pair" data-print-scale="0.9" data-print-bold className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
           <span>Phương thức thanh toán:</span>
           <span className="text-right" data-testid="official-receipt-payment-method">

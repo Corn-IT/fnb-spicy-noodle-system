@@ -434,18 +434,16 @@ describe('POS cảm ứng (/pos/touch)', () => {
     });
   });
 
-  it('goes back to the table map and confirms before discarding an unsaved draft', async () => {
+  it('saves the unsent cart and returns without a confirmation', async () => {
     mockGetApi();
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ ...parkedDraft, tableId: 1, tableName: 'Bàn 01' });
     renderTouchPage();
 
     fireEvent.click(await screen.findByTestId('touch-table-card-1'));
     fireEvent.click(await screen.findByTestId('touch-product-102'));
     fireEvent.click(screen.getByTestId('touch-back-to-tables'));
 
-    expect(await screen.findByTestId('touch-confirm-dialog')).toHaveTextContent(
-      'Bỏ đơn đang chọn dở?',
-    );
-    fireEvent.click(screen.getByTestId('touch-confirm-accept'));
+    expect(screen.queryByTestId('touch-confirm-dialog')).not.toBeInTheDocument();
     expect(await screen.findByTestId('touch-table-board')).toBeInTheDocument();
   });
 
@@ -528,8 +526,8 @@ describe('POS cảm ứng (/pos/touch)', () => {
     expect(screen.getByTestId('touch-takeaway-card-802')).toHaveTextContent('#02');
     expect(screen.getByTestId('touch-table-card-7')).toBeInTheDocument();
     expect(Array.from(screen.getByTestId('touch-table-grid').children).map((child) => child.getAttribute('data-testid'))).toEqual([
-      'touch-new-takeaway',
       'touch-new-untargeted-draft',
+      'touch-new-takeaway',
       'touch-takeaway-card-801',
       'touch-takeaway-card-802',
       'touch-table-card-1',

@@ -356,6 +356,7 @@ export const OrderDetailResponseSchema = z.object({
   totalAmount: MoneyAmountSchema,
   note: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
+  openedAt: IsoDateTimeSchema.optional(),
   paidAt: IsoDateTimeSchema.nullable(),
   pendingPaymentEdit: z.object({
     paymentMethod: PaymentMethodSchema,
@@ -468,6 +469,7 @@ export type TableActionResponse = z.infer<typeof TableActionResponseSchema>;
 
 export const ProvisionalBillResponseSchema = z.object({
   orderId: IdSchema,
+  openedAt: IsoDateTimeSchema.optional(),
   orderCode: z.string().min(1),
   orderType: OrderTypeSchema,
   tableId: IdSchema.nullable(),

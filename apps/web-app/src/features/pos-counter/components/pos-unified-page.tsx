@@ -259,6 +259,7 @@ export function PosUnifiedPage() {
           isDraftPending={pending.isDraftPending}
           canDiscardDraft={workspace.permissions.canDiscardDraft}
           onDiscardDraft={actions.discardDraft}
+          onClearDraftItems={actions.clearDraftItems}
           isCancellingOrder={pending.isCancellingOrder}
           isReprintPending={pending.isReprintPending}
           isDiscountPending={pending.isDiscountPending}

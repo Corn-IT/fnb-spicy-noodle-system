@@ -59,6 +59,7 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
         });
       }
       void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+      void queryClient.invalidateQueries({ queryKey: posQueryKeys.drafts() });
       if (payload?.orderId) {
         void queryClient.invalidateQueries({
           queryKey: posQueryKeys.orderDetail(payload.orderId),

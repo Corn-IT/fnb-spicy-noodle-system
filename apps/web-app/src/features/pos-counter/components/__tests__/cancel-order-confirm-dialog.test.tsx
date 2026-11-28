@@ -110,13 +110,13 @@ describe('CancelOrderConfirmDialog', () => {
   it('exercises DraftDiscardButton confirm/dismiss and CurrencyInput dot-separator backspace + ref', async () => {
     const onDiscard = vi.fn().mockResolvedValueOnce(true);
     render(
-      <DraftDiscardButton disabled={false} pending={false} onDiscard={onDiscard} testId="discard-btn" />,
+      <DraftDiscardButton disabled={false} pending={false} onDiscard={onDiscard} onClearItems={vi.fn().mockResolvedValue(true)} itemCount={2} testId="discard-btn" />,
     );
 
     fireEvent.click(screen.getByTestId('discard-btn'));
-    expect(await screen.findByText('Bỏ toàn bộ giỏ chưa gửi?')).toBeInTheDocument();
+    expect(await screen.findByText('Hủy đơn lưu tạm?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
-    await waitFor(() => expect(screen.queryByText('Bỏ toàn bộ giỏ chưa gửi?')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Hủy đơn lưu tạm?')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId('discard-btn'));
     fireEvent.click(await screen.findByTestId('confirm-discard-draft'));
@@ -139,5 +139,17 @@ describe('CancelOrderConfirmDialog', () => {
     expect(onValueChange).toHaveBeenCalledWith('10000', 10000);
     fireEvent.change(input, { target: { value: '' } });
     expect(onValueChange).toHaveBeenCalledWith('', null);
+  });
+
+  it('clears the items without cancelling the draft when cancellation is forbidden', async () => {
+    const onClearItems = vi.fn().mockResolvedValue(true);
+    const onDiscard = vi.fn();
+    render(<DraftDiscardButton disabled={false} pending={false} canCancel={false} onDiscard={onDiscard} onClearItems={onClearItems} itemCount={2} testId="draft-actions" />);
+    expect(screen.queryByTestId('draft-actions')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('draft-actions-clear'));
+    expect(await screen.findByText('Bỏ hết món trong giỏ?')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('confirm-discard-draft'));
+    await waitFor(() => expect(onClearItems).toHaveBeenCalledTimes(1));
+    expect(onDiscard).not.toHaveBeenCalled();
   });
 });

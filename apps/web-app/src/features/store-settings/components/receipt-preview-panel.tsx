@@ -148,6 +148,8 @@ export function ReceiptPreviewPanel({
               takeawayNumber: null,
               totalAmount: 139000,
               status: 'SERVING',
+              openedAt: '2026-11-15T04:00:00.000Z',
+              printedAt: '2026-11-15T05:30:00.000Z',
               cashierName: 'Nguyễn Minh Quân',
               vietQrPayload: SAMPLE_PROVISIONAL_QR,
               paymentAccount: {
@@ -169,7 +171,7 @@ export function ReceiptPreviewPanel({
             orderCode="HD-MẪU-0001"
             orderType="DINE_IN"
             tableLabel="BÀN 05"
-            printedAt="15/11/2026 12:30:00"
+            printedAt="2026-11-15T05:30:00.000Z"
             orderNote="Làm nhanh bàn khách đặt trước"
             tickets={[activeKitchenSample.ticket]}
             storeSettings={storeSettings}
@@ -210,7 +212,8 @@ export function ReceiptPreviewPanel({
             orderCode="HD-MẪU-0001"
             tableLabel="BÀN 05"
             cashierName="Nguyễn Minh Quân"
-            paidAt="15/11/2026 12:30:00"
+            openedAt="2026-11-15T04:00:00.000Z"
+            printedAt="2026-11-15T05:30:00.000Z"
             paymentMethod="SPLIT"
             cashAmount={59000}
             transferAmount={80000}

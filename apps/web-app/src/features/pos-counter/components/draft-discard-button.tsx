@@ -4,30 +4,42 @@ import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-export function DraftDiscardButton({ disabled, pending, onDiscard, testId }: {
+export function DraftDiscardButton({ disabled, pending, canCancel = true, canClear = true, onDiscard, onClearItems, itemCount, testId }: {
   disabled: boolean;
   pending: boolean;
+  canCancel?: boolean;
+  canClear?: boolean;
   onDiscard: () => Promise<boolean>;
+  onClearItems: () => Promise<boolean>;
+  itemCount: number;
   testId: string;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [action, setAction] = React.useState<'clear' | 'cancel'>('clear');
+  const isClear = action === 'clear';
   return (
     <>
-      <Button type="button" variant="outline" data-testid={testId} disabled={disabled || pending}
-        className="h-11 w-full text-destructive" onClick={() => setOpen(true)}>
-        <Trash2 className="h-4 w-4" /> Bỏ toàn bộ giỏ
-      </Button>
+      <div className="grid grid-cols-2 gap-2">
+        {canClear ? <Button type="button" variant="outline" data-testid={`${testId}-clear`} disabled={disabled || pending || itemCount === 0}
+          className="h-11 text-destructive" onClick={() => { setAction('clear'); setOpen(true); }}>
+          <Trash2 className="h-4 w-4" /> Bỏ hết món
+        </Button> : null}
+        {canCancel ? <Button type="button" variant="outline" data-testid={testId} disabled={disabled || pending}
+          className="h-11 text-destructive" onClick={() => { setAction('cancel'); setOpen(true); }}>
+          Hủy đơn
+        </Button> : null}
+      </div>
       <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Bỏ toàn bộ giỏ chưa gửi?</DialogTitle>
-            <DialogDescription>Toàn bộ món trong giỏ và giỏ lưu tạm này sẽ bị xóa. Bạn có muốn tiếp tục?</DialogDescription>
+            <DialogTitle>{isClear ? 'Bỏ hết món trong giỏ?' : 'Hủy đơn lưu tạm?'}</DialogTitle>
+            <DialogDescription>{isClear ? 'Các món sẽ bị xóa; giỏ lưu tạm vẫn được giữ.' : 'Giỏ lưu tạm và các món sẽ bị xóa.'}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="grid grid-cols-2 gap-3 sm:space-x-0">
             <Button type="button" variant="outline" className="h-12" disabled={pending} onClick={() => setOpen(false)}>Quay lại</Button>
             <Button type="button" variant="destructive" className="h-12" data-testid="confirm-discard-draft" disabled={pending}
-              onClick={async () => { if (await onDiscard()) setOpen(false); }}>
-              {pending ? 'Đang xóa…' : 'Bỏ toàn bộ giỏ'}
+              onClick={async () => { if (await (isClear ? onClearItems() : onDiscard())) setOpen(false); }}>
+              {pending ? 'Đang xóa…' : isClear ? 'Bỏ hết món' : 'Hủy đơn'}
             </Button>
           </DialogFooter>
         </DialogContent>

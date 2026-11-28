@@ -202,6 +202,7 @@ model Order {
   voidReason         String?         @map("void_reason") @db.Text
   pendingPaymentEdit Json?           @map("pending_payment_edit") @db.JsonB
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  openedAt           DateTime        @default(now()) @map("opened_at") @db.Timestamptz(6)
   paidAt             DateTime?       @map("paid_at") @db.Timestamptz(6)
   table              DiningTable?    @relation("OrderTable", fields: [tableId], references: [id], onDelete: Restrict)
   activeTables       DiningTable[]   @relation("ActiveOrder")

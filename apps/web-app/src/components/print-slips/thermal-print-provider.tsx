@@ -276,14 +276,14 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
         enqueueReplacementOrAppend({
           id: createJobId('provisional-vietqr'),
           type: 'PROVISIONAL_VIETQR',
-          payload,
+          payload: { ...payload, printedAt: new Date().toISOString() },
         });
       },
       printOfficialReceipt: (payload) => {
         enqueueReplacementOrAppend({
           id: createJobId('official-receipt'),
           type: 'OFFICIAL_RECEIPT',
-          payload,
+          payload: { ...payload, printedAt: new Date().toISOString() },
         });
       },
       printTableQr: (payload) => {

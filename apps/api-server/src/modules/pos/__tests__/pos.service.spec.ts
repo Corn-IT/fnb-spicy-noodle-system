@@ -2263,13 +2263,13 @@ describe('PosService', () => {
     };
 
     // 1. submitPosDraft guards: 404, replay mismatch vs replay hit, stale revision, empty items, happy takeaway
-    posDraft.findUnique.mockResolvedValueOnce(null);
+    posDraft.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     await expect(svc.submitPosDraft('missing', { expectedRevision: 1, idempotencyKey: 'idem-key-0000000000001' }, 1)).rejects.toMatchObject({ status: 404 });
 
-    posDraft.findUnique.mockResolvedValueOnce({ ...draftBase, submittedOrderId: 77, submitIdempotencyKey: 'idem-key-9999999999999' });
+    posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...draftBase, submittedOrderId: 77, submitIdempotencyKey: 'idem-key-9999999999999' });
     await expect(svc.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'idem-key-0000000000001' }, 1)).rejects.toThrow(ConflictException);
 
-    posDraft.findUnique.mockResolvedValueOnce({ ...draftBase, submittedOrderId: 77, submitIdempotencyKey: 'idem-key-0000000000001' });
+    posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...draftBase, submittedOrderId: 77, submitIdempotencyKey: 'idem-key-0000000000001' });
     harness.tx.order.findUnique.mockResolvedValueOnce({
       id: 77,
       orderCode: 'ORD-077',
@@ -2289,13 +2289,13 @@ describe('PosService', () => {
     expect(replay.idempotentReplay).toBe(true);
     expect(replay.order.orderCode).toBe('ORD-077');
 
-    posDraft.findUnique.mockResolvedValueOnce({ ...draftBase, revision: 3 });
+    posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...draftBase, revision: 3 });
     await expect(svc.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'idem-key-0000000000001' }, 1)).rejects.toThrow(ConflictException);
 
-    posDraft.findUnique.mockResolvedValueOnce({ ...draftBase, items: [] });
+    posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...draftBase, items: [] });
     await expect(svc.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'idem-key-0000000000001' }, 1)).rejects.toMatchObject({ status: 400 });
 
-    posDraft.findUnique.mockResolvedValueOnce(draftBase);
+    posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce(draftBase);
     harness.tx.order.create.mockResolvedValueOnce({
       id: 78,
       orderCode: 'ORD-078',

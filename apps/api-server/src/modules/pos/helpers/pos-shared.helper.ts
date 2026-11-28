@@ -72,6 +72,7 @@ export type OrderRow = {
   orderCode: string;
   orderType: string;
   orderSource?: string;
+  openedAt?: Date;
   tableId: number | null;
   takeawayNumber: number | null;
   takeawayLabelFormat?: string | null;
@@ -364,6 +365,7 @@ export function orderDetail(order: OrderRow) {
     totalAmount: order.totalAmount.toNumber(),
     note: order.note ?? null,
     createdAt: (order.createdAt ?? new Date(0)).toISOString(),
+    openedAt: (order.openedAt ?? order.createdAt ?? new Date(0)).toISOString(),
     paidAt: order.paidAt?.toISOString() ?? null,
     tableTransferLogs: Array.isArray(order.tableTransferLogs) ? order.tableTransferLogs : [],
     items: (order.items ?? []).map((item) => ({

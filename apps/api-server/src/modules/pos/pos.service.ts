@@ -62,6 +62,7 @@ import {
   createPosDraftHelper,
   deletePosDraftHelper,
   listPosDraftsHelper,
+  releaseDraftsForOccupiedTable,
   submitPosDraftHelper,
   updatePosDraftHelper,
 } from './helpers/pos-drafts.helper';
@@ -177,6 +178,7 @@ export class PosService {
       });
       if (table) {
         await tx.diningTable.update({ where: { id: table.id }, data: { status: 'OCCUPIED', activeOrderId: order.id } });
+        await releaseDraftsForOccupiedTable(tx, table.id);
       }
       return this.createdOrderResponse(order as OrderRow, table?.name ?? null);
     });

@@ -65,6 +65,7 @@ export interface LiveInvoicePanelProps {
   isDraftPending?: boolean;
   canDiscardDraft?: boolean;
   onDiscardDraft?: () => Promise<boolean>;
+  onClearDraftItems?: () => Promise<boolean>;
   isCancellingOrder?: boolean;
   isDiscountPending?: boolean;
   isReprintPending?: boolean;
@@ -112,6 +113,7 @@ export function LiveInvoicePanel({
   isDraftPending = false,
   canDiscardDraft = false,
   onDiscardDraft,
+  onClearDraftItems,
   isCancellingOrder = false,
   isDiscountPending = false,
   isReprintPending = false,
@@ -329,9 +331,9 @@ export function LiveInvoicePanel({
                 : 'Đổi bàn hoặc chọn Mang về'}
             </Button>
           ) : null}
-          {canDiscardDraft && onDiscardDraft ? (
+          {(canDiscardDraft || canSaveDraft) && onDiscardDraft && onClearDraftItems ? (
             <div className="mb-2">
-              <DraftDiscardButton testId="pos-discard-draft-btn" disabled={false} pending={isDraftPending} onDiscard={onDiscardDraft} />
+              <DraftDiscardButton testId="pos-discard-draft-btn" disabled={false} pending={isDraftPending} canCancel={canDiscardDraft} canClear={canSaveDraft} onDiscard={onDiscardDraft} onClearItems={onClearDraftItems} itemCount={draftItems.length} />
             </div>
           ) : null}
           {canCreate || canSaveDraft ? (

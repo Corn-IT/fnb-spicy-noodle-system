@@ -11,7 +11,7 @@ import { getActiveQrReminderConfig } from '@/lib/qr-voice-announcer';
 import { cn } from '@/utils/cn';
 import { formatElapsedSince } from './elapsed-time';
 import { type ColumnChoice, useGridColumns } from './touch-layout';
-import { PosDraftsPanel } from '../components/pos-drafts-panel';
+import { PosDraftCard, PosDraftsPanel } from '../components/pos-drafts-panel';
 
 type PosTable = PosTableGridResponse['tables'][number];
 
@@ -226,10 +226,13 @@ export function TouchTableBoard({
       : tab === 'tables'
       ? visibleTables.map(renderTableCard)
       : tab === 'takeaway'
-        ? [renderNewTakeawayTile(), renderUntargetedDraftTile(), ...sortedTakeaways.map(renderTakeawayCard)]
+        ? [renderUntargetedDraftTile(), renderNewTakeawayTile(), ...sortedTakeaways.map(renderTakeawayCard)]
         : [
-            renderNewTakeawayTile(),
             renderUntargetedDraftTile(),
+            ...drafts.map((draft) => (
+              <PosDraftCard key={draft.id} draft={draft} active={activeDraftId === draft.id} disabled={isDraftPending} onResume={onResumeDraft} />
+            )),
+            renderNewTakeawayTile(),
             ...sortedTakeaways.map(renderTakeawayCard),
             ...visibleTables.map(renderTableCard),
           ];

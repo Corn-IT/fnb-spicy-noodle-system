@@ -11,6 +11,7 @@ import * as React from 'react';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { getThermalSlipRootStyle, resolveThermalFontSizePt } from './print-template.util';
 import { STATION_META, StationLogo, type StationLogoType } from './station-logos';
+import { formatPrintTime } from './print-time.util';
 
 export interface KitchenSplitSlipProps {
   orderCode: string;
@@ -80,16 +81,7 @@ export function KitchenSplitSlip({
     return (tableLabel || 'BÀN 01').toUpperCase();
   }, [orderType, tableLabel, takeawayNumber, takeawayLabelFormat]);
 
-  const formattedTime =
-    printedAt ||
-    new Intl.DateTimeFormat('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).format(new Date());
+  const formattedTime = formatPrintTime(printedAt || new Date().toISOString());
 
   return (
     <>
@@ -156,29 +148,24 @@ export function KitchenSplitSlip({
             {/* Table / Takeaway & Order Metadata */}
             <div className="mt-1 space-y-0.5 border-b border-dashed border-black pb-1">
               <div
-                data-print-kind="pair"
-                data-print-scale="1.15"
+                data-print-kind="text"
+                data-print-scale="1.25"
+                data-print-align="center"
                 data-print-bold
-                className="flex items-baseline justify-between gap-2"
+                className="text-center"
               >
                 <span className="font-extrabold" style={{ fontSize: '1.25em' }}>
                   {resolvedTableDisplay}
                 </span>
-                {tpl.blocks.orderCode ? (
-                  <span className="font-semibold" style={{ fontSize: '0.85em' }}>
-                    Mã Đơn: {orderCode}
-                  </span>
-                ) : (
-                  <span />
-                )}
               </div>
+              {tpl.blocks.orderCode ? <div data-print-kind="text" data-print-scale="0.85">Mã Đơn: {orderCode}</div> : null}
               <div
                 data-print-kind="pair"
                 data-print-scale="0.85"
                 className="flex items-center justify-between gap-2"
                 style={{ fontSize: '0.85em' }}
               >
-                {tpl.blocks.time ? <span>Thời gian: {formattedTime}</span> : <span />}
+                {tpl.blocks.time ? <span>{formattedTime}</span> : <span />}
                 <span className="font-bold">{`Lượt ${ticket.batchNo}`}</span>
               </div>
 
