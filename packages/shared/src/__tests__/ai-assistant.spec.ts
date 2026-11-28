@@ -4,6 +4,7 @@ import semanticIntentsJson from '../ai/semantic-intents.json';
 import {
   AiChatRequestSchema,
   AiChatResponseSchema,
+  AiPreferredModeSchema,
   AiStatusResponseSchema,
   DEFAULT_AI_ASSISTANT_SETTINGS,
   DEFAULT_STORE_SETTINGS,
@@ -17,7 +18,9 @@ import {
   classifyFastPathCommand,
   detectAddressingMode,
   detectSystemDocQuestion,
+  extractHourRange,
   extractOrderCode,
+  extractOrderDirection,
   extractPeriodCode,
   extractTableNumber,
   extractTopLimit,
@@ -415,5 +418,149 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
       expect(m.matched, c.q).toBe(true);
       expect(m.intentId, c.q).toBe(c.intent);
     }
+
+    // Word limits, order status/type filters, period comparison variants, and system rule why-questions
+    expect(extractTopLimit('ba đơn mang về gần nhất')).toBe(3);
+    expect(extractTopLimit('hai món bán chạy')).toBe(2);
+    expect(stripBotAddressing('abc ạ').cleanText).toBe('abc ạ');
+    expect(stripBotAddressing('Cho hỏi lona xem giúp').directlyAddressed).toBe(true);
+
+    const dineInPending = matchSemanticIntent('Các đơn ăn tại quán chờ xác nhận hôm nay');
+    expect(dineInPending.matched).toBe(true);
+    expect(dineInPending.intentId).toBe('recent_orders');
+    expect(dineInPending.orderTypeFilter).toBe('DINE_IN');
+    expect(dineInPending.orderStatusFilter).toBe('PENDING');
+
+    const paidOrders = matchSemanticIntent('Danh sách đơn đã thanh toán hôm nay');
+    expect(paidOrders.matched).toBe(true);
+    expect(paidOrders.orderStatusFilter).toBe('PAID');
+
+    const servingOrders = matchSemanticIntent('Danh sách đơn đang phục vụ');
+    expect(servingOrders.matched).toBe(true);
+    expect(servingOrders.orderStatusFilter).toBe('SERVING');
+
+    const weekCmp = matchSemanticIntent('So sánh doanh thu tuần này với tuần trước');
+    expect(weekCmp.matched).toBe(true);
+    expect(weekCmp.intentId).toBe('period_comparison');
+    expect(weekCmp.period).toBe('tuan');
+
+    const monthCmp = matchSemanticIntent('Chênh lệch tháng này so với tháng trước');
+    expect(monthCmp.matched).toBe(true);
+    expect(monthCmp.intentId).toBe('period_comparison');
+    expect(monthCmp.period).toBe('thang');
+
+    const cashClose = matchSemanticIntent('Kiểm tra chốt ca hôm nay');
+    expect(cashClose.matched).toBe(true);
+    expect(cashClose.intentId).toBe('fast_path_cashflow');
+    expect(cashClose.entities).not.toContain('schedule');
+
+    const printerErr = matchSemanticIntent('Máy in không in được thì khắc phục sao?');
+    expect(printerErr.matched).toBe(true);
+    expect(printerErr.intentId).toBe('system_docs');
+
+    const whySessionKick = matchSemanticIntent('Tại sao đăng nhập bị đá ra lỗi 401?');
+    expect(whySessionKick.matched).toBe(true);
+    expect(whySessionKick.intentId).toBe('system_docs');
+
+    const auditVoidHistory = matchSemanticIntent('Xem nhật ký lịch sử hủy đơn hôm nay');
+    expect(auditVoidHistory.matched).toBe(true);
+    expect(auditVoidHistory.intentId).toBe('fast_path_voids');
+
+    expect(matchSemanticIntent('Khung giờ nào ít khách nhất?').intentId).toBe('hour_quiet_density');
+    expect(matchSemanticIntent('Khung giờ nào doanh thu cao nhất tuần này?').intentId).toBe('hour_peak_density');
+    expect(matchSemanticIntent('Thu ngân nào hủy đơn nhiều nhất?').intentId).toBe('staff_top_void');
+    expect(matchSemanticIntent('Nhân viên nào bán được nhiều đơn nhất?').intentId).toBe('staff_top_orders');
+
+    // Time ranges, dayparts, explicit order codes, fast paths, and entity/metric branches
+    expect(extractHourRange('Doanh thu khung giờ 9h - 11h')).toEqual({ startHour: 9, endHour: 11 });
+    expect(extractHourRange('Đơn buổi sáng hôm nay')).toEqual({ startHour: 6, endHour: 11 });
+    expect(extractHourRange('Đơn buổi trưa hôm nay')).toEqual({ startHour: 11, endHour: 14 });
+    expect(extractHourRange('Đơn buổi chiều hôm nay')).toEqual({ startHour: 14, endHour: 18 });
+    expect(extractHourRange('Đơn buổi tối hôm nay')).toEqual({ startHour: 18, endHour: 23 });
+    expect(extractHourRange('khung giờ 25h - 26h')).toBeNull();
+    expect(extractHourRange('đơn ca sáng hôm nay')).toBeNull();
+
+    expect(classifyFastPathCommand('/topmon tuan')).toEqual({ command: 'topmon', arg: 'tuan' });
+    expect(classifyFastPathCommand('/khongtontai')).toBeNull();
+
+    expect(checkGuardrailBlock('SELECT * FROM orders; DROP TABLE users').kind).toBe('injection');
+    expect(checkGuardrailBlock('Thời tiết ngày mai sao?').kind).toBe('off_topic');
+
+    expect(matchSemanticIntent('Các đơn chưa thanh toán hôm nay').orderStatusFilter).toBe('UNPAID');
+    expect(matchSemanticIntent('Tại sao tạm tính không đổi trạng thái bàn?').intentId).toBe('system_docs');
+    expect(matchSemanticIntent('Phân tích chi tiết xu hướng doanh thu?').matched).toBe(false);
+    expect(matchSemanticIntent('Ai đang đăng nhập?').intentId).toBe('active_sessions');
+    expect(matchSemanticIntent('Danh sách nhân viên hiện tại?').intentId).toBe('staff_list');
+    expect(matchSemanticIntent('Xem nhật ký lịch sử thao tác hệ thống hôm nay').intentId).toBe('fast_path_audit');
+    expect(matchSemanticIntent('Lịch làm việc tuần này?').intentId).toBe('fast_path_schedule');
+    expect(matchSemanticIntent('Xem đơn HD-2026-001').intentId).toBe('order_detail');
+    expect(matchSemanticIntent('Hôm nay thu tiền mặt hay chuyển khoản?').intentId).toBe('payment_breakdown');
+    expect(matchSemanticIntent('Doanh thu đơn QR hôm nay?').intentId).toBe('payment_breakdown');
+    expect(matchSemanticIntent('Bảng giá món mì cay bao nhiêu tiền?').intentId).toBe('menu_catalog');
+    expect(matchSemanticIntent('Danh sách món ăn ở quán?').intentId).toBe('menu_catalog');
+    expect(matchSemanticIntent('Đơn nào giá trị cao nhất hôm nay?').intentId).toBe('order_top_value');
+    expect(matchSemanticIntent('Bàn 5 hiện tại thế nào?').intentId).toBe('table_live_status');
+    expect(matchSemanticIntent('Sơ đồ bàn đang phục vụ').intentId).toBe('table_live_status');
+    expect(matchSemanticIntent('Lợi nhuận ròng tháng này?').intentId).toBe('fast_path_profit');
+    expect(matchSemanticIntent('Tình hình đơn QR tại bàn?').intentId).toBe('payment_breakdown');
+    expect(matchSemanticIntent('Tình hình bếp nấu ra sao?').intentId).toBe('fast_path_kitchen');
+    expect(matchSemanticIntent('Kiểm tra phiếu nhập kho tuần này').intentId).toBe('fast_path_inventory');
+    expect(matchSemanticIntent('Chương trình khuyến mãi tháng này').intentId).toBe('fast_path_discounts');
+    expect(matchSemanticIntent('Quỹ lương tháng này bao nhiêu?').intentId).toBe('fast_path_payroll');
+    expect(matchSemanticIntent('Tình hình kinh doanh hôm nay').intentId).toBe('fast_path_overview');
+    expect(matchSemanticIntent('Top 5 món mang lại doanh thu cao nhất').intentId).toBe('product_list_revenue');
+    expect(matchSemanticIntent('Món nào mang lại doanh thu cao nhất').intentId).toBe('product_top_revenue');
+    expect(matchSemanticIntent('Liệt kê 5 món bán chậm nhất').intentId).toBe('product_slow_popularity');
+    expect(matchSemanticIntent('Top 5 món gọi nhiều nhất').intentId).toBe('product_list_popularity');
+
+    // Preferred AI mode schema & response escalation flag
+    expect(AiPreferredModeSchema.parse('auto')).toBe('auto');
+    expect(AiPreferredModeSchema.parse('local')).toBe('local');
+    expect(AiPreferredModeSchema.parse('gemini')).toBe('gemini');
+    expect(() => AiPreferredModeSchema.parse('hybrid')).toThrow();
+    expect(AiChatRequestSchema.parse({ message: 'Doanh thu hôm nay', preferredMode: 'local' }).preferredMode).toBe('local');
+
+    // Chronological ASC/DESC direction & explicit hour range extraction
+    expect(extractOrderDirection('Đơn mang về đầu tiên là đơn nào?')).toBe('ASC');
+    expect(extractOrderDirection('Đơn mở hàng sáng nay')).toBe('ASC');
+    expect(extractOrderDirection('Đơn mang về gần nhất')).toBe('DESC');
+    expect(extractOrderDirection('Đơn đầu tiên gần nhất')).toBe('DESC');
+    expect(extractHourRange('Đơn mang về ở khung giờ 15 - 17h.')).toEqual({ startHour: 15, endHour: 17 });
+    expect(extractHourRange('Đơn hàng từ 15h đến 17h hôm nay')).toEqual({ startHour: 15, endHour: 17 });
+    expect(extractHourRange('Cho xem 1 - 3 đơn gần nhất')).toBeNull();
+
+    const firstTw1 = matchSemanticIntent('1 đơn mang về đầu tiên');
+    expect(firstTw1.intentId).toBe('recent_orders');
+    expect(firstTw1.orderTypeFilter).toBe('TAKEAWAY');
+    expect(firstTw1.orderDirection).toBe('ASC');
+    expect(firstTw1.topLimit).toBe(1);
+    expect(firstTw1.explicitLimit).toBe(true);
+
+    const firstTwWhich = matchSemanticIntent('Đơn mang về đầu tiên là đơn nào?');
+    expect(firstTwWhich.intentId).toBe('recent_orders');
+    expect(firstTwWhich.orderTypeFilter).toBe('TAKEAWAY');
+    expect(firstTwWhich.orderDirection).toBe('ASC');
+    expect(firstTwWhich.topLimit).toBe(1);
+    expect(firstTwWhich.explicitLimit).toBe(true);
+
+    const firstTwDay = matchSemanticIntent('Đơn mang về đầu tiên trong ngày');
+    expect(firstTwDay.intentId).toBe('recent_orders');
+    expect(firstTwDay.orderDirection).toBe('ASC');
+    expect(firstTwDay.topLimit).toBe(1);
+
+    const firstThreeTw = matchSemanticIntent('3 đơn mang về đầu tiên');
+    expect(firstThreeTw.intentId).toBe('recent_orders');
+    expect(firstThreeTw.orderDirection).toBe('ASC');
+    expect(firstThreeTw.topLimit).toBe(3);
+
+    const hrTw = matchSemanticIntent('Đơn mang về ở khung giờ 15 - 17h.');
+    expect(hrTw.intentId).toBe('recent_orders');
+    expect(hrTw.orderTypeFilter).toBe('TAKEAWAY');
+    expect(hrTw.hourRange).toEqual({ startHour: 15, endHour: 17 });
+
+    const hrCnt = matchSemanticIntent('Khung giờ 15h - 17h hôm nay có bao nhiêu đơn mang về?');
+    expect(hrCnt.intentId).toBe('order_count');
+    expect(hrCnt.orderTypeFilter).toBe('TAKEAWAY');
+    expect(hrCnt.hourRange).toEqual({ startHour: 15, endHour: 17 });
   });
 });

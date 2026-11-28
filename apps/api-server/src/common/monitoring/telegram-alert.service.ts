@@ -116,6 +116,13 @@ function toMb(bytes: number): number {
   return Number((bytes / (1024 * 1024)).toFixed(2));
 }
 
+function scrubFatalSecrets(raw: string): string {
+  return raw
+    .replace(/bot\d{5,}:[A-Za-z0-9_-]{10,}/gi, 'bot***')
+    .replace(/(postgresql:\/\/[^:\s/]+:)[^@\s]+(@)/gi, '$1***$2')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer ***');
+}
+
 export interface ContainerResourceStats {
   ramLabel: string;
   ramUsedMb: number;
@@ -330,6 +337,7 @@ export class TelegramAlertService {
   private windowSlowCount = 0;
   private window5xxCount = 0;
   private lastCpuSample: ProcCpuSample | null = null;
+  private isReportingFatal = false;
   private forceEnabledInTest = false;
   private fetchFn: MonitoringFetchFn = globalThis.fetch;
 
@@ -444,6 +452,87 @@ export class TelegramAlertService {
     });
 
     void this.dispatchTelegramMessage(config, message);
+  }
+
+  /** Sends a single startup/restart notification after app.listen() completes (0% idle overhead). */
+  async reportApiStarted(port?: number | string): Promise<void> {
+    const config = readMonitoringConfig();
+    if (!this.isAlertDispatchEnabled(config)) {
+      return;
+    }
+
+    const mem = process.memoryUsage();
+    const { stats: vpsStats, nextCpuSample } = readVpsHostStats({ prevCpuSample: this.lastCpuSample });
+    if (nextCpuSample) {
+      this.lastCpuSample = nextCpuSample;
+    }
+    const portSuffix = port !== undefined && String(port).trim() ? ` (cổng <code>${escapeTelegramHtml(String(port).trim())}</code>)` : '';
+    const text = [
+      `🟢 <b>[${escapeTelegramHtml(config.projectName)}] API SERVER ĐÃ SẴN SÀNG</b>`,
+      '────────────────',
+      `• Môi trường: ${escapeTelegramHtml(config.envLabel)} (<code>${escapeTelegramHtml(config.sourceName)}</code>)`,
+      `• Container: <code>${escapeTelegramHtml(this.hostId)}</code>`,
+      `• Trạng thái: Khởi động / tái khởi động hoàn tất${portSuffix}`,
+      `• API RSS / Heap: ${toMb(mem.rss).toFixed(1)} / ${toMb(mem.heapUsed).toFixed(1)} MB`,
+      `• VPS RAM: ${vpsStats.ramUsedMb.toFixed(0)} / ${vpsStats.ramTotalMb.toFixed(0)} MB (${vpsStats.ramPercent}%)`,
+      `• Lúc: ${formatVnTimestamp()}`,
+    ].join('\n');
+
+    await this.dispatchTelegramMessage(config, text);
+  }
+
+  /** Reports uncaughtException / unhandledRejection immediately with recursion guard & secret scrubbing. */
+  async reportFatalProcessError(
+    kind: 'uncaughtException' | 'unhandledRejection',
+    error: unknown,
+  ): Promise<void> {
+    if (this.isReportingFatal) {
+      return;
+    }
+    this.isReportingFatal = true;
+    try {
+      const config = readMonitoringConfig();
+      if (!this.isAlertDispatchEnabled(config)) {
+        return;
+      }
+
+      const rawSummary =
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : typeof error === 'string'
+            ? error
+            : 'Lỗi tiến trình Node.js không xác định';
+      const safeSummary = escapeTelegramHtml(
+        sanitizeSingleLine(scrubFatalSecrets(redactSensitiveUrl(rawSummary)), 220),
+      );
+      const rawStack =
+        error instanceof Error && error.stack
+          ? error.stack.split('\n').slice(1, 3).join(' | ')
+          : '';
+      const safeStack = rawStack
+        ? escapeTelegramHtml(sanitizeSingleLine(scrubFatalSecrets(redactSensitiveUrl(rawStack)), 220))
+        : null;
+
+      const mem = process.memoryUsage();
+      const lines = [
+        `🚨 <b>[${escapeTelegramHtml(config.projectName)}] LỖI NGHIÊM TRỌNG TIẾN TRÌNH API</b>`,
+        '────────────────',
+        `• Môi trường: ${escapeTelegramHtml(config.envLabel)} (<code>${escapeTelegramHtml(config.sourceName)}</code>)`,
+        `• Container: <code>${escapeTelegramHtml(this.hostId)}</code>`,
+        `• Sự kiện: <code>${escapeTelegramHtml(kind)}</code>`,
+        `• Chi tiết: <b>${safeSummary}</b>`,
+        ...(safeStack ? [`• Stack: <code>${safeStack}</code>`] : []),
+        `• API RSS / Heap: ${toMb(mem.rss).toFixed(1)} / ${toMb(mem.heapUsed).toFixed(1)} MB`,
+        `• Lúc: ${formatVnTimestamp()}`,
+      ];
+
+      await Promise.race([
+        this.dispatchTelegramMessage(config, lines.join('\n')),
+        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+      ]);
+    } finally {
+      this.isReportingFatal = false;
+    }
   }
 
   getMetricsSnapshot(resetWindow = false): InternalMetricsSnapshot {
@@ -600,4 +689,40 @@ export class TelegramAlertService {
       this.logger.warn(`Telegram alert dispatch failed: ${msg}`);
     }
   }
+}
+
+/** Attaches zero-overhead process-level uncaughtException & unhandledRejection Telegram reporters. */
+export function registerProcessFatalHandlers(
+  telegramAlert: Pick<TelegramAlertService, 'reportFatalProcessError'>,
+  options?: {
+    onExit?: (code: number) => void;
+    targetProcess?: Pick<NodeJS.Process, 'on'>;
+  },
+): {
+  handleUncaughtException: (err: unknown) => Promise<void>;
+  handleUnhandledRejection: (reason: unknown) => Promise<void>;
+} {
+  const onExit = options?.onExit ?? ((code: number) => process.exit(code));
+  const target = options?.targetProcess ?? process;
+
+  const handleUncaughtException = async (err: unknown): Promise<void> => {
+    try {
+      await telegramAlert.reportFatalProcessError('uncaughtException', err);
+    } finally {
+      onExit(1);
+    }
+  };
+
+  const handleUnhandledRejection = async (reason: unknown): Promise<void> => {
+    await telegramAlert.reportFatalProcessError('unhandledRejection', reason);
+  };
+
+  target.on('uncaughtException', (err: unknown) => {
+    void handleUncaughtException(err);
+  });
+  target.on('unhandledRejection', (reason: unknown) => {
+    void handleUnhandledRejection(reason);
+  });
+
+  return { handleUncaughtException, handleUnhandledRejection };
 }

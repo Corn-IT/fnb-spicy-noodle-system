@@ -8,6 +8,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib-telegram.sh"
 
 COOLDOWN_SEC="${FNB_DOCKER_ALERT_COOLDOWN_SEC:-300}"
+DEPLOY_FLAG_FILE="${FNB_DEPLOY_FLAG_FILE:-/run/fnb-monitor/deploying}"
+
+is_deploy_suppressed() {
+  [[ -f "${DEPLOY_FLAG_FILE}" ]] || return 1
+  if find "${DEPLOY_FLAG_FILE}" -mmin -10 2>/dev/null | grep -q .; then
+    return 0
+  fi
+  rm -f "${DEPLOY_FLAG_FILE}" || true
+  return 1
+}
 
 handle_event() {
   local line="$1"
@@ -27,9 +37,23 @@ handle_event() {
       ;;
     die)
       if [[ "${exit_code}" == "0" ]]; then
-        return 0
+        case "${name}" in
+          fnb-pos-api-server*|fnb-pos-postgres*)
+            if is_deploy_suppressed; then
+              return 0
+            fi
+            issue_label="⚠️ Container dịch vụ trọng yếu dừng đột ngột (exitCode=0 ngoài khung deploy)"
+            ;;
+          *)
+            return 0
+            ;;
+        esac
+      else
+        if is_deploy_suppressed; then
+          return 0
+        fi
+        issue_label="💀 Container dừng đột ngột (exitCode=${exit_code:-unknown})"
       fi
-      issue_label="💀 Container dừng đột ngột (exitCode=${exit_code:-unknown})"
       ;;
     health_status:*)
       if [[ "${action}" == "health_status: unhealthy" || "${health_status}" == "unhealthy" ]]; then

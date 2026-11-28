@@ -16,6 +16,7 @@ import {
   readContainerResourceStats,
   readMonitoringConfig,
   readVpsHostStats,
+  registerProcessFatalHandlers,
   sanitizeSingleLine,
   TelegramAlertService,
 } from '../telegram-alert.service';
@@ -586,5 +587,46 @@ describe('MonitoringModule & TelegramAlertService', () => {
       windowSlowCount: 0,
       window5xxCount: 0,
     });
+  });
+
+  it('dispatches startup and scrubbed fatal crash Telegram alerts via event hooks', async () => {
+    process.env.FNB_TELEGRAM_BOT_TOKEN = '123456:fake-tg-token';
+    process.env.FNB_TELEGRAM_CHAT_ID = '-100999';
+    const service = new TelegramAlertService();
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    service.configureForTests({ fetchFn: fetchMock, forceEnabled: true });
+
+    await service.reportApiStarted(3001);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const startPayload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { text: string };
+    expect(startPayload.text).toContain('API SERVER ĐÃ SẴN SÀNG');
+    expect(startPayload.text).toContain('3001');
+
+    const listeners: Record<string, Array<(arg: unknown) => void>> = {};
+    const exitSpy = vi.fn();
+    const { handleUncaughtException, handleUnhandledRejection } = registerProcessFatalHandlers(service, {
+      onExit: exitSpy,
+      targetProcess: {
+        on: ((event: string, listener: (arg: unknown) => void) => {
+          listeners[event] ??= [];
+          listeners[event]!.push(listener);
+        }) as never,
+      },
+    });
+
+    await handleUnhandledRejection(
+      new Error('DB crash postgresql://fnb:secretpw@db:5432/pos bot123456:ABCDEF_SECRET_TOKEN'),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const fatalPayload = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { text: string };
+    expect(fatalPayload.text).toContain('LỖI NGHIÊM TRỌNG');
+    expect(fatalPayload.text).toContain('unhandledRejection');
+    expect(fatalPayload.text).not.toContain('secretpw');
+    expect(fatalPayload.text).not.toContain('ABCDEF_SECRET_TOKEN');
+
+    await handleUncaughtException('boom string');
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(listeners.uncaughtException?.length).toBe(1);
+    expect(listeners.unhandledRejection?.length).toBe(1);
   });
 });

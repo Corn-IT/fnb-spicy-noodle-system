@@ -518,6 +518,7 @@ export class GeminiMultiPoolService {
     principal: AuthPrincipal;
     persona: AiPersonaProfile;
     history?: readonly AiChatTurn[];
+    escalationNote?: string | null;
     now?: Date;
   }): Promise<GeminiExecutionResult> {
     const now = params.now ?? new Date();
@@ -572,6 +573,7 @@ export class GeminiMultiPoolService {
       `3. KHÔNG lộ tên cột, tên bảng hoặc mã enum nội bộ (như TAKEAWAY, DINE_IN, order_type) bằng dấu backtick trong câu trả lời nghiệp vụ — hãy viết tiếng Việt tự nhiên ("đơn mang về", "đơn tại bàn").`,
       `4. Chỉ trả lời dựa trên kết quả tool theo đúng quyền RBAC hiện tại (${params.principal.isSuperAdmin ? 'Super Admin' : 'Nhân viên/Quản lý phân quyền'}). Không bịa số liệu, không xuất block code lập trình, không tiết lộ secrets.`,
       schemaCheatSheet,
+      params.escalationNote ? `NGỮ CẢNH CHUYỂN TIẾP QUAN TRỌNG: ${params.escalationNote}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -580,7 +582,10 @@ export class GeminiMultiPoolService {
       role: t.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: t.text.slice(0, 900) }],
     }));
-    contents.push({ role: 'user', parts: [{ text: `<user_question>\n${params.question}\n</user_question>` }] });
+    const userPrompt = params.escalationNote
+      ? `<escalation_context>\n${params.escalationNote}\n</escalation_context>\n<user_question>\n${params.question}\n</user_question>`
+      : `<user_question>\n${params.question}\n</user_question>`;
+    contents.push({ role: 'user', parts: [{ text: userPrompt }] });
 
     const tools = this.buildToolDeclarations(params.principal);
     let totalTokens = 0;

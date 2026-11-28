@@ -116,7 +116,8 @@
         "hoa don", "don hang", "don mang ve", "don tai ban", "don tai quan",
         "bao nhieu don", "may don", "so don", "tong don", "tong so don",
         "cac don", "nhung don", "mot don", "1 don", "2 don", "3 don", "5 don", "10 don",
-        "ma don", "don nao", "don gan nhat", "don moi nhat", "don vua roi", "don cuoi cung", "don ca dem",
+        "ma don", "don nao", "don gan nhat", "don moi nhat", "don vua roi", "don cuoi cung", "don sau cung",
+        "don dau tien", "don som nhat", "don mo hang", "don ca dem",
         "don qr", "don khach quet qr", "khach quet qr", "khach tu dat",
         "chua thanh toan", "don chua thanh toan", "don dang phuc vu",
         "don cho xac nhan", "don cho duyet", "chi tiet don", "chi tiet hoa don",
@@ -238,7 +239,7 @@
     ],
     "recent_list": [
       "gan nhat", "moi nhat", "vua tao", "vua len", "vua thanh toan", "vua roi",
-      "cuoi cung", "sau cung", "moi tao"
+      "cuoi cung", "sau cung", "moi tao", "dau tien", "som nhat", "mo hang", "dau ngay"
     ],
     "count_query": [
       "bao nhieu", "co may", "may don", "may mon", "may ban",

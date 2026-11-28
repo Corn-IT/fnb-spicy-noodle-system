@@ -6,6 +6,11 @@ import {
   type SemanticMetricKey,
 } from './semantic-intents';
 
+export interface AiHourRange {
+  readonly startHour: number;
+  readonly endHour: number;
+}
+
 export interface SemanticMatchResult {
   readonly matched: boolean;
   readonly intentId: SemanticIntentId | null;
@@ -25,6 +30,8 @@ export interface SemanticMatchResult {
   readonly guardId: string | null;
   readonly topLimit: number;
   readonly explicitLimit: boolean;
+  readonly orderDirection: 'ASC' | 'DESC';
+  readonly hourRange: AiHourRange | null;
   readonly orderTypeFilter: 'TAKEAWAY' | 'DINE_IN' | null;
   readonly orderStatusFilter?: 'PAID' | 'SERVING' | 'PENDING' | 'UNPAID' | null;
   readonly orderCode: string | null;
@@ -193,6 +200,50 @@ const VI_SMALL_NUMBERS: Readonly<Record<string, number>> = {
   muoi: 10,
 };
 
+/** Extracts chronological order direction (`ASC` for first/earliest, otherwise `DESC`). */
+export function extractOrderDirection(inputText: string): 'ASC' | 'DESC' {
+  const normText = stripVietnamese(inputText);
+  if (
+    hasPhrase(normText, ['dau tien', 'som nhat', 'mo hang', 'dau ngay', 'tu dau ngay']) &&
+    !hasPhrase(normText, ['gan nhat', 'moi nhat', 'vua roi', 'cuoi cung', 'sau cung'])
+  ) {
+    return 'ASC';
+  }
+  return 'DESC';
+}
+
+/** Extracts an explicit VN time-of-day hour range (`15 - 17h`, `từ 15h đến 17h`, `buổi chiều`). */
+export function extractHourRange(inputText: string): AiHourRange | null {
+  const normText = stripVietnamese(inputText);
+
+  const explicitHourRe =
+    /(?:(?:khung\s+gio|tu\s+luc|gio)\s+)?\b(\d{1,2})\s*(?::\d{2}|h(?:\d{2})?)\s*(?:-|den|toi)\s*(\d{1,2})\s*(?::\d{2}|h(?:\d{2})?)?\b|\b(\d{1,2})\s*(?:-|den|toi)\s*(\d{1,2})\s*(?::\d{2}|h(?:\d{2})?)\b|(?:khung\s+gio|tu\s+luc|khoang\s+gio)\s+(\d{1,2})\s*(?:-|den|toi)\s*(\d{1,2})\b/;
+  const match = normText.match(explicitHourRe);
+  if (match) {
+    const startRaw = Number(match[1] ?? match[3] ?? match[5]);
+    const endRaw = Number(match[2] ?? match[4] ?? match[6]);
+    if (
+      Number.isInteger(startRaw) &&
+      Number.isInteger(endRaw) &&
+      startRaw >= 0 &&
+      startRaw <= 23 &&
+      endRaw >= 1 &&
+      endRaw <= 24 &&
+      startRaw < endRaw
+    ) {
+      return { startHour: startRaw, endHour: endRaw };
+    }
+  }
+
+  if (!hasPhrase(normText, ['ca sang', 'ca trua', 'ca chieu', 'ca toi', 'ca dem'])) {
+    if (hasPhrase(normText, ['buoi sang'])) return { startHour: 6, endHour: 11 };
+    if (hasPhrase(normText, ['buoi trua'])) return { startHour: 11, endHour: 14 };
+    if (hasPhrase(normText, ['buoi chieu'])) return { startHour: 14, endHour: 18 };
+    if (hasPhrase(normText, ['buoi toi'])) return { startHour: 18, endHour: 23 };
+  }
+  return null;
+}
+
 /** Extracts explicit ranking/item size and flags whether caller specified a count explicitly. */
 export function extractLimitWithFlag(
   inputText: string,
@@ -217,7 +268,7 @@ export function extractLimitWithFlag(
       return { topLimit: mapped, explicitLimit: true };
     }
   }
-  if (hasPhrase(normText, ['don vua roi', 'don cuoi cung', 'don sau cung'])) {
+  if (hasPhrase(normText, ['don vua roi', 'don cuoi cung', 'don sau cung', 'dau tien', 'som nhat', 'mo hang'])) {
     return { topLimit: 1, explicitLimit: true };
   }
   return { topLimit: fallback, explicitLimit: false };
@@ -389,6 +440,8 @@ function buildMatchResult(
     explicitPeriod: boolean;
     topLimit: number;
     explicitLimit: boolean;
+    orderDirection: 'ASC' | 'DESC';
+    hourRange: AiHourRange | null;
     orderTypeFilter: 'TAKEAWAY' | 'DINE_IN' | null;
     orderStatusFilter?: 'PAID' | 'SERVING' | 'PENDING' | 'UNPAID' | null;
     orderCode: string | null;
@@ -417,6 +470,8 @@ function buildMatchResult(
     guardId: null,
     topLimit: ctx.topLimit,
     explicitLimit: ctx.explicitLimit,
+    orderDirection: ctx.orderDirection,
+    hourRange: ctx.hourRange,
     orderTypeFilter: ctx.orderTypeFilter,
     orderStatusFilter: ctx.orderStatusFilter ?? null,
     orderCode: ctx.orderCode,
@@ -442,6 +497,8 @@ export function matchSemanticIntent(
   const entities = detectEntities(rawLower, normClean);
   const metrics = detectMetrics(normClean);
   const { topLimit, explicitLimit } = extractLimitWithFlag(normClean, 5);
+  const orderDirection = extractOrderDirection(normClean);
+  const hourRange = extractHourRange(normClean);
   const orderTypeFilter = extractOrderTypeFilter(normClean);
   const orderStatusFilter = extractOrderStatusFilter(normClean);
   const orderCode = extractOrderCode(cleanText);
@@ -457,6 +514,8 @@ export function matchSemanticIntent(
     explicitPeriod,
     topLimit,
     explicitLimit,
+    orderDirection,
+    hourRange,
     orderTypeFilter,
     orderStatusFilter,
     orderCode,
@@ -571,6 +630,8 @@ export function matchSemanticIntent(
         guardId: guard.id,
         topLimit,
         explicitLimit,
+        orderDirection,
+        hourRange,
         orderTypeFilter,
         orderStatusFilter,
         orderCode,
@@ -630,7 +691,7 @@ export function matchSemanticIntent(
     }
   }
 
-  if (hasEntity('hour')) {
+  if (hasEntity('hour') && !hourRange) {
     if (hasMetric('density_low') || hasPhrase(normClean, ['it khach nhat', 'vang nhat'])) {
       return buildMatchResult('hour_quiet_density', 'local_semantic', { ...baseCtx, confidence: 0.92 });
     }
@@ -785,8 +846,24 @@ export function matchSemanticIntent(
     }
     if (
       hasMetric('recent_list') ||
+      orderDirection === 'ASC' ||
+      hourRange !== null ||
       orderStatusFilter !== null ||
-      hasPhrase(normClean, ['cac don', 'nhung don', 'don nao', 'liet ke don', 'danh sach don', 'xem don', 'don vua roi', 'don cuoi cung', 'don ca dem'])
+      hasPhrase(normClean, [
+        'cac don',
+        'nhung don',
+        'don nao',
+        'liet ke don',
+        'danh sach don',
+        'xem don',
+        'don vua roi',
+        'don cuoi cung',
+        'don sau cung',
+        'don dau tien',
+        'don som nhat',
+        'don mo hang',
+        'don ca dem',
+      ])
     ) {
       return buildMatchResult('recent_orders', 'local_semantic', { ...baseCtx, confidence: 0.94 });
     }
@@ -877,6 +954,8 @@ export function matchSemanticIntent(
     guardId: null,
     topLimit,
     explicitLimit,
+    orderDirection,
+    hourRange,
     orderTypeFilter,
     orderStatusFilter,
     orderCode,
