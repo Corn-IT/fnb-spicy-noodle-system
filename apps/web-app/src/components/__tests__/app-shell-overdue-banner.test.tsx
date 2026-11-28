@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AppShell,
   resetAppShellOrderAlertDedupForTesting,
+  shouldEmitDeduplicatedOrderAlert,
 } from '@/components/layout/app-shell';
 import { useToastStore } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
@@ -495,5 +496,67 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('network-offline-banner')).not.toBeInTheDocument();
     });
+  });
+
+  it('shows socket disconnect banner, handles qr:auto_cancelled toast on non-POS routes, and prunes dedup cache > 100 entries', async () => {
+    activeMockSocket = new FakeShellSocket();
+    vi.spyOn(qrVoiceAnnouncer, 'enqueueQrVoiceAlert').mockResolvedValue(undefined);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ tables: [], takeaways: [] });
+
+    render(
+      <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/invoices']} future={routerFutureFlags}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/invoices" element={<div data-testid="mock-inv">Invoices</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    expect(await screen.findByTestId('mock-inv')).toBeInTheDocument();
+
+    act(() => {
+      activeMockSocket!.connected = false;
+      activeMockSocket!.emitFromServer('disconnect', 'transport close');
+    });
+    expect(await screen.findByTestId('network-offline-banner')).toHaveTextContent('Kết nối thời gian thực đang gián đoạn');
+
+    act(() => {
+      activeMockSocket!.connected = true;
+      activeMockSocket!.emitFromServer('connect', undefined);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('network-offline-banner')).not.toBeInTheDocument();
+    });
+
+    act(() => {
+      activeMockSocket!.emitFromServer(SocketEvents.ORDER_QR_AUTO_CANCELLED, {
+        orderId: 91,
+        orderCode: 'HD-091',
+        tableId: 4,
+        tableLabel: 'Bàn 04',
+        kind: 'NEW',
+        cancelledItemCount: 2,
+        autoCancelMinutes: 15,
+        cancelledAt: new Date().toISOString(),
+        reason: 'Quá 15 phút chưa xác nhận',
+      });
+    });
+    await waitFor(() => {
+      expect(useToastStore.getState().toasts.some((t) => `${t.title} ${t.description ?? ''}`.includes('Bàn 04'))).toBe(true);
+    });
+
+    // Dedup helper prunes stale entries past 100 items cleanly
+    for (let i = 0; i < 105; i += 1) {
+      expect(shouldEmitDeduplicatedOrderAlert(`NEW:ban-${i}:1`)).toBe(true);
+    }
+    expect(shouldEmitDeduplicatedOrderAlert('NEW:ban-0:1')).toBe(false);
+
+    // Click mobile menu drawer trigger
+    const menuBtn = screen.getByTestId('navbar-mobile-menu-trigger');
+    fireEvent.click(menuBtn);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 });

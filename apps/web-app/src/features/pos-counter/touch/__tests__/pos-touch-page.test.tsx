@@ -213,6 +213,7 @@ function renderTouchPage() {
           <MemoryRouter initialEntries={['/pos/touch']} future={routerFutureFlags}>
             <Routes>
               <Route path="/pos/touch" element={<PosTouchPage />} />
+              <Route path="/pos/touch/hub" element={<div data-testid="touch-hub-route" />} />
               <Route path="/pos" element={<div data-testid="desktop-pos-route" />} />
               <Route path="/login" element={<div data-testid="login-route" />} />
             </Routes>
@@ -1198,5 +1199,81 @@ describe('POS cảm ứng (/pos/touch)', () => {
         expect.objectContaining({ paymentMethod: 'CASH', printReceipt: true }),
       );
     });
+  });
+
+  it('handles narrow mobile viewport guard, initial error + retry recovery, and kiosk menu actions', async () => {
+    const matchMediaSpy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: /max-width:\s*767px/.test(query),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      mockGetApi();
+      const narrowView = renderTouchPage();
+      expect(await screen.findByTestId('touch-too-narrow')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Mở POS thường' }));
+      expect(await screen.findByTestId('desktop-pos-route')).toBeInTheDocument();
+      narrowView.unmount();
+    } finally {
+      matchMediaSpy.mockRestore();
+    }
+
+    // Initial table load error renders SystemErrorView and recovers on retry
+    let failTables = true;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/pos/tables') {
+        if (failTables) {
+          throw new ApiClientError({ statusCode: 503, error: 'Service Unavailable', message: 'Bảo trì' });
+        }
+        return grid;
+      }
+      if (url === '/api/v1/pos/drafts') return { drafts: [] };
+      if (url === '/api/v1/menu/products') return products;
+      return [];
+    });
+
+    const view = renderTouchPage();
+    expect(await screen.findByTestId('system-error-view')).toHaveAttribute('data-error-key', '503');
+    failTables = false;
+    fireEvent.click(screen.getByTestId('error-retry-btn'));
+    expect(await screen.findByTestId('touch-table-card-1')).toBeInTheDocument();
+
+    // Kiosk menu: reload, toggle device mode, open Management Hub
+    fireEvent.click(screen.getByTestId('touch-kiosk-menu-btn'));
+    fireEvent.click(await screen.findByTestId('touch-sheet-action-refresh'));
+    fireEvent.click(screen.getByTestId('touch-kiosk-menu-btn'));
+    fireEvent.click(await screen.findByTestId('touch-sheet-action-device-mode'));
+    await waitFor(() => {
+      expect(localStorage.getItem(POS_DEVICE_MODE_STORAGE_KEY)).toBe('touch');
+    });
+    fireEvent.click(screen.getByTestId('touch-kiosk-menu-btn'));
+    fireEvent.click(await screen.findByTestId('touch-sheet-action-hub'));
+    expect(await screen.findByTestId('touch-hub-route')).toBeInTheDocument();
+    view.unmount();
+
+    // Unsaved draft confirm dialog on Back & Kiosk logout
+    vi.spyOn(apiClient, 'post').mockResolvedValue({});
+    const view2 = renderTouchPage();
+    fireEvent.click(await screen.findByTestId('touch-table-card-1'));
+    fireEvent.click(await screen.findByTestId('touch-product-101'));
+    expect(await screen.findByTestId('pos-modifier-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pos-mod-option-10'));
+    fireEvent.click(screen.getByTestId('pos-confirm-modifier-btn'));
+
+    // Back triggers destructive confirm, then leaves order screen
+    fireEvent.click(screen.getByTestId('touch-back-to-tables'));
+    fireEvent.click(await screen.findByTestId('touch-confirm-accept'));
+    expect(await screen.findByTestId('touch-table-board')).toBeInTheDocument();
+
+    // Kiosk logout
+    fireEvent.click(screen.getByTestId('touch-kiosk-menu-btn'));
+    fireEvent.click(await screen.findByText('Đăng xuất'));
+    expect(await screen.findByTestId('login-route')).toBeInTheDocument();
+    view2.unmount();
   });
 });

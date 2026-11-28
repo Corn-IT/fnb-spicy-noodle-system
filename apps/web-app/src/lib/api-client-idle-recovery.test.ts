@@ -1,8 +1,11 @@
-import { UserPermissionsSchema } from '@fnb/shared';
+import { ErrorCodes, UserPermissionsSchema } from '@fnb/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiClient, refreshAccessToken } from '@/lib/api-client';
+import { useToastStore } from '@/components/ui/toast';
+import { env } from '@/config/env';
+import { apiClient, getJwtExpirationMs, getJwtSessionId, refreshAccessToken } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
+import { STORE_MESSAGES_CACHE_KEY } from '@/utils/store-messages-cache';
 
 const user = { id: 10, employeeId: 10, username: 'cashier', isSuperAdmin: false, permissions: UserPermissionsSchema.parse({}) };
 const never = () => new Promise<never>(() => undefined);
@@ -178,5 +181,90 @@ describe('idle HTTP recovery', () => {
     expect(await apiClient.post('/api/v1/pos/ack')).toBeUndefined();
     expect(await refreshAccessToken()).toBeNull();
     expect(useAuthStore.getState().accessToken).toBe('old');
+  });
+
+  it('handles revoked 401 refresh, invalid JWT decode, /api/v1 base URL stripping, delete helper, and store overrides on malformed 200', async () => {
+    // Malformed JWT payload safely returns null
+    expect(getJwtExpirationMs('header.!!!not-base64!!!.sig')).toBeNull();
+    expect(getJwtSessionId('header.!!!not-base64!!!.sig')).toBeNull();
+
+    // Base URL ending in /api/v1 strips duplicate prefix cleanly + apiClient.delete works
+    const origBase = env.VITE_API_BASE_URL;
+    (env as { VITE_API_BASE_URL: string }).VITE_API_BASE_URL = 'https://pos.example.com/api/v1';
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await apiClient.delete('/api/v1/pos/drafts/1');
+      expect(fetchMock.mock.calls[0]?.[0]).toBe('https://pos.example.com/api/v1/pos/drafts/1');
+      expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('DELETE');
+    } finally {
+      (env as { VITE_API_BASE_URL: string }).VITE_API_BASE_URL = origBase;
+    }
+
+    // Store override applies to malformed 200 JSON responses
+    localStorage.setItem(
+      STORE_MESSAGES_CACHE_KEY,
+      JSON.stringify({ 'error.http.DATA_VALIDATION_ERROR': { title: 'Tùy biến', description: 'Lỗi JSON riêng' } }),
+    );
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{broken', { status: 200 })));
+    await expect(apiClient.get('/api/v1/settings')).rejects.toMatchObject({
+      code: 'DATA_VALIDATION_ERROR',
+      message: 'Lỗi JSON riêng',
+    });
+    localStorage.removeItem(STORE_MESSAGES_CACHE_KEY);
+
+    // Refresh 401 with AUTH_SESSION_REVOKED clears auth with SESSION_REVOKED notice
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: ErrorCodes.AUTH_SESSION_REVOKED }), { status: 401 }),
+      ),
+    );
+    expect(await refreshAccessToken()).toBeNull();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().authNotice).toBe('SESSION_REVOKED');
+  });
+
+  it('applies HTTP store overrides without error code, title-only error code override, and 403 toast without clearing auth', async () => {
+    useToastStore.getState().clearToasts();
+    localStorage.setItem(
+      STORE_MESSAGES_CACHE_KEY,
+      JSON.stringify({
+        'error.http.500': { title: 'Lỗi máy chủ tuỳ biến', description: 'Vui lòng thử lại' },
+        'error.POS_TABLE_NOT_AVAILABLE': { title: 'Chỉ có tiêu đề tuỳ biến' },
+      }),
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Raw 500' }), { status: 500 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ code: ErrorCodes.POS_TABLE_NOT_AVAILABLE, message: 'Raw conflict' }),
+            { status: 409 },
+          ),
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Forbidden action' }), { status: 403 })),
+    );
+
+    await expect(apiClient.get('/api/v1/reports')).rejects.toMatchObject({
+      statusCode: 500,
+      message: 'Lỗi máy chủ tuỳ biến: Vui lòng thử lại',
+    });
+
+    await expect(apiClient.post('/api/v1/pos/orders', {})).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Chỉ có tiêu đề tuỳ biến',
+    });
+
+    await expect(apiClient.get('/api/v1/admin/only')).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(useAuthStore.getState().user?.id).toBe(user.id);
+    expect(
+      useToastStore.getState().toasts.some((t) => t.title === 'Không đủ quyền truy cập (403)'),
+    ).toBe(true);
+    localStorage.removeItem(STORE_MESSAGES_CACHE_KEY);
   });
 });

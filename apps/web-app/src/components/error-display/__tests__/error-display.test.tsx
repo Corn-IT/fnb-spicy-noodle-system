@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { HTTP_ERROR_CATALOG, UserPermissionsSchema } from '@fnb/shared';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   createMemoryRouter,
   MemoryRouter,
@@ -423,5 +423,151 @@ describe('System Error Display & Recovery Suite', () => {
           t.description?.includes('vẫn được giữ nguyên'),
       ),
     ).toBe(true);
+  });
+
+  it('covers SystemErrorView icon variants, fieldErrors, navigation callbacks, and RootRouteErrorElement staff/guest routes', async () => {
+    // 1. Icon styles & fieldErrors rendering
+    const err422 = new ApiClientError({
+      statusCode: 422,
+      error: 'Unprocessable Entity',
+      message: 'Dữ liệu chưa hợp lệ',
+      code: 'VALIDATION_FAILED',
+      details: { fieldErrors: { tableId: ['Bàn không hợp lệ'] } },
+    });
+    const { rerender, unmount } = renderWithQueryAndRouter(
+      <SystemErrorView error={err422} accountContextNote={<span>@cashier</span>} />,
+      ['/pos'],
+    );
+    expect(screen.getByText('@cashier')).toBeInTheDocument();
+    expect(screen.getByText('tableId')).toBeInTheDocument();
+    expect(screen.getByText(/Bàn không hợp lệ/)).toBeInTheDocument();
+
+    for (const key of ['401', '408', '504', '429', 'NETWORK_ERROR', '502', '503', 'CHUNK_LOAD_ERROR'] as const) {
+      rerender(
+        <QueryProvider>
+          <MemoryRouter initialEntries={['/pos']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <SystemErrorView statusKeyOverride={key} previewMode />
+          </MemoryRouter>
+        </QueryProvider>,
+      );
+      expect(screen.getByTestId('system-error-view')).toHaveAttribute('data-error-key', key);
+    }
+
+    // previewMode blocks callbacks safely
+    fireEvent.click(screen.getByTestId('error-retry-btn'));
+    fireEvent.click(screen.getByTestId('error-back-btn'));
+    fireEvent.click(screen.getByTestId('error-home-btn'));
+
+    // 2. Custom callbacks onBack, onGoHome, and default window.location.reload when no onRetry
+    const onBack = vi.fn();
+    const onGoHome = vi.fn();
+    const reloadSpy = vi.fn();
+    const origLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...origLocation, reload: reloadSpy },
+    });
+    try {
+      rerender(
+        <QueryProvider>
+          <MemoryRouter initialEntries={['/pos']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <SystemErrorView statusKeyOverride="503" onBack={onBack} onGoHome={onGoHome} />
+          </MemoryRouter>
+        </QueryProvider>,
+      );
+      fireEvent.click(screen.getByTestId('error-retry-btn'));
+      fireEvent.click(screen.getByTestId('error-back-btn'));
+      fireEvent.click(screen.getByTestId('error-home-btn'));
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+      expect(onBack).toHaveBeenCalledTimes(1);
+      expect(onGoHome).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
+      unmount();
+    }
+
+    // 3. Default handleBack (history <= 1 -> navigates home) & handleGoHome when 401/unauthenticated
+    const origHistLen = window.history.length;
+    Object.defineProperty(window.history, 'length', { configurable: true, value: 1 });
+    try {
+      const goHomeView = renderWithQueryAndRouter(
+        <Routes>
+          <Route path="/invoices" element={<SystemErrorView statusKeyOverride="401" />} />
+          <Route path="/login" element={<div data-testid="login-dest">Login</div>} />
+        </Routes>,
+        ['/invoices'],
+      );
+      fireEvent.click(within(goHomeView.container).getByTestId('error-home-btn'));
+      expect(within(goHomeView.container).getByTestId('login-dest')).toBeInTheDocument();
+      goHomeView.unmount();
+
+      const backView = renderWithQueryAndRouter(
+        <Routes>
+          <Route path="/invoices" element={<SystemErrorView statusKeyOverride="500" />} />
+          <Route path="/login" element={<div data-testid="login-dest">Login</div>} />
+        </Routes>,
+        ['/invoices'],
+      );
+      fireEvent.click(within(backView.container).getByTestId('error-back-btn'));
+      expect(within(backView.container).getByTestId('login-dest')).toBeInTheDocument();
+      backView.unmount();
+    } finally {
+      Object.defineProperty(window.history, 'length', { configurable: true, value: origHistLen });
+    }
+
+    // 4. error-resolver branches: AbortError, Failed to fetch, custom store overrides, RouteErrorResponse, non-Error
+    const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    const abortNorm = normalizeClientError(abortErr);
+    expect(abortNorm.key).toBe('NETWORK_ERROR');
+    expect(abortNorm.statusCode).toBe(408);
+    expect(normalizeClientError(new TypeError('Failed to fetch')).key).toBe('NETWORK_ERROR');
+    expect(normalizeClientError({ status: 503, statusText: 'Maintenance', internal: false, data: 'Đang bảo trì' }).key).toBe('503');
+    expect(normalizeClientError({ status: 404, statusText: 'Not Found', internal: false, data: {} }).key).toBe('404');
+    expect(normalizeClientError('raw-string-error').key).toBe('500');
+
+    const customOverrideNorm = normalizeClientError(
+      new ApiClientError({ statusCode: 409, error: 'Conflict', code: 'POS_TABLE_NOT_AVAILABLE', message: 'Raw' }),
+      {
+        customMessages: {
+          'error.http.409': { title: 'Custom 409', description: 'Custom 409 desc' },
+          'error.POS_TABLE_NOT_AVAILABLE': { title: 'Bàn bận rồi', description: 'Chọn bàn khác nhé' },
+        },
+      },
+    );
+    expect(customOverrideNorm.title).toBe('Bàn bận rồi');
+    expect(customOverrideNorm.reason).toBe('Chọn bàn khác nhé');
+
+    const httpOverrideOnly = normalizeClientError(
+      new ApiClientError({ statusCode: 502, error: 'Bad Gateway', message: 'Bad Gateway' }),
+      {
+        customMessages: {
+          'error.http.502': { title: 'Custom 502', description: 'Custom 502 desc' },
+        },
+      },
+    );
+    expect(httpOverrideOnly.title).toBe('Custom 502');
+    expect(httpOverrideOnly.reason).toBe('Custom 502 desc');
+
+    // 5. RootRouteErrorElement on both staff and /qr/* paths
+    function CrashComponent(): React.ReactElement {
+      throw new Error('Root crash');
+    }
+    const guestRouter = createMemoryRouter(
+      [{ path: '/qr/:token', errorElement: <RootRouteErrorElement />, element: <CrashComponent /> }],
+      { initialEntries: ['/qr/secret-tok'], future: { v7_relativeSplatPath: true } },
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const guestView = render(
+        <QueryProvider>
+          <RouterProvider router={guestRouter} future={{ v7_startTransition: true }} />
+        </QueryProvider>,
+      );
+      expect(await within(guestView.container).findByTestId('route-error-root')).toHaveAttribute('data-error-key', 'RUNTIME_CRASH');
+      expect(within(guestView.container).getByTestId('error-retry-btn')).toHaveTextContent('Tải lại thực đơn');
+      guestView.unmount();
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

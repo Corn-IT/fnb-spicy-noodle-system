@@ -11,10 +11,11 @@ import { ScheduleCellMultiselect } from './schedule-cell-multiselect';
 import { SchedulesMatrixPage } from './schedules-matrix-page';
 import { UnsavedChangesDialog } from '../hooks/use-unsaved-changes-guard';
 
-const { scheduleDataMock, bulkSaveMock, copyWeekMock, refetchMock } = vi.hoisted(() => ({
+const { scheduleDataMock, queryStateMock, bulkSaveMock, copyWeekMock, refetchMock } = vi.hoisted(() => ({
   refetchMock: vi.fn(),
   bulkSaveMock: vi.fn(),
   copyWeekMock: vi.fn(),
+  queryStateMock: { isError: false, error: null as unknown },
   scheduleDataMock: {
     current: {
       weekStartDate: '2026-11-16',
@@ -45,7 +46,15 @@ const { scheduleDataMock, bulkSaveMock, copyWeekMock, refetchMock } = vi.hoisted
 }));
 
 vi.mock('../api/schedules.api', () => ({
-  useScheduleWeekQuery: () => ({ data: scheduleDataMock.current, isLoading: false, isFetching: false, isPlaceholderData: false, isError: false, refetch: refetchMock }),
+  useScheduleWeekQuery: () => ({
+    data: queryStateMock.isError ? undefined : scheduleDataMock.current,
+    isLoading: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    isError: queryStateMock.isError,
+    error: queryStateMock.error,
+    refetch: refetchMock,
+  }),
   useBulkSaveScheduleMutation: () => ({ mutateAsync: bulkSaveMock, isPending: false }),
   useCopyPreviousWeekMutation: () => ({ mutateAsync: copyWeekMock, isPending: false }),
 }));
@@ -205,5 +214,79 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
     expect(reset).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('unsaved-leave-btn'));
     expect(proceed).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders mobile day view toggle and handles initial query error with retry', async () => {
+    const matchMediaSpy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: /max-width:\s*767px/.test(query),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    let mobileView: ReturnType<typeof render> | undefined;
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      mobileView = render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <SchedulesMatrixPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      expect(screen.getByTestId('schedule-mobile-day-view')).toBeInTheDocument();
+      // Select another day button & update cell in mobile day view
+      fireEvent.click(screen.getByText('Thứ 4').closest('button')!);
+      const mobileTriggers = screen.getAllByTestId('schedule-cell-trigger');
+      fireEvent.click(mobileTriggers[0]!);
+      fireEvent.click(screen.getByTestId('schedule-option-1'));
+      fireEvent.click(screen.getByTestId('schedule-mobile-view-toggle'));
+      expect(screen.queryByTestId('schedule-mobile-day-view')).not.toBeInTheDocument();
+    } finally {
+      mobileView?.unmount();
+      matchMediaSpy.mockRestore();
+    }
+
+    // Save/Copy error toasts
+    bulkSaveMock.mockRejectedValueOnce(new Error('Save failed'));
+    copyWeekMock.mockRejectedValueOnce(new Error('Copy failed'));
+    const qcErr = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const errToastView = render(
+      <QueryClientProvider client={qcErr}>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <SchedulesMatrixPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const triggersErr = screen.getAllByTestId('schedule-cell-trigger');
+    fireEvent.click(triggersErr[0]!);
+    fireEvent.click(screen.getByTestId('schedule-option-1'));
+    fireEvent.click(screen.getByTestId('save-schedule-btn'));
+    await waitFor(() => expect(bulkSaveMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('copy-prev-week-btn'));
+    await waitFor(() => expect(copyWeekMock).toHaveBeenCalled());
+    errToastView.unmount();
+
+    queryStateMock.isError = true;
+    queryStateMock.error = new Error('Network down');
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <SchedulesMatrixPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      expect(screen.getByTestId('system-error-view')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('error-retry-btn'));
+      expect(refetchMock).toHaveBeenCalled();
+    } finally {
+      queryStateMock.isError = false;
+      queryStateMock.error = null;
+    }
   });
 });

@@ -1,14 +1,16 @@
 // Post-fix regression checks. Historical characterization evidence remains unchanged.
-import { UserPermissionsSchema } from '@fnb/shared';
+import { SocketEvents, UserPermissionsSchema } from '@fnb/shared';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useToastStore } from '@/components/ui/toast';
 import * as api from '@/lib/api-client';
 import * as sockets from '@/lib/socket-client';
-import { SocketProvider } from '@/providers/socket-provider';
+import { SocketProvider, usePosSocketContext } from '@/providers/socket-provider';
+import { AppProvider } from '@/providers/app-provider';
 import { queryClient as defaultQueryClient } from '@/providers/query-provider';
-import { useAuthStore } from '@/stores/auth.store';
+import { AUTH_STORAGE_KEY, useAuthStore } from '@/stores/auth.store';
 
 const user = { id: 10, employeeId: 10, username: 'audit-cashier', isSuperAdmin: false, permissions: UserPermissionsSchema.parse({ pos: { view: true } }) };
 function token(seconds = 900): string {
@@ -103,6 +105,176 @@ describe('idle stability audit: transport regression', () => {
     });
     expect(queryFn).toHaveBeenCalled();
     expect(client.getQueryData(['menu-products'])).toEqual(['new server catalog']);
+    client.clear();
+  });
+
+  it('skips proactive refresh while hidden, recovers on connect_error with expired/auth message, and calls socket.connect on online when token is valid', async () => {
+    const handlers = new Map<string, (arg?: unknown) => void>();
+    const socket = {
+      connected: false,
+      connect: vi.fn(),
+      on: vi.fn((event: string, handler: (arg?: unknown) => void) => {
+        handlers.set(event, handler);
+      }),
+      off: vi.fn(),
+    };
+    vi.spyOn(sockets, 'connectPosSocket').mockReturnValue(socket as never);
+    vi.spyOn(sockets, 'disconnectPosSocket').mockImplementation(() => undefined);
+    const refreshSpy = vi.spyOn(api, 'refreshAccessToken').mockResolvedValue(token(900));
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <SocketProvider>
+          <div />
+        </SocketProvider>
+      </QueryClientProvider>,
+    );
+
+    // 1. Proactive timer fires while hidden -> skips refresh, schedules 30s retry; becomes visible -> refreshes
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(13.5 * 60_000);
+    });
+    expect(refreshSpy).not.toHaveBeenCalled();
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+
+    // 2. connect_error with jwt expired triggers reactive refresh and socket.connect()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+      handlers.get('connect_error')?.(new Error('jwt expired'));
+      await Promise.resolve();
+    });
+    expect(refreshSpy).toHaveBeenCalledTimes(2);
+    expect(socket.connect).toHaveBeenCalled();
+
+    // 3. online event with fresh long-lived token calls socket.connect() directly without extra refresh
+    socket.connect.mockClear();
+    useAuthStore.getState().setAccessToken(token(3600));
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(refreshSpy).toHaveBeenCalledTimes(2);
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+    client.clear();
+  });
+
+  it('syncs cross-tab AUTH_STORAGE_KEY storage events inside AppProvider safely', async () => {
+    vi.spyOn(sockets, 'connectPosSocket').mockReturnValue({ connected: false, connect: vi.fn(), on: vi.fn(), off: vi.fn() } as never);
+    vi.spyOn(sockets, 'disconnectPosSocket').mockImplementation(() => undefined);
+    const bootstrapSpy = vi.spyOn(api, 'bootstrapAuthSession').mockResolvedValue('tok');
+    const client = new QueryClient();
+    const clearSpy = vi.spyOn(client, 'clear');
+
+    render(
+      <AppProvider queryClient={client}>
+        <div data-testid="app-provider-child" />
+      </AppProvider>,
+    );
+
+    // 1. Account switch in another tab clears old query cache & adopts new user
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: AUTH_STORAGE_KEY,
+          newValue: JSON.stringify({ state: { user: { ...user, id: 99, username: 'manager' } } }),
+        }),
+      );
+    });
+    expect(clearSpy).toHaveBeenCalled();
+    expect(useAuthStore.getState().user?.id).toBe(99);
+    expect(bootstrapSpy).toHaveBeenCalled();
+
+    // 2. Malformed JSON is ignored safely; null newValue logs out cleanly
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: AUTH_STORAGE_KEY, newValue: '{bad' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: AUTH_STORAGE_KEY, newValue: null }));
+    });
+    expect(useAuthStore.getState().user).toBeNull();
+    client.clear();
+  });
+
+  it('handles domain invalidation events, permission/preference sync, SW table sync, guest socket, and session revocation reasons', async () => {
+    const handlers = new Map<string, (payload?: unknown) => void>();
+    const socket = {
+      connected: true,
+      connect: vi.fn(),
+      on: vi.fn((ev: string, fn: (payload?: unknown) => void) => { handlers.set(ev, fn); }),
+      off: vi.fn(),
+    };
+    const connectSpy = vi.spyOn(sockets, 'connectPosSocket').mockReturnValue(socket as never);
+    vi.spyOn(sockets, 'disconnectPosSocket').mockImplementation(() => undefined);
+    const swPostMessage = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { controller: { postMessage: swPostMessage } },
+    });
+
+    let guestConnectFn: ((qrToken: string, orderId?: number | string | null) => unknown) | undefined;
+    function Probe() {
+      const ctx = usePosSocketContext();
+      guestConnectFn = ctx.connectGuestSocket;
+      return null;
+    }
+
+    const client = new QueryClient();
+    const invSpy = vi.spyOn(client, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={client}>
+        <SocketProvider>
+          <Probe />
+        </SocketProvider>
+      </QueryClientProvider>,
+    );
+
+    act(() => {
+      handlers.get(SocketEvents.MENU_UPDATED)?.();
+      handlers.get(SocketEvents.SCHEDULE_UPDATED)?.();
+      handlers.get(SocketEvents.PAYROLL_UPDATED)?.();
+      handlers.get(SocketEvents.STORE_SETTINGS_UPDATED)?.();
+      handlers.get(SocketEvents.TABLE_GRID_SYNC)?.({ orderId: 42, status: 'PAID' });
+      const nowIso = new Date().toISOString();
+      handlers.get(SocketEvents.PERMISSIONS_UPDATED)?.({ userId: 999, permissions: UserPermissionsSchema.parse({}), updatedAt: nowIso });
+      handlers.get(SocketEvents.PERMISSIONS_UPDATED)?.({ userId: user.id, permissions: UserPermissionsSchema.parse({ pos: { view: true, create: true } }), updatedAt: nowIso });
+      handlers.get(SocketEvents.ACCOUNT_PREFERENCES_UPDATED)?.({ userId: user.id, uiPreferences: { theme: 'dark' }, updatedAt: nowIso });
+    });
+
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['menu-products'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['schedules'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['payroll'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['store-settings'] });
+    expect(swPostMessage).toHaveBeenCalledWith({ type: 'POS_CLOSE_ORDER_NOTIFICATIONS', orderId: 42 });
+    expect(useAuthStore.getState().user?.permissions.pos.create).toBe(true);
+
+    guestConnectFn?.('qr-tok-1', 77);
+    expect(connectSpy).toHaveBeenCalledWith({ mode: 'qr_guest', qrToken: 'qr-tok-1', orderId: 77 });
+
+    // Revocation variants: LOGGED_OUT -> SESSION_EXPIRED, NEW_LOGIN -> SESSION_REPLACED
+    act(() => {
+      handlers.get(SocketEvents.SESSION_REVOKED)?.({
+        reason: 'LOGGED_OUT',
+        sessionId: 'audit-session',
+        at: new Date().toISOString(),
+      });
+    });
+    expect(useAuthStore.getState().authNotice).toBe('SESSION_EXPIRED');
+
+    useAuthStore.getState().setAuth({ accessToken: token(), user });
+    await act(async () => { await Promise.resolve(); });
+    act(() => {
+      handlers.get(SocketEvents.SESSION_REVOKED)?.({
+        reason: 'NEW_LOGIN',
+        sessionId: 'audit-session',
+        at: new Date().toISOString(),
+      });
+    });
+    expect(useAuthStore.getState().authNotice).toBe('SESSION_REPLACED');
+    expect(useToastStore.getState().toasts.length).toBeGreaterThan(0);
     client.clear();
   });
 });

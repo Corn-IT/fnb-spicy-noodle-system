@@ -206,9 +206,36 @@ describe('MESSAGE_CATALOG & Store Messages Contracts (Story 17)', () => {
     expect(resolveHttpErrorDefinition({ statusCode: 429 }).key).toBe('429');
     expect(resolveHttpErrorDefinition({ statusCode: 418 }).key).toBe('400');
     expect(resolveHttpErrorDefinition({ statusCode: 599 }).key).toBe('500');
+    expect(resolveHttpErrorDefinition({ statusCode: 302 }).key).toBe('500');
+    expect(resolveHttpErrorDefinition({ code: 'DATA_VALIDATION_ERROR' }).key).toBe('DATA_VALIDATION_ERROR');
+    expect(resolveHttpErrorDefinition({ code: 'RATE_LIMIT_EXCEEDED' }).key).toBe('429');
+    expect(resolveHttpErrorDefinition({ code: 'SECURITY_BOT_BLOCKED' }).key).toBe('403');
+    expect(resolveHttpErrorDefinition({}).key).toBe('500');
     expect(resolveHttpErrorDefinition({ code: 'NETWORK_ERROR', statusCode: 0 }).key).toBe('NETWORK_ERROR');
     expect(resolveHttpErrorDefinition({ isChunkError: true }).key).toBe('CHUNK_LOAD_ERROR');
     expect(resolveHttpErrorDefinition({ isRuntimeError: true }).key).toBe('RUNTIME_CRASH');
     expect(isChunkLoadErrorMessage('Failed to fetch dynamically imported module: /assets/pos.js')).toBe(true);
+
+    // resolveErrorCodeMessage branches: override, catalog defaultDescription vs no defaultDescription, empty fallback, unknown code
+    expect(
+      resolveErrorCodeMessage(
+        { 'error.POS_TABLE_NOT_AVAILABLE': { title: 'Bàn bận custom' } },
+        'POS_TABLE_NOT_AVAILABLE',
+        'Raw',
+      ).isOverridden,
+    ).toBe(true);
+    expect(resolveErrorCodeMessage({}, 'POS_TABLE_NOT_AVAILABLE', 'Bàn đang có khách').title).toBe(
+      'Bàn đang có khách',
+    );
+    expect(resolveErrorCodeMessage({}, 'POS_TABLE_NOT_AVAILABLE', '').title.length).toBeGreaterThan(0);
+    expect(resolveErrorCodeMessage({}, ErrorCodes.RBAC_PERMISSION_DENIED, 'Không có quyền sửa bàn').description).toBe(
+      'Không có quyền sửa bàn',
+    );
+    expect(resolveErrorCodeMessage({}, ErrorCodes.RBAC_PERMISSION_DENIED, '').description?.length).toBeGreaterThan(0);
+    expect(resolveErrorCodeMessage(null, 'CUSTOM_UNKNOWN_CODE', 'Lỗi tuỳ chỉnh')).toEqual({
+      title: 'Lỗi tuỳ chỉnh',
+      isOverridden: false,
+    });
+    expect(resolveErrorCodeMessage(undefined, undefined, 'Fallback').title).toBe('Fallback');
   });
 });
