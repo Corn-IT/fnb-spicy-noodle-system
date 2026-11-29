@@ -249,7 +249,7 @@ def handle_huy(arg: str = "", cfg: dict[str, str] | None = None) -> str:
         f"🛡 <b>[{_proj(cfg)}] KIỂM SOÁT HỦY ĐƠN &amp; RỦI RO</b>",
         f"🗓 Kỳ: <b>{html.escape(period['label'])}</b>",
         "────────────────",
-        f"• Đơn hủy (VOIDED): <b>{len(voided_orders)} đơn</b> (Ước tính {fmt_vnd(total_void_amt)})",
+        f"• Đơn hủy đã thu tiền: <b>{len(voided_orders)} đơn</b> (Ước tính {fmt_vnd(total_void_amt)})",
         f"• Sửa phương thức TT chờ duyệt: <b>{len(pending_edits)} đơn</b>",
     ]
     if voided_orders:
@@ -265,11 +265,14 @@ def handle_huy(arg: str = "", cfg: dict[str, str] | None = None) -> str:
         for c in cancelled_items:
             lines.append(f"• {html.escape(str(c['name']))}: <b>{c['qty']} phần</b> ({fmt_vnd(c['amount'])})")
     if pending_edits:
+        _pm_vi = {"CASH": "Tiền mặt", "TRANSFER": "Chuyển khoản", "SPLIT": "Kết hợp"}
         lines.extend(["", "<b>Yêu cầu sửa PTTT chờ duyệt:</b>"])
         for p in pending_edits:
+            cur_pm = _pm_vi.get(str(p.get("payment_method") or ""), str(p.get("payment_method") or ""))
+            req_pm = _pm_vi.get(str(p.get("req_method") or ""), str(p.get("req_method") or ""))
             lines.append(
                 f"• <code>{html.escape(str(p['order_code']))}</code> ({fmt_vnd(p['total_amount'])}): "
-                f"{p.get('payment_method')} → <b>{p.get('req_method')}</b> ({html.escape(str(p.get('req_by') or '—'))})"
+                f"{html.escape(cur_pm)} → <b>{html.escape(req_pm)}</b> ({html.escape(str(p.get('req_by') or '—'))})"
             )
     lines.append(f"🕒 Lúc: {vn_now_str()}")
     return "\n".join(lines)
@@ -292,8 +295,24 @@ def handle_audit(arg: str = "", cfg: dict[str, str] | None = None) -> str:
         max_rows=10,
         cfg=cfg,
     )
+    _audit_mod_vi = {
+        "POS": "Quầy POS",
+        "INVOICES": "Hóa đơn",
+        "CASHFLOW": "Kết ca",
+        "INVENTORY": "Nhập kho",
+        "MENU": "Thực đơn",
+        "DISCOUNTS": "Khuyến mãi",
+        "PAYMENT_QR": "VietQR",
+        "EMPLOYEES": "Nhân sự",
+        "SCHEDULES": "Bảng công",
+        "PAYROLL": "Bảng lương",
+        "MDM": "Danh mục gốc",
+        "RBAC": "Phân quyền",
+        "SETTINGS": "Cài đặt",
+    }
+    mod_hdr = _audit_mod_vi.get(mod_clean, mod_clean) if mod_clean else "TẤT CẢ"
     lines = [
-        f"📜 <b>[{_proj(cfg)}] NHẬT KÝ KIỂM TOÁN ({html.escape(mod_clean or 'TẤT CẢ')})</b>",
+        f"📜 <b>[{_proj(cfg)}] NHẬT KÝ KIỂM TOÁN ({html.escape(mod_hdr)})</b>",
         "────────────────",
     ]
     if not rows:
@@ -302,8 +321,9 @@ def handle_audit(arg: str = "", cfg: dict[str, str] | None = None) -> str:
         for r in rows:
             meta_parts = [p for p in (r.get("device_label"), r.get("ip_address")) if p]
             meta_suffix = f" <i>({html.escape(' · '.join(str(p) for p in meta_parts))})</i>" if meta_parts else ""
+            mod_lbl = _audit_mod_vi.get(str(r["module"]), str(r["module"]))
             lines.append(
-                f"• [{html.escape(str(r['module']))} · {html.escape(str(r['at_vn']))}] "
+                f"• [{html.escape(mod_lbl)} · {html.escape(str(r['at_vn']))}] "
                 f"{html.escape(str(r['summary']))}{meta_suffix}"
             )
     return "\n".join(lines)

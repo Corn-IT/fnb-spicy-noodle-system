@@ -27,6 +27,7 @@ import {
   extractPeriodCode,
   extractTableNumber,
   extractTopLimit,
+  getAiModuleLabel,
   matchSemanticIntent,
   mergeStoreSettingsWithDefaults,
   parseAiModuleContext,
@@ -619,5 +620,78 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
     expect(cashierCashflow.some((c) => c.id === 'cashflow-guide')).toBe(true);
     expect(cashierCashflow.some((c) => c.id === 'live-tables')).toBe(true);
     expect(cashierCashflow.every((c) => c.engineHint === 'local')).toBe(true);
+
+    // Full route & permission branch coverage for module-suggestions.ts
+    const routeCases: ReadonlyArray<[string, string]> = [
+      ['/dashboard', 'dashboard'],
+      ['/pos/touch/dashboard', 'dashboard'],
+      ['/pos/touch/invoices', 'invoices'],
+      ['/inventory', 'inventory'],
+      ['/pos/touch/inventory', 'inventory'],
+      ['/cashflow', 'cashflow'],
+      ['/payment-qr', 'payment_qr'],
+      ['/pos/touch/payment-qr', 'payment_qr'],
+      ['/discounts', 'discounts'],
+      ['/pos/touch/discounts', 'discounts'],
+      ['/menu', 'menu'],
+      ['/pos/touch/menu', 'menu'],
+      ['/employees', 'employees'],
+      ['/schedules', 'schedules'],
+      ['/payroll', 'payroll'],
+      ['/rbac', 'rbac'],
+      ['/settings', 'settings'],
+      ['/pos/touch/settings', 'settings'],
+      ['/profile', 'profile'],
+      ['/pos/touch/profile', 'profile'],
+    ];
+    for (const [pathStr, expectedMod] of routeCases) {
+      expect(resolveAiModuleFromPath(pathStr)).toBe(expectedMod);
+      expect(getAiModuleLabel(expectedMod as never)).toBeTruthy();
+    }
+    expect(getAiModuleLabel('unknown' as never)).toBe('Toàn hệ thống');
+
+    const gemOnly = buildModuleAwareAiSuggestions({
+      module: 'general',
+      principal: { isSuperAdmin: true },
+      geminiEnabled: true,
+      localEnabled: false,
+      limit: 2,
+    });
+    expect(gemOnly.every((c) => c.engineHint === 'gemini')).toBe(true);
+
+    const noPermsNoLocal = buildModuleAwareAiSuggestions({
+      module: null,
+      principal: { isSuperAdmin: false },
+      geminiEnabled: false,
+      localEnabled: true,
+      limit: 6,
+    });
+    expect(noPermsNoLocal.length).toBeGreaterThan(0);
+
+    const fullStaffPerms = UserPermissionsSchema.parse({
+      dashboard: { view: true, viewProfit: true },
+      pos: { view: true },
+      invoices: { view: true },
+      inventory: { view: true },
+      cashflow: { view: true },
+      paymentQr: { view: true },
+      discounts: { view: true },
+      menu: { view: true },
+      employees: { view: true },
+      schedules: { view: true },
+      payroll: { view: true },
+      rbac: { view: true },
+    });
+    for (const mod of AiModuleContextValues) {
+      expect(
+        buildModuleAwareAiSuggestions({
+          module: mod,
+          principal: { isSuperAdmin: false, permissions: fullStaffPerms, employeeId: 3 },
+          geminiEnabled: true,
+          localEnabled: true,
+          limit: 6,
+        }).length,
+      ).toBeGreaterThanOrEqual(4);
+    }
   });
 });

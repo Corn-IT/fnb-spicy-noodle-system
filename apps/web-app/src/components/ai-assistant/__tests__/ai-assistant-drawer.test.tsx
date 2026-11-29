@@ -169,7 +169,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
       const bubble = screen.getByTestId('ai-turn-assistant');
       expect(bubble).toHaveTextContent('Mì Cay Bò');
       expect(bubble.querySelector('code')).toHaveTextContent('HD-20261128-0122');
-      expect(bubble).toHaveTextContent('Local 0 token');
+      expect(bubble).toHaveTextContent('Cục bộ · 0 token');
     });
 
     // Expand drawer width toggle & send manual question via input form
