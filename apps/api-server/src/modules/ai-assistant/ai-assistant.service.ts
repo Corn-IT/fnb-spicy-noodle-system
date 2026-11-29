@@ -3,6 +3,7 @@ import type {
   AiActiveEngines,
   AiChatRequest,
   AiChatResponse,
+  AiModuleContext,
   AiPersonaProfile,
   AiPreferredMode,
   AiStatusResponse,
@@ -14,6 +15,7 @@ import {
   detectAddressingMode,
   detectSystemDocQuestion,
   matchSemanticIntent,
+  parseAiModuleContext,
 } from '@fnb/shared';
 import { StoreSettingsService } from '../store-settings/store-settings.service';
 import { AiSessionMemoryService } from './ai-session-memory.service';
@@ -51,7 +53,12 @@ export class AiAssistantService {
     return `Dạ ${persona.botSelf} là Lona AI — ${persona.userCall} cần tra số liệu hay cách dùng POS cứ hỏi ${persona.botSelf} nhé ạ!`;
   }
 
-  async getStatus(principal: AuthPrincipal, clientSessionId?: string): Promise<AiStatusResponse> {
+  async getStatus(
+    principal: AuthPrincipal,
+    clientSessionId?: string,
+    module?: AiModuleContext,
+  ): Promise<AiStatusResponse> {
+    const activeModule = parseAiModuleContext(module);
     const settings = await this.storeSettingsService.getPublicSettings();
     const activeEngines: AiActiveEngines = settings.aiAssistant;
     const quotaStatus = this.geminiPool.getQuotaStatus(principal);
@@ -64,11 +71,17 @@ export class AiAssistantService {
       canChat: activeEngines.enabled && (activeEngines.localEnabled || activeEngines.geminiEnabled),
       quotaStatus,
       suggestions: activeEngines.enabled
-        ? this.rbacPolicy.getSuggestionChips(principal, activeEngines.geminiEnabled)
+        ? this.rbacPolicy.getSuggestionChips(
+            principal,
+            activeEngines.geminiEnabled,
+            activeModule,
+            activeEngines.localEnabled,
+          )
         : [],
       greeting: this.buildGreeting(activeEngines, persona),
       sessionTurnCount: Math.floor((session?.turns.length ?? 0) / 2),
       isSuperAdmin: principal.isSuperAdmin,
+      activeModule,
     };
   }
 
@@ -92,7 +105,13 @@ export class AiAssistantService {
     const existingSession = this.sessionMemory.getSession(principal.id, input.clientSessionId, now.getTime());
     const persona = detectAddressingMode(input.message, input.personaHint);
     const quotaBefore = this.geminiPool.getQuotaStatus(principal, now);
-    const suggestions = this.rbacPolicy.getSuggestionChips(principal, activeEngines.geminiEnabled);
+    const activeModule = parseAiModuleContext(input.module);
+    const suggestions = this.rbacPolicy.getSuggestionChips(
+      principal,
+      activeEngines.geminiEnabled,
+      activeModule,
+      activeEngines.localEnabled,
+    );
     const preferredMode: AiPreferredMode = input.preferredMode ?? 'auto';
 
     if (!activeEngines.localEnabled && !activeEngines.geminiEnabled) {

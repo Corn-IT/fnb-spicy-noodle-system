@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Query, UseGu
 import {
   AiChatRequestSchema,
   AiResetRequestSchema,
+  parseAiModuleContext,
   type AiChatRequest,
   type AiChatResponse,
   type AiResetRequest,
@@ -26,8 +27,9 @@ export class AiAssistantController {
   getStatus(
     @CurrentUser() user: AuthPrincipal,
     @Query('clientSessionId') clientSessionId?: string,
+    @Query('module') module?: string,
   ): Promise<AiStatusResponse> {
-    return this.aiAssistantService.getStatus(user, clientSessionId);
+    return this.aiAssistantService.getStatus(user, clientSessionId, parseAiModuleContext(module));
   }
 
   @Post('chat')

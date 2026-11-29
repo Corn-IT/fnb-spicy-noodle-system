@@ -4,6 +4,7 @@ import {
   AiStatusResponseSchema,
   type AiChatRequest,
   type AiChatResponse,
+  type AiModuleContext,
   type AiResetResponse,
   type AiStatusResponse,
 } from '@fnb/shared';
@@ -14,9 +15,14 @@ export const AI_CHAT_TIMEOUT_MS = 65_000;
 
 export async function fetchAiAssistantStatus(
   clientSessionId?: string,
+  module?: AiModuleContext,
 ): Promise<AiStatusResponse> {
+  const params: Record<string, string> = {};
+  if (clientSessionId) params.clientSessionId = clientSessionId;
+  if (module) params.module = module;
+
   const payload = await apiClient.get<unknown>('/api/v1/ai-assistant/status', {
-    params: clientSessionId ? { clientSessionId } : undefined,
+    params: Object.keys(params).length > 0 ? params : undefined,
     timeoutMs: AI_STATUS_TIMEOUT_MS,
   });
   return AiStatusResponseSchema.parse(payload);
