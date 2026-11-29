@@ -177,7 +177,7 @@ def _build_result(
     }
 
 
-def match_semantic_intent(raw_text: str, bot_username: str = "POS_Lona_bot") -> dict[str, Any]:
+def match_semantic_intent(raw_text: str, bot_username: str = "LonaAVT_Bot") -> dict[str, Any]:
     """Classify Vietnamese query semantically at 0 tokens across synonymous phrasings."""
     spec = load_semantic_spec()
     clean_text = strip_bot_addressing(raw_text or "", bot_username=bot_username) or (raw_text or "").strip()

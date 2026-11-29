@@ -1,4 +1,4 @@
--- Idempotent read-only PostgreSQL role setup for @POS_Lona_bot (fnb-biz-bot).
+-- Idempotent read-only PostgreSQL role setup for @LonaAVT_Bot (fnb-biz-bot).
 -- Designed for the Owner / Senior Management POS-Overview group:
 -- Grants SELECT across all 20 business & operational tables/columns while STRICTLY blocking
 -- ONLY the 3 pure technical cryptographic secrets that humans never inspect:

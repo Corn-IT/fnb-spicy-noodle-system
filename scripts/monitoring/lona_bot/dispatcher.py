@@ -78,7 +78,7 @@ def main() -> int:
         return 0
 
     bot_id: int | None = None
-    bot_username = "POS_Lona_bot"
+    bot_username = "LonaAVT_Bot"
     try:
         me = tg_api(bot_token, "getMe", timeout=10).get("result") or {}
         bot_id = me.get("id")

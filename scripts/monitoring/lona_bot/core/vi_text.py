@@ -226,7 +226,7 @@ def parse_period_spec(raw_spec: str | None = None, today: dt.date | None = None)
 def extract_third_party_mentions(
     raw_text: str,
     cfg: dict[str, str] | None = None,
-    bot_username: str = "POS_Lona_bot",
+    bot_username: str = "LonaAVT_Bot",
     exclude_handles: set[str] | None = None,
     msg: dict[str, Any] | None = None,
     member_aliases: dict[str, str] | None = None,
@@ -242,7 +242,7 @@ def extract_third_party_mentions(
     from .internal_api import get_staff_telegram_map
 
     txt = raw_text or ""
-    excluded = {f"@{(bot_username or 'POS_Lona_bot').lower()}", "@pos_lona_bot"}
+    excluded = {f"@{(bot_username or 'LonaAVT_Bot').lower()}", "@lonaavt_bot"}
     for h in exclude_handles or set():
         if h:
             excluded.add(h.strip().lower())

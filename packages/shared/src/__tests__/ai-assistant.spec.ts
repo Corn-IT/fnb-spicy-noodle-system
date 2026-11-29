@@ -174,11 +174,11 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
   });
 
   it('extracts slots, slash commands, vocatives, and security guardrails cleanly', () => {
-    expect(stripBotAddressing('@POS_Lona_bot Lona ơi món nào hot nhất vậy ạ?')).toMatchObject({
+    expect(stripBotAddressing('@LonaAVT_Bot Lona ơi món nào hot nhất vậy ạ?')).toMatchObject({
       cleanText: 'món nào hot nhất',
       directlyAddressed: true,
     });
-    expect(classifyFastPathCommand('/topmon@POS_Lona_bot tuan')).toEqual({
+    expect(classifyFastPathCommand('/topmon@LonaAVT_Bot tuan')).toEqual({
       command: 'topmon',
       arg: 'tuan',
     });
