@@ -426,6 +426,10 @@ export function AiAssistantDrawer() {
       setDraftInput('');
     }
     chatMutation.mutate(trimmed);
+    inputRef.current?.focus({ preventScroll: true });
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
   };
 
   return (
@@ -433,8 +437,10 @@ export function AiAssistantDrawer() {
       <SheetContent
         side="right"
         data-testid="ai-assistant-drawer"
+        data-gemini-border={chatMutation.isPending ? 'spinning' : 'static'}
         className={cn(
-          'flex flex-col gap-0 p-0',
+          'flex flex-col gap-0 p-0 gemini-drawer-border',
+          chatMutation.isPending && 'gemini-drawer-border--spinning',
           isExpanded ? 'w-full sm:max-w-[680px]' : 'w-full sm:max-w-[440px]',
         )}
       >
@@ -688,7 +694,8 @@ export function AiAssistantDrawer() {
               ref={inputRef}
               rows={2}
               maxLength={1000}
-              disabled={!canSendChat || chatMutation.isPending}
+              disabled={!canSendChat}
+              aria-busy={chatMutation.isPending}
               value={draftInput}
               onChange={(event) => setDraftInput(event.target.value)}
               onKeyDown={(event) => {
@@ -705,6 +712,7 @@ export function AiAssistantDrawer() {
               type="submit"
               size="icon"
               disabled={!canSendChat || chatMutation.isPending || draftInput.trim().length === 0}
+              onMouseDown={(event) => event.preventDefault()}
               data-testid="ai-drawer-send-btn"
               aria-label="Gửi câu hỏi cho Lona AI"
               className="h-11 w-11 shrink-0 rounded-xl"
