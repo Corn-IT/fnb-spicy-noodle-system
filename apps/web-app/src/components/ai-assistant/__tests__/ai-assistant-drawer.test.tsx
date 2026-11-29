@@ -533,4 +533,79 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
     });
     expect(document.activeElement).toBe(input);
   });
+
+  it('renders edge-to-edge Chibi Lona header avatar and auto-sends prompt triggered from floating pet bubble', async () => {
+    const serverSettings = makePublicSettings({ enabled: true, localEnabled: true, geminiEnabled: true });
+    const statusPayload: AiStatusResponse = {
+      activeEngines: serverSettings.aiAssistant,
+      modeSummary: '⚡ Local 0-token + 🤖 Gemini AI',
+      canChat: true,
+      quotaStatus: {
+        dateKey: '2026-11-29',
+        webDailyLimit: null,
+        webUsedToday: 0,
+        webRemainingToday: null,
+        poolRemainingEstimate: 1000,
+        geminiAvailableForUser: true,
+        reserveProtected: false,
+      },
+      suggestions: [],
+      greeting: 'Chào anh/chị!',
+      sessionTurnCount: 0,
+      isSuperAdmin: true,
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/public/store-settings') return serverSettings;
+      if (url.startsWith('/api/v1/ai-assistant/status')) return statusPayload;
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      reply: 'Dạ top món bán chạy hôm nay gồm Mì cay Hải sản ạ.',
+      route: 'local_semantic',
+      intentId: 'top_items',
+      period: 'homnay',
+      persona: { mode: 'em_anh_chi', botSelf: 'em', userCall: 'anh/chị' },
+      tokensUsed: 0,
+      latencyMs: 6,
+      nluMissCandidate: false,
+      activeEngines: serverSettings.aiAssistant,
+      quotaStatus: statusPayload.quotaStatus,
+      suggestions: [],
+      modelUsed: null,
+      escalatedFromLocalRepeat: false,
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, serverSettings);
+
+    render(
+      <QueryProvider client={queryClient}>
+        <MemoryRouter future={routerFutureFlags}>
+          <AiAssistantDrawer />
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    act(() => {
+      useAiAssistantStore.getState().openDrawerWithPrompt('Top món bán chạy hôm nay');
+    });
+
+    const avatarBox = await screen.findByTestId('ai-drawer-avatar');
+    const avatarImg = avatarBox.querySelector('img');
+    expect(avatarImg).toHaveAttribute('src', '/images/lona-avatar-chibi.webp');
+    expect(avatarImg).toHaveClass('object-cover');
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/ai-assistant/chat',
+        expect.objectContaining({ message: 'Top món bán chạy hôm nay' }),
+        expect.any(Object),
+      );
+    });
+    expect(useAiAssistantStore.getState().pendingPrompt).toBeNull();
+    expect(await screen.findByText('Dạ top món bán chạy hôm nay gồm Mì cay Hải sản ạ.')).toBeInTheDocument();
+    const userBubble = screen.getByTestId('ai-turn-user').firstElementChild;
+    expect(userBubble).toHaveClass('text-white', 'dark:text-white');
+  });
 });

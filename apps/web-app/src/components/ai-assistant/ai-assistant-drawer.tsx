@@ -11,7 +11,6 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
-  Bot,
   Loader2,
   Maximize2,
   Minimize2,
@@ -169,12 +168,14 @@ export function AiAssistantDrawer() {
   const isExpanded = useAiAssistantStore((state) => state.isExpanded);
   const clientSessionId = useAiAssistantStore((state) => state.clientSessionId);
   const preferredMode = useAiAssistantStore((state) => state.preferredMode);
+  const pendingPrompt = useAiAssistantStore((state) => state.pendingPrompt);
   const turns = useAiAssistantStore((state) => state.turns);
   const quotaStatus = useAiAssistantStore((state) => state.quotaStatus);
   const setOpen = useAiAssistantStore((state) => state.setOpen);
   const toggleDrawer = useAiAssistantStore((state) => state.toggleDrawer);
   const setExpanded = useAiAssistantStore((state) => state.setExpanded);
   const setPreferredMode = useAiAssistantStore((state) => state.setPreferredMode);
+  const consumePendingPrompt = useAiAssistantStore((state) => state.consumePendingPrompt);
   const appendExchange = useAiAssistantStore((state) => state.appendExchange);
   const setQuotaStatus = useAiAssistantStore((state) => state.setQuotaStatus);
   const clearConversation = useAiAssistantStore((state) => state.clearConversation);
@@ -288,6 +289,14 @@ export function AiAssistantDrawer() {
     },
   });
 
+  const { mutate: triggerChatMutation, isPending: isChatPending } = chatMutation;
+  React.useEffect(() => {
+    if (!isOpen || !pendingPrompt || !canSendChat || isChatPending) return;
+    const nextPrompt = consumePendingPrompt();
+    if (!nextPrompt) return;
+    triggerChatMutation(nextPrompt);
+  }, [isOpen, pendingPrompt, canSendChat, isChatPending, consumePendingPrompt, triggerChatMutation]);
+
   React.useEffect(() => {
     if (!chatMutation.isPending) {
       setIsSlowAiWait(false);
@@ -396,8 +405,15 @@ export function AiAssistantDrawer() {
         <SheetHeader className="border-b bg-card px-4 py-2.5 pr-12 shrink-0">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-accent-text">
-                <Bot className="h-4 w-4" />
+              <span
+                data-testid="ai-drawer-avatar"
+                className="h-9 w-9 shrink-0 overflow-hidden rounded-xl ring-1 ring-border/70 bg-muted/30"
+              >
+                <img
+                  src="/images/lona-avatar-chibi.webp"
+                  alt="Lona AI"
+                  className="h-full w-full object-cover"
+                />
               </span>
               <div className="min-w-0">
                 <SheetTitle className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
@@ -546,7 +562,7 @@ export function AiAssistantDrawer() {
                     className={cn(
                       'max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed break-words shadow-2xs',
                       isUser
-                        ? 'bg-primary text-primary-foreground rounded-br-sm'
+                        ? 'bg-primary text-white dark:bg-rose-600 dark:text-white rounded-br-sm'
                         : 'border bg-muted/50 text-foreground rounded-bl-sm',
                     )}
                   >
@@ -667,7 +683,7 @@ export function AiAssistantDrawer() {
               onMouseDown={(event) => event.preventDefault()}
               data-testid="ai-drawer-send-btn"
               aria-label="Gửi câu hỏi cho Lona AI"
-              className="h-11 w-11 shrink-0 rounded-xl"
+              className="h-11 w-11 shrink-0 rounded-xl bg-primary text-white dark:bg-rose-600 dark:text-white dark:hover:bg-rose-500"
             >
               {chatMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
