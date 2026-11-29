@@ -136,7 +136,7 @@ export const SEMANTIC_INTENT_SPEC: SemanticIntentSpec = {
     'tro ly lona',
     'bot oi',
     'bot a',
-    'pos_lona_bot',
+    'lonaavt_bot',
   ],
   negativeGuards: [
     { id: 'why_reason', phrases: ['tai sao', 'vi sao', 'nguyen nhan', 'ly do gi', 'do dau'] },

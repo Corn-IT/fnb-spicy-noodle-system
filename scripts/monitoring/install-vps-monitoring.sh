@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Idempotent installer for VPS sysctl HTTP/3 tuning + systemd monitoring,
-# Bot #1 (Infra Ops), PostgreSQL read-only role, and Bot #2 (@POS_Lona_bot Business AI & Reports).
+# Bot #1 (Infra Ops), PostgreSQL read-only role, and Bot #2 (@LonaAVT_Bot Business AI & Reports).
 
 set -euo pipefail
 
@@ -167,10 +167,10 @@ MemoryMax=64M
 WantedBy=multi-user.target
 EOF
 
-# 5. Install systemd units for Bot #2 (@POS_Lona_bot Business Stats, Reports & Alerts)
+# 5. Install systemd units for Bot #2 (@LonaAVT_Bot Business Stats, Reports & Alerts)
 cat <<EOF > /etc/systemd/system/fnb-biz-bot.service
 [Unit]
-Description=An Vat Tran Business Stats & Scoped AI Bot (@POS_Lona_bot)
+Description=An Vat Tran Business Stats & Scoped AI Bot (@LonaAVT_Bot)
 After=network-online.target docker.service
 Requires=docker.service
 

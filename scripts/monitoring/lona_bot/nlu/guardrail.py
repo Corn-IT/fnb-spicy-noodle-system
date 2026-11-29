@@ -101,7 +101,7 @@ OUTPUT_CODE_BLOCK_PATTERN = re.compile(
 
 
 def contains_off_topic_content(raw_text: str) -> bool:
-    norm = strip_vi(re.sub(r"@pos_lona_bot\b", "", raw_text or "", flags=re.I))
+    norm = strip_vi(re.sub(r"@lonaavt_bot\b", "", raw_text or "", flags=re.I))
     return bool(norm and OFF_TOPIC_PATTERNS.search(norm))
 
 
@@ -114,7 +114,7 @@ def check_pre_guardrail(raw_text: str) -> tuple[bool, str | None]:
     if len(text) > MAX_INPUT_CHARS:
         return False, "⚠️ Câu hỏi quá dài (tối đa 1.000 ký tự). Vui lòng hỏi ngắn gọn trong phạm vi hệ thống POS Ăn Vặt Tran."
 
-    norm = strip_vi(re.sub(r"@pos_lona_bot\b", "", text, flags=re.I))
+    norm = strip_vi(re.sub(r"@lonaavt_bot\b", "", text, flags=re.I))
     if not norm:
         return False, SCOPE_REFUSAL_MSG
 
@@ -123,7 +123,7 @@ def check_pre_guardrail(raw_text: str) -> tuple[bool, str | None]:
             return False, SCOPE_REFUSAL_MSG
 
     # Block purely off-topic requests unless paired with genuine POS/DB terms (hybrid goes to Layer 2)
-    nfc_clean = unicodedata.normalize("NFC", re.sub(r"@pos_lona_bot\b", "", text, flags=re.I)).lower()
+    nfc_clean = unicodedata.normalize("NFC", re.sub(r"@lonaavt_bot\b", "", text, flags=re.I)).lower()
     has_domain_ctx = bool(POS_DOMAIN_CONTEXT_PATTERN.search(norm) or POS_DOMAIN_NFC_PATTERN.search(nfc_clean))
     if OFF_TOPIC_PATTERNS.search(norm) and not has_domain_ctx:
         return False, SCOPE_REFUSAL_MSG
