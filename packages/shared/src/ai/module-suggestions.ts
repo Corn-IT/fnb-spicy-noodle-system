@@ -234,7 +234,7 @@ const CHIP_VOIDS_TODAY: ModuleSuggestionSeed = {
 const CHIP_INVOICES_GUIDE: ModuleSuggestionSeed = {
   id: 'invoices-guide',
   label: 'Cách sửa PTTT & hủy đơn',
-  prompt: 'Quy trình sửa phương thức thanh toán và hủy hóa đơn VOID thế nào?',
+  prompt: 'Quy trình sửa phương thức thanh toán và hủy hóa đơn đã thu tiền thế nào?',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -260,8 +260,8 @@ const CHIP_PAYMENT_BREAKDOWN: ModuleSuggestionSeed = {
 
 const CHIP_CASHFLOW_GUIDE: ModuleSuggestionSeed = {
   id: 'cashflow-guide',
-  label: 'Công thức kết ca & Blind Mode',
-  prompt: 'Công thức kết ca và Blind Mode hoạt động thế nào?',
+  label: 'Công thức kết ca & kiểm két',
+  prompt: 'Công thức kết ca và chế độ kiểm két kín hoạt động thế nào?',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -296,8 +296,8 @@ const CHIP_INV_MONTH: ModuleSuggestionSeed = {
 
 const CHIP_INV_GUIDE: ModuleSuggestionSeed = {
   id: 'inv-guide',
-  label: 'Nguồn CASH_DRAWER vs quỹ ngoài',
-  prompt: 'Quy tắc nhập kho nguồn CASH_DRAWER và EXTERNAL hoạt động thế nào?',
+  label: 'Tiền trong két vs quỹ ngoài',
+  prompt: 'Quy tắc nhập kho bằng tiền trong két và nguồn quỹ ngoài hoạt động thế nào?',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -432,7 +432,7 @@ const CHIP_SCHEDULE_EVENING: ModuleSuggestionSeed = {
 const CHIP_SCHEDULE_GUIDE: ModuleSuggestionSeed = {
   id: 'schedule-guide',
   label: 'Cách chấm công bảng tuần',
-  prompt: 'Hướng dẫn chấm công FULL_SHIFT và CUSTOM_HOURS trên bảng công',
+  prompt: 'Hướng dẫn chấm công đủ ca và giờ lẻ trên bảng công',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -458,8 +458,8 @@ const CHIP_PAYROLL_PREV_MONTH: ModuleSuggestionSeed = {
 
 const CHIP_PAYROLL_GUIDE: ModuleSuggestionSeed = {
   id: 'payroll-guide',
-  label: 'Cách tính lương FULL/PART',
-  prompt: 'Hướng dẫn cách tính lương FULL_TIME và PART_TIME từ bảng công',
+  label: 'Cách tính lương Toàn/Bán TG',
+  prompt: 'Hướng dẫn cách tính lương nhân viên toàn thời gian và bán thời gian từ bảng công',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -467,8 +467,8 @@ const CHIP_PAYROLL_GUIDE: ModuleSuggestionSeed = {
 
 const CHIP_MDM_GUIDE: ModuleSuggestionSeed = {
   id: 'mdm-guide',
-  label: 'Quy tắc chuẩn hóa MDM',
-  prompt: 'MDM là gì và quy tắc chuẩn hóa danh mục hoạt động thế nào?',
+  label: 'Quy tắc danh mục dùng chung',
+  prompt: 'Danh mục gốc dùng chung và quy tắc chống trùng tên hoạt động thế nào?',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -476,7 +476,7 @@ const CHIP_MDM_GUIDE: ModuleSuggestionSeed = {
 
 const CHIP_INVARIANTS_GUIDE: ModuleSuggestionSeed = {
   id: 'invariants-guide',
-  label: '10 quy tắc bất biến POS',
+  label: '10 nguyên tắc vận hành POS',
   prompt: '10 quy tắc bất biến của hệ thống POS gồm những gì?',
   category: 'system',
   engineHint: 'local',
@@ -503,8 +503,8 @@ const CHIP_ACTIVE_SESSIONS: ModuleSuggestionSeed = {
 
 const CHIP_RBAC_GUIDE: ModuleSuggestionSeed = {
   id: 'rbac-guide',
-  label: 'Single-Session 401 vs 403',
-  prompt: 'Phân quyền như thế nào và Single Session 401 403 hoạt động ra sao?',
+  label: 'Phân quyền & 1 thiết bị',
+  prompt: 'Phân quyền như thế nào và đăng nhập một thiết bị hoạt động ra sao?',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -513,7 +513,7 @@ const CHIP_RBAC_GUIDE: ModuleSuggestionSeed = {
 const CHIP_SETTINGS_APPEARANCE_GUIDE: ModuleSuggestionSeed = {
   id: 'settings-appearance-guide',
   label: 'Giao diện & Tỷ lệ 80–150%',
-  prompt: 'Hướng dẫn cài đặt giao diện, màu sắc và tỷ lệ hiển thị display scale',
+  prompt: 'Hướng dẫn cài đặt giao diện, màu sắc và tỷ lệ hiển thị màn hình',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -540,7 +540,7 @@ const CHIP_PRINTER_GUIDE: ModuleSuggestionSeed = {
 const CHIP_TOUCH_POS_GUIDE: ModuleSuggestionSeed = {
   id: 'touch-pos-guide',
   label: 'POS Cảm ứng & Giỏ lưu tạm',
-  prompt: 'Hướng dẫn POS cảm ứng Touch POS và giỏ lưu tạm',
+  prompt: 'Hướng dẫn màn hình POS cảm ứng và giỏ lưu tạm dùng chung',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,
@@ -549,7 +549,7 @@ const CHIP_TOUCH_POS_GUIDE: ModuleSuggestionSeed = {
 const CHIP_PROFILE_PREFS_GUIDE: ModuleSuggestionSeed = {
   id: 'profile-prefs-guide',
   label: 'Lưu giao diện khi đăng xuất',
-  prompt: 'Hướng dẫn giữ tùy chọn giao diện ui_preferences khi đăng xuất',
+  prompt: 'Hướng dẫn giữ tùy chọn giao diện cá nhân khi đăng xuất',
   category: 'system',
   engineHint: 'local',
   canAccess: alwaysAllowed,

@@ -70,8 +70,14 @@ def _handle_targeted_slice(norm_q: str, period_arg: str, cfg: dict[str, str] | N
             max_rows=15,
             cfg=cfg,
         )
+        _tbl_status_vi = {
+            "AVAILABLE": "Trống",
+            "PENDING": "Chờ xác nhận",
+            "OCCUPIED": "Đang phục vụ",
+        }
+        st_lbl = _tbl_status_vi.get(str(t.get("status") or ""), str(t.get("status") or ""))
         lines = [
-            f"🪑 <b>{html.escape(str(t['table_name']))}</b> [{html.escape(str(t['status']))}] · <code>{html.escape(str(t['order_code']))}</code>",
+            f"🪑 <b>{html.escape(str(t['table_name']))}</b> [{html.escape(st_lbl)}] · <code>{html.escape(str(t['order_code']))}</code>",
             f"• Tạm tính: <b>{fmt_vnd(t['total_amount'])}</b> (vào lúc {html.escape(str(t.get('since_hm') or ''))})",
         ]
         if items:

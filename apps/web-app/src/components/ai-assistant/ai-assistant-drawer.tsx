@@ -105,14 +105,14 @@ function getRouteBadgeMeta(turn: AiChatTurn): {
         variant: 'info',
       };
     case 'system_kb':
-      return { label: 'KB Hệ thống · 0 token', variant: 'success' };
+      return { label: 'Hướng dẫn POS · 0 token', variant: 'success' };
     case 'fast_path':
     case 'local_semantic':
-      return { label: 'Local 0 token', variant: 'success' };
+      return { label: 'Cục bộ · 0 token', variant: 'success' };
     case 'rbac_block':
-      return { label: 'Giới hạn RBAC · 0 token', variant: 'warning' };
+      return { label: 'Giới hạn quyền · 0 token', variant: 'warning' };
     case 'guardrail_block':
-      return { label: 'Guardrail · 0 token', variant: 'destructive' };
+      return { label: 'Ngoài phạm vi · 0 token', variant: 'destructive' };
     case 'quota_exceeded':
     case 'engine_disabled':
     default:
@@ -127,27 +127,27 @@ function formatQuotaBanner(
   localEnabled: boolean,
 ): { text: string; tone: 'neutral' | 'warn' } {
   if (!localEnabled && !geminiEnabled) {
-    return { text: 'Cả 2 động cơ Local & Gemini đang tạm tắt trong /settings', tone: 'warn' };
+    return { text: 'Cả 2 động cơ Cục bộ & Gemini đang tạm tắt trong Cài đặt', tone: 'warn' };
   }
   if (!geminiEnabled) {
-    return { text: 'Chỉ chạy AI Local (0 token · siêu nhanh)', tone: 'neutral' };
+    return { text: 'Chỉ chạy AI Cục bộ (0 token · siêu nhanh)', tone: 'neutral' };
   }
   const q = liveQuota ?? statusData?.quotaStatus;
   if (!q) {
     return {
-      text: localEnabled ? 'Local 0-token + Gemini AI sẵn sàng' : 'Chế độ AI Gemini đang hoạt động',
+      text: localEnabled ? 'Cục bộ 0-token + Gemini AI sẵn sàng' : 'Chế độ AI Gemini đang hoạt động',
       tone: 'neutral',
     };
   }
   if (q.webDailyLimit === null) {
     return {
-      text: `Quản trị viên · Pool còn ~${q.poolRemainingEstimate ?? 0} lượt hôm nay`,
+      text: `Quản trị viên · Hạn mức hệ thống còn ~${q.poolRemainingEstimate ?? 0} lượt hôm nay`,
       tone: 'neutral',
     };
   }
   if ((q.webRemainingToday ?? 0) <= 0) {
     return {
-      text: `Đã dùng hết ${q.webDailyLimit}/${q.webDailyLimit} lượt Gemini hôm nay — Local 0-token vẫn dùng bình thường`,
+      text: `Đã dùng hết ${q.webDailyLimit}/${q.webDailyLimit} lượt Gemini hôm nay — AI Cục bộ 0-token vẫn dùng bình thường`,
       tone: 'warn',
     };
   }
@@ -332,7 +332,7 @@ export function AiAssistantDrawer() {
   const modeBadgeLabel = !effectiveEngines.localEnabled && !effectiveEngines.geminiEnabled
     ? 'Đang tạm tắt cả 2 nhánh'
     : activeModule === 'general'
-      ? 'Ưu tiên Cục bộ 0-token · Theo quyền RBAC'
+      ? 'Ưu tiên Cục bộ 0-token · Theo phân quyền'
       : `Ngữ cảnh: ${activeModuleLabel} · Ưu tiên 0-token`;
 
   const modeOptions: ReadonlyArray<{
@@ -350,13 +350,13 @@ export function AiAssistantDrawer() {
     {
       value: 'local',
       label: 'Cục bộ',
-      hint: 'Chỉ chạy NLU Cục bộ 0 token',
+      hint: 'Chỉ chạy bộ máy Cục bộ 0 token',
       disabled: !effectiveEngines.enabled || !effectiveEngines.localEnabled,
     },
     {
       value: 'gemini',
       label: 'Gemini AI',
-      hint: 'Đi thẳng tới Gemini AI có tool truy vấn',
+      hint: 'Đi thẳng tới Gemini AI để phân tích dữ liệu sâu',
       disabled: !effectiveEngines.enabled || !effectiveEngines.geminiEnabled,
     },
   ];
@@ -496,7 +496,7 @@ export function AiAssistantDrawer() {
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   {statusQuery.data?.greeting ??
-                    'Dạ em là Lona AI — hỗ trợ tra cứu số liệu vận hành theo đúng quyền RBAC tài khoản và hướng dẫn sử dụng hệ thống POS.'}
+                    'Dạ em là Lona AI — hỗ trợ tra cứu số liệu vận hành theo đúng phân quyền tài khoản và hướng dẫn sử dụng hệ thống POS.'}
                 </p>
               </div>
 
