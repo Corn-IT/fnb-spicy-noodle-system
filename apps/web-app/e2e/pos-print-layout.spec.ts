@@ -40,8 +40,14 @@ for (const viewport of [
       await expect(slip).toContainText('Giờ vào: 11:00:00 15/11/2026');
       await expect(slip).toContainText('Giờ ra: 12:30:00 15/11/2026');
       await expect(slip).not.toContainText('Ngày:');
+      const exitBox = await slip.getByText('Giờ ra: 12:30:00 15/11/2026').boundingBox();
+      const entryBox = await slip.getByText('Giờ vào: 11:00:00 15/11/2026').boundingBox();
+      expect(exitBox && entryBox && entryBox.y > exitBox.y).toBe(true);
       if (testInfo.project.name === 'chromium-desktop' && viewport.width === 320) {
         await page.getByTestId('receipt-live-preview').screenshot({ path: testInfo.outputPath(`${tab}-preview-320.png`) });
+      }
+      if (testInfo.project.name === 'chromium-desktop' && viewport.width === 1366) {
+        await page.getByTestId('receipt-live-preview').screenshot({ path: testInfo.outputPath(`${tab}-preview-1366.png`) });
       }
     }
   });

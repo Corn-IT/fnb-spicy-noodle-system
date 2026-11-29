@@ -142,11 +142,9 @@ export function OfficialReceiptSlip({
           {tpl.blocks.orderCode ? <span>Số HĐ: {orderCode}</span> : <span />}
           <span>Bàn: {tableLabel.toUpperCase()}</span>
         </div>
-        <div data-print-kind="pair" data-print-scale="0.9" className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <span>Giờ vào: {formatPrintTime(openedAt || paidAt || new Date().toISOString())}</span>
-          {tpl.blocks.cashier ? <span>Thu ngân: {cashierName || 'Thu ngân'}</span> : <span />}
-        </div>
+        {tpl.blocks.cashier ? <div data-print-kind="text" data-print-scale="0.9">Thu ngân: {cashierName || 'Thu ngân'}</div> : null}
         <div data-print-kind="text" data-print-scale="0.9">Giờ ra: {formatPrintTime(printedAt || new Date().toISOString())}</div>
+        <div data-print-kind="text" data-print-scale="0.9">Giờ vào: {formatPrintTime(openedAt || paidAt || new Date().toISOString())}</div>
         <div data-print-kind="pair" data-print-scale="0.9" data-print-bold className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
           <span>Phương thức thanh toán:</span>
           <span className="text-right" data-testid="official-receipt-payment-method">
