@@ -220,7 +220,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
     expect(screen.queryByTestId('ai-assistant-drawer')).not.toBeInTheDocument();
   });
 
-  it('switches AI preferredMode (auto/local/gemini), persists across reset, disables unavailable branches, and displays escalation badge', async () => {
+  it('switches AI preferredMode (auto/local/gemini) via dropdown, persists across reset, disables unavailable branches, and displays escalation badge', async () => {
     const serverSettings = makePublicSettings({ enabled: true, localEnabled: true, geminiEnabled: true });
     localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(serverSettings));
 
@@ -278,16 +278,19 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
       </QueryProvider>,
     );
 
-    const autoBtn = screen.getByTestId('ai-mode-option-auto');
-    const localBtn = screen.getByTestId('ai-mode-option-local');
-    const geminiBtn = screen.getByTestId('ai-mode-option-gemini');
-    expect(autoBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(localBtn).not.toBeDisabled();
-    expect(geminiBtn).not.toBeDisabled();
+    const modeTrigger = screen.getByTestId('ai-mode-selector');
+    expect(modeTrigger).toHaveTextContent('Tự động');
 
-    // Switch to 'local', verify persisted and sent in payload
-    fireEvent.click(localBtn);
-    expect(localBtn).toHaveAttribute('aria-pressed', 'true');
+    // Open dropdown and select 'Cục bộ'
+    fireEvent.click(modeTrigger);
+    const localOption = await screen.findByRole('option', { name: 'Cục bộ' });
+    expect(localOption).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('option', { name: 'Gemini AI' })).not.toHaveAttribute('data-disabled');
+    fireEvent.click(localOption);
+
+    await waitFor(() => {
+      expect(modeTrigger).toHaveTextContent('Cục bộ');
+    });
     expect(localStorage.getItem('fnb-ai-preferred-mode')).toBe('local');
 
     const input = screen.getByTestId('ai-drawer-input');
@@ -297,7 +300,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
         '/api/v1/ai-assistant/chat',
-        expect.objectContaining({ message: 'Đơn mang về đầu tiên', preferredMode: 'local' }),
+        expect.objectContaining({ message: 'Đơn mang về đầu tiên', preferredMode: 'local', module: 'general' }),
         { timeoutMs: 65_000 },
       );
       expect(screen.getByTestId('ai-turn-escalated-badge')).toHaveTextContent(
@@ -310,7 +313,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
     expect(useAiAssistantStore.getState().preferredMode).toBe('local');
   });
 
-  it('disables Local pill button when Admin turns off localEnabled', async () => {
+  it('disables Local dropdown option when Admin turns off localEnabled and resolves to Gemini AI', async () => {
     const gemOnlySettings = makePublicSettings({ enabled: true, localEnabled: false, geminiEnabled: true });
     localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(gemOnlySettings));
     vi.spyOn(apiClient, 'get').mockResolvedValue({
@@ -343,10 +346,69 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
       </QueryProvider>,
     );
 
+    const modeTrigger = screen.getByTestId('ai-mode-selector');
     await waitFor(() => {
-      expect(screen.getByTestId('ai-mode-option-local')).toBeDisabled();
-      expect(screen.getByTestId('ai-mode-option-gemini')).toHaveAttribute('aria-pressed', 'true');
+      expect(modeTrigger).toHaveTextContent('Gemini AI');
     });
+
+    fireEvent.click(modeTrigger);
+    const localOption = await screen.findByRole('option', { name: 'Cục bộ' });
+    expect(localOption).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('option', { name: 'Gemini AI' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('dynamically suggests Local 0-token prompts matching the active route module', async () => {
+    const serverSettings = makePublicSettings({ enabled: true, localEnabled: true, geminiEnabled: true });
+    localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(serverSettings));
+
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/public/store-settings') return serverSettings;
+      if (url.startsWith('/api/v1/ai-assistant/status')) {
+        return {
+          activeEngines: serverSettings.aiAssistant,
+          modeSummary: '⚡ Local 0-token + 🤖 Gemini AI',
+          canChat: true,
+          quotaStatus: {
+            dateKey: '2026-11-28',
+            webDailyLimit: null,
+            webUsedToday: 0,
+            webRemainingToday: null,
+            poolRemainingEstimate: 1000,
+            geminiAvailableForUser: true,
+            reserveProtected: false,
+          },
+          suggestions: [],
+          greeting: 'Chào anh/chị!',
+          sessionTurnCount: 0,
+          isSuperAdmin: true,
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, serverSettings);
+    useAiAssistantStore.getState().setOpen(true);
+
+    render(
+      <QueryProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/cashflow']} future={routerFutureFlags}>
+          <AiAssistantDrawer />
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith(
+        '/api/v1/ai-assistant/status',
+        expect.objectContaining({
+          params: expect.objectContaining({ module: 'cashflow' }),
+        }),
+      );
+    });
+    expect(screen.getByText('Gợi ý nhanh · Sổ quỹ & Kết ca')).toBeInTheDocument();
+    expect(screen.getByTestId('ai-chip-cash-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('ai-chip-cashflow-guide')).toBeInTheDocument();
   });
 
   it('applies Gemini gradient border on trigger & drawer (spinning only while responding) and preserves textarea focus on send', async () => {

@@ -4,6 +4,7 @@ import semanticIntentsJson from '../ai/semantic-intents.json';
 import {
   AiChatRequestSchema,
   AiChatResponseSchema,
+  AiModuleContextValues,
   AiPreferredModeSchema,
   AiStatusResponseSchema,
   DEFAULT_AI_ASSISTANT_SETTINGS,
@@ -14,6 +15,8 @@ import {
   SEMANTIC_INTENT_SPEC,
   StoreSettingsSchema,
   UpdateStoreSettingsSchema,
+  UserPermissionsSchema,
+  buildModuleAwareAiSuggestions,
   checkGuardrailBlock,
   classifyFastPathCommand,
   detectAddressingMode,
@@ -26,6 +29,8 @@ import {
   extractTopLimit,
   matchSemanticIntent,
   mergeStoreSettingsWithDefaults,
+  parseAiModuleContext,
+  resolveAiModuleFromPath,
   stripBotAddressing,
   stripVietnamese,
 } from '../index';
@@ -562,5 +567,57 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
     expect(hrCnt.intentId).toBe('order_count');
     expect(hrCnt.orderTypeFilter).toBe('TAKEAWAY');
     expect(hrCnt.hourRange).toEqual({ startHour: 15, endHour: 17 });
+  });
+
+  it('resolves module context from routes and guarantees all Local 0-token suggestions match NLU/KB without RBAC leaks', () => {
+    expect(resolveAiModuleFromPath('/pos')).toBe('pos');
+    expect(resolveAiModuleFromPath('/pos/touch')).toBe('pos');
+    expect(resolveAiModuleFromPath('/pos/touch/hub')).toBe('touch_hub');
+    expect(resolveAiModuleFromPath('/pos/touch/printer')).toBe('printer');
+    expect(resolveAiModuleFromPath('/pos/touch/stock-status')).toBe('menu');
+    expect(resolveAiModuleFromPath('/pos/touch/cashflow')).toBe('cashflow');
+    expect(resolveAiModuleFromPath('/invoices?page=2')).toBe('invoices');
+    expect(resolveAiModuleFromPath('/master-data')).toBe('mdm');
+    expect(resolveAiModuleFromPath('/unknown-route')).toBe('general');
+    expect(parseAiModuleContext('cashflow')).toBe('cashflow');
+    expect(parseAiModuleContext('invalid_mod')).toBe('general');
+
+    for (const mod of AiModuleContextValues) {
+      const chips = buildModuleAwareAiSuggestions({
+        module: mod,
+        principal: { isSuperAdmin: true },
+        geminiEnabled: true,
+        localEnabled: true,
+        limit: 8,
+      });
+      expect(chips.length, mod).toBeGreaterThanOrEqual(4);
+
+      const firstGeminiIdx = chips.findIndex((c) => c.engineHint === 'gemini');
+      const lastLocalIdx = chips.reduce((acc, c, idx) => (c.engineHint === 'local' ? idx : acc), -1);
+      if (firstGeminiIdx !== -1 && lastLocalIdx !== -1) {
+        expect(lastLocalIdx, mod).toBeLessThan(firstGeminiIdx);
+      }
+
+      for (const chip of chips) {
+        if (chip.engineHint === 'local') {
+          const sem = matchSemanticIntent(chip.prompt);
+          expect(sem.guardBlocked, `${mod}:${chip.id}`).toBe(false);
+          expect(sem.matched, `${mod}:${chip.id} -> ${chip.prompt}`).toBe(true);
+        }
+      }
+    }
+
+    // Cashier without dashboard/cashflow/inventory permissions on /cashflow only gets RBAC-safe chips
+    const minimalCashier = UserPermissionsSchema.parse({ pos: { view: true } });
+    const cashierCashflow = buildModuleAwareAiSuggestions({
+      module: 'cashflow',
+      principal: { isSuperAdmin: false, permissions: minimalCashier, employeeId: 5 },
+      geminiEnabled: true,
+      localEnabled: true,
+    });
+    expect(cashierCashflow.some((c) => c.id === 'cash-drawer')).toBe(false);
+    expect(cashierCashflow.some((c) => c.id === 'cashflow-guide')).toBe(true);
+    expect(cashierCashflow.some((c) => c.id === 'live-tables')).toBe(true);
+    expect(cashierCashflow.every((c) => c.engineHint === 'local')).toBe(true);
   });
 });

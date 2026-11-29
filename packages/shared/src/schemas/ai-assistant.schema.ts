@@ -19,6 +19,29 @@ export const AiPreferredModeValues = ['auto', 'local', 'gemini'] as const;
 export type AiPreferredMode = (typeof AiPreferredModeValues)[number];
 export const AiPreferredModeSchema = z.enum(AiPreferredModeValues);
 
+export const AiModuleContextValues = [
+  'general',
+  'dashboard',
+  'pos',
+  'touch_hub',
+  'invoices',
+  'inventory',
+  'cashflow',
+  'payment_qr',
+  'discounts',
+  'menu',
+  'employees',
+  'schedules',
+  'payroll',
+  'mdm',
+  'rbac',
+  'settings',
+  'printer',
+  'profile',
+] as const;
+export type AiModuleContext = (typeof AiModuleContextValues)[number];
+export const AiModuleContextSchema = z.enum(AiModuleContextValues);
+
 export const AiAddressingModeValues = [
   'em_anh_chi',
   'em_anh',
@@ -120,6 +143,7 @@ export const AiChatRequestSchema = z
       .optional(),
     personaHint: z.string().trim().max(32).optional(),
     preferredMode: AiPreferredModeSchema.optional(),
+    module: AiModuleContextSchema.optional(),
   })
   .strict();
 export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;
@@ -150,6 +174,7 @@ export const AiStatusResponseSchema = z.object({
   greeting: z.string().min(1),
   sessionTurnCount: z.number().int().min(0),
   isSuperAdmin: z.boolean(),
+  activeModule: AiModuleContextSchema.optional(),
 });
 export type AiStatusResponse = z.infer<typeof AiStatusResponseSchema>;
 
