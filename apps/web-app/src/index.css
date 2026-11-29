@@ -286,10 +286,25 @@ html[data-pos-touch] [contenteditable='true'] {
   animation: gemini-border-spin 2s linear infinite;
 }
 
+@keyframes lona-pet-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.lona-pet-float {
+  animation: lona-pet-float 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gemini-border-btn:hover,
   .gemini-border-btn:focus-visible,
-  .gemini-drawer-border--spinning {
+  .gemini-drawer-border--spinning,
+  .lona-pet-float {
     animation: none;
   }
 }

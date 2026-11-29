@@ -13,6 +13,10 @@ import { useToastStore } from '@/components/ui/toast';
 import { StoreSettingsPage } from '@/features/store-settings';
 import { AiAssistantSettingsPanel } from '@/features/store-settings/components/ai-assistant-settings-panel';
 import { apiClient } from '@/lib/api-client';
+import {
+  AI_PET_DISMISSED_UNTIL_STORAGE_KEY,
+  useAiAssistantStore,
+} from '@/stores/ai-assistant.store';
 import { useAuthStore } from '@/stores/auth.store';
 
 const routerFutureFlags = {
@@ -25,6 +29,7 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
     vi.restoreAllMocks();
     localStorage.clear();
     useToastStore.getState().clearToasts();
+    useAiAssistantStore.getState().reset();
     useAuthStore.getState().setAuth({
       accessToken: 'admin-token',
       user: {
@@ -53,6 +58,7 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
           localEnabled: false,
           geminiEnabled: false,
           syncToTelegramBot: false,
+          petEnabled: true,
         }}
         onChange={onChange}
       />,
@@ -62,7 +68,13 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
 
     fireEvent.click(screen.getByTestId('ai-toggle-enabled'));
     const updater = onChange.mock.calls[0]?.[0] as (
-      prev: { enabled: boolean; localEnabled: boolean; geminiEnabled: boolean; syncToTelegramBot: boolean },
+      prev: {
+        enabled: boolean;
+        localEnabled: boolean;
+        geminiEnabled: boolean;
+        syncToTelegramBot: boolean;
+        petEnabled: boolean;
+      },
     ) => unknown;
     expect(typeof updater).toBe('function');
     expect(
@@ -71,6 +83,7 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
         localEnabled: false,
         geminiEnabled: false,
         syncToTelegramBot: false,
+        petEnabled: true,
       }),
     ).toMatchObject({ enabled: false });
 
@@ -81,12 +94,14 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
           localEnabled: true,
           geminiEnabled: true,
           syncToTelegramBot: true,
+          petEnabled: true,
         }}
         onChange={onChange}
       />,
     );
     expect(screen.getByTestId('ai-toggle-local')).toBeDisabled();
     expect(screen.getByTestId('ai-toggle-gemini')).toBeDisabled();
+    expect(screen.getByTestId('ai-toggle-pet')).toBeDisabled();
     expect(screen.queryByTestId('ai-toggle-both-off-warning')).not.toBeInTheDocument();
   });
 
@@ -111,11 +126,16 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
       throw new Error(`Unexpected GET ${url}`);
     });
 
-    const putSpy = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => ({
-      ...serverSettings,
-      ...(body as Partial<PublicStoreSettingsResponse>),
-      updatedAt: '2026-11-28T10:05:00.000Z',
-    }));
+    const putSpy = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => {
+      const rest = { ...(body as Record<string, unknown>) };
+      delete rest.messages;
+      delete rest.expectedUpdatedAt;
+      return {
+        ...serverSettings,
+        ...(rest as Partial<PublicStoreSettingsResponse>),
+        updatedAt: '2026-11-28T10:05:00.000Z',
+      };
+    });
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -135,6 +155,9 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
     });
 
     fireEvent.click(screen.getByTestId('ai-toggle-gemini'));
+    useAiAssistantStore.getState().dismissPetForTwoHours();
+    expect(useAiAssistantStore.getState().petDismissedUntil).not.toBeNull();
+    fireEvent.click(screen.getByTestId('ai-toggle-pet'));
     fireEvent.click(screen.getByTestId('ai-toggle-sync-telegram'));
     fireEvent.click(screen.getByTestId('store-settings-save-btn'));
 
@@ -147,9 +170,12 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
             localEnabled: true,
             geminiEnabled: false,
             syncToTelegramBot: true,
+            petEnabled: false,
           },
         }),
       );
+      expect(useAiAssistantStore.getState().petDismissedUntil).toBeNull();
+      expect(localStorage.getItem(AI_PET_DISMISSED_UNTIL_STORAGE_KEY)).toBeNull();
     });
   });
 });

@@ -66,7 +66,7 @@ describe('ai-assistant.api & custom apiClient timeoutMs', () => {
 
   it('passes AI_STATUS_TIMEOUT_MS and AI_CHAT_TIMEOUT_MS cleanly to apiClient', async () => {
     const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false },
+      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true },
       modeSummary: 'Local + Gemini',
       canChat: true,
       quotaStatus: {
@@ -91,7 +91,7 @@ describe('ai-assistant.api & custom apiClient timeoutMs', () => {
       tokensUsed: 0,
       latencyMs: 5,
       nluMissCandidate: false,
-      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false },
+      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true },
       quotaStatus: {
         dateKey: '2026-11-28',
         webDailyLimit: null,
@@ -126,7 +126,7 @@ describe('ai-assistant.api & custom apiClient timeoutMs', () => {
     expect(postSpy).toHaveBeenCalledWith('/api/v1/ai-assistant/reset', {});
 
     getSpy.mockResolvedValueOnce({
-      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false },
+      activeEngines: { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true },
       modeSummary: 'Local + Gemini',
       canChat: true,
       quotaStatus: {

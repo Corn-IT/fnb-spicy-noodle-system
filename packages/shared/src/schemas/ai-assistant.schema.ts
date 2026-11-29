@@ -99,6 +99,7 @@ export const AiActiveEnginesSchema = z.object({
   localEnabled: z.boolean(),
   geminiEnabled: z.boolean(),
   syncToTelegramBot: z.boolean(),
+  petEnabled: z.boolean().default(true),
 });
 export type AiActiveEngines = z.infer<typeof AiActiveEnginesSchema>;
 

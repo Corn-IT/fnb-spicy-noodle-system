@@ -153,36 +153,71 @@ export function AiAssistantSettingsPanel({
         </label>
       </div>
 
-      {/* Đồng bộ sang Bot #2 Telegram */}
-      <label
-        className={cn(
-          'flex items-start gap-3 rounded-xl border bg-background p-3 transition-colors',
-          disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-muted/40',
-        )}
-      >
-        <Checkbox
-          checked={value.syncToTelegramBot}
-          disabled={disabled}
-          data-testid="ai-toggle-sync-telegram"
-          aria-label="Đồng bộ cấu hình AI Local và Gemini sang Bot Telegram"
-          onCheckedChange={(checked) =>
-            onChange((prev) => ({
-              ...prev,
-              syncToTelegramBot: Boolean(checked),
-            }))
-          }
-          className="mt-0.5"
-        />
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold sm:text-sm">
-            <Radio className="h-3.5 w-3.5 text-accent-text shrink-0" />
-            <span>Đồng bộ trạng thái Local/Gemini sang Bot #2 Telegram</span>
+      {/* Hiển thị Pet Lona 3D & Đồng bộ sang Bot #2 Telegram */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <label
+          className={cn(
+            'flex items-start gap-3 rounded-xl border bg-background p-3 transition-colors',
+            value.petEnabled && value.enabled && 'border-amber-500/40 bg-amber-500/5',
+            disabled || !value.enabled
+              ? 'cursor-not-allowed opacity-70'
+              : 'cursor-pointer hover:bg-muted/40',
+          )}
+        >
+          <Checkbox
+            checked={value.petEnabled}
+            disabled={disabled || !value.enabled}
+            data-testid="ai-toggle-pet"
+            aria-label="Hiển thị Pet Lona 3D nổi trên màn hình"
+            onCheckedChange={(checked) =>
+              onChange((prev) => ({
+                ...prev,
+                petEnabled: Boolean(checked),
+              }))
+            }
+            className="mt-0.5"
+          />
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold sm:text-sm">
+              <Bot className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+              <span>Hiển thị Pet Lona 3D nổi</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Ghim nhân vật Lona 3D kéo thả 4 góc kèm bong bóng gợi ý theo từng màn hình. Khi tắt vẫn mở AI qua nút trên thanh đầu trang và phím Ctrl+J.
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Khi bật, Bot Telegram quản trị sẽ đọc trực tiếp cấu hình nhánh Local &amp; Gemini từ Cài đặt quán thay vì chạy cố định theo file môi trường VPS.
-          </p>
-        </div>
-      </label>
+        </label>
+
+        <label
+          className={cn(
+            'flex items-start gap-3 rounded-xl border bg-background p-3 transition-colors',
+            disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-muted/40',
+          )}
+        >
+          <Checkbox
+            checked={value.syncToTelegramBot}
+            disabled={disabled}
+            data-testid="ai-toggle-sync-telegram"
+            aria-label="Đồng bộ cấu hình AI Local và Gemini sang Bot Telegram"
+            onCheckedChange={(checked) =>
+              onChange((prev) => ({
+                ...prev,
+                syncToTelegramBot: Boolean(checked),
+              }))
+            }
+            className="mt-0.5"
+          />
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold sm:text-sm">
+              <Radio className="h-3.5 w-3.5 text-accent-text shrink-0" />
+              <span>Đồng bộ trạng thái Local/Gemini sang Bot #2 Telegram</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Khi bật, Bot Telegram quản trị sẽ đọc trực tiếp cấu hình nhánh Local &amp; Gemini từ Cài đặt quán thay vì chạy cố định theo file môi trường VPS.
+            </p>
+          </div>
+        </label>
+      </div>
 
       {showBothEnginesDisabledWarning ? (
         <div

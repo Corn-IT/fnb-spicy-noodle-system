@@ -218,12 +218,13 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
       localEnabled: true,
       geminiEnabled: true,
       syncToTelegramBot: false,
+      petEnabled: true,
     });
 
     const customDisabled = StoreSettingsSchema.parse(
       mergeStoreSettingsWithDefaults({
         ...DEFAULT_STORE_SETTINGS,
-        aiAssistant: { enabled: true, localEnabled: true, geminiEnabled: false },
+        aiAssistant: { enabled: true, localEnabled: true, geminiEnabled: false, petEnabled: false },
       }),
     );
     expect(customDisabled.aiAssistant).toEqual({
@@ -231,6 +232,7 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
       localEnabled: true,
       geminiEnabled: false,
       syncToTelegramBot: false,
+      petEnabled: false,
     });
 
     expect(
