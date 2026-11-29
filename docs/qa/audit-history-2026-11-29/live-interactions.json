@@ -1,0 +1,8 @@
+{
+  "before": 1,
+  "multiField": true,
+  "xssScripts": 0,
+  "auditRequests": 1,
+  "noDetailRequest": true,
+  "escapeKeepsDrawerAndRestoresFocus": true
+}

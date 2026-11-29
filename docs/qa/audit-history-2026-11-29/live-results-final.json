@@ -1,0 +1,80 @@
+[
+  {
+    "module": "POS",
+    "total": 5,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "DISCOUNTS",
+    "total": 3,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "MENU",
+    "total": 3,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "INVOICES",
+    "total": 2,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "INVENTORY",
+    "total": 3,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "CASHFLOW",
+    "total": 2,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "PAYMENT_QR",
+    "total": 3,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "EMPLOYEES",
+    "total": 2,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "SCHEDULES",
+    "total": 2,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "PAYROLL",
+    "total": 2,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "MDM",
+    "total": 3,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "RBAC",
+    "total": 4,
+    "status": 200,
+    "live": "records"
+  },
+  {
+    "module": "SETTINGS",
+    "total": 7,
+    "status": 200,
+    "live": "records"
+  }
+]

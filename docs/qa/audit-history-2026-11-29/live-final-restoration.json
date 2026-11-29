@@ -1,0 +1,124 @@
+{
+  "checks": {
+    "cashflow": true,
+    "payroll": true,
+    "employee": true,
+    "mdm": true,
+    "ingredient": true,
+    "drafts": true,
+    "discounts": true,
+    "paymentQr": true,
+    "schedules": true,
+    "tables": true,
+    "inventory": true,
+    "invoices": true
+  },
+  "allRestored": true,
+  "cashflow": {
+    "settlementDate": "2026-11-29",
+    "shiftName": "CA_NGAY",
+    "blindMode": false,
+    "openingBudget": 2000000,
+    "totalCashSales": 0,
+    "totalTransferSales": 0,
+    "totalCashImports": 0,
+    "expectedCashInDrawer": 2000000
+  },
+  "invoice": {
+    "id": 52,
+    "orderCode": "HD-20261129-0001",
+    "status": "VOIDED"
+  },
+  "invoiceSummary": {
+    "totalPaidAmount": 0,
+    "totalCashAmount": 0,
+    "totalTransferAmount": 0,
+    "totalDiscountAmount": 0,
+    "paidCount": 0
+  },
+  "inventorySummary": {
+    "totalImportCost": 0,
+    "totalCashDrawerCost": 0,
+    "totalExternalCost": 0
+  },
+  "audits": [
+    {
+      "module": "POS",
+      "total": 5,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "DISCOUNTS",
+      "total": 3,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "MENU",
+      "total": 3,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "INVOICES",
+      "total": 2,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "INVENTORY",
+      "total": 3,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "CASHFLOW",
+      "total": 2,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "PAYMENT_QR",
+      "total": 3,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "EMPLOYEES",
+      "total": 2,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "SCHEDULES",
+      "total": 2,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "PAYROLL",
+      "total": 2,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "MDM",
+      "total": 3,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "RBAC",
+      "total": 4,
+      "status": 200,
+      "live": "records"
+    },
+    {
+      "module": "SETTINGS",
+      "total": 7,
+      "status": 200,
+      "live": "records"
+    }
+  ]
+}

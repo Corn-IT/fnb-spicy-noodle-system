@@ -1,0 +1,37 @@
+{
+  "success": true,
+  "data": {
+    "statements": [
+      {
+        "sql": "SELECT id, order_code, status, total_amount, payment_method, cash_amount, transfer_amount, void_reason FROM public.orders WHERE id = 52 AND order_code = 'HD-20261129-0001' LIMIT 1",
+        "rows": [
+          {
+            "id": 52,
+            "order_code": "HD-20261129-0001",
+            "status": "VOIDED",
+            "total_amount": "40000.00",
+            "payment_method": "SPLIT",
+            "cash_amount": "20000.00",
+            "transfer_amount": "20000.00",
+            "void_reason": "QA lịch sử hoàn tất — huỷ hoá đơn thử, khôi phục doanh thu và tiền két"
+          }
+        ],
+        "count": 1
+      },
+      {
+        "sql": "SELECT id, is_deleted, payment_source, total_cost, note FROM public.inventory_imports WHERE id = 1 AND note LIKE 'QA lịch sử%' LIMIT 1",
+        "rows": [
+          {
+            "id": 1,
+            "is_deleted": true,
+            "payment_source": "EXTERNAL",
+            "total_cost": "572000.00",
+            "note": "QA lịch sử — chỉnh sửa đơn giá, số lượng và ghi chú trước khi huỷ"
+          }
+        ],
+        "count": 1
+      }
+    ],
+    "source_id": "fnb_pos"
+  }
+}
