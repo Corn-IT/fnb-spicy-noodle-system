@@ -102,16 +102,18 @@ describe('AuditHistoryButton & AuditHistoryDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lịch sử thao tác' }));
 
     await screen.findByText('HD-001', { exact: false });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
     expect(screen.getByTestId('audit-client-info-1')).toHaveTextContent('IP: 10.0.0.8 · Chrome macOS');
-    expect(screen.getByTestId('audit-changes-1')).toHaveTextContent('Vị trí bàn:');
+    expect(screen.getByTestId('audit-changes-1')).toHaveTextContent('Vị trí bàn');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng hộp thoại' }));
     // Pagination next/prev while initial query is settled
     await waitFor(() => expect(screen.getByRole('button', { name: 'Trang sau' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
-    await screen.findByTestId('audit-client-info-2');
+    await screen.findByText('Mã đơn: HD-002');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Trang trước' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }));
-    await screen.findByTestId('audit-client-info-1');
+    await screen.findByText('Mã đơn: HD-001');
 
     // Action filter dropdown open & choose first non-all option
     fireEvent.click(screen.getByTestId('audit-action-filter-trigger'));

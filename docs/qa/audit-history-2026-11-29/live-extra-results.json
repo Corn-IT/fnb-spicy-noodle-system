@@ -1,0 +1,112 @@
+[
+  {
+    "module": "CASHFLOW",
+    "auditId": 402,
+    "action": "Cấu hình ngân sách",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "PAYROLL",
+    "auditId": 404,
+    "action": "Cấu hình tính lương",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "EMPLOYEES",
+    "auditId": 406,
+    "action": "Cập nhật hồ sơ",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "MDM",
+    "auditId": 408,
+    "action": "Cập nhật Nhà cung cấp",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "POS",
+    "auditId": 411,
+    "action": "Cập nhật giỏ nháp",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 1,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "DISCOUNTS",
+    "auditId": 414,
+    "action": "Cập nhật mã giảm giá",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "PAYMENT_QR",
+    "auditId": 417,
+    "action": "Cập nhật mã QR",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "SCHEDULES",
+    "auditId": 419,
+    "action": "Lưu lịch tuần",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "INVOICES",
+    "auditId": 423,
+    "action": "Sửa & duyệt PTTT",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  },
+  {
+    "module": "INVENTORY",
+    "auditId": 426,
+    "action": "Chỉnh sửa phiếu nhập kho",
+    "idMatches": true,
+    "summaryMatches": true,
+    "auditRequests": 2,
+    "noDetailRequest": true,
+    "escapeKeepsDrawerAndFocus": true,
+    "restored": true
+  }
+]

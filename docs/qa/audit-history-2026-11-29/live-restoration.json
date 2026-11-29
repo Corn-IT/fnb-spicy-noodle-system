@@ -1,0 +1,176 @@
+[
+  {
+    "module": "CASHFLOW",
+    "targetId": null,
+    "auditId": 402,
+    "restored": true,
+    "before": 2000000,
+    "after": 2000000
+  },
+  {
+    "module": "PAYROLL",
+    "targetId": null,
+    "auditId": 404,
+    "restored": true,
+    "before": {
+      "defaultBaseSalary": 7000000,
+      "standardFullTimeDays": 28,
+      "standardHoursPerDay": 12,
+      "defaultPartTimeHourlyRate": 25000
+    },
+    "after": {
+      "defaultBaseSalary": 7000000,
+      "standardFullTimeDays": 28,
+      "standardHoursPerDay": 12,
+      "defaultPartTimeHourlyRate": 25000
+    }
+  },
+  {
+    "module": "EMPLOYEES",
+    "targetId": 41,
+    "auditId": 406,
+    "restored": true,
+    "before": "Tổ Bếp Nấu (Ca chính)",
+    "after": "Tổ Bếp Nấu (Ca chính)"
+  },
+  {
+    "module": "MDM",
+    "targetId": 866,
+    "auditId": 408,
+    "restored": true,
+    "before": {
+      "sortOrder": 1,
+      "description": "Nguồn cung cấp nguyên liệu tươi sống & hàng hoá tổng hợp hàng ngày"
+    },
+    "after": {
+      "sortOrder": 1,
+      "description": "Nguồn cung cấp nguyên liệu tươi sống & hàng hoá tổng hợp hàng ngày"
+    }
+  },
+  {
+    "module": "POS",
+    "targetId": "cmx1lr0270001itke7i1kz6bg",
+    "auditId": 411,
+    "restored": true,
+    "draftId": "cmx1lr0270001itke7i1kz6bg",
+    "remainingDraftCount": 0
+  },
+  {
+    "module": "DISCOUNTS",
+    "targetId": 9,
+    "auditId": 414,
+    "restored": true,
+    "remainingIds": [
+      8,
+      7
+    ]
+  },
+  {
+    "module": "PAYMENT_QR",
+    "targetId": 22,
+    "auditId": 417,
+    "restored": true,
+    "before": [
+      {
+        "id": 20,
+        "label": "TK Chính (BIDV)",
+        "priority": 1,
+        "isActive": true
+      },
+      {
+        "id": 21,
+        "label": "TK Phụ (Vietcombank)",
+        "priority": 2,
+        "isActive": true
+      }
+    ],
+    "after": [
+      {
+        "id": 20,
+        "label": "TK Chính (BIDV)",
+        "priority": 1,
+        "isActive": true
+      },
+      {
+        "id": 21,
+        "label": "TK Phụ (Vietcombank)",
+        "priority": 2,
+        "isActive": true
+      }
+    ]
+  },
+  {
+    "module": "SCHEDULES",
+    "auditId": 419,
+    "weekStartDate": "2030-01-07",
+    "restored": true,
+    "beforeCells": 0,
+    "afterCells": 0,
+    "restoreMethod": "copy empty previous week via official API"
+  },
+  {
+    "module": "INVOICES",
+    "targetId": 52,
+    "orderCode": "HD-20261129-0001",
+    "auditId": 423,
+    "operationError": null,
+    "restored": true,
+    "status": "VOIDED",
+    "invoiceSummary": {
+      "totalPaidAmount": 0,
+      "totalCashAmount": 0,
+      "totalTransferAmount": 0,
+      "totalDiscountAmount": 0,
+      "paidCount": 0
+    },
+    "cashBefore": {
+      "settlementDate": "2026-11-29",
+      "shiftName": "CA_NGAY",
+      "blindMode": false,
+      "openingBudget": 2000000,
+      "totalCashSales": 0,
+      "totalTransferSales": 0,
+      "totalCashImports": 0,
+      "expectedCashInDrawer": 2000000
+    },
+    "cashAfter": {
+      "settlementDate": "2026-11-29",
+      "shiftName": "CA_NGAY",
+      "blindMode": false,
+      "openingBudget": 2000000,
+      "totalCashSales": 0,
+      "totalTransferSales": 0,
+      "totalCashImports": 0,
+      "expectedCashInDrawer": 2000000
+    },
+    "tablesRestored": true,
+    "retainedRecord": "VOIDED invoice and items retained as explicitly authorized; no physical printing or bank transfer"
+  },
+  {
+    "module": "INVENTORY",
+    "targetId": 1,
+    "auditId": 426,
+    "operationError": null,
+    "restored": true,
+    "activeImportCount": 0,
+    "inventorySummary": {
+      "totalImportCost": 0,
+      "totalCashDrawerCost": 0,
+      "totalExternalCost": 0
+    },
+    "cashBefore": 2000000,
+    "cashAfter": 2000000,
+    "ingredientRestored": true,
+    "ingredientBefore": {
+      "sortOrder": 1,
+      "last_price": 285000,
+      "default_unit": "Thùng"
+    },
+    "ingredientAfter": {
+      "sortOrder": 1,
+      "last_price": 285000,
+      "default_unit": "Thùng"
+    },
+    "retainedRecord": "Cancelled import (isDeleted=true) and audit retained; EXTERNAL source, no cash drawer impact"
+  }
+]

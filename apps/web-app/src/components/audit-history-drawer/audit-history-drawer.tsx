@@ -9,6 +9,8 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, History, RefreshCw, Sear
 import * as React from 'react';
 
 import { AuditTimelineSkeleton } from '@/components/loading';
+import { AuditHistoryDetail } from './audit-history-detail';
+import { formatCompactAuditSummary, formatDateTime, getAuditIdentity, resolveActionBadgeClass } from './audit-history-format';
 import { Badge } from '@/components/ui/badge';
 import { isToastTarget } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -24,186 +26,6 @@ import { apiClient } from '@/lib/api-client';
 import { useCommitSearch } from '@/lib/use-commit-search';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
-
-interface AuditChangeEntry {
-  field: string;
-  from: string;
-  to: string;
-}
-
-function resolveActionBadgeClass(action: string): string {
-  const normalized = action.toLowerCase();
-  if (
-    normalized.includes('xoá') ||
-    normalized.includes('huỷ') ||
-    normalized.includes('từ chối') ||
-    normalized.includes('ngưng') ||
-    normalized.includes('khoá / mở') ||
-    normalized.includes('thu hồi phiên') ||
-    normalized.includes('chiếm phiên') ||
-    normalized.includes('thất bại')
-  ) {
-    return 'border-red-500/40 bg-red-500/10 text-red-500 dark:text-red-400';
-  }
-  if (
-    normalized.includes('duyệt') ||
-    normalized.includes('thanh toán') ||
-    normalized.includes('tạo') ||
-    normalized.includes('thêm') ||
-    normalized.includes('khôi phục') ||
-    normalized === 'đăng nhập'
-  ) {
-    return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
-  }
-  if (normalized.includes('bù') || normalized.includes('tách') || normalized.includes('chuyển') || normalized.includes('gộp') || normalized.includes('đổi') || normalized.includes('gửi duyệt')) {
-    return 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400';
-  }
-  if (normalized.includes('chốt') || normalized.includes('in lại')) {
-    return 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400';
-  }
-  return 'border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400';
-}
-
-function getModuleMetaTags(module: AuditModule, metadata: Record<string, unknown>): string[] {
-  const tags: string[] = [];
-  const str = (key: string): string | null =>
-    typeof metadata[key] === 'string' && metadata[key].trim() ? metadata[key].trim() : null;
-
-  if (module === 'POS') {
-    if (str('orderCode')) tags.push(`Mã đơn: ${str('orderCode')}`);
-    if (str('tableLabel')) tags.push(`Vị trí: ${str('tableLabel')}`);
-    if (str('fromLabel') && str('toLabel')) tags.push(`${str('fromLabel')} → ${str('toLabel')}`);
-    if (str('paymentMethodLabel')) tags.push(`PTTT: ${str('paymentMethodLabel')}`);
-    if (str('discountCode')) tags.push(`Mã KM: ${str('discountCode')}`);
-    if (str('reason')) tags.push(`Lý do: ${str('reason')}`);
-  } else if (module === 'DISCOUNTS') {
-    if (str('code')) tags.push(`Mã: ${str('code')}`);
-    if (str('name')) tags.push(`Tên: ${str('name')}`);
-  } else if (module === 'MENU') {
-    if (str('productName')) tags.push(`Món: ${str('productName')}`);
-    if (str('stationLabel')) tags.push(`Bếp: ${str('stationLabel')}`);
-    if (str('categoryLabel')) tags.push(`Loại: ${str('categoryLabel')}`);
-    if (str('recordName') && !str('productName')) tags.push(`Tên: ${str('recordName')}`);
-    if (Array.isArray(metadata.unavailableToppings) && metadata.unavailableToppings.length > 0) {
-      tags.push(`Tạm hết: ${metadata.unavailableToppings.join(', ')}`);
-    }
-  } else if (module === 'INVOICES') {
-    if (str('orderCode')) tags.push(`Hoá đơn: ${str('orderCode')}`);
-    if (str('fromPaymentMethodLabel') && str('toPaymentMethodLabel')) {
-      tags.push(`PTTT: ${str('fromPaymentMethodLabel')} → ${str('toPaymentMethodLabel')}`);
-    }
-    if (str('decisionLabel')) tags.push(`Kết quả: ${str('decisionLabel')}`);
-    if (str('reason')) tags.push(`Lý do: ${str('reason')}`);
-  } else if (module === 'INVENTORY') {
-    if (str('itemName')) tags.push(`Mặt hàng: ${str('itemName')}`);
-    if (str('paymentSourceLabel')) tags.push(`Nguồn tiền: ${str('paymentSourceLabel')}`);
-  } else if (module === 'CASHFLOW') {
-    if (str('settlementDate')) tags.push(`Ngày: ${str('settlementDate')}`);
-    if (str('note')) tags.push(`Ghi chú: ${str('note')}`);
-  } else if (module === 'EMPLOYEES') {
-    if (str('employeeName')) tags.push(`Nhân sự: ${str('employeeName')}`);
-  } else if (module === 'SCHEDULES') {
-    if (str('weekStartDate')) tags.push(`Tuần: ${str('weekStartDate')}`);
-    if (str('targetWeekStartDate')) tags.push(`Tuần đích: ${str('targetWeekStartDate')}`);
-  } else if (module === 'MDM') {
-    if (str('categoryLabel')) tags.push(`Danh mục: ${str('categoryLabel')}`);
-    if (str('recordName')) tags.push(`Tên: ${str('recordName')}`);
-  } else if (module === 'RBAC') {
-    if (str('targetUsername')) tags.push(`Tài khoản: ${str('targetUsername')}`);
-    if (str('failureReason') === 'INVALID_PASSWORD') tags.push('Lý do: Sai mật khẩu');
-    if (str('failureReason') === 'ACCOUNT_DISABLED') tags.push('Lý do: Tài khoản bị khoá');
-  }
-  return tags;
-}
-
-function getAuditChanges(metadata: Record<string, unknown>): AuditChangeEntry[] {
-  const raw = metadata.changes;
-  if (!Array.isArray(raw)) return [];
-  const entries: AuditChangeEntry[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const obj = item as Record<string, unknown>;
-    const field = typeof obj.field === 'string' ? obj.field.trim() : '';
-    if (!field) continue;
-    const from = typeof obj.from === 'string' ? obj.from.trim() : obj.from != null ? String(obj.from) : '';
-    const to = typeof obj.to === 'string' ? obj.to.trim() : obj.to != null ? String(obj.to) : '';
-    entries.push({ field, from, to });
-  }
-  return entries;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function formatCompactAuditSummary(item: AuditLogItem, moduleLabel: string): string {
-  let text = item.summary.trim();
-  const meta = item.metadata ?? {};
-  const str = (key: string): string | null =>
-    typeof meta[key] === 'string' && meta[key].trim() ? meta[key].trim() : null;
-
-  // Strip redundant actor prefix and module suffix added by legacy/default AuditLogService format
-  text = text.replace(/^Nhân viên\s+.+?\s+đã thực hiện thao tác\s+/i, '');
-  if (moduleLabel) {
-    text = text.replace(new RegExp(`\\s+tại\\s+${escapeRegExp(moduleLabel)}$`, 'i'), '');
-  }
-
-  // Strip entity identifiers / reasons already displayed in the top metadata tags next to Action Badge
-  const duplicateValues = [
-    str('orderCode'),
-    str('tableLabel'),
-    str('settlementDate'),
-    str('shiftName'),
-    str('productName'),
-    str('itemName'),
-    str('employeeName'),
-    str('targetUsername'),
-    str('weekStartDate'),
-    str('targetWeekStartDate'),
-    str('recordName'),
-  ].filter((v): v is string => Boolean(v));
-
-  for (const val of duplicateValues) {
-    const escaped = escapeRegExp(val);
-    text = text.replace(new RegExp(`\\s*\\(\\s*${escaped}\\s*\\)`, 'g'), '');
-    text = text.replace(new RegExp(`\\s*["“]?\\b${escaped}\\b["”]?`, 'g'), '');
-  }
-
-  const reason = str('reason');
-  if (reason) {
-    const escapedReason = escapeRegExp(reason);
-    text = text.replace(new RegExp(`\\s*\\(\\s*(?:Lý do|Ghi chú):\\s*${escapedReason}\\s*\\)`, 'gi'), '');
-    text = text.replace(new RegExp(`,?\\s*(?:Lý do|Ghi chú):\\s*${escapedReason}`, 'gi'), '');
-  }
-
-  // Clean up leftover shift tokens, empty parentheses, and repeated spaces
-  text = text
-    .replace(/\bCA_NGAY\b/g, '')
-    .replace(/,\s*\)/g, ')')
-    .replace(/\(\s*,/g, '(')
-    .replace(/\(\s*\)/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '')
-    .trim();
-
-  if (!text) {
-    return item.action;
-  }
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(date);
-}
 
 export interface AuditHistoryDrawerProps {
   open: boolean;
@@ -222,6 +44,8 @@ export function AuditHistoryDrawer({
 }: AuditHistoryDrawerProps) {
   const isSuperAdmin = useAuthStore((s) => s.user?.isSuperAdmin ?? false);
   const moduleConfig = AUDIT_MODULE_CONFIG[module];
+  const [selectedEntry, setSelectedEntry] = React.useState<AuditLogItem | null>(null);
+  const detailTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const [selectedAction, setSelectedAction] = React.useState('');
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
   const [keyword, setKeyword] = React.useState(initialKeyword ?? '');
@@ -265,6 +89,10 @@ export function AuditHistoryDrawer({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [dropdownOpen]);
 
+  React.useEffect(() => {
+    setSelectedEntry(null);
+  }, [open, module, selectedAction, keyword, fromDate, toDate, page, initialKeyword]);
+
   const query = useQuery({
     queryKey: ['audit-logs', module, selectedAction, keyword, fromDate, toDate, page],
     queryFn: () =>
@@ -301,7 +129,17 @@ export function AuditHistoryDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full sm:max-w-3xl flex-col gap-3 overflow-hidden p-0">
+      <SheetContent
+        side="right"
+        className="flex w-full sm:max-w-3xl flex-col gap-3 overflow-hidden p-0"
+        onEscapeKeyDown={(event) => {
+          // Radix installs nested layer listeners in an effect, so an early Escape can reach the drawer.
+          if (selectedEntry) {
+            event.preventDefault();
+            setSelectedEntry(null);
+          }
+        }}
+      >
         <SheetHeader className="border-b border-border px-6 py-4">
           <div className="flex items-center gap-2 pr-8">
             <History className="h-5 w-5 text-accent-text" />
@@ -462,77 +300,45 @@ export function AuditHistoryDrawer({
             </div>
           ) : (
             <div
+              data-testid="audit-record-list"
               className={cn(
                 'overflow-x-auto rounded-lg border border-border bg-card shadow-sm transition-opacity duration-150',
                 (query.isFetching || query.isPlaceholderData) && 'opacity-65',
               )}
             >
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <table className="block w-full border-collapse text-left text-sm sm:table">
+                <thead className="sr-only border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:not-sr-only sm:table-header-group">
                   <tr>
                     <th className="whitespace-nowrap px-3 py-2.5">Nhân viên</th>
                     <th className="whitespace-nowrap px-3 py-2.5">Thời gian</th>
                     <th className="whitespace-nowrap px-3 py-2.5">Thao tác hành động</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="block divide-y divide-border sm:table-row-group">
                   {items.map((item: AuditLogItem) => {
-                    const metaTags = getModuleMetaTags(module, item.metadata ?? {});
-                    const changes = getAuditChanges(item.metadata ?? {});
-                    const compactSummary = formatCompactAuditSummary(item, moduleConfig.moduleLabel);
+                    const identity = getAuditIdentity(module, item.metadata);
+                    const compactSummary = formatCompactAuditSummary(item);
                     return (
-                      <tr key={item.id} className="align-top transition-colors hover:bg-muted/30">
-                        <td className="px-3 py-2.5">
+                      <tr key={item.id} className="grid grid-cols-2 align-top transition-colors hover:bg-muted/30 sm:table-row">
+                        <td className="min-w-0 break-words px-3 py-2.5">
                           <div className="font-medium text-foreground">{item.actorFullName}</div>
                           <div className="text-xs text-muted-foreground">@{item.actorUsername}</div>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-muted-foreground">
+                        <td className="px-3 py-2.5 text-xs tabular-nums text-muted-foreground sm:whitespace-nowrap">
                           {formatDateTime(item.createdAt)}
                         </td>
-                        <td className="px-3 py-2.5">
-                          <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline" className={resolveActionBadgeClass(item.action)}>
-                              {item.action}
+                        <td className="col-span-2 min-w-0 px-3 pb-2.5 sm:py-2.5">
+                          <div className="flex min-w-0 flex-col items-start gap-1.5">
+                            <Badge variant="outline" className={cn('whitespace-normal text-left', resolveActionBadgeClass(item.action))}>
+                              {compactSummary}
                             </Badge>
-                            {metaTags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                            {isSuperAdmin && item.ipAddress ? (
-                              <span
-                                data-testid={`audit-client-info-${item.id}`}
-                                className="rounded border border-slate-500/25 bg-slate-500/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
-                                title={item.deviceLabel ? `${item.ipAddress} (${item.deviceLabel})` : item.ipAddress}
-                              >
-                                IP: {item.ipAddress}
-                                {item.deviceLabel ? ` · ${item.deviceLabel}` : ''}
-                              </span>
-                            ) : null}
+                            {identity ? <p className="w-full max-w-[min(17rem,55vw)] truncate text-xs text-muted-foreground" title={identity}>{identity}</p> : null}
+                            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs touch-ui:h-11"
+                              onClick={(event) => {
+                                detailTriggerRef.current = event.currentTarget;
+                                setSelectedEntry(structuredClone(item));
+                              }}>Xem chi tiết</Button>
                           </div>
-                          <p className="text-xs leading-relaxed text-foreground">{compactSummary}</p>
-                          {changes.length > 0 ? (
-                            <ul
-                              data-testid={`audit-changes-${item.id}`}
-                              className="mt-1 space-y-0.5 rounded-md border border-border/60 bg-muted/25 px-2 py-1.5 text-[11px] leading-snug"
-                            >
-                              {changes.map((c, idx) => (
-                                <li key={`${c.field}-${idx}`} className="flex flex-wrap items-baseline gap-1">
-                                  <span className="font-semibold text-foreground/85">{c.field}:</span>
-                                  {c.from ? (
-                                    <>
-                                      <span className="line-through text-muted-foreground">{c.from}</span>
-                                      <span className="text-muted-foreground">→</span>
-                                    </>
-                                  ) : null}
-                                  <span className="font-medium text-foreground">{c.to || 'Trống'}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
                         </td>
                       </tr>
                     );
@@ -572,6 +378,12 @@ export function AuditHistoryDrawer({
             </Button>
           </div>
         </div>
+        <AuditHistoryDetail item={selectedEntry} isSuperAdmin={isSuperAdmin}
+          onClose={() => setSelectedEntry(null)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            detailTriggerRef.current?.focus();
+          }} />
       </SheetContent>
     </Sheet>
   );

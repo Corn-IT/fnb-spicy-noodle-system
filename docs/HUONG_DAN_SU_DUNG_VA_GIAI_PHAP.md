@@ -221,7 +221,7 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 - **Phân quyền (`/rbac`):** Tách rõ 2 bảng bên phải:
   - **Drawer Thông tin tài khoản:** Sửa username, nhãn vai trò hiển thị (`roleLabel`), liên kết nhân sự, khoá/mở tài khoản.
   - **Drawer Phân quyền:** Bật/tắt quyền chi tiết trên **14 phân hệ**, đẩy quyền realtime xuống thiết bị nhân viên ngay lập tức; đặt lại mật khẩu và quản lý phiên đăng nhập/IP.
-- **Nhật ký Kiểm toán (`Audit Logs`):** Mỗi màn hình quản trị đều có nút mở lịch sử thao tác riêng theo phân hệ (13 module) để truy vết ai làm gì, lúc nào.
+- **Nhật ký Kiểm toán (`Audit Logs`):** Mỗi màn hình quản trị có lịch sử riêng theo 13 phân hệ. Drawer chỉ hiển thị người thực hiện, thời gian, thao tác tóm tắt và một định danh ngắn. Ví dụ đổi tên món hiển thị **Cập nhật tên món ăn**; sửa nhiều trường hiển thị tên thao tác kèm số trường. Bấm **Xem chi tiết** để đọc mô tả đầy đủ, lý do/ghi chú và giá trị **Trước / Sau** đã lưu. Đóng pop-up sẽ quay lại drawer và giữ bộ lọc/trang hiện tại. IP/thiết bị chỉ dành cho Super Admin; bản ghi cũ thiếu dữ liệu trước/sau chỉ hiển thị nội dung thực sự đã lưu.
 
 ---
 

@@ -218,6 +218,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
       </QueryProvider>,
     );
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết' }));
     const chip = await screen.findByTestId('audit-client-info-401');
     expect(chip).toHaveTextContent('IP: 192.168.1.88 · iPhone · Safari');
   });
@@ -479,7 +480,9 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
       </QueryProvider>,
     );
 
-    expect(await screen.findByText('Đã tạo đơn HD-02')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết' }));
+    expect(await screen.findByText('đã tạo đơn HD-02')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng hộp thoại' }));
     expect(
       screen.getByPlaceholderText('Tìm theo tên, tài khoản hoặc nội dung...'),
     ).toBeInTheDocument();
