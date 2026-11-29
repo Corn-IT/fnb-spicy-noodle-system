@@ -259,7 +259,7 @@ export class LocalAiEngineService {
 
     // 2. System Doc KB (available to every logged-in account)
     if (sem.intentId === 'system_docs') {
-      const docs = this.systemKb.searchDocs(sem.cleanText, null, 3);
+      const docs = this.systemKb.searchDocs(sem.cleanText, null, 2);
       if (docs.length > 0) {
         const formatted = docs.map((d) => `📘 **${d.title}**\n${d.content}`).join('\n\n');
         return {
@@ -268,7 +268,7 @@ export class LocalAiEngineService {
           intentId: 'system_docs',
           period: sem.period,
           match: sem,
-          reply: `${this.greet(persona)} thông tin từ tài liệu POS Ăn Vặt Tran cho ${persona.userCall}:\n\n${formatted}`,
+          reply: `${this.greet(persona)} thông tin hướng dẫn sử dụng hệ thống Ăn Vặt Tran cho ${persona.userCall}:\n\n${formatted}`,
         };
       }
     }
@@ -1223,13 +1223,19 @@ export class LocalAiEngineService {
           }
         }
         const asksPayment = /\b(?:da thanh toan|thanh toan chua|tra tien chua|xong chua)\b/.test(sem.normText);
+        const tableStatusVi =
+          found.status === 'OCCUPIED'
+            ? 'Đang phục vụ'
+            : found.status === 'PENDING'
+              ? 'Chờ xác nhận'
+              : 'Bàn trống';
         return {
           handled: true,
           route: 'fast_path',
           intentId,
           updatedSlots: { lastIntent: intentId, lastOrderCode: found.activeOrder?.orderCode ?? '' },
           reply: found.activeOrder
-            ? `🪑 **${found.name}** (${asksPayment ? 'CHƯA thanh toán · ' : ''}${found.status}): đơn **${found.activeOrder.orderCode}** · tạm tính **${fmtVnd(found.activeOrder.totalAmount)}**.${orderedItemsText}`
+            ? `🪑 **${found.name}** (${asksPayment ? 'CHƯA thanh toán · ' : ''}${tableStatusVi}): đơn **${found.activeOrder.orderCode}** · tạm tính **${fmtVnd(found.activeOrder.totalAmount)}**.${orderedItemsText}`
             : `✅ **${found.name}** hiện đang TRỐNG${asksPayment ? ' (đã thanh toán hết)' : ''}.`,
         };
       }
@@ -1294,7 +1300,7 @@ export class LocalAiEngineService {
       }
       const reply =
         preview.blindMode || preview.expectedCashInDrawer === null
-          ? `${g} ca hiện tại (${preview.shiftName}) đang bật Blind Mode — tiền đầu ca ${fmtVnd(preview.openingBudget)}; số thu tiền mặt & két lý thuyết được ẩn theo phân quyền${settlementNote}${e}.`
+          ? `${g} ca hiện tại (${preview.shiftName}) đang bật Chế độ kiểm két kín — tiền đầu ca ${fmtVnd(preview.openingBudget)}; số thu tiền mặt & két lý thuyết được ẩn theo phân quyền${settlementNote}${e}.`
           : `${g} đối soát két tiền hiện tại: Đầu ca ${fmtVnd(preview.openingBudget)} · Thu tiền mặt ${fmtVnd(preview.totalCashSales ?? 0)} · Nhập kho từ két ${fmtVnd(preview.totalCashImports ?? 0)} → **Két lý thuyết ${fmtVnd(preview.expectedCashInDrawer)}**${settlementNote}${e}.`;
       return {
         handled: true,
@@ -1308,8 +1314,15 @@ export class LocalAiEngineService {
 
     if (intentId === 'fast_path_qr' && this.paymentQrService) {
       const accounts = await this.paymentQrService.list(now);
+      const qrStatusVi: Record<string, string> = {
+        ACTIVE: 'Đang hoạt động',
+        NEAR_LIMIT: 'Sắp chạm hạn mức',
+        LIMIT_REACHED: 'Đã chạm hạn mức',
+        INACTIVE: 'Đang tạm tắt',
+      };
       const lines = accounts.slice(0, 5).map(
-        (a) => `• ${a.label} (${a.bankCode}): ${a.status} · Hôm nay ${fmtVnd(a.usedDay)}${a.dailyLimit ? `/${fmtVnd(a.dailyLimit)}` : ''}`,
+        (a) =>
+          `• ${a.label} (${a.bankCode}): ${qrStatusVi[a.status] ?? a.status} · Hôm nay ${fmtVnd(a.usedDay)}${a.dailyLimit ? `/${fmtVnd(a.dailyLimit)}` : ''}`,
       );
       return {
         handled: true,
@@ -1407,12 +1420,27 @@ export class LocalAiEngineService {
 
     if (intentId === 'fast_path_audit') {
       const logs = await this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 5 });
+      const auditModuleVi: Record<string, string> = {
+        POS: 'Quầy POS',
+        INVOICES: 'Hóa đơn',
+        CASHFLOW: 'Kết ca',
+        INVENTORY: 'Nhập kho',
+        MENU: 'Thực đơn',
+        DISCOUNTS: 'Khuyến mãi',
+        PAYMENT_QR: 'VietQR',
+        EMPLOYEES: 'Nhân sự',
+        SCHEDULES: 'Bảng công',
+        PAYROLL: 'Bảng lương',
+        MDM: 'Danh mục gốc',
+        RBAC: 'Phân quyền',
+        SETTINGS: 'Cài đặt',
+      };
       return {
         handled: true,
         route: 'fast_path',
         intentId,
         reply: logs.length
-          ? `📜 5 thao tác gần nhất:\n${logs.map((l) => `• [${l.module}] ${l.summary}`).join('\n')}`
+          ? `📜 5 thao tác gần nhất:\n${logs.map((l) => `• [${auditModuleVi[l.module] ?? l.module}] ${l.summary}`).join('\n')}`
           : `${g} chưa có nhật ký thao tác nào${e}.`,
       };
     }

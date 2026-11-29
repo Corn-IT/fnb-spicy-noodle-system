@@ -555,7 +555,7 @@ describe('AiAssistantModule', () => {
       expectedCashInDrawer: null,
     });
     const blindRes = await service.chat({ message: 'Kiểm tra két tiền hôm nay' }, owner);
-    expect(blindRes.reply).toContain('Blind Mode');
+    expect(blindRes.reply).toContain('Chế độ kiểm két kín');
 
     const missingTable = await service.chat({ message: 'Bàn số 99 thế nào?' }, owner);
     expect(missingTable.reply).toContain('không tìm thấy');
@@ -1080,7 +1080,7 @@ describe('AiAssistantModule', () => {
 
     const auditMod = await service.chat({ message: 'Ai sửa giá món?' }, owner);
     expect(auditMod.intentId).toBe('fast_path_audit');
-    expect(auditMod.reply).toContain('INVOICES');
+    expect(auditMod.reply).toContain('Hóa đơn');
 
     const paidCheckOcc = await service.chat({ message: 'Bàn 1 đã thanh toán chưa?' }, owner);
     expect(paidCheckOcc.intentId).toBe('table_live_status');
@@ -1514,5 +1514,23 @@ describe('AiAssistantModule', () => {
       owner,
     );
     expect(invChatRes.suggestions[0]?.id).toBe('recent-invoices');
+
+    // 7. KB & local replies stay 100% natural Vietnamese without raw DB/enum/endpoint keys
+    const kbSplit = await service.chat({ message: 'Quy tắc tách bếp COMBO và in RawBT 80mm hoạt động thế nào?' }, owner);
+    expect(kbSplit.route).toBe('system_kb');
+    expect(kbSplit.reply).toContain('Bếp Nấu');
+    expect(kbSplit.reply).not.toMatch(/BEP_NAU|combo_items|kitchen_status|POST \/pos|table_id|ui_preferences|SELECT \.\.\. FOR UPDATE|VOIDED|NUMERIC/);
+
+    const kbInv = await service.chat({ message: '10 quy tắc bất biến của hệ thống POS gồm những gì?' }, owner);
+    expect(kbInv.route).toBe('system_kb');
+    expect(kbInv.reply).toContain('10 Nguyên tắc');
+    expect(kbInv.reply).not.toMatch(/table_id|ui_preferences|VOIDED|NUMERIC|SELECT \.\.\. FOR UPDATE/);
+
+    const tableOcc = await service.chat({ message: 'Bàn 1 hiện tại thế nào?' }, owner);
+    expect(tableOcc.reply).toContain('Đang phục vụ');
+    expect(tableOcc.reply).not.toContain('OCCUPIED');
+
+    const qrRes = await service.chat({ message: 'Hạn mức VietQR hôm nay?' }, owner);
+    expect(qrRes.reply).not.toMatch(/\b(?:ACTIVE|NEAR_LIMIT|LIMIT_REACHED|INACTIVE)\b/);
   });
 });

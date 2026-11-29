@@ -37,8 +37,8 @@ export class AiAssistantService {
 
   private buildModeSummary(engines: AiActiveEngines): string {
     if (!engines.enabled) return 'Đang tạm tắt bởi Quản trị viên';
-    if (engines.localEnabled && engines.geminiEnabled) return '⚡ Local 0-token + 🤖 Gemini AI';
-    if (engines.localEnabled) return '⚡ Chỉ AI Local (0 token)';
+    if (engines.localEnabled && engines.geminiEnabled) return '⚡ Cục bộ 0-token + 🤖 Gemini AI';
+    if (engines.localEnabled) return '⚡ Chỉ AI Cục bộ (0 token)';
     if (engines.geminiEnabled) return '🤖 Chỉ AI Gemini';
     return '⚠️ Cả 2 động cơ AI đang tạm tắt';
   }
@@ -48,7 +48,7 @@ export class AiAssistantService {
       return 'Tính năng Trợ lý AI Lona hiện đang tạm tắt bởi Quản trị viên.';
     }
     if (!engines.localEnabled && !engines.geminiEnabled) {
-      return 'Cả 2 động cơ AI Local và Gemini hiện đang tạm tắt trong Cài đặt.';
+      return 'Cả 2 động cơ AI Cục bộ và Gemini hiện đang tạm tắt trong Cài đặt.';
     }
     return `Dạ ${persona.botSelf} là Lona AI — ${persona.userCall} cần tra số liệu hay cách dùng POS cứ hỏi ${persona.botSelf} nhé ạ!`;
   }

@@ -24,55 +24,55 @@ export class RbacToolPolicyService {
   private readonly intentRules: Readonly<
     Record<SemanticIntentId, { label: string; check: (p: AuthPrincipal) => boolean }>
   > = {
-    product_top_revenue: { label: 'Dashboard doanh thu (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    product_list_revenue: { label: 'Dashboard doanh thu (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    product_slow_popularity: { label: 'Dashboard món bán (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    product_top_popularity: { label: 'Dashboard món bán (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    product_list_popularity: { label: 'Dashboard món bán (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    hour_peak_density: { label: 'Dashboard khung giờ (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    hour_quiet_density: { label: 'Dashboard khung giờ (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    staff_top_orders: { label: 'Dashboard tổng quan (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    period_comparison: { label: 'Dashboard tổng quan (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    payment_breakdown: { label: 'Dashboard doanh thu (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    fast_path_overview: { label: 'Dashboard tổng quan (dashboard.view)', check: (p) => p.permissions.dashboard.view },
-    fast_path_revenue: { label: 'Dashboard doanh thu (dashboard.view)', check: (p) => p.permissions.dashboard.view },
+    product_top_revenue: { label: 'Tổng quan doanh thu', check: (p) => p.permissions.dashboard.view },
+    product_list_revenue: { label: 'Tổng quan doanh thu', check: (p) => p.permissions.dashboard.view },
+    product_slow_popularity: { label: 'Thống kê món bán', check: (p) => p.permissions.dashboard.view },
+    product_top_popularity: { label: 'Thống kê món bán', check: (p) => p.permissions.dashboard.view },
+    product_list_popularity: { label: 'Thống kê món bán', check: (p) => p.permissions.dashboard.view },
+    hour_peak_density: { label: 'Thống kê khung giờ', check: (p) => p.permissions.dashboard.view },
+    hour_quiet_density: { label: 'Thống kê khung giờ', check: (p) => p.permissions.dashboard.view },
+    staff_top_orders: { label: 'Tổng quan kinh doanh', check: (p) => p.permissions.dashboard.view },
+    period_comparison: { label: 'Tổng quan kinh doanh', check: (p) => p.permissions.dashboard.view },
+    payment_breakdown: { label: 'Tổng quan doanh thu', check: (p) => p.permissions.dashboard.view },
+    fast_path_overview: { label: 'Tổng quan kinh doanh', check: (p) => p.permissions.dashboard.view },
+    fast_path_revenue: { label: 'Tổng quan doanh thu', check: (p) => p.permissions.dashboard.view },
     fast_path_profit: {
-      label: 'Lợi nhuận kinh doanh (dashboard.viewProfit)',
+      label: 'Lợi nhuận kinh doanh',
       check: (p) => p.permissions.dashboard.view && p.permissions.dashboard.viewProfit,
     },
     table_live_status: {
-      label: 'Quầy POS / Trạng thái bàn (pos.view)',
+      label: 'Quầy POS & Trạng thái bàn',
       check: (p) => p.permissions.pos.view || p.permissions.invoices.view,
     },
     menu_catalog: {
-      label: 'Thực đơn & Bảng giá (pos.view / menu.view)',
+      label: 'Thực đơn & Bảng giá',
       check: (p) => p.permissions.pos.view || p.permissions.menu.view || p.permissions.dashboard.view,
     },
     fast_path_kitchen: {
-      label: 'Trạm bếp POS (pos.view)',
+      label: 'Trạm bếp POS',
       check: (p) => p.permissions.pos.view || p.permissions.dashboard.view,
     },
-    order_top_value: { label: 'Hóa đơn bán hàng (invoices.view)', check: (p) => p.permissions.invoices.view },
-    recent_orders: { label: 'Hóa đơn bán hàng (invoices.view)', check: (p) => p.permissions.invoices.view },
-    order_count: { label: 'Hóa đơn bán hàng (invoices.view)', check: (p) => p.permissions.invoices.view },
+    order_top_value: { label: 'Hóa đơn bán hàng', check: (p) => p.permissions.invoices.view },
+    recent_orders: { label: 'Hóa đơn bán hàng', check: (p) => p.permissions.invoices.view },
+    order_count: { label: 'Hóa đơn bán hàng', check: (p) => p.permissions.invoices.view },
     order_detail: {
-      label: 'Hóa đơn bán hàng (invoices.view)',
+      label: 'Hóa đơn bán hàng',
       check: (p) => p.permissions.invoices.view || p.permissions.pos.view,
     },
-    staff_top_void: { label: 'Kiểm soát đơn hủy (invoices.view)', check: (p) => p.permissions.invoices.view },
-    fast_path_voids: { label: 'Hóa đơn hủy (invoices.view)', check: (p) => p.permissions.invoices.view },
-    fast_path_cashflow: { label: 'Sổ quỹ & Kết ca (cashflow.view)', check: (p) => p.permissions.cashflow.view },
-    fast_path_qr: { label: 'Tài khoản nhận VietQR (paymentQr.view)', check: (p) => p.permissions.paymentQr.view },
-    fast_path_inventory: { label: 'Nhập kho nguyên liệu (inventory.view)', check: (p) => p.permissions.inventory.view },
-    fast_path_discounts: { label: 'Mã giảm giá (discounts.view)', check: (p) => p.permissions.discounts.view },
-    staff_list: { label: 'Hồ sơ Nhân sự (employees.view)', check: (p) => p.permissions.employees.view },
-    active_sessions: { label: 'Phiên đăng nhập & Phân quyền (rbac.view)', check: (p) => p.permissions.rbac.view },
+    staff_top_void: { label: 'Kiểm soát đơn hủy', check: (p) => p.permissions.invoices.view },
+    fast_path_voids: { label: 'Hóa đơn hủy', check: (p) => p.permissions.invoices.view },
+    fast_path_cashflow: { label: 'Sổ quỹ & Kết ca', check: (p) => p.permissions.cashflow.view },
+    fast_path_qr: { label: 'Tài khoản nhận VietQR', check: (p) => p.permissions.paymentQr.view },
+    fast_path_inventory: { label: 'Nhập kho nguyên liệu', check: (p) => p.permissions.inventory.view },
+    fast_path_discounts: { label: 'Mã giảm giá', check: (p) => p.permissions.discounts.view },
+    staff_list: { label: 'Hồ sơ Nhân sự', check: (p) => p.permissions.employees.view },
+    active_sessions: { label: 'Phiên đăng nhập & Phân quyền', check: (p) => p.permissions.rbac.view },
     fast_path_schedule: {
-      label: 'Lịch trực nhân sự (schedules.view hoặc nhân sự hợp lệ)',
+      label: 'Lịch trực nhân sự',
       check: (p) => p.permissions.schedules.view || p.employeeId > 0,
     },
-    fast_path_payroll: { label: 'Bảng lương nhân sự (payroll.view)', check: (p) => p.permissions.payroll.view },
-    fast_path_audit: { label: 'Nhật ký kiểm toán (Chỉ Super Admin)', check: (p) => p.isSuperAdmin },
+    fast_path_payroll: { label: 'Bảng lương nhân sự', check: (p) => p.permissions.payroll.view },
+    fast_path_audit: { label: 'Nhật ký hệ thống (Chỉ Quản trị tối cao)', check: (p) => p.isSuperAdmin },
     system_docs: { label: 'Hướng dẫn sử dụng POS', check: () => true },
   };
 
@@ -104,23 +104,23 @@ export class RbacToolPolicyService {
       case 'get_item_sales':
         return principal.permissions.dashboard.view
           ? { allowed: true }
-          : { allowed: false, missingLabel: 'Dashboard doanh thu (dashboard.view)' };
+          : { allowed: false, missingLabel: 'Tổng quan doanh thu' };
       case 'get_cashflow_status':
         return principal.permissions.cashflow.view
           ? { allowed: true }
-          : { allowed: false, missingLabel: 'Sổ quỹ & Kết ca (cashflow.view)' };
+          : { allowed: false, missingLabel: 'Sổ quỹ & Kết ca' };
       case 'get_recent_orders_and_counts':
         return principal.permissions.invoices.view || principal.permissions.pos.view
           ? { allowed: true }
-          : { allowed: false, missingLabel: 'Hóa đơn bán hàng (invoices.view)' };
+          : { allowed: false, missingLabel: 'Hóa đơn bán hàng' };
       case 'get_payroll_summary':
         return principal.permissions.payroll.view
           ? { allowed: true }
-          : { allowed: false, missingLabel: 'Bảng lương (payroll.view)' };
+          : { allowed: false, missingLabel: 'Bảng lương' };
       case 'get_work_schedule':
         return principal.permissions.schedules.view || principal.employeeId > 0
           ? { allowed: true }
-          : { allowed: false, missingLabel: 'Lịch trực (schedules.view)' };
+          : { allowed: false, missingLabel: 'Lịch trực nhân sự' };
       default:
         return { allowed: false, missingLabel: 'Quyền hệ thống' };
     }

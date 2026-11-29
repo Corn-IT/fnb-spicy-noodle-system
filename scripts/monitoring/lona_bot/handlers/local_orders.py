@@ -41,13 +41,20 @@ def _handle_recent_and_addon_orders(norm_q: str, cfg: dict[str, str] | None = No
                 grouped[code] = {"loc": loc, "status": r["status"], "total": r["total_amount"], "items": []}
             grouped[code]["items"].append(f"{r['quantity']}x {r['product_name']} ({r['added_hm']})")
 
+        _st_vi = {
+            "PENDING": "Chờ xác nhận",
+            "SERVING": "Đang phục vụ",
+            "PAID": "Đã thanh toán",
+            "VOIDED": "Đã hủy",
+        }
         top_code = next(iter(grouped))
         lines = [f"➕ <b>ĐƠN VỪA GỌI THÊM MÓN ({len(grouped)} đơn)</b>"]
         for code, info in list(grouped.items())[:5]:
             items_txt = ", ".join(html.escape(it) for it in info["items"][:5])
+            st_lbl = _st_vi.get(str(info["status"]), str(info["status"]))
             lines.append(
                 f"• <code>{html.escape(code)}</code> ({html.escape(str(info['loc']))} · {fmt_vnd(info['total'])}) "
-                f"[{html.escape(str(info['status']))}]: {items_txt}"
+                f"[{html.escape(st_lbl)}]: {items_txt}"
             )
         return {"text": "\n".join(lines), "slots": {"intent": "addon_orders", "order_code": top_code}}
 
@@ -82,12 +89,19 @@ def _handle_recent_and_addon_orders(norm_q: str, cfg: dict[str, str] | None = No
                 "text": f"🔎 Trong <b>{html.escape(window_label)}</b> gần đây chưa có đơn hàng nào mới.",
                 "slots": {"intent": "recent_orders"},
             }
+        _st_vi = {
+            "PENDING": "Chờ xác nhận",
+            "SERVING": "Đang phục vụ",
+            "PAID": "Đã thanh toán",
+            "VOIDED": "Đã hủy",
+        }
         lines = [f"🕒 <b>ĐƠN HÀNG TRONG {html.escape(window_label.upper())} GẦN ĐÂY ({len(rows)} đơn)</b>"]
         for r in rows[:8]:
             loc = r.get("table_name") or (f"Mang về #{r['takeaway_number']}" if r.get("takeaway_number") else "Mang về")
+            st_lbl = _st_vi.get(str(r["status"]), str(r["status"]))
             lines.append(
                 f"• <code>{html.escape(str(r['order_code']))}</code> ({html.escape(str(loc))}) — "
-                f"<b>{fmt_vnd(r['total_amount'])}</b> [{html.escape(str(r['status']))}] lúc {html.escape(str(r['created_hm']))}"
+                f"<b>{fmt_vnd(r['total_amount'])}</b> [{html.escape(st_lbl)}] lúc {html.escape(str(r['created_hm']))}"
             )
         return {
             "text": "\n".join(lines),

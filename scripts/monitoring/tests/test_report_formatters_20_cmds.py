@@ -179,7 +179,7 @@ class TestReportFormatters(unittest.TestCase):
 
         audit_rows = [{"module": "INVOICES", "action": "VOID", "summary": "Hủy đơn", "ip_address": "1.2.3.4", "device_label": "Chrome", "at_vn": "12:00"}]
         with mock.patch.object(report_orders_risk, "run_readonly_sql_json", return_value=audit_rows):
-            self.assertIn("INVOICES", report_orders_risk.handle_audit("don", cfg=self.cfg))
+            self.assertIn("Hóa đơn", report_orders_risk.handle_audit("don", cfg=self.cfg))
 
         # Finance & HR
         settlements = {"items": [{"settlementDate": "2026-11-28", "shiftName": "Ca Tối", "actualCountedCash": 2200000, "discrepancyAmount": 0, "status": "MATCHED", "closedByName": "Loan"}]}
