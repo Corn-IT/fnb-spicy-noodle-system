@@ -233,7 +233,7 @@ describe('AiAssistantModule', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     process.env.FNB_WEB_GEMINI_API_KEY = 'AIzaSyTestKey123456789012345';
     process.env.FNB_AI_WEB_STAFF_DAILY_GEMINI_LIMIT = '2';
     process.env.FNB_AI_WEB_RESERVE_RPD = '300';
@@ -380,7 +380,7 @@ describe('AiAssistantModule', () => {
     const owner = makePrincipal();
 
     // 1. Master disabled -> 403 AI_ASSISTANT_DISABLED & status canChat=false
-    aiSettings = { enabled: false, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: false, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     const statusOff = await controller.getStatus(owner);
     expect(statusOff.canChat).toBe(false);
     await expect(service.chat({ message: 'Doanh thu hôm nay' }, owner)).rejects.toMatchObject({
@@ -389,13 +389,13 @@ describe('AiAssistantModule', () => {
     });
 
     // 2. Both engines disabled -> polite 0-token engine_disabled reply
-    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: false, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: false, syncToTelegramBot: false, petEnabled: true };
     const bothOff = await service.chat({ message: 'Doanh thu hôm nay' }, owner);
     expect(bothOff.route).toBe('engine_disabled');
     expect(bothOff.tokensUsed).toBe(0);
 
     // 3. Local-only (local=true, gemini=false) -> handles local, blocks Gemini cleanly at 0 tokens
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: false, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: false, syncToTelegramBot: false, petEnabled: true };
     const localHit = await service.chat({ message: 'Món ăn được gọi nhiều nhất?' }, owner);
     expect(localHit.route).toBe('local_semantic');
     const geminiBlocked = await service.chat({ message: 'Phân tích chi tiết xu hướng tuần tới nên nhập gì?' }, owner);
@@ -403,7 +403,7 @@ describe('AiAssistantModule', () => {
     expect(geminiBlocked.tokensUsed).toBe(0);
 
     // 4. Gemini-only (local=false, gemini=true) -> routes straight to Gemini
-    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => ({
@@ -1106,18 +1106,18 @@ describe('AiAssistantModule', () => {
     const cashier = makeCashierPrincipal();
 
     // 1. AiAssistantService status summaries for disabled / gemini-only / both-off & local-only miss logging
-    aiSettings = { enabled: false, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: false, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     expect((await service.getStatus(owner)).modeSummary).toContain('tạm tắt');
 
-    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     expect((await service.getStatus(owner)).modeSummary).toContain('Chỉ AI Gemini');
 
-    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: false, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: false, syncToTelegramBot: false, petEnabled: true };
     const bothOffStatus = await service.getStatus(owner);
     expect(bothOffStatus.canChat).toBe(false);
     expect(bothOffStatus.greeting).toContain('tạm tắt');
 
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: false, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: false, syncToTelegramBot: false, petEnabled: true };
     const localMiss = await service.chat({ message: 'Quán có nên mở thêm chi nhánh?' }, owner);
     expect(localMiss.route).toBe('engine_disabled');
     expect(localMiss.nluMissCandidate).toBe(true);
@@ -1222,7 +1222,7 @@ describe('AiAssistantModule', () => {
     expect(authFailRes.reply).toContain('tạm quá tải');
 
     // 4. LocalAiEngineService branches: cashflow settlement note, empty QR/discounts/profit/kitchen, negative comparison, schedules shifts & fragment menu sales
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     cashflowMock.listSettlements.mockResolvedValueOnce({
       items: [{ shiftName: 'Tối', actualCountedCash: 1680000, discrepancyAmount: -20000, closedByName: 'Ngân' }],
     });
@@ -1290,7 +1290,7 @@ describe('AiAssistantModule', () => {
 
   it('supports ASC first-order sorting, VN hour-range filtering, 3-mode routing, and 3rd-turn consecutive Local loop-breaker', async () => {
     const owner = makePrincipal();
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     // 1. Chronological ASC single & multi-order takeaway queries (0 tokens)
     prismaMock.order.findMany.mockResolvedValueOnce([
       {
@@ -1416,15 +1416,15 @@ describe('AiAssistantModule', () => {
     expect(localOnlyMiss.tokensUsed).toBe(0);
     expect(localOnlyMiss.reply).toContain('Cục bộ');
 
-    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: false, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     const blockedLocal = await service.chat({ message: 'Doanh thu hôm nay?', preferredMode: 'local' }, owner);
     expect(blockedLocal.route).toBe('engine_disabled');
 
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: false, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: false, syncToTelegramBot: false, petEnabled: true };
     const blockedGem = await service.chat({ message: 'Doanh thu hôm nay?', preferredMode: 'gemini' }, owner);
     expect(blockedGem.route).toBe('engine_disabled');
 
-    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false };
+    aiSettings = { enabled: true, localEnabled: true, geminiEnabled: true, syncToTelegramBot: false, petEnabled: true };
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({

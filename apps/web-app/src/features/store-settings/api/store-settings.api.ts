@@ -18,6 +18,7 @@ import {
   writeCachedStoreSettings,
 } from '@/hooks/use-store-settings';
 import { apiClient } from '@/lib/api-client';
+import { useAiAssistantStore } from '@/stores/ai-assistant.store';
 import { useAuthStore } from '@/stores/auth.store';
 
 export const ADMIN_STORE_SETTINGS_QUERY_KEY = ['admin-store-settings'] as const;
@@ -27,6 +28,9 @@ function syncStoreSettingsCaches(
   updated: PublicStoreSettingsResponse,
 ): void {
   const parsed = PublicStoreSettingsResponseSchema.parse(updated);
+  if (!parsed.aiAssistant.enabled || !parsed.aiAssistant.petEnabled) {
+    useAiAssistantStore.getState().clearPetDismissal();
+  }
   queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, parsed);
   queryClient.setQueryData(ADMIN_STORE_SETTINGS_QUERY_KEY, parsed);
   writeCachedStoreSettings(parsed);

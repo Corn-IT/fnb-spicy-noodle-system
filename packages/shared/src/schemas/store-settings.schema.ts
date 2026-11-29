@@ -407,6 +407,7 @@ export const AiAssistantSettingsSchema = z
     localEnabled: z.boolean().default(true),
     geminiEnabled: z.boolean().default(true),
     syncToTelegramBot: z.boolean().default(false),
+    petEnabled: z.boolean().default(true),
   })
   .strict();
 
@@ -417,6 +418,7 @@ export const DEFAULT_AI_ASSISTANT_SETTINGS: AiAssistantSettings = {
   localEnabled: true,
   geminiEnabled: true,
   syncToTelegramBot: false,
+  petEnabled: true,
 };
 
 export function cloneDefaultAiAssistantSettings(): AiAssistantSettings {
