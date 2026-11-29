@@ -148,7 +148,7 @@ export function TopNavbar({
             aria-label="Hỏi Lona AI"
             title="Hỏi Lona AI (Ctrl+J)"
             onClick={() => useAiAssistantStore.getState().toggleDrawer()}
-            className="inline-flex items-center gap-1.5 min-h-10 min-w-10 lg:min-h-0 lg:min-w-0 px-2 sm:px-2.5 border-primary/35 bg-primary/5 text-accent-text hover:bg-primary/10 hover:text-accent-text whitespace-nowrap"
+            className="gemini-border-btn inline-flex items-center gap-1.5 min-h-10 min-w-10 lg:min-h-0 lg:min-w-0 px-2 sm:px-2.5 text-accent-text hover:text-accent-text whitespace-nowrap"
           >
             <Sparkles className="h-4 w-4 shrink-0" />
             <span className="hidden md:inline">Hỏi Lona AI</span>
