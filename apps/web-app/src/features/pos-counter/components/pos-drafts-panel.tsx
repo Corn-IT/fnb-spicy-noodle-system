@@ -34,7 +34,7 @@ export function PosDraftCard({ draft, active, disabled, onResume }: { draft: Pos
         className="absolute inset-0 flex w-full min-w-0 flex-col justify-between gap-2 p-4 text-left transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-50">
         <span className="block truncate text-2xl font-extrabold leading-tight">Lưu tạm</span>
         <span className="block min-w-0">
-          <span className="block truncate text-sm font-medium opacity-75" title={target}>{target}</span>
+          <span className="block truncate text-xl font-semibold opacity-90" title={target}>{target}</span>
           <span className="flex items-end justify-between gap-2">
             <span className="text-base font-semibold">{draft.items.length} món</span>
             <span className="shrink-0 text-xs font-medium opacity-75">{new Date(draft.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>

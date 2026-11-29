@@ -112,6 +112,9 @@ async function mockDraftApi(page: Page) {
 
   return {
     setTableName: (name: string) => { tableNameOverride = name; },
+    setDraftTarget: (orderType: DraftState['orderType'], tableId: number | null) => {
+      if (draft) draft = { ...draft, orderType, tableId, tableName: null, revision: draft.revision + 1 };
+    },
     deletionRevisions,
     setDeleteStatus: (status: number | 'network') => { deleteStatus = status; },
     setDeleteWait: (wait: Promise<void>) => { deleteWait = wait; },
@@ -515,11 +518,18 @@ for (const touch of [false, true]) {
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.evaluate(() => document.documentElement.classList.add('dark'));
         await expect(resume).toContainText('Bàn 03');
+        await expect.poll(() => resume.getByText('Bàn 03').evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThan(16);
         await card.screenshot({ path: testInfo.outputPath('touch-draft-card-dark.png') });
         await expect(page.getByTestId('touch-table-card-3')).toBeVisible();
         await expect(page.getByTestId('touch-takeaway-card-201')).toBeVisible();
         await expect(card).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('touch-board-dark.png'), fullPage: true });
+        api.setDraftTarget('TAKEAWAY', null);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.evaluate(() => document.documentElement.classList.add('dark'));
+        await expect(resume).toContainText('Mang về');
+        await expect.poll(() => resume.getByText('Mang về').evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThan(16);
+        await page.screenshot({ path: testInfo.outputPath('touch-board-takeaway-draft-dark.png'), fullPage: true });
       }
       if (touch) await expect(page.getByTestId('touch-table-grid')).toHaveAttribute('data-columns', '4');
       await resume.tap();
