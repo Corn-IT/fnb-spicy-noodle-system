@@ -308,7 +308,7 @@ export function TouchHubPage() {
               variant="outline"
               data-testid="touch-hub-ai-btn"
               onClick={() => useAiAssistantStore.getState().openDrawer()}
-              className="h-12 gap-2 rounded-xl border-primary/40 bg-primary/5 px-4 text-sm font-bold text-accent-text hover:bg-primary/10 min-[1100px]:text-base"
+              className="gemini-border-btn h-12 gap-2 rounded-xl px-4 text-sm font-bold text-accent-text hover:text-accent-text min-[1100px]:text-base"
             >
               <Sparkles className="h-5 w-5" />
               <span>Hỏi Lona AI</span>

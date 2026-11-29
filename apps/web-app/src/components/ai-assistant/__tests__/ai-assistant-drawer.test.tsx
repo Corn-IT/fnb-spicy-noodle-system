@@ -348,4 +348,127 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
       expect(screen.getByTestId('ai-mode-option-gemini')).toHaveAttribute('aria-pressed', 'true');
     });
   });
+
+  it('applies Gemini gradient border on trigger & drawer (spinning only while responding) and preserves textarea focus on send', async () => {
+    const serverSettings = makePublicSettings({ enabled: true, localEnabled: true, geminiEnabled: true });
+    localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(serverSettings));
+
+    const statusPayload: AiStatusResponse = {
+      activeEngines: serverSettings.aiAssistant,
+      modeSummary: '⚡ Local 0-token + 🤖 Gemini AI',
+      canChat: true,
+      quotaStatus: {
+        dateKey: '2026-11-28',
+        webDailyLimit: null,
+        webUsedToday: 0,
+        webRemainingToday: null,
+        poolRemainingEstimate: 1000,
+        geminiAvailableForUser: true,
+        reserveProtected: false,
+      },
+      suggestions: [],
+      greeting: 'Chào anh/chị!',
+      sessionTurnCount: 0,
+      isSuperAdmin: true,
+    };
+
+    let resolvePendingChat: ((res: AiChatResponse) => void) | null = null;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/public/store-settings') return serverSettings;
+      if (url.startsWith('/api/v1/ai-assistant/status')) return statusPayload;
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    vi.spyOn(apiClient, 'post').mockImplementation(
+      () =>
+        new Promise<AiChatResponse>((resolve) => {
+          resolvePendingChat = resolve;
+        }),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, serverSettings);
+
+    render(
+      <QueryProvider client={queryClient}>
+        <MemoryRouter future={routerFutureFlags}>
+          <TopNavbar queryClient={queryClient} onOpenCommandPalette={() => {}} />
+          <AiAssistantDrawer />
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    const navBtn = screen.getByTestId('navbar-ai-assistant-btn');
+    expect(navBtn).toHaveClass('gemini-border-btn');
+
+    fireEvent.click(navBtn);
+    const drawer = await screen.findByTestId('ai-assistant-drawer');
+    expect(drawer).toHaveClass('gemini-drawer-border');
+    expect(drawer).not.toHaveClass('gemini-drawer-border--spinning');
+    expect(drawer).toHaveAttribute('data-gemini-border', 'static');
+
+    const input = screen.getByTestId('ai-drawer-input') as HTMLTextAreaElement;
+    act(() => {
+      input.focus();
+    });
+    expect(document.activeElement).toBe(input);
+
+    fireEvent.change(input, { target: { value: 'Đơn mang về đầu tiên' } });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(drawer).toHaveAttribute('data-gemini-border', 'spinning');
+      expect(drawer).toHaveClass('gemini-drawer-border--spinning');
+    });
+    expect(input).not.toBeDisabled();
+    expect(document.activeElement).toBe(input);
+
+    await act(async () => {
+      resolvePendingChat?.({
+        reply: 'Dạ đơn mang về đầu tiên là HD-20261129-0001 ạ.',
+        route: 'local_semantic',
+        intentId: 'recent_orders',
+        period: 'homnay',
+        persona: { mode: 'em_anh_chi', botSelf: 'em', userCall: 'anh/chị' },
+        tokensUsed: 0,
+        latencyMs: 8,
+        nluMissCandidate: false,
+        activeEngines: serverSettings.aiAssistant,
+        quotaStatus: statusPayload.quotaStatus,
+        suggestions: [],
+        modelUsed: null,
+        escalatedFromLocalRepeat: false,
+      });
+    });
+
+    await waitFor(() => {
+      expect(drawer).toHaveAttribute('data-gemini-border', 'static');
+      expect(drawer).not.toHaveClass('gemini-drawer-border--spinning');
+    });
+    expect(document.activeElement).toBe(input);
+
+    // Clicking the submit button also retains focus inside textarea
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      reply: 'Dạ doanh thu hôm nay 2.500.000đ ạ.',
+      route: 'fast_path',
+      intentId: 'fast_path_revenue',
+      period: 'homnay',
+      persona: { mode: 'em_anh_chi', botSelf: 'em', userCall: 'anh/chị' },
+      tokensUsed: 0,
+      latencyMs: 5,
+      nluMissCandidate: false,
+      activeEngines: serverSettings.aiAssistant,
+      quotaStatus: statusPayload.quotaStatus,
+      suggestions: [],
+      modelUsed: null,
+      escalatedFromLocalRepeat: false,
+    });
+    fireEvent.change(input, { target: { value: 'Doanh thu hôm nay?' } });
+    fireEvent.mouseDown(screen.getByTestId('ai-drawer-send-btn'));
+    fireEvent.click(screen.getByTestId('ai-drawer-send-btn'));
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId('ai-turn-assistant')).toHaveLength(2);
+    });
+    expect(document.activeElement).toBe(input);
+  });
 });
