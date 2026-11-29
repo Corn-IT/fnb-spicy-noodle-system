@@ -1,0 +1,112 @@
+{
+  "total": {
+    "lines": {
+      "total": 142,
+      "covered": 140,
+      "skipped": 0,
+      "pct": 98.59
+    },
+    "statements": {
+      "total": 169,
+      "covered": 166,
+      "skipped": 0,
+      "pct": 98.22
+    },
+    "functions": {
+      "total": 47,
+      "covered": 47,
+      "skipped": 0,
+      "pct": 100
+    },
+    "branches": {
+      "total": 200,
+      "covered": 197,
+      "skipped": 0,
+      "pct": 98.5
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": "Unknown"
+    }
+  },
+  "audit-history-detail.tsx": {
+    "lines": {
+      "total": 6,
+      "covered": 6,
+      "skipped": 0,
+      "pct": 100
+    },
+    "functions": {
+      "total": 5,
+      "covered": 5,
+      "skipped": 0,
+      "pct": 100
+    },
+    "statements": {
+      "total": 7,
+      "covered": 7,
+      "skipped": 0,
+      "pct": 100
+    },
+    "branches": {
+      "total": 21,
+      "covered": 20,
+      "skipped": 0,
+      "pct": 95.23
+    }
+  },
+  "audit-history-drawer.tsx": {
+    "lines": {
+      "total": 87,
+      "covered": 85,
+      "skipped": 0,
+      "pct": 97.7
+    },
+    "functions": {
+      "total": 32,
+      "covered": 32,
+      "skipped": 0,
+      "pct": 100
+    },
+    "statements": {
+      "total": 96,
+      "covered": 93,
+      "skipped": 0,
+      "pct": 96.87
+    },
+    "branches": {
+      "total": 81,
+      "covered": 79,
+      "skipped": 0,
+      "pct": 97.53
+    }
+  },
+  "audit-history-format.ts": {
+    "lines": {
+      "total": 49,
+      "covered": 49,
+      "skipped": 0,
+      "pct": 100
+    },
+    "functions": {
+      "total": 10,
+      "covered": 10,
+      "skipped": 0,
+      "pct": 100
+    },
+    "statements": {
+      "total": 66,
+      "covered": 66,
+      "skipped": 0,
+      "pct": 100
+    },
+    "branches": {
+      "total": 98,
+      "covered": 98,
+      "skipped": 0,
+      "pct": 100
+    }
+  }
+}

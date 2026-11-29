@@ -100,6 +100,9 @@ export default defineConfig({
       ],
       reporter: ['text', 'lcov', 'html'],
       thresholds: {
+        'src/components/audit-history-drawer/*.{ts,tsx}': {
+          perFile: true, statements: 95, branches: 95, functions: 95, lines: 95,
+        },
         statements: 85,
         branches: 76,
         functions: 80,

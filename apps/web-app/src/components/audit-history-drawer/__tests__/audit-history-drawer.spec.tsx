@@ -53,7 +53,8 @@ describe('AuditHistoryDrawer (Per-Module Isolation & Filter Chips)', () => {
     expect(screen.getByText('Thời gian')).toBeInTheDocument();
     expect(screen.getByText('Thao tác hành động')).toBeInTheDocument();
     expect(screen.getByText('@superadmin')).toBeInTheDocument();
-    expect(screen.getByText('Hoá đơn: HD-20261114-0001')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }));
+    expect(screen.getAllByText('Hoá đơn: HD-20261114-0001')).toHaveLength(2);
     expect(screen.getByText('PTTT: Tiền mặt → Chuyển khoản')).toBeInTheDocument();
 
     expect(getSpy).toHaveBeenCalledWith(
@@ -67,6 +68,7 @@ describe('AuditHistoryDrawer (Per-Module Isolation & Filter Chips)', () => {
       }),
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng hộp thoại' }));
     const actionSelect = screen.getByRole('combobox', {
       name: /Bộ lọc thao tác Hoá đơn & Doanh thu/i,
     });
