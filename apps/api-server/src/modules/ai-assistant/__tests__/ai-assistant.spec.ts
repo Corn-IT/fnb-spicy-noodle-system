@@ -1502,5 +1502,17 @@ describe('AiAssistantModule', () => {
     prismaMock.auditLog.findMany.mockResolvedValueOnce([] as never);
     const emptyAuditRes = await service.chat({ message: 'Nhật ký thao tác hệ thống hôm nay', clientSessionId: 's-extra' }, owner);
     expect(emptyAuditRes.reply).toContain('chưa có nhật ký thao tác');
+
+    // 6. Module-contextual suggestions prioritize Local 0-token chips for active route
+    const cashflowStatus = await service.getStatus(owner, 's-mod-cf', 'cashflow');
+    expect(cashflowStatus.activeModule).toBe('cashflow');
+    expect(cashflowStatus.suggestions[0]?.id).toBe('cash-drawer');
+    expect(cashflowStatus.suggestions.every((s) => s.engineHint === 'local')).toBe(true);
+
+    const invChatRes = await service.chat(
+      { message: 'Doanh thu hôm nay?', module: 'invoices', clientSessionId: 's-mod-inv' },
+      owner,
+    );
+    expect(invChatRes.suggestions[0]?.id).toBe('recent-invoices');
   });
 });

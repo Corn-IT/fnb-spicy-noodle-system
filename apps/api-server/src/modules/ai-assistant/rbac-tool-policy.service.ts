@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  AiPersonaProfile,
-  AiSuggestionChip,
-  AuthPrincipal,
-  SemanticIntentId,
+import {
+  buildModuleAwareAiSuggestions,
+  type AiModuleContext,
+  type AiPersonaProfile,
+  type AiSuggestionChip,
+  type AuthPrincipal,
+  type SemanticIntentId,
 } from '@fnb/shared';
 
 export interface RbacCheckResult {
@@ -158,78 +160,22 @@ export class RbacToolPolicyService {
     return { ok: true, sql: cleaned };
   }
 
-  getSuggestionChips(principal: AuthPrincipal, geminiEnabled: boolean): AiSuggestionChip[] {
-    const chips: AiSuggestionChip[] = [];
-    const p = principal.permissions;
-
-    if (principal.isSuperAdmin || p.dashboard.view) {
-      chips.push(
-        { id: 'top-product', label: 'Món gọi nhiều nhất', prompt: 'Món ăn được gọi nhiều nhất hôm nay là món nào?', category: 'ops', engineHint: 'local' },
-        { id: 'overview', label: 'Tổng quan hôm nay', prompt: 'Tổng quan tình hình kinh doanh hôm nay', category: 'ops', engineHint: 'local' },
-        { id: 'peak-hour', label: 'Khung giờ cao điểm', prompt: 'Khung giờ nào quán đông khách nhất hôm nay?', category: 'ops', engineHint: 'local' },
-      );
-    }
-    if (principal.isSuperAdmin || p.pos.view) {
-      chips.push({
-        id: 'live-tables',
-        label: 'Bàn đang phục vụ',
-        prompt: 'Hiện tại có bao nhiêu bàn đang phục vụ?',
-        category: 'ops',
-        engineHint: 'local',
-      });
-    }
-    if (principal.isSuperAdmin || p.cashflow.view) {
-      chips.push({
-        id: 'cash-drawer',
-        label: 'Kiểm tra két tiền',
-        prompt: 'Kiểm tra két tiền chốt ca hôm nay',
-        category: 'finance',
-        engineHint: 'local',
-      });
-    }
-    if (principal.isSuperAdmin || p.paymentQr.view) {
-      chips.push({
-        id: 'qr-limit',
-        label: 'Hạn mức VietQR',
-        prompt: 'Hạn mức tài khoản VietQR hôm nay',
-        category: 'finance',
-        engineHint: 'local',
-      });
-    }
-    if (principal.isSuperAdmin || p.inventory.view) {
-      chips.push({
-        id: 'inv-week',
-        label: 'Nhập kho tuần này',
-        prompt: 'Chi phí nhập kho tuần này',
-        category: 'inventory',
-        engineHint: 'local',
-      });
-    }
-    if (principal.isSuperAdmin || p.schedules.view || principal.employeeId > 0) {
-      chips.push({
-        id: 'my-schedule',
-        label: p.schedules.view || principal.isSuperAdmin ? 'Lịch trực hôm nay' : 'Lịch trực của tôi',
-        prompt: 'Lịch trực hôm nay có những ai?',
-        category: 'hr',
-        engineHint: 'local',
-      });
-    }
-    chips.push({
-      id: 'pos-printer',
-      label: 'Cách tách bếp & in',
-      prompt: 'Quy tắc tách bếp COMBO và in RawBT 80mm hoạt động thế nào?',
-      category: 'system',
-      engineHint: 'local',
+  getSuggestionChips(
+    principal: AuthPrincipal,
+    geminiEnabled: boolean,
+    module: AiModuleContext = 'general',
+    localEnabled = true,
+  ): AiSuggestionChip[] {
+    return buildModuleAwareAiSuggestions({
+      module,
+      principal: {
+        isSuperAdmin: principal.isSuperAdmin,
+        permissions: principal.permissions,
+        employeeId: principal.employeeId,
+      },
+      geminiEnabled,
+      localEnabled,
+      limit: 6,
     });
-    if (geminiEnabled && (principal.isSuperAdmin || p.dashboard.view)) {
-      chips.push({
-        id: 'ai-trend',
-        label: 'Phân tích xu hướng',
-        prompt: 'Phân tích chi tiết xu hướng doanh thu tuần này và đề xuất món nên đẩy bán',
-        category: 'ops',
-        engineHint: 'gemini',
-      });
-    }
-    return chips.slice(0, 8);
   }
 }

@@ -33,3 +33,4 @@ export * from './schemas/web-push.schema';
 export * from './schemas/ai-assistant.schema';
 export * from './ai/semantic-intents';
 export * from './ai/semantic-intent-matcher';
+export * from './ai/module-suggestions';

@@ -1,11 +1,12 @@
 import {
+  buildModuleAwareAiSuggestions,
+  getAiModuleLabel,
+  resolveAiModuleFromPath,
   type AiChatTurn,
   type AiEngineRoute,
   type AiPreferredMode,
   type AiQuotaStatus,
   type AiStatusResponse,
-  type AiSuggestionChip,
-  type UserPermissions,
 } from '@fnb/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -21,9 +22,17 @@ import {
   Zap,
 } from 'lucide-react';
 import * as React from 'react';
+import { useLocation } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Sheet,
   SheetContent,
@@ -41,76 +50,6 @@ import {
 import { useAiAssistantStore } from '@/stores/ai-assistant.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
-
-function buildFallbackSuggestions(
-  isSuperAdmin: boolean,
-  permissions: UserPermissions | undefined,
-  geminiEnabled: boolean,
-): AiSuggestionChip[] {
-  const chips: AiSuggestionChip[] = [];
-  if (isSuperAdmin || permissions?.dashboard?.view) {
-    chips.push(
-      {
-        id: 'top-product',
-        label: 'Món gọi nhiều nhất',
-        prompt: 'Món ăn được gọi nhiều nhất hôm nay là món nào?',
-        category: 'ops',
-        engineHint: 'local',
-      },
-      {
-        id: 'overview',
-        label: 'Tổng quan hôm nay',
-        prompt: 'Tổng quan tình hình kinh doanh hôm nay',
-        category: 'ops',
-        engineHint: 'local',
-      },
-    );
-  }
-  if (isSuperAdmin || permissions?.pos?.view) {
-    chips.push({
-      id: 'live-tables',
-      label: 'Bàn đang phục vụ',
-      prompt: 'Hiện tại có bao nhiêu bàn đang phục vụ?',
-      category: 'ops',
-      engineHint: 'local',
-    });
-  }
-  if (isSuperAdmin || permissions?.cashflow?.view) {
-    chips.push({
-      id: 'cash-drawer',
-      label: 'Kiểm tra két tiền',
-      prompt: 'Kiểm tra két tiền chốt ca hôm nay',
-      category: 'finance',
-      engineHint: 'local',
-    });
-  }
-  if (isSuperAdmin || permissions?.schedules?.view) {
-    chips.push({
-      id: 'schedule',
-      label: 'Lịch trực hôm nay',
-      prompt: 'Lịch trực hôm nay có những ai?',
-      category: 'hr',
-      engineHint: 'local',
-    });
-  }
-  chips.push({
-    id: 'pos-guide',
-    label: 'Cách tách bếp & in',
-    prompt: 'Quy tắc tách bếp COMBO và in RawBT 80mm hoạt động thế nào?',
-    category: 'system',
-    engineHint: 'local',
-  });
-  if (geminiEnabled && (isSuperAdmin || permissions?.dashboard?.view)) {
-    chips.push({
-      id: 'trend',
-      label: 'Phân tích xu hướng',
-      prompt: 'Phân tích chi tiết xu hướng doanh thu tuần này và đề xuất món nên đẩy bán',
-      category: 'ops',
-      engineHint: 'gemini',
-    });
-  }
-  return chips.slice(0, 6);
-}
 
 /** XSS-safe inline formatter for lightweight **bold**, <b>...</b>, and `code` segments returned by Lona. */
 function renderFormattedInline(text: string): React.ReactNode[] {
@@ -220,8 +159,11 @@ function formatQuotaBanner(
 
 export function AiAssistantDrawer() {
   const { settings } = useStoreSettings();
+  const location = useLocation();
   const accessToken = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
+  const activeModule = resolveAiModuleFromPath(location.pathname);
+  const activeModuleLabel = getAiModuleLabel(activeModule);
 
   const isOpen = useAiAssistantStore((state) => state.isOpen);
   const isExpanded = useAiAssistantStore((state) => state.isExpanded);
@@ -267,8 +209,14 @@ export function AiAssistantDrawer() {
   }, [isFeatureEnabled, toggleDrawer]);
 
   const statusQuery = useQuery<AiStatusResponse>({
-    queryKey: ['ai-assistant-status', clientSessionId, aiConfig.localEnabled, aiConfig.geminiEnabled],
-    queryFn: () => fetchAiAssistantStatus(clientSessionId),
+    queryKey: [
+      'ai-assistant-status',
+      clientSessionId,
+      activeModule,
+      aiConfig.localEnabled,
+      aiConfig.geminiEnabled,
+    ],
+    queryFn: () => fetchAiAssistantStatus(clientSessionId, activeModule),
     enabled: isFeatureEnabled && isOpen,
     staleTime: 20_000,
     retry: false,
@@ -304,6 +252,7 @@ export function AiAssistantDrawer() {
         message: messageText,
         clientSessionId,
         preferredMode: resolvedPreferredMode,
+        module: activeModule,
       }),
     onMutate: () => {
       setErrorBanner(null);
@@ -368,23 +317,23 @@ export function AiAssistantDrawer() {
   const suggestions =
     statusQuery.data?.suggestions && statusQuery.data.suggestions.length > 0
       ? statusQuery.data.suggestions
-      : buildFallbackSuggestions(
-          Boolean(user?.isSuperAdmin),
-          user?.permissions,
-          effectiveEngines.geminiEnabled,
-        );
+      : buildModuleAwareAiSuggestions({
+          module: activeModule,
+          principal: {
+            isSuperAdmin: Boolean(user?.isSuperAdmin),
+            permissions: user?.permissions,
+            employeeId: user?.employeeId,
+          },
+          geminiEnabled: effectiveEngines.geminiEnabled,
+          localEnabled: effectiveEngines.localEnabled,
+          limit: 6,
+        });
 
   const modeBadgeLabel = !effectiveEngines.localEnabled && !effectiveEngines.geminiEnabled
     ? 'Đang tạm tắt cả 2 nhánh'
-    : resolvedPreferredMode === 'local'
-      ? 'Đang chọn: Cục bộ · 0 token'
-      : resolvedPreferredMode === 'gemini'
-        ? 'Đang chọn: Gemini AI'
-        : effectiveEngines.localEnabled && effectiveEngines.geminiEnabled
-          ? 'Tự động · Cục bộ 0-token + Gemini AI'
-          : effectiveEngines.localEnabled
-            ? 'Chỉ Local 0-token'
-            : 'Chỉ Gemini AI';
+    : activeModule === 'general'
+      ? 'Ưu tiên Cục bộ 0-token · Theo quyền RBAC'
+      : `Ngữ cảnh: ${activeModuleLabel} · Ưu tiên 0-token`;
 
   const modeOptions: ReadonlyArray<{
     value: AiPreferredMode;
@@ -444,17 +393,17 @@ export function AiAssistantDrawer() {
           isExpanded ? 'w-full sm:max-w-[680px]' : 'w-full sm:max-w-[440px]',
         )}
       >
-        <SheetHeader className="border-b bg-card px-4 py-3.5 pr-12 shrink-0">
+        <SheetHeader className="border-b bg-card px-4 py-2.5 pr-12 shrink-0">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-accent-text">
-                <Bot className="h-5 w-5" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-accent-text">
+                <Bot className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <SheetTitle className="flex items-center gap-1.5 text-base font-bold">
+                <SheetTitle className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
                   <span className="truncate">Lona AI · Trợ lý Quán</span>
                 </SheetTitle>
-                <SheetDescription className="truncate text-xs">
+                <SheetDescription className="truncate text-[11px]">
                   {modeBadgeLabel}
                 </SheetDescription>
               </div>
@@ -488,47 +437,48 @@ export function AiAssistantDrawer() {
             </div>
           </div>
 
-          <div
-            data-testid="ai-drawer-quota-strip"
-            className={cn(
-              'mt-2 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium',
-              quotaInfo.tone === 'warn'
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                : 'border-border/70 bg-muted/40 text-muted-foreground',
-            )}
-          >
-            <Zap className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-            <span className="truncate">{quotaInfo.text}</span>
-          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <div
+              data-testid="ai-drawer-quota-strip"
+              className={cn(
+                'flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium',
+                quotaInfo.tone === 'warn'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                  : 'border-border/70 bg-muted/40 text-muted-foreground',
+              )}
+            >
+              <Zap className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+              <span className="truncate">{quotaInfo.text}</span>
+            </div>
 
-          <div
-            role="group"
-            aria-label="Chọn mô hình xử lý AI"
-            data-testid="ai-mode-selector"
-            className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-border/70 bg-muted/40 p-1"
-          >
-            {modeOptions.map((option) => {
-              const selected = resolvedPreferredMode === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  title={option.hint}
-                  aria-pressed={selected}
-                  disabled={option.disabled || chatMutation.isPending}
-                  data-testid={`ai-mode-option-${option.value}`}
-                  onClick={() => setPreferredMode(option.value)}
-                  className={cn(
-                    'rounded-md px-2 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
-                    selected
-                      ? 'bg-background text-foreground shadow-2xs border border-border/60'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
+            <Select
+              value={resolvedPreferredMode}
+              onValueChange={(value) => setPreferredMode(value as AiPreferredMode)}
+              disabled={!canSendChat || chatMutation.isPending}
+            >
+              <SelectTrigger
+                data-testid="ai-mode-selector"
+                aria-label="Chọn mô hình xử lý AI"
+                title={modeOptions.find((o) => o.value === resolvedPreferredMode)?.hint}
+                className="h-8 w-auto min-w-[108px] shrink-0 gap-1.5 rounded-lg border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] font-semibold shadow-none"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end" className="min-w-[180px]">
+                {modeOptions.map((option) => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled || chatMutation.isPending}
+                    data-testid={`ai-mode-option-${option.value}`}
+                    title={option.hint}
+                    className="text-xs"
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </SheetHeader>
 
@@ -553,7 +503,9 @@ export function AiAssistantDrawer() {
               {suggestions.length > 0 ? (
                 <div className="space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Gợi ý phù hợp với quyền của bạn
+                    {activeModule === 'general'
+                      ? 'Gợi ý phù hợp với quyền của bạn'
+                      : `Gợi ý nhanh · ${activeModuleLabel}`}
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {suggestions.map((chip) => (

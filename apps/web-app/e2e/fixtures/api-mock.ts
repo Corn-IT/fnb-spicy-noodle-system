@@ -1,4 +1,10 @@
-import { DEFAULT_STORE_SETTINGS, InventoryImportListResponseSchema, PayrollSummaryResponseSchema } from '@fnb/shared';
+import {
+  DEFAULT_STORE_SETTINGS,
+  InventoryImportListResponseSchema,
+  PayrollSummaryResponseSchema,
+  buildModuleAwareAiSuggestions,
+  parseAiModuleContext,
+} from '@fnb/shared';
 import type { Page } from '@playwright/test';
 
 export const MOCK_QR_TOKEN = 'a'.repeat(64);
@@ -336,6 +342,7 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
         ...DEFAULT_STORE_SETTINGS.aiAssistant,
         ...overrideAi,
       };
+      const activeModule = parseAiModuleContext(url.searchParams.get('module'));
       return json({
         activeEngines,
         modeSummary: activeEngines.enabled ? '⚡ Local 0-token + 🤖 Gemini AI' : 'Đang tạm tắt bởi Quản trị viên',
@@ -350,26 +357,18 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
           reserveProtected: false,
         },
         suggestions: activeEngines.enabled
-          ? [
-              {
-                id: 'top-product',
-                label: 'Món gọi nhiều nhất',
-                prompt: 'Món ăn được gọi nhiều nhất hôm nay là món nào?',
-                category: 'ops',
-                engineHint: 'local',
-              },
-              {
-                id: 'live-tables',
-                label: 'Bàn đang phục vụ',
-                prompt: 'Hiện tại có bao nhiêu bàn đang phục vụ?',
-                category: 'ops',
-                engineHint: 'local',
-              },
-            ]
+          ? buildModuleAwareAiSuggestions({
+              module: activeModule,
+              principal: { isSuperAdmin: true },
+              geminiEnabled: Boolean(activeEngines.geminiEnabled),
+              localEnabled: Boolean(activeEngines.localEnabled),
+              limit: 6,
+            })
           : [],
         greeting: 'Dạ em là Lona AI — hỗ trợ anh/chị tra cứu số liệu POS ạ!',
         sessionTurnCount: 0,
         isSuperAdmin: true,
+        activeModule,
       });
     }
 
