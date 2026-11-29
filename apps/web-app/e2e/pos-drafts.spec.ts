@@ -464,7 +464,29 @@ for (const touch of [false, true]) {
     test('renders a saved card with the same title and footer hierarchy as table cards', async ({ page }, testInfo) => {
       const api = await setupCashierDraftApi(page);
       api.setTableName('Bàn khu vực phục vụ có nhãn rất dài để kiểm tra tràn chữ và nút xóa');
-      if (touch) await page.addInitScript(() => localStorage.setItem('fnb-pos-touch-layout', JSON.stringify({ tableColumns: 4, menuColumns: 'auto' })));
+      if (touch) {
+        await page.addInitScript(() => localStorage.setItem('fnb-pos-touch-layout', JSON.stringify({ tableColumns: 4, menuColumns: 'auto' })));
+        await page.route('**/api/v1/pos/tables', (route) => {
+          const createdAt = new Date(Date.now() - 15 * 60_000).toISOString();
+          const occupiedOrder = {
+            orderId: 101, orderCode: 'HD-00101', orderType: 'DINE_IN', tableId: 1,
+            tableLabel: 'Bàn 01', takeawayNumber: null, status: 'SERVING', totalAmount: 299000, createdAt,
+          };
+          const tables = Array.from({ length: 24 }, (_, index) => ({
+            id: index + 1,
+            name: `Bàn ${String(index + 1).padStart(2, '0')}`,
+            qrToken: `${String(index + 1).padStart(2, '0')}${'a'.repeat(62)}`,
+            status: index === 0 ? 'OCCUPIED' : 'AVAILABLE',
+            activeOrderId: index === 0 ? 101 : null,
+            activeOrder: index === 0 ? occupiedOrder : null,
+          }));
+          const takeaways = [{
+            orderId: 201, orderCode: 'HD-00201', orderType: 'TAKEAWAY', tableId: null,
+            tableLabel: null, takeawayNumber: 1, status: 'SERVING', totalAmount: 89000, createdAt,
+          }];
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tables, takeaways, takeawayQrToken: 'b'.repeat(64) }) });
+        });
+      }
       await goto(page);
       await page.getByTestId(touch ? 'touch-table-card-3' : 'table-card-3').tap();
       await page.getByTestId(ids.product).tap();
@@ -472,22 +494,30 @@ for (const touch of [false, true]) {
       const card = page.getByTestId('pos-draft-card-draft-e2e-1');
       const resume = page.getByTestId('pos-resume-draft-draft-e2e-1');
       await expect(page.getByTestId('pos-delete-draft-draft-e2e-1')).toHaveCount(0);
+      if (touch) await page.getByTestId('touch-tab-all').tap();
       for (const width of [1024, 1366]) {
         await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
         await page.setViewportSize({ width, height: 900 });
         await expect.poll(async () => {
-          const box = await card.boundingBox();
-          return box ? Math.abs(box.width - box.height) : 100;
+          const cardBox = await card.boundingBox();
+          if (!cardBox) return 100;
+          if (!touch) return cardBox.height >= 144 ? 0 : 100;
+          const takeawayBox = await page.getByTestId('touch-takeaway-card-201').boundingBox();
+          const tableBox = await page.getByTestId('touch-table-card-1').boundingBox();
+          return takeawayBox && tableBox ? Math.max(Math.abs(cardBox.height - takeawayBox.height), Math.abs(cardBox.height - tableBox.height)) : 100;
         }).toBeLessThan(2);
       }
       await expect(resume).toBeVisible();
       await expect(resume.locator('span').first()).toHaveText('Lưu tạm');
       await expect(resume).toContainText('1 món');
       if (touch) {
+        api.setTableName('Bàn 03');
+        await page.reload({ waitUntil: 'domcontentloaded' });
         await page.evaluate(() => document.documentElement.classList.add('dark'));
+        await expect(resume).toContainText('Bàn 03');
         await card.screenshot({ path: testInfo.outputPath('touch-draft-card-dark.png') });
-        await page.getByTestId('touch-tab-all').tap();
         await expect(page.getByTestId('touch-table-card-3')).toBeVisible();
+        await expect(page.getByTestId('touch-takeaway-card-201')).toBeVisible();
         await expect(card).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('touch-board-dark.png'), fullPage: true });
       }
