@@ -131,9 +131,9 @@ class TestNluAndSemanticMatrix(unittest.TestCase):
 
         inv_r, mode_r, _ = invocation.detect_bot_invocation(
             "Chi tiết giúp anh",
-            msg={"reply_to_message": {"from": {"id": 999, "username": "POS_Lona_bot"}, "text": "..."}},
+            msg={"reply_to_message": {"from": {"id": 999, "username": "LonaAVT_Bot"}, "text": "..."}},
             bot_id=999,
-            bot_username="POS_Lona_bot",
+            bot_username="LonaAVT_Bot",
         )
         self.assertTrue(inv_r)
         self.assertEqual(mode_r, "reply")

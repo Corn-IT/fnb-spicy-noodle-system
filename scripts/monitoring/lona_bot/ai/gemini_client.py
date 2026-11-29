@@ -162,7 +162,7 @@ def answer_with_gemini_detailed(
     empty_usage = {"prompt_tokens": 0, "output_tokens": 0, "total_tokens": 0}
     cfg = cfg or get_biz_config()
     p = persona_spec(persona_key)
-    clean_q = re.sub(r"@pos_lona_bot\b", "", question or "", flags=re.I).strip()
+    clean_q = re.sub(r"@lonaavt_bot\b", "", question or "", flags=re.I).strip()
     if not clean_q:
         empty_msg = (
             f"🤖 Dạ {p['user']} nhập câu hỏi liên quan đến hoạt động quán Ăn Vặt Tran giúp em nhé!"

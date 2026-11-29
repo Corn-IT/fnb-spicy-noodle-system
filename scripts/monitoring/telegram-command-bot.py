@@ -433,7 +433,7 @@ def handle_help() -> str:
         "• /backup — Sao lưu nóng PostgreSQL ngay lập tức",
         "• /restart_api — Khởi động lại container API (xác nhận 2 bước)",
         "",
-        "ℹ️ <i>Thống kê bán hàng đã tách sang bot @POS_Lona_bot ở Nhóm Thống Kê.</i>",
+        "ℹ️ <i>Thống kê bán hàng đã tách sang bot @LonaAVT_Bot ở Nhóm Thống Kê.</i>",
     ])
 
 
@@ -506,7 +506,7 @@ def main() -> int:
                 elif cmd == "/pos":
                     reply_tg(
                         chat_id,
-                        "ℹ️ Lệnh <code>/pos</code> đã được tách sang bot <b>@POS_Lona_bot</b> ở Nhóm Thống Kê Quán.\n"
+                        "ℹ️ Lệnh <code>/pos</code> đã được tách sang bot <b>@LonaAVT_Bot</b> ở Nhóm Thống Kê Quán.\n"
                         "Gõ <code>/help</code> để xem 9 lệnh hạ tầng.",
                         msg_id,
                     )

@@ -83,7 +83,7 @@ def dispatch_message_detailed(
     reply_context: str | None = None,
     msg: dict[str, Any] | None = None,
     bot_id: int | None = None,
-    bot_username: str = "POS_Lona_bot",
+    bot_username: str = "LonaAVT_Bot",
     entity_cache: EntityCache | None = None,
     telemetry: TelemetryStore | None = None,
     sender_mention: str | None = None,
@@ -258,7 +258,7 @@ def dispatch_message_detailed(
             }
         return None
 
-    # Gates 1, 2, 3: Wake-word / @POS_Lona_bot / Reply-to-bot
+    # Gates 1, 2, 3: Wake-word / @LonaAVT_Bot / Reply-to-bot
     invoked, trigger_mode, clean_q = detect_bot_invocation(raw_text, msg=msg, bot_id=bot_id, bot_username=bot_username)
     if not invoked and is_direct:
         trigger_mode = "mention"
@@ -475,7 +475,7 @@ def dispatch_message(
     reply_context: str | None = None,
     msg: dict[str, Any] | None = None,
     bot_id: int | None = None,
-    bot_username: str = "POS_Lona_bot",
+    bot_username: str = "LonaAVT_Bot",
     entity_cache: EntityCache | None = None,
     telemetry: TelemetryStore | None = None,
     sender_mention: str | None = None,

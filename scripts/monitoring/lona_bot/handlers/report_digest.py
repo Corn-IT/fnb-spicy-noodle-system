@@ -27,7 +27,7 @@ from .report_finance_hr import handle_lich
 
 def handle_help(cfg: dict[str, str] | None = None) -> str:
     return "\n".join([
-        f"🤖 <b>[{_proj(cfg)}] TRỢ LÝ THỐNG KÊ @POS_Lona_bot</b>",
+        f"🤖 <b>[{_proj(cfg)}] TRỢ LÝ THỐNG KÊ @LonaAVT_Bot</b>",
         "────────────────",
         "<b>1. Tổng quan &amp; Bàn đang phục vụ</b>",
         "• /tongquan <code>[ky]</code> — Bảng tổng hợp doanh thu, két, kho, bàn",
@@ -53,7 +53,7 @@ def handle_help(cfg: dict[str, str] | None = None) -> str:
         "• /loinhuan <code>[ky]</code> — Doanh thu − Kho − Lương",
         "",
         "<b>5. Cách gọi Bot &amp; Hỏi tự do Hệ thống/DB</b>",
-        "• 4 cách gọi Bot: <code>Lona</code> / <code>Bot</code> / <code>Trợ lý</code>, tag <code>@POS_Lona_bot</code>, <b>Reply</b> tin nhắn của Bot, hoặc lệnh <code>/...</code>",
+        "• 4 cách gọi Bot: <code>Lona</code> / <code>Bot</code> / <code>Trợ lý</code>, tag <code>@LonaAVT_Bot</code>, <b>Reply</b> tin nhắn của Bot, hoặc lệnh <code>/...</code>",
         "• Emoji trạng thái: 👀 tiếp nhận · ⚡ cục bộ 0-token · 🤔 Gemini AI · 👍 hoàn tất · 🫡 ngoài phạm vi",
         "• VD 0-token: <i>\"Lona ơi món nào bán chạy nhất tuần này?\"</i>, <i>\"Bot đơn vừa gọi thêm?\"</i>",
         "• Lệnh kiểm tra AI: <code>/token</code> hoặc <code>/gemini</code> (trạng thái Key, Model, giờ reset quota, tỷ lệ 0-token)",

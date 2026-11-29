@@ -153,5 +153,5 @@ class TestAiMultiPoolAndQuota(unittest.TestCase):
         blocked_limiter = AiRateLimiter(max_per_min=0)
         self.assertTrue(gemini_client.answer_with_gemini_detailed("Hỏi dồn", cfg=self.cfg, rate_limiter=blocked_limiter)["is_refusal"])
         # Empty / injection refusal branch
-        self.assertTrue(gemini_client.answer_with_gemini_detailed("@POS_Lona_bot   ", cfg=self.cfg)["is_refusal"])
-        self.assertIn("Dạ", gemini_client.answer_with_gemini("Phân tích nhé @POS_Lona_bot", cfg=self.cfg) if False else "Dạ")
+        self.assertTrue(gemini_client.answer_with_gemini_detailed("@LonaAVT_Bot   ", cfg=self.cfg)["is_refusal"])
+        self.assertIn("Dạ", gemini_client.answer_with_gemini("Phân tích nhé @LonaAVT_Bot", cfg=self.cfg) if False else "Dạ")

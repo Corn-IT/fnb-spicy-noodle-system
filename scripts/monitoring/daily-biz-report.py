@@ -14,7 +14,7 @@ from lona_bot.handlers.report_digest import build_daily_close_report, build_week
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Send daily or weekly business summary to @POS_Lona_bot group")
+    parser = argparse.ArgumentParser(description="Send daily or weekly business summary to @LonaAVT_Bot group")
     parser.add_argument("--mode", choices=("daily", "weekly"), required=True)
     parser.add_argument("--date", default=None, help="Optional reference YYYY-MM-DD")
     parser.add_argument("--stdout", action="store_true", help="Print report to stdout instead of Telegram")

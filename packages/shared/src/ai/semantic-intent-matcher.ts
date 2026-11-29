@@ -113,7 +113,7 @@ function hasPhrase(haystack: string, phrases: readonly string[]): boolean {
 /** Strips polite bot addressing cues like "Lona ơi..." while preserving core question intent. */
 export function stripBotAddressing(
   rawText: string,
-  botUsername = 'POS_Lona_bot',
+  botUsername = 'LonaAVT_Bot',
 ): { cleanText: string; normClean: string; directlyAddressed: boolean } {
   let clean = String(rawText ?? '').trim();
   let directlyAddressed = false;

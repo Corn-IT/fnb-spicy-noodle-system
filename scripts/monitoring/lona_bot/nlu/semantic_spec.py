@@ -12,7 +12,7 @@ from ..core.vi_text import strip_vi
 
 _FALLBACK_SPEC: dict[str, Any] = {
     "version": 1,
-    "botAliases": ["lona", "lona ai", "lona bot", "tro ly", "bot oi", "pos_lona_bot"],
+    "botAliases": ["lona", "lona ai", "lona bot", "tro ly", "bot oi", "lonaavt_bot"],
     "negativeGuards": [
         {"id": "why_reason", "phrases": ["tai sao", "vi sao", "nguyen nhan", "ly do gi", "do dau"]},
         {"id": "deep_analysis", "phrases": ["phan tich chi tiet", "phan tich sau", "xu huong", "du bao"]},

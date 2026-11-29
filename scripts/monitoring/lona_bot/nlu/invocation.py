@@ -17,12 +17,12 @@ WAKE_WORD_NFC_RE = re.compile(
 # Leading & trailing vocatives stripped before downstream intent matching
 _LEADING_VOCATIVE_RE = re.compile(
     r"^\s*(?:(?:hỏi|nhờ|cho\s+hỏi|gọi|này|ê|hey)\s+)?"
-    r"(?:@pos_lona_bot|(?:pos[\s_-]+)?lona|trợ\s+lý|ai(?=\s+ơi)|bot(?=\s*(?:ơi|à|ạ|nhé|nha|này|[,:\-–])))"
+    r"(?:@lonaavt_bot|(?:pos[\s_-]+)?lona|trợ\s+lý|ai(?=\s+ơi)|bot(?=\s*(?:ơi|à|ạ|nhé|nha|này|[,:\-–])))"
     r"(?:\s*(?:ơi|à|ạ|nhé|nha|này))?\s*[,:\-–]?\s*",
     re.I,
 )
 _TRAILING_VOCATIVE_RE = re.compile(
-    r"[\s,]*(?:vậy|nhé|nha|thế|hả|hử|ạ|ha)?\s*(?:@pos_lona_bot|(?:pos[\s_-]+)?lona|bot|trợ\s+lý)\s*(?:ơi|à|nhé|ạ)?\s*([?!.]*)\s*$",
+    r"[\s,]*(?:vậy|nhé|nha|thế|hả|hử|ạ|ha)?\s*(?:@lonaavt_bot|(?:pos[\s_-]+)?lona|bot|trợ\s+lý)\s*(?:ơi|à|nhé|ạ)?\s*([?!.]*)\s*$",
     re.I,
 )
 
@@ -73,13 +73,13 @@ def is_reply_to_bot(msg: dict[str, Any] | None, bot_id: int | None, bot_username
     return False
 
 
-def strip_bot_addressing(raw_text: str, bot_username: str = "POS_Lona_bot") -> str:
+def strip_bot_addressing(raw_text: str, bot_username: str = "LonaAVT_Bot") -> str:
     txt = unicodedata.normalize("NFC", (raw_text or "").strip())
     if bot_username:
         txt = re.sub(rf"@{re.escape(bot_username)}\b", "", txt, flags=re.I).strip()
-    txt = re.sub(r"@pos_lona_bot\b", "", txt, flags=re.I).strip()
+    txt = re.sub(r"@lonaavt_bot\b", "", txt, flags=re.I).strip()
 
-    # Loop up to 2 passes in case caller wrote "Lona ơi @POS_Lona_bot doanh thu..."
+    # Loop up to 2 passes in case caller wrote "Lona ơi @LonaAVT_Bot doanh thu..."
     for _ in range(2):
         prev = txt
         txt = _LEADING_VOCATIVE_RE.sub("", txt).strip()
@@ -99,7 +99,7 @@ def detect_bot_invocation(
     raw_text: str,
     msg: dict[str, Any] | None = None,
     bot_id: int | None = None,
-    bot_username: str = "POS_Lona_bot",
+    bot_username: str = "LonaAVT_Bot",
 ) -> tuple[bool, str, str]:
     """
     Strictly verify whether the user intended to talk to Bot #2 via one of the 4 gates.
@@ -113,8 +113,8 @@ def detect_bot_invocation(
         return True, "command", text
 
     lower_nfc = text.lower()
-    mention_tag = f"@{bot_username.lower()}" if bot_username else "@pos_lona_bot"
-    has_mention = mention_tag in lower_nfc or "@pos_lona_bot" in lower_nfc
+    mention_tag = f"@{bot_username.lower()}" if bot_username else "@lonaavt_bot"
+    has_mention = mention_tag in lower_nfc or "@lonaavt_bot" in lower_nfc
     if has_mention:
         return True, "mention", strip_bot_addressing(text, bot_username=bot_username)
 

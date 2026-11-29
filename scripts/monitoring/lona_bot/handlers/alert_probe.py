@@ -132,7 +132,7 @@ def collect_business_alerts(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Probe business alerts for @POS_Lona_bot")
+    parser = argparse.ArgumentParser(description="Probe business alerts for @LonaAVT_Bot")
     parser.add_argument("--stdout", action="store_true", help="Print alert messages to stdout instead of Telegram")
     parser.add_argument("--dry-run", action="store_true", help="Do not persist state file or send Telegram")
     args = parser.parse_args()

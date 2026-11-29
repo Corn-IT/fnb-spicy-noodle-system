@@ -111,21 +111,21 @@ def _resolve_meta_faq(
                 for t in cc_tags
             )
             if self_p == "em":
-                header_line = f"👋 <b>Dạ em chào {hon_prefix}{greet_tags}!</b> Em là <b>Lona</b> (<code>@POS_Lona_bot</code>) — trợ lý thống kê &amp; hỗ trợ vận hành POS của <b>{proj}</b> ạ:"
+                header_line = f"👋 <b>Dạ em chào {hon_prefix}{greet_tags}!</b> Em là <b>Lona</b> (<code>@LonaAVT_Bot</code>) — trợ lý thống kê &amp; hỗ trợ vận hành POS của <b>{proj}</b> ạ:"
             else:
-                header_line = f"👋 <b>Chào {hon_prefix}{greet_tags}!</b> Mình là <b>Lona</b> (<code>@POS_Lona_bot</code>) — trợ lý thống kê &amp; hỗ trợ vận hành POS của <b>{proj}</b>:"
+                header_line = f"👋 <b>Chào {hon_prefix}{greet_tags}!</b> Mình là <b>Lona</b> (<code>@LonaAVT_Bot</code>) — trợ lý thống kê &amp; hỗ trợ vận hành POS của <b>{proj}</b>:"
         else:
             if self_p == "em":
-                header_line = f"🤖 <b>[{proj}] TRỢ LÝ @POS_Lona_bot</b> — Dạ em là <b>Lona</b>, trợ lý POS phục vụ {html.escape(p['user'])} ạ:"
+                header_line = f"🤖 <b>[{proj}] TRỢ LÝ @LonaAVT_Bot</b> — Dạ em là <b>Lona</b>, trợ lý POS phục vụ {html.escape(p['user'])} ạ:"
             else:
-                header_line = f"🤖 <b>[{proj}] TRỢ LÝ @POS_Lona_bot</b>"
+                header_line = f"🤖 <b>[{proj}] TRỢ LÝ @LonaAVT_Bot</b>"
         return {
             "text": "\n".join([
                 header_line,
                 "────────────────",
                 "• <b>Tra số liệu &amp; DB 20 bảng (0 token · &lt;0,3s):</b> Doanh thu, két tiền, đơn hàng/Bàn, món bán chạy/chậm, bếp, nhập kho, QR, khuyến mãi, nhân sự, lịch trực, lương, phiên IP &amp; audit.",
                 "• <b>Giải đáp phần mềm POS:</b> Hướng dẫn 16 phân hệ, máy in 80mm/RawBT/iMin, Single-Session, 10 Hard Invariants.",
-                f"• <b>Cách gọi {self_p}:</b> Gọi <code>Lona</code> / <code>Bot</code> / <code>Trợ lý</code>, tag <code>@POS_Lona_bot</code>, Reply tin nhắn của {self_p} hoặc gõ <code>/help</code> (đủ 20 lệnh nhanh).",
+                f"• <b>Cách gọi {self_p}:</b> Gọi <code>Lona</code> / <code>Bot</code> / <code>Trợ lý</code>, tag <code>@LonaAVT_Bot</code>, Reply tin nhắn của {self_p} hoặc gõ <code>/help</code> (đủ 20 lệnh nhanh).",
             ]),
             "slots": {"intent": "meta_help"},
         }

@@ -106,7 +106,7 @@ class TestBotEntrypointsAndDispatcher(unittest.TestCase):
             self.assertEqual(bad["route"], "guardrail_block")
 
             with mock.patch("lona_bot.handlers.local_router.handle_doanhthu", return_value="<b>DOANH THU OK</b>"):
-                hyb = dispatcher_chat.dispatch_message("@POS_Lona_bot doanh thu hôm nay và viết code Python", self.cfg, limiter, is_direct=True)
+                hyb = dispatcher_chat.dispatch_message("@LonaAVT_Bot doanh thu hôm nay và viết code Python", self.cfg, limiter, is_direct=True)
                 self.assertIn("DOANH THU OK", hyb)
                 self.assertIn("phạm vi", hyb)
 
@@ -114,7 +114,7 @@ class TestBotEntrypointsAndDispatcher(unittest.TestCase):
         self.assertTrue(dispatcher.is_human_or_anonymous_admin_message({"from": {"id": 1, "is_bot": False}}, 999))
         self.assertTrue(dispatcher.is_human_or_anonymous_admin_message({"from": {"id": dispatcher.GROUP_ANONYMOUS_BOT_ID, "is_bot": True}}, 999))
         self.assertFalse(dispatcher.is_human_or_anonymous_admin_message({"from": {"id": 999, "is_bot": True}}, 999))
-        self.assertTrue(dispatcher.is_direct_message_to_bot({"text": "hi @POS_Lona_bot"}, 999, "POS_Lona_bot"))
+        self.assertTrue(dispatcher.is_direct_message_to_bot({"text": "hi @LonaAVT_Bot"}, 999, "LonaAVT_Bot"))
         self.assertEqual(dispatcher.extract_reply_context({"reply_to_message": {"text": "abc"}}), "abc")
 
         with mock.patch.object(dispatcher, "tg_api", return_value={"ok": True, "result": [{"update_id": 50}]}):
@@ -146,7 +146,7 @@ class TestBotEntrypointsAndDispatcher(unittest.TestCase):
                 {"update_id": 102, "message": {"message_id": 3, "chat": {"id": -1001}, "from": {"id": 10, "is_bot": False, "first_name": "Tuấn"}, "text": "Lona ơi"}},
             ],
         }
-        tg_seq = [{"ok": True, "result": {"id": 99, "username": "POS_Lona_bot"}}, updates, _StopPolling()]
+        tg_seq = [{"ok": True, "result": {"id": 99, "username": "LonaAVT_Bot"}}, updates, _StopPolling()]
 
         def fake_tg(tok, method, payload=None, timeout=35):
             if method == "getUpdates" and payload and payload.get("timeout") == 0:
