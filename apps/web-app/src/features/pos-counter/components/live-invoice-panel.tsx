@@ -333,7 +333,7 @@ export function LiveInvoicePanel({
           ) : null}
           {(canDiscardDraft || canSaveDraft) && onDiscardDraft && onClearDraftItems ? (
             <div className="mb-2">
-              <DraftDiscardButton testId="pos-discard-draft-btn" disabled={false} pending={isDraftPending} canCancel={canDiscardDraft} canClear={canSaveDraft} onDiscard={onDiscardDraft} onClearItems={onClearDraftItems} itemCount={draftItems.length} />
+              <DraftDiscardButton testId="pos-discard-draft-btn" disabled={false} pending={isDraftPending} canCancel={canDiscardDraft} canClear={canSaveDraft && ((draftTarget.orderType !== null && !(draftTarget.orderType === 'DINE_IN' && draftTarget.tableId === null)) || canDiscardDraft)} cancelWhenEmpty={draftTarget.orderType === null || (draftTarget.orderType === 'DINE_IN' && draftTarget.tableId === null)} onDiscard={onDiscardDraft} onClearItems={onClearDraftItems} itemCount={draftItems.length} />
             </div>
           ) : null}
           {canCreate || canSaveDraft ? (

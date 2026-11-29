@@ -347,7 +347,7 @@ for (const touch of [false, true]) {
       await expect(page.getByTestId(ids.item)).toBeVisible();
     };
 
-    test('removes all dishes while keeping the saved draft open', async ({ page }) => {
+    test('cancels an unassigned saved draft when removing all dishes', async ({ page }) => {
       const draftApi = await setupCashierDraftApi(page);
       if (touch) await page.setViewportSize({ width: 960, height: 540 });
       await goto(page);
@@ -355,12 +355,12 @@ for (const touch of [false, true]) {
       await saveAndResume(page);
 
       await page.getByTestId(`${ids.discard}-clear`).tap();
-      await expect(page.getByText('Bỏ hết món trong giỏ?')).toBeVisible();
+      await expect(page.getByText('Đơn lưu tạm đã bỏ hết món nếu chưa Gán bàn hoặc chọn Mang về sẽ bị hủy đơn')).toBeVisible();
       await page.getByTestId('confirm-discard-draft').tap();
 
       await expect(page.getByTestId(ids.item)).toHaveCount(0);
-      expect(draftApi.getDraft()).toMatchObject({ id: 'draft-e2e-1', items: [] });
-      expect(draftApi.deletionRevisions).toHaveLength(0);
+      expect(draftApi.getDraft()).toBeNull();
+      expect(draftApi.deletionRevisions).toHaveLength(1);
     });
 
     test('confirms before clearing all local items and returns to the board without a server write', async ({ page }) => {

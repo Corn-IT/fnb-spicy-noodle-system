@@ -1254,8 +1254,8 @@ describe('POS cảm ứng (/pos/touch)', () => {
     expect(await screen.findByTestId('touch-hub-route')).toBeInTheDocument();
     view.unmount();
 
-    // Unsaved draft confirm dialog on Back & Kiosk logout
-    vi.spyOn(apiClient, 'post').mockResolvedValue({});
+    // Unsaved draft is saved when returning to the board
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ ...parkedDraft, tableId: 1, tableName: 'Bàn 01' });
     const view2 = renderTouchPage();
     fireEvent.click(await screen.findByTestId('touch-table-card-1'));
     fireEvent.click(await screen.findByTestId('touch-product-101'));
@@ -1263,10 +1263,10 @@ describe('POS cảm ứng (/pos/touch)', () => {
     fireEvent.click(screen.getByTestId('pos-mod-option-10'));
     fireEvent.click(screen.getByTestId('pos-confirm-modifier-btn'));
 
-    // Back triggers destructive confirm, then leaves order screen
+    // Back saves the draft and leaves without a confirmation dialog
     fireEvent.click(screen.getByTestId('touch-back-to-tables'));
-    fireEvent.click(await screen.findByTestId('touch-confirm-accept'));
     expect(await screen.findByTestId('touch-table-board')).toBeInTheDocument();
+    expect(screen.queryByTestId('touch-confirm-accept')).not.toBeInTheDocument();
 
     // Kiosk logout
     fireEvent.click(screen.getByTestId('touch-kiosk-menu-btn'));

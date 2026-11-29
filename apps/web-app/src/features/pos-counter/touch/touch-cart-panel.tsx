@@ -110,7 +110,7 @@ function DraftCart({ workspace, askConfirm }: { workspace: PosWorkspace; askConf
           </Button>
         ) : null}
         {draftTarget && (permissions.canDiscardDraft || permissions.canSaveDraft) ? (
-          <DraftDiscardButton testId="touch-discard-draft" disabled={false} pending={pending.isDraftPending} canCancel={permissions.canDiscardDraft} canClear={permissions.canSaveDraft} onDiscard={actions.discardDraft} onClearItems={actions.clearDraftItems} itemCount={draftItems.length} />
+          <DraftDiscardButton testId="touch-discard-draft" disabled={false} pending={pending.isDraftPending} canCancel={permissions.canDiscardDraft} canClear={permissions.canSaveDraft && ((draftTarget.orderType !== null && !(draftTarget.orderType === 'DINE_IN' && draftTarget.tableId === null)) || permissions.canDiscardDraft)} cancelWhenEmpty={draftTarget.orderType === null || (draftTarget.orderType === 'DINE_IN' && draftTarget.tableId === null)} onDiscard={actions.discardDraft} onClearItems={actions.clearDraftItems} itemCount={draftItems.length} />
         ) : null}
         <Button
           type="button"
