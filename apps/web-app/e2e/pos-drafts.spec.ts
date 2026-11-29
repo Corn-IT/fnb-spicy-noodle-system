@@ -461,7 +461,7 @@ for (const touch of [false, true]) {
       await expect(page.getByTestId(ids.discard)).toHaveCount(0);
     });
 
-    test('renders a square saved card without a delete icon', async ({ page }) => {
+    test('renders a saved card with the same title and footer hierarchy as table cards', async ({ page }, testInfo) => {
       const api = await setupCashierDraftApi(page);
       api.setTableName('Bàn khu vực phục vụ có nhãn rất dài để kiểm tra tràn chữ và nút xóa');
       if (touch) await page.addInitScript(() => localStorage.setItem('fnb-pos-touch-layout', JSON.stringify({ tableColumns: 4, menuColumns: 'auto' })));
@@ -481,6 +481,16 @@ for (const touch of [false, true]) {
         }).toBeLessThan(2);
       }
       await expect(resume).toBeVisible();
+      await expect(resume.locator('span').first()).toHaveText('Lưu tạm');
+      await expect(resume).toContainText('1 món');
+      if (touch) {
+        await page.evaluate(() => document.documentElement.classList.add('dark'));
+        await card.screenshot({ path: testInfo.outputPath('touch-draft-card-dark.png') });
+        await page.getByTestId('touch-tab-all').tap();
+        await expect(page.getByTestId('touch-table-card-3')).toBeVisible();
+        await expect(card).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath('touch-board-dark.png'), fullPage: true });
+      }
       if (touch) await expect(page.getByTestId('touch-table-grid')).toHaveAttribute('data-columns', '4');
       await resume.tap();
       await page.getByTestId(ids.discard).tap();
