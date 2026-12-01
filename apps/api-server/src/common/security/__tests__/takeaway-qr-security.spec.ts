@@ -1,8 +1,10 @@
 import { ForbiddenException, HttpException, type ExecutionContext } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QrSecurityService } from '../qr-security.service';
 import { RateLimitGuard } from '../rate-limit.guard';
 import {
+  getOrCreateTakeawayQrToken,
   setCachedTakeawayQrToken,
   signTakeawayGuestSessionToken,
   verifyTakeawayGuestSessionToken,
@@ -42,6 +44,33 @@ function createQrHttpContext(params: {
 describe('Takeaway QR Security & RateLimitGuard', () => {
   afterEach(() => {
     setCachedTakeawayQrToken(null);
+  });
+
+  it('returns the same persisted QR code when two sessions open a new POS at once', async () => {
+    let stored: { metadata?: unknown; isActive?: boolean } | null = null;
+    const prisma = {
+      masterData: {
+        findUnique: vi.fn(async () => stored),
+        createMany: vi.fn(async ({ data }: Prisma.MasterDataCreateManyArgs) => {
+          if (stored) return { count: 0 };
+          stored = Array.isArray(data) ? data[0]! : data;
+          return { count: 1 };
+        }),
+      },
+    };
+
+    const [first, second] = await Promise.all([
+      getOrCreateTakeawayQrToken(prisma),
+      getOrCreateTakeawayQrToken(prisma),
+    ]);
+
+    expect(typeof first).toBe('string');
+    expect(second).toBe(first);
+    expect(stored).toMatchObject({ isActive: true, metadata: { qrToken: first } });
+    expect(prisma.masterData.createMany).toHaveBeenCalledTimes(2);
+    expect(prisma.masterData.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+    await expect(getOrCreateTakeawayQrToken(prisma)).resolves.toBe(first);
+    expect(prisma.masterData.createMany).toHaveBeenCalledTimes(2);
   });
 
   it('should bypass Wi-Fi/GPS checks for Takeaway QR when applySecurityToTakeaway is false and enforce when true', async () => {

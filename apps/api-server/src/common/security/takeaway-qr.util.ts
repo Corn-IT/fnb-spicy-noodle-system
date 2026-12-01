@@ -16,6 +16,7 @@ type MasterDataLookupClient = {
       metadata?: unknown;
       isActive?: boolean;
     } | null>;
+    createMany?: (args: Prisma.MasterDataCreateManyArgs) => Promise<Prisma.BatchPayload>;
     upsert?: (args: Prisma.MasterDataUpsertArgs) => Promise<{ metadata?: unknown }>;
   };
 };
@@ -81,7 +82,7 @@ export async function getOrCreateTakeawayQrToken(
   if (existing) {
     return existing;
   }
-  if (typeof prisma.masterData?.upsert !== 'function') {
+  if (typeof prisma.masterData.createMany !== 'function') {
     return undefined;
   }
 
@@ -90,26 +91,18 @@ export async function getOrCreateTakeawayQrToken(
     qrToken: candidateToken,
     updatedAt: new Date().toISOString(),
   };
-  const upserted = await prisma.masterData.upsert({
-    where: {
-      category_normalizedName: {
-        category: SYSTEM_CONFIG_CATEGORY,
-        normalizedName: TAKEAWAY_QR_NORMALIZED_NAME,
-      },
-    },
-    update: {},
-    create: {
+  // Let PostgreSQL resolve concurrent first opens without aborting a caller's transaction.
+  await prisma.masterData.createMany({
+    data: {
       category: SYSTEM_CONFIG_CATEGORY,
       name: TAKEAWAY_QR_DISPLAY_NAME,
       normalizedName: TAKEAWAY_QR_NORMALIZED_NAME,
       metadata,
       isActive: true,
     },
-    select: { metadata: true },
+    skipDuplicates: true,
   });
-  const resolved = extractTokenFromMetadata(upserted?.metadata) ?? candidateToken;
-  setCachedTakeawayQrToken(resolved);
-  return resolved;
+  return (await getTakeawayQrToken(prisma)) ?? undefined;
 }
 
 export async function rotateTakeawayQrToken(
