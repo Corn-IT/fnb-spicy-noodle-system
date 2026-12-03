@@ -364,7 +364,8 @@ describe('MonitoringModule & TelegramAlertService', () => {
       requestId: 'req-e2e-500',
       method: 'POST',
       url: '/api/v1/pos/orders/10/split-kitchen',
-      originalUrl: '/api/v1/pos/orders/10/split-kitchen',
+      originalUrl: '/api/v1/pos/orders/10/split-kitchen?note=private-fixture',
+      route: { path: '/api/v1/pos/orders/:id/split-kitchen' },
       headers: { 'cf-connecting-ip': '203.0.113.10' },
       ip: '203.0.113.10',
     };
@@ -389,6 +390,7 @@ describe('MonitoringModule & TelegramAlertService', () => {
       expect.objectContaining({
         handler: 'SamplePosController.splitKitchen',
         clientIp: '203.0.113.10',
+        url: '/api/v1/pos/orders/:id/split-kitchen',
       }),
     );
 
@@ -407,7 +409,8 @@ describe('MonitoringModule & TelegramAlertService', () => {
       expect.objectContaining({
         statusCode: 500,
         handler: 'SamplePosController.splitKitchen',
-        errorSummary: 'Error: Unexpected database timeout',
+        errorSummary: 'Internal Server Error',
+        url: '/api/v1/pos/orders/:id/split-kitchen',
         clientIp: '203.0.113.10',
         requestId: 'req-e2e-500',
       }),
@@ -418,6 +421,8 @@ describe('MonitoringModule & TelegramAlertService', () => {
     await expect(firstValueFrom(interceptor.intercept(minimalCtx, { handle: () => of('ok') }))).resolves.toBe('ok');
     expect(loggerErrorSpy).toHaveBeenCalled();
     expect(loggerLogSpy).toHaveBeenCalled();
+    expect(JSON.stringify(loggerLogSpy.mock.calls)).not.toContain('private-fixture');
+    expect(JSON.stringify(loggerErrorSpy.mock.calls)).not.toContain('Unexpected database timeout');
   });
 
   it('excludes /internal/biz/* from windowRequests and limits business reports by socket, identity and fields', async () => {

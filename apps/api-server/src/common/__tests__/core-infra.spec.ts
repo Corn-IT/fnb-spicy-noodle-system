@@ -2,8 +2,12 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnsupportedMediaTypeException,
   type ArgumentsHost,
 } from '@nestjs/common';
+import { ErrorCodes } from '@fnb/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { firstValueFrom, of } from 'rxjs';
@@ -122,13 +126,18 @@ describe('core infrastructure', () => {
   });
 
   describe('GlobalExceptionFilter', () => {
-    const createHost = (requestId?: string) => {
+    const createHost = (requestId?: string, matched = true) => {
       const json = vi.fn();
       const status = vi.fn(() => ({ json }));
       const setHeader = vi.fn();
       const host = {
         switchToHttp: () => ({
-          getRequest: () => ({ requestId, url: '/api/v1/example', method: 'GET' }),
+          getRequest: () => ({
+            requestId,
+            url: '/api/v1/example',
+            method: 'GET',
+            route: matched ? { path: '/api/v1/example' } : undefined,
+          }),
           getResponse: () => ({ status, setHeader }),
         }),
       } as unknown as ArgumentsHost;
@@ -157,7 +166,7 @@ describe('core infrastructure', () => {
       }
     });
 
-    it('should hide internal exception messages in production', () => {
+    it('should preserve the scanner error code and suppress internal details in production', () => {
       const previousNodeEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
       const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -165,17 +174,45 @@ describe('core infrastructure', () => {
       const { host, json, status } = createHost();
 
       try {
-        filter.catch(new Error('database password leaked'), host);
-        expect(status).toHaveBeenCalledWith(500);
+        filter.catch(new ServiceUnavailableException({
+          code: ErrorCodes.STORE_ASSET_SCAN_UNAVAILABLE,
+          message: 'internal diagnostic fixture',
+          details: { source: 'internal diagnostic fixture' },
+        }), host);
+        expect(status).toHaveBeenCalledWith(503);
         expect(json).toHaveBeenCalledWith(expect.objectContaining({
-          statusCode: 500,
+          statusCode: 503,
           message: 'Internal server error',
+          code: ErrorCodes.STORE_ASSET_SCAN_UNAVAILABLE,
         }));
-        expect(JSON.stringify(json.mock.calls[0]?.[0])).not.toContain('database password leaked');
+        expect(json.mock.calls[0]?.[0]).not.toHaveProperty('details');
+        expect(JSON.stringify(logger.mock.calls)).not.toContain('internal diagnostic fixture');
       } finally {
         logger.mockRestore();
         if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
         else process.env.NODE_ENV = previousNodeEnv;
+      }
+    });
+
+    it.each([
+      [new BadRequestException('request diagnostic fixture'), 400, 'Dữ liệu gửi lên không hợp lệ'],
+      [new NotFoundException('request diagnostic fixture'), 404, 'Not Found'],
+      [new UnsupportedMediaTypeException('request diagnostic fixture'), 415, 'Unsupported Media Type'],
+    ])('should return safe request diagnostics before a route matches', (error, expectedStatus, message) => {
+      const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const { host, json, status, setHeader } = createHost(undefined, false);
+
+      try {
+        new GlobalExceptionFilter().catch(error, host);
+
+        const response = json.mock.calls[0]?.[0];
+        expect(status).toHaveBeenCalledWith(expectedStatus);
+        expect(response).toMatchObject({ message, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/i) });
+        expect(setHeader).toHaveBeenCalledWith('X-Request-Id', response.requestId);
+        expect(logger).toHaveBeenCalledWith(expect.stringContaining(`requestId=${response.requestId} path=(unmatched)`));
+        expect(JSON.stringify(logger.mock.calls)).not.toContain('request diagnostic fixture');
+      } finally {
+        logger.mockRestore();
       }
     });
 

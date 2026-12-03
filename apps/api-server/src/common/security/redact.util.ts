@@ -22,6 +22,10 @@ const SENSITIVE_METADATA_KEYS = new Set([
   'mfasecret',
 ]);
 
+export function requestLogRoute(route?: { path?: unknown }): string {
+  return typeof route?.path === 'string' ? route.path : '(unmatched)';
+}
+
 export function redactSensitiveUrl(rawUrl: string | undefined): string {
   if (!rawUrl) return '';
   const safePath = rawUrl.replace(/(\/(?:q|qr)\/)[^?#\s"'<>]+/gi, '$1[REDACTED]');

@@ -18,7 +18,7 @@ import { getRequestContext, runWithRequestContext } from '../context/request-con
 import type { RequestWithId } from '../middleware/request-id.middleware';
 import { TelegramAlertService } from '../monitoring/telegram-alert.service';
 import { extractClientIp, extractClientMeta } from '../security/client-info.util';
-import { redactSensitiveUrl } from '../security/redact.util';
+import { requestLogRoute } from '../security/redact.util';
 
 type ErrorPayload = {
   code?: unknown;
@@ -60,39 +60,45 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const payload = typeof exceptionResponse === 'object' && exceptionResponse !== null
       ? exceptionResponse as ErrorPayload
       : undefined;
-    const isProduction = process.env.NODE_ENV === 'production';
-    const exceptionMessage = httpError?.type === 'entity.too.large' || statusCode === HttpStatus.PAYLOAD_TOO_LARGE
-      ? 'Dữ liệu gửi lên vượt quá dung lượng cho phép'
-      : exception instanceof Error
-        ? exception.message
-        : 'Internal server error';
-    const message = isProduction && statusCode >= HttpStatus.INTERNAL_SERVER_ERROR
-      ? 'Internal server error'
-      : typeof payload?.message === 'string'
-        ? payload.message
-        : Array.isArray(payload?.message)
-          ? payload.message.join(', ')
-          : typeof exceptionResponse === 'string'
-            ? exceptionResponse
-            : exceptionMessage;
+    const isServerError = statusCode >= HttpStatus.INTERNAL_SERVER_ERROR;
+    const hideInternalDetails = process.env.NODE_ENV === 'production' && isServerError;
+    const statusLabel = STATUS_CODES[statusCode] ?? 'Error';
+    const exceptionMessage = typeof payload?.message === 'string'
+      ? payload.message
+      : Array.isArray(payload?.message)
+        ? payload.message.join(', ')
+        : typeof exceptionResponse === 'string'
+          ? exceptionResponse
+          : exception instanceof Error ? exception.message : statusLabel;
+    let message = exceptionMessage;
+    if (hideInternalDetails) {
+      message = 'Internal server error';
+    } else if (statusCode === HttpStatus.PAYLOAD_TOO_LARGE) {
+      message = 'Dữ liệu gửi lên vượt quá dung lượng cho phép';
+    } else if (!request.route && statusCode < HttpStatus.INTERNAL_SERVER_ERROR) {
+      // Pre-routing errors can contain request URLs, headers or parser input.
+      message = statusCode === HttpStatus.BAD_REQUEST ? 'Dữ liệu gửi lên không hợp lệ' : statusLabel;
+    }
     const requestPath = request.originalUrl ?? request.url ?? '';
     const sessionEvent = getHttpSessionAuditEvent(request.method, requestPath);
     // A body parser may fail before the request ID middleware is reached.
-    const requestId = request.requestId || (sessionEvent ? randomUUID() : undefined);
-    if (requestId && !request.requestId) response.setHeader('X-Request-Id', requestId);
+    const requestId = request.requestId || randomUUID();
+    if (!request.requestId) response.setHeader('X-Request-Id', requestId);
     const code = payload?.code;
     const errorResponse: ApiErrorResponse = {
       statusCode,
-      error: STATUS_CODES[statusCode] ?? 'Error',
+      error: statusLabel,
       message,
       ...(typeof payload?.code === 'string' ? { code: payload.code } : {}),
-      ...(payload?.details === undefined ? {} : { details: payload.details }),
-      ...(requestId && /^[0-9a-f-]{36}$/i.test(requestId) ? { requestId } : {}),
+      ...(!hideInternalDetails && payload?.details !== undefined ? { details: payload.details } : {}),
+      ...(/^[0-9a-f-]{36}$/i.test(requestId) ? { requestId } : {}),
     };
 
-    const stack = !sessionEvent && exception instanceof Error && exception.stack ? redactSensitiveUrl(exception.stack) : undefined;
-    const safePath = sessionEvent ? requestPath.split('?')[0] : redactSensitiveUrl(request.url);
-    this.logger.error(`Request failed: requestId=${requestId ?? 'unknown'} path=${safePath} method=${request.method}`, stack);
+    const safePath = requestLogRoute(request.route);
+    const handler = request.__routeHandler ?? 'ExceptionFilter';
+    this.logger.error(
+      `Request failed: requestId=${requestId} path=${safePath} method=${request.method} status=${statusCode} handler=${handler}`,
+    );
 
     // The IAM helpers record service outcomes. This covers denials before they run.
     if (sessionEvent && this.auditLog && (
@@ -101,7 +107,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code === ErrorCodes.VALIDATION_FAILED ||
       !request.__routeHandler && (statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE) ||
       !request.__routeHandler && statusCode === HttpStatus.TOO_MANY_REQUESTS ||
-      statusCode >= HttpStatus.INTERNAL_SERVER_ERROR && sessionEvent !== 'REFRESH' ||
+      isServerError && sessionEvent !== 'REFRESH' ||
       !request.__routeHandler && sessionEvent === 'ADMIN_REVOKE' && (statusCode === 401 || statusCode === 403)
     )) {
       const failure = statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE
@@ -110,22 +116,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const record = () => recordSessionAudit(this.auditLog, sessionEvent, failure.outcome, failure.reason, {
         actor: request.user ? { id: request.user.id, username: request.user.username } : undefined,
       });
-      void (requestId && !getRequestContext()
+      void (!getRequestContext()
         ? runWithRequestContext({ ...extractClientMeta(request), requestId }, record)
         : record());
     }
 
-    if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      const errorSummary =
-        exception instanceof Error
-          ? `${exception.name}: ${exception.message}`
-          : String(exception ?? 'Internal server error');
+    if (isServerError) {
       this.telegramAlert?.reportServerError({
         statusCode,
         method: request.method ?? 'GET',
         url: safePath,
-        handler: request.__routeHandler ?? 'ExceptionFilter',
-        errorSummary: sessionEvent ? 'IAM request failed' : redactSensitiveUrl(errorSummary),
+        handler,
+        errorSummary: sessionEvent ? 'IAM request failed' : statusLabel,
         clientIp: extractClientIp(request as Request),
         requestId,
       });

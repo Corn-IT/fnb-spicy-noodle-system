@@ -9,11 +9,10 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { finalize, type Observable } from 'rxjs';
-import { getHttpSessionAuditEvent } from '../audit/session-audit.util';
 import type { RequestWithId } from '../middleware/request-id.middleware';
 import { TelegramAlertService } from '../monitoring/telegram-alert.service';
 import { extractClientIp } from '../security/client-info.util';
-import { redactSensitiveUrl } from '../security/redact.util';
+import { requestLogRoute } from '../security/redact.util';
 
 type MonitoredRequest = RequestWithId & {
   __routeHandler?: string;
@@ -46,10 +45,7 @@ export class LoggingInterceptor implements NestInterceptor {
       const cpuDiff = process.cpuUsage(startCpu);
       const cpuDiffMs = (cpuDiff.user + cpuDiff.system) / 1000;
       const ramDiffMb = Math.max(0, (process.memoryUsage().rss - startRss) / (1024 * 1024));
-      const rawUrl = request.originalUrl ?? request.url ?? '';
-      const safePath = getHttpSessionAuditEvent(request.method, rawUrl)
-        ? rawUrl.split('?')[0]
-        : redactSensitiveUrl(rawUrl);
+      const safePath = requestLogRoute(request.route);
 
       this.logger.log(
         `HTTP request completed: requestId=${request.requestId} method=${request.method} path=${safePath} durationMs=${Math.round(durationMs)}`,
