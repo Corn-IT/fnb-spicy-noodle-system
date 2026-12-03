@@ -1,5 +1,7 @@
 {
     servers {
+        # Compose publishes the HTTPS listener over TCP.
+        protocols h1 h2
         trusted_proxies static {$FNB_CADDY_TRUSTED_EDGE_CIDRS:}
         trusted_proxies_strict
         client_ip_headers CF-Connecting-IP
