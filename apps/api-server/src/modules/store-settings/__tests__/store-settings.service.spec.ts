@@ -6,13 +6,11 @@ import {
   type StoreSettings,
 } from '@fnb/shared';
 import { describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
 import { StoreSettingsService } from '../store-settings.service';
 
 const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
-const JPEG_HEADER = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
-const WEBP_HEADER = Buffer.from([
-  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20,
-]);
+const PNG_FIXTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWPwas/was9ggFAAIdIE5YJCQ9kAAAAASUVORK5CYII=', 'base64');
 
 function makeSettings(overrides: Partial<StoreSettings> = {}): StoreSettings {
   return {
@@ -242,24 +240,27 @@ describe('StoreSettingsService', () => {
       service.uploadAsset(StoreAssetKind.FAVICON, { mime: 'image/png', base64: oversizedFavicon.toString('base64') }, 1),
     ).rejects.toBeInstanceOf(PayloadTooLargeException);
 
-    // 5. Valid WebP qr-logo, JPEG logo, and PNG favicon
+    await expect(service.uploadAsset(StoreAssetKind.LOGO, {
+      mime: 'image/png', base64: PNG_HEADER.toString('base64'),
+    }, 1)).rejects.toBeInstanceOf(BadRequestException);
+
     const webpRes = await service.uploadAsset(
       StoreAssetKind.QR_LOGO,
-      { mime: 'image/webp', base64: WEBP_HEADER.toString('base64') },
+      { mime: 'image/webp', base64: (await sharp(PNG_FIXTURE).webp().toBuffer()).toString('base64') },
       1,
     );
     expect(webpRes.assets.qrLogo).toBeTruthy();
 
     const jpegRes = await service.uploadAsset(
       StoreAssetKind.LOGO,
-      { mime: 'image/jpeg', base64: JPEG_HEADER.toString('base64') },
+      { mime: 'image/jpeg', base64: (await sharp(PNG_FIXTURE).jpeg().toBuffer()).toString('base64') },
       1,
     );
     expect(jpegRes.assets.logo).toBeTruthy();
 
     const favRes = await service.uploadAsset(
       StoreAssetKind.FAVICON,
-      { mime: 'image/png', base64: PNG_HEADER.toString('base64') },
+      { mime: 'image/png', base64: PNG_FIXTURE.toString('base64') },
       1,
     );
     expect(favRes.assets.favicon).toBeTruthy();
@@ -267,7 +268,7 @@ describe('StoreSettingsService', () => {
     expect(posSocketGateway.emitStoreSettingsUpdated).toHaveBeenCalledTimes(3);
     const auditCall = auditLogService.record.mock.calls.at(-1)?.[0] as { module: string; metadata?: Record<string, unknown> };
     expect(auditCall.module).toBe('SETTINGS');
-    expect(JSON.stringify(auditCall)).not.toContain(PNG_HEADER.toString('base64'));
+    expect(JSON.stringify(auditCall)).not.toContain(PNG_FIXTURE.toString('base64'));
   });
 
   it('serves binary asset when active and throws 404 after deletion or when absent (AC-14.4)', async () => {
@@ -275,10 +276,10 @@ describe('StoreSettingsService', () => {
 
     await expect(service.getAssetBinary(StoreAssetKind.LOGO)).rejects.toBeInstanceOf(NotFoundException);
 
-    await service.uploadAsset(StoreAssetKind.LOGO, { mime: 'image/png', base64: PNG_HEADER.toString('base64') }, 1);
+    await service.uploadAsset(StoreAssetKind.LOGO, { mime: 'image/png', base64: PNG_FIXTURE.toString('base64') }, 1);
     const binary = await service.getAssetBinary(StoreAssetKind.LOGO);
     expect(binary.mime).toBe('image/png');
-    expect(binary.buffer.equals(PNG_HEADER)).toBe(true);
+    expect(await sharp(binary.buffer).metadata()).toMatchObject({ width: 2, height: 2 });
 
     const afterDelete = await service.deleteAsset(StoreAssetKind.LOGO, 1);
     expect(afterDelete.assets.logo).toBeNull();

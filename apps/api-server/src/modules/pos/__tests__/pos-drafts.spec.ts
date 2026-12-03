@@ -17,6 +17,10 @@ function createHarness() {
   const tx = {
     $queryRaw: vi.fn(async () => []),
     $executeRaw: vi.fn(async () => 1),
+    splitPaymentQuote: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      upsert: vi.fn(async ({ create }: { create: { id: string } }) => create),
+    },
     posDraft: {
       findUnique: vi.fn(),
       update: vi.fn(),
@@ -41,6 +45,7 @@ function createHarness() {
     diningTable: {
       findUnique: vi.fn().mockResolvedValue({ id: 7, name: 'Bàn 07', status: 'AVAILABLE', activeOrderId: null }),
       update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     product: {
       findMany: vi.fn().mockResolvedValue([{
@@ -253,6 +258,7 @@ describe('POS parked drafts', () => {
 
     // Table CRUD + Invariant 2 check
     await expect(svc.createTable({ name: 'Bàn Mang về' }, 1)).rejects.toMatchObject({ status: 400 });
+    h.prisma.diningTable.findUnique.mockResolvedValueOnce(null);
     const createdTbl = await svc.createTable({ name: 'Bàn 20' }, 1);
     expect(createdTbl).toMatchObject({ id: 20, name: 'Bàn 20' });
     const updatedTbl = await svc.updateTable(20, { name: 'Bàn 20 VIP' }, 1);
@@ -439,7 +445,6 @@ describe('POS parked drafts', () => {
         paymentMethod: 'SPLIT',
         cashAmount: 40000,
         transferAmount: 50000,
-        paymentAccountId: 1,
         printReceipt: false,
       },
       1,
@@ -476,12 +481,15 @@ describe('POS parked drafts', () => {
       remainingOrderId: null,
       status: 'PAID',
     });
-    expect(h.tx.diningTable.update).toHaveBeenCalledWith({
-      where: { id: 5 },
+    expect(h.tx.diningTable.updateMany).toHaveBeenCalledWith({
+      where: { id: 5, activeOrderId: 70 },
       data: { status: 'AVAILABLE', activeOrderId: null },
     });
 
     // 5. getSplitProvisionalBill (happy path + validation guards)
+    Object.assign(h.tx, { paymentAccount: { findUnique: vi.fn().mockResolvedValue({
+      id: 1, bankCode: 'VPB', accountNo: '186877721', accountName: 'LOAN', label: 'TK Chính', isActive: true,
+    }) } });
     const extQrService = {
       selectForAmount: vi.fn().mockResolvedValue({
         account: { id: 1, bankCode: 'VPB', accountNo: '186877721', accountName: 'LOAN', label: 'TK Chính' },
@@ -502,7 +510,7 @@ describe('POS parked drafts', () => {
       extQrService as never,
     );
 
-    h.prisma.order.findUnique.mockResolvedValueOnce(null);
+    h.tx.order.findUnique.mockResolvedValueOnce(null);
     await expect(svc2.getSplitProvisionalBill(999, { items: [{ orderItemId: 1, quantity: 1 }] }, 1)).rejects.toMatchObject({ status: 404 });
 
     h.prisma.order.findUnique.mockResolvedValueOnce({ ...baseOrder, status: 'PAID' });
@@ -613,14 +621,14 @@ describe('POS parked drafts', () => {
     h.prisma.order.findUnique.mockResolvedValueOnce({ id: 42, status: 'PAID', orderSource: 'QR_CODE' });
     await expect(svc2.checkQrOrderStillPending({ orderId: 42, kind: 'QR_OVERDUE_REMINDER' })).resolves.toEqual({ stillPending: false });
 
-    const longLegacyToken = 'a'.repeat(64);
+    const legacyToken = 'ban01-k7m9';
     h.tx.diningTable.findMany = vi.fn().mockResolvedValueOnce([
-      { id: 1, name: 'Bàn 01', qrToken: longLegacyToken },
+      { id: 1, name: 'Bàn 01', qrToken: legacyToken },
     ]);
-    h.tx.diningTable.findUnique = vi.fn().mockResolvedValue(null);
+    h.tx.diningTable.findUnique = vi.fn().mockResolvedValueOnce({ id: 1, name: 'Bàn 01', qrToken: legacyToken }).mockResolvedValue(null);
     Object.assign(h.tx, {
       masterData: {
-        findUnique: vi.fn().mockResolvedValue({ id: 1, isActive: true, metadata: { qrToken: longLegacyToken } }),
+        findUnique: vi.fn().mockResolvedValue({ id: 1, isActive: true, metadata: { qrToken: legacyToken } }),
         upsert: vi.fn().mockResolvedValue({}),
       },
     });

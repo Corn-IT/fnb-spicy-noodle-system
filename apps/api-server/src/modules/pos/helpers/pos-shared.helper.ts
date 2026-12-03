@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  ErrorCodes,
   OrderDetailResponseSchema,
   PosOrderCreationResponseSchema,
   filterAllowedSubstituteModifiers,
@@ -114,6 +115,7 @@ export type OrderRow = {
     };
   }>;
   tableTransferLogs?: unknown;
+  qrTransferGrants?: unknown;
 };
 
 export interface PosRuntimeDeps {
@@ -192,6 +194,21 @@ export async function lockTables(tx: Prisma.TransactionClient, tableIds: number[
   const ids = [...new Set(tableIds)].sort((left, right) => left - right);
   if (ids.length === 0) return;
   await tx.$queryRaw`SELECT id FROM dining_tables WHERE id IN (${Prisma.join(ids)}) ORDER BY id ASC FOR UPDATE`;
+}
+
+export async function lockPaymentAccountForBill(tx: Prisma.TransactionClient, id: number) {
+  await tx.$queryRaw`SELECT id FROM payment_accounts WHERE id = ${id} FOR SHARE`;
+  return tx.paymentAccount.findUnique({ where: { id } });
+}
+
+export async function releaseActiveOrderTable(tx: Prisma.TransactionClient, tableId: number, orderId: number): Promise<void> {
+  const { count } = await tx.diningTable.updateMany({
+    where: { id: tableId, activeOrderId: orderId },
+    data: { status: 'AVAILABLE', activeOrderId: null },
+  });
+  if (count !== 1) {
+    throw posConflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Bàn không còn trỏ tới đơn này, vui lòng tải lại sơ đồ bàn');
+  }
 }
 
 export function totalForItems(items: Array<{ unitPrice: Prisma.Decimal; quantity: number }>): Prisma.Decimal {
@@ -276,7 +293,7 @@ export function createdOrderResponse(order: OrderRow, tableLabel: string | null)
   });
 }
 
-export function orderSummary(order: OrderRow, tableLabel: string | null) {
+export function orderSummary(order: OrderRow, tableLabel: string | null, includePushAlertState = false) {
   const takeawayLabelFormat = order.orderType === 'TAKEAWAY'
     ? (normalizeTakeawayLabelFormat(order.takeawayLabelFormat) ?? 'NUMBER')
     : null;
@@ -288,6 +305,7 @@ export function orderSummary(order: OrderRow, tableLabel: string | null) {
   let unprintedAddonBatchNo: number | null | undefined;
   let pendingQrSince: string | null | undefined;
   let pendingQrKind: 'NEW' | 'ADDON' | null | undefined;
+  let latestQrAddon: { batchNo: number; since: string } | undefined;
 
   if (order.status === 'PENDING' && order.orderSource === 'QR_CODE') {
     pendingQrKind = 'NEW';
@@ -313,6 +331,12 @@ export function orderSummary(order: OrderRow, tableLabel: string | null) {
         ),
       );
       pendingQrSince = new Date(earliestMs).toISOString();
+      if (includePushAlertState) {
+        const batchNo = Math.max(...qrAddonItems.map((item) => item.batchNo));
+        const sinceMs = Math.min(...qrAddonItems.filter((item) => item.batchNo === batchNo)
+          .map((item) => item.createdAt?.getTime() ?? earliestMs));
+        latestQrAddon = { batchNo, since: new Date(sinceMs).toISOString() };
+      }
     }
   }
 
@@ -333,6 +357,7 @@ export function orderSummary(order: OrderRow, tableLabel: string | null) {
     ...(unprintedAddonBatchNo !== undefined ? { unprintedAddonBatchNo } : {}),
     ...(pendingQrSince !== undefined ? { pendingQrSince } : {}),
     ...(pendingQrKind !== undefined ? { pendingQrKind } : {}),
+    ...(latestQrAddon ? { latestQrAddon } : {}),
   };
 }
 

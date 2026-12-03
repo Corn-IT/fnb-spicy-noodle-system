@@ -15,11 +15,6 @@ import { StoreSettingsContext } from '@/hooks/use-store-settings';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-};
-
 function makeSettings(overrides: Partial<PublicStoreSettingsResponse> = {}): PublicStoreSettingsResponse {
   return {
     ...DEFAULT_STORE_SETTINGS,
@@ -39,7 +34,7 @@ function renderWithProviders(
   return render(
     <QueryClientProvider client={queryClient}>
       <StoreSettingsContext.Provider value={{ settings }}>
-        <MemoryRouter future={routerFutureFlags}>{ui}</MemoryRouter>
+        <MemoryRouter>{ui}</MemoryRouter>
       </StoreSettingsContext.Provider>
     </QueryClientProvider>,
   );

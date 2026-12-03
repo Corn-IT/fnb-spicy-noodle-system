@@ -1,5 +1,6 @@
 import {
   ChangePasswordSchema,
+  MIN_NEW_PASSWORD_LENGTH,
   UpdateProfileSchema,
   type UploadAvatarInput,
 } from '@fnb/shared';
@@ -37,6 +38,7 @@ import {
 } from '@/features/profile/api/profile.api';
 import { AvatarCropDialog } from '@/features/profile/components/avatar-crop-dialog';
 import { PersonalPreferencesCard } from '@/features/profile/components/personal-preferences-card';
+import { ProfileSessionRevoke } from '@/features/profile/components/profile-session-revoke';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { resolvePublicAssetUrl } from '@/utils/asset-url';
 import { cn } from '@/utils/cn';
@@ -600,6 +602,8 @@ export function ProfilePage() {
           </div>
         </div>
 
+        {profile ? <ProfileSessionRevoke requiresTotp={profile.session?.requiresTotpToRevoke === true} /> : null}
+
         {profile?.isSuperAdmin ? (
           <div className="rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs font-medium text-foreground">
             Tài khoản <span className="font-bold">Super Admin</span> có toàn quyền quản trị trên tất cả phân hệ nghiệp vụ và cấu hình cửa hàng.
@@ -673,6 +677,7 @@ export function ProfilePage() {
               data-testid="profile-new-password"
               toggleTestId="toggle-profile-new-password"
               autoComplete="new-password"
+              placeholder={`Tối thiểu ${MIN_NEW_PASSWORD_LENGTH} ký tự`}
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
             />

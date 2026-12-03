@@ -20,11 +20,6 @@ import { ApiClientError, apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
 import * as storeThemeUtils from '@/utils/store-theme';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-};
-
 function makeServerSettings(
   overrides: Partial<PublicStoreSettingsResponse> = {},
 ): PublicStoreSettingsResponse {
@@ -72,7 +67,7 @@ function renderStoreSettingsPage(
 
   const utils = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter future={routerFutureFlags}>
+      <MemoryRouter>
         <StoreSettingsPage />
       </MemoryRouter>
     </QueryClientProvider>,

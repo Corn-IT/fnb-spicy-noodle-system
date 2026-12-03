@@ -47,7 +47,7 @@ Hiện thực hoá:
   - `GET /api/v1/pos/orders/:id` — `@RequirePermission('pos', 'view')`: Xem chi tiết đơn hàng trực tiếp trên Live Invoice (nhóm theo `batch_no`).
   - `POST /api/v1/pos/orders/:id/approve` — `@RequirePermission('pos', 'update')`: Thu ngân duyệt đơn QR từ `PENDING` → `SERVING` (hoặc từ chối đơn QR ảo → `VOIDED`, giải phóng bàn về `AVAILABLE`).
   - `PATCH /api/v1/pos/orders/:id/items` — `@RequirePermission('pos', 'update')`: Thêm món mới vào đơn đang mở, hoặc sửa/huỷ món theo đúng 2 nhánh của `EC-POS-06` (`NEW` vs `PRINTED`).
-  - `GET /api/v1/pos/orders/:id/provisional-bill` — `@RequirePermission('pos', 'view')`: Xuất dữ liệu Phiếu tạm tính kèm URL VietQR động chuẩn Napas247; **BẮT BUỘC GIỮ NGUYÊN** `order.status = 'SERVING'` và `dining_tables.status = 'OCCUPIED'` (Hard Invariant 4).
+  - `GET/HEAD /api/v1/pos/orders/:id/provisional-bill` — `@RequirePermission('pos', 'view')` để đọc tạm tính đã có. `POST` cùng đường dẫn phát phiếu và gắn người nhận VietQR. Cả hai giữ `order.status = 'SERVING'` và `dining_tables.status = 'OCCUPIED'` (Hard Invariant 4).
   - `POST /api/v1/pos/orders/:id/checkout` — `@RequirePermission('pos', 'checkout')`: Chốt thanh toán 2 bước (`CASH` / `TRANSFER` / `SPLIT`), chuyển `status = 'PAID'`, giải phóng bàn về `'AVAILABLE'` (Hard Invariant 4, 5, 6).
 - [x] `apps/api-server/src/modules/pos/invoices.controller.ts` — Các endpoints Quản lý Hoá đơn (Module 2):
   - `GET /api/v1/invoices` — `@RequirePermission('invoices', 'view')`: Lọc hoá đơn với **Bộ lọc kép tách bạch** (`fromDate`, `toDate` mặc định hôm nay + `searchField: 'order_code' | 'table' | 'note'` kết hợp `keyword` theo điều kiện AND), phân trang server-side.
@@ -92,9 +92,10 @@ Trong `PATCH /api/v1/pos/orders/:id/items`:
 - **Nhánh B (`orderItem.kitchen_status === 'PRINTED'`):** **CẤM** xoá cứng. Chuyển `kitchen_status = 'CANCELLED'`, trừ tiền món khỏi `orders.total_amount`, trả về `requireCancellationSlip = true` kèm payload `kitchenCancellationSlip` (`"PHIẾU BÁO HUỶ MÓN: BÀN 07 - HUỶ 01 MÌ BÒ CẤP 3"`) để máy in nhiệt in xuống trạm bếp tương ứng.
 
 ### 3.4. Tạm tính VietQR vs Chốt Thanh toán (Hard Invariant 4, 5, 6)
-- **`GET /api/v1/pos/orders/:id/provisional-bill`:**
-  - Chỉ đọc dữ liệu và sinh URL VietQR động chuẩn Napas247 (`amount = total_amount`, `addInfo = "TT " + order_code`).
+- **`GET/HEAD /api/v1/pos/orders/:id/provisional-bill`**
+  - Đọc số tiền và thông tin phiếu. GET chỉ trả VietQR nếu đơn đã được gắn tài khoản. Cả hai không ghi DB, audit hoặc sự kiện.
   - **MUST** giữ nguyên `order.status = 'SERVING'` và `dining_tables.status = 'OCCUPIED'`.
+- **`POST /api/v1/pos/orders/:id/provisional-bill`** phát phiếu in và chọn tài khoản nếu đơn chưa có. Các lần in lại giữ tài khoản để đối soát.
 - **`POST /api/v1/pos/orders/:id/checkout`:**
   - Bọc trong `prisma.$transaction()`:
     1. Khoá `SELECT * FROM orders WHERE id = :id FOR UPDATE`.

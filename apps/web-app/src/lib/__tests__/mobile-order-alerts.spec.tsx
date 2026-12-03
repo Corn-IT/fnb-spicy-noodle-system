@@ -202,7 +202,9 @@ describe('Mobile 3-Layer Order Alert System', () => {
       fetchSpy.mockClear();
       MobileMockAudioContext.instances[0]!.decodeAudioData.mockClear();
 
-      await defaultPlayAudioClip('/audio/vi/05.mp3', 1, 0.9, 'vi-female-standard');
+      const onPlaybackStarted = vi.fn();
+      await defaultPlayAudioClip('/audio/vi/05.mp3', 1, 0.9, 'vi-female-standard', onPlaybackStarted);
+      expect(onPlaybackStarted).toHaveBeenCalledTimes(1);
       await defaultPlayAudioClip('/audio/vi/05.mp3', 1, 0.9, 'vi-female-standard');
 
       // Played via Web Audio API without spawning any new HTMLAudioElement!
@@ -330,6 +332,8 @@ describe('Mobile 3-Layer Order Alert System', () => {
 
   describe('Layer 3: Real public/sw.js Service Worker push anti-double-alert & notificationclick', () => {
     function loadServiceWorkerHarness(windowClients: Array<{
+      id: string;
+      type: 'window';
       url: string;
       visibilityState: string;
       focused: boolean;
@@ -359,29 +363,60 @@ describe('Mobile 3-Layer Order Alert System', () => {
       vm.runInNewContext(swSource, {
         self: swSelf,
         MessageChannel,
+        URL,
+        URLSearchParams,
+        AbortController,
+        fetch: vi.fn(async (_url, options: { headers: { Authorization: string } }) => (
+          options.headers.Authorization === 'Bearer staff-fixture'
+            ? { ok: true, status: 200 }
+            : { ok: false, status: 403 }
+        )),
         setTimeout,
         clearTimeout,
         Date,
         JSON,
         console,
       });
-      return { listeners, showNotification, openWindow };
+      const setRegistration = (source: (typeof windowClients)[number], registered: boolean, token = 'staff-fixture') => {
+        listeners.get('message')!({
+          source,
+          data: { type: registered ? 'POS_ALERTS_REGISTER' : 'POS_ALERTS_UNREGISTER', token },
+        });
+      };
+      return { listeners, showNotification, openWindow, setRegistration };
     }
 
     it('suppresses OS push notification when staff is actively focused AND confirms Web Audio is unlocked (anti-double-alert), but displays OS push when foreground AudioContext is locked', async () => {
       // Case A: Focused visible client replies `{ handledByAudio: true }` via MessageChannel -> suppress OS push
       const focusedUnlockedClient = {
+        id: 'current',
+        type: 'window' as const,
         url: 'https://pos.example.com/pos',
         visibilityState: 'visible',
         focused: true,
         postMessage: vi.fn((msg: { type?: string }, transfer?: Array<{ postMessage: (d: unknown) => void }>) => {
-          if (msg?.type === 'POS_PUSH_FOREGROUND_CHECK' && transfer?.[0]) {
+          if (msg?.type === 'POS_PUSH_REFRESH' && transfer?.[0]) {
             transfer[0].postMessage({ handledByAudio: true });
           }
         }),
         focus: vi.fn(async () => undefined),
       };
-      const harnessA = loadServiceWorkerHarness([focusedUnlockedClient]);
+      const guestQrClient = {
+        ...focusedUnlockedClient,
+        id: 'guest',
+        url: 'https://pos.example.com/q/fixture',
+        postMessage: vi.fn(),
+      };
+      const oldStaffClient = {
+        ...focusedUnlockedClient,
+        id: 'old',
+        postMessage: vi.fn(),
+      };
+      const harnessA = loadServiceWorkerHarness([focusedUnlockedClient, guestQrClient, oldStaffClient]);
+      harnessA.setRegistration(focusedUnlockedClient, true);
+      harnessA.setRegistration(guestQrClient, true, 'guest-fixture');
+      harnessA.setRegistration(oldStaffClient, true);
+      harnessA.setRegistration(oldStaffClient, false);
 
       let pendingA: Promise<unknown> = Promise.resolve();
       harnessA.listeners.get('push')!({
@@ -401,23 +436,28 @@ describe('Mobile 3-Layer Order Alert System', () => {
       await pendingA;
 
       expect(harnessA.showNotification).not.toHaveBeenCalled();
-      expect(focusedUnlockedClient.postMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'POS_PUSH_SUPPRESSED_FOREGROUND' }),
-      );
+      expect(focusedUnlockedClient.postMessage.mock.calls[0]?.[0]).toEqual({ type: 'POS_PUSH_REFRESH' });
+      expect(focusedUnlockedClient.postMessage.mock.calls[0]?.[1]).toHaveLength(1);
+      expect(focusedUnlockedClient.postMessage).toHaveBeenCalledTimes(1);
+      expect(guestQrClient.postMessage).not.toHaveBeenCalled();
+      expect(oldStaffClient.postMessage).not.toHaveBeenCalled();
 
       // Case B: Focused visible mobile client has locked/suspended AudioContext (`handledByAudio: false`) -> MUST still display OS push notification at t=0!
       const focusedLockedAudioClient = {
+        id: 'locked-audio',
+        type: 'window' as const,
         url: 'https://pos.example.com/pos',
         visibilityState: 'visible',
         focused: true,
         postMessage: vi.fn((msg: { type?: string }, transfer?: Array<{ postMessage: (d: unknown) => void }>) => {
-          if (msg?.type === 'POS_PUSH_FOREGROUND_CHECK' && transfer?.[0]) {
+          if (msg?.type === 'POS_PUSH_REFRESH' && transfer?.[0]) {
             transfer[0].postMessage({ handledByAudio: false });
           }
         }),
         focus: vi.fn(async () => undefined),
       };
       const harnessB = loadServiceWorkerHarness([focusedLockedAudioClient]);
+      harnessB.setRegistration(focusedLockedAudioClient, true);
 
       let pendingB: Promise<unknown> = Promise.resolve();
       harnessB.listeners.get('push')!({
@@ -442,15 +482,88 @@ describe('Mobile 3-Layer Order Alert System', () => {
       );
     });
 
-    it('displays OS push notification when phone screen is off / tab hidden, and focuses POS on notificationclick', async () => {
+    it('keeps overdue reminder banners even when a focused POS tab reports audio', async () => {
+      const focusedClient = {
+        id: 'focused',
+        type: 'window' as const,
+        url: 'https://pos.example.com/pos',
+        visibilityState: 'visible',
+        focused: true,
+        postMessage: vi.fn((msg: { type?: string }, transfer?: Array<{ postMessage: (d: unknown) => void }>) => {
+          if (msg?.type === 'POS_PUSH_REFRESH' && transfer?.[0]) {
+            transfer[0].postMessage({ handledByAudio: true });
+          }
+        }),
+        focus: vi.fn(async () => undefined),
+      };
+      const harness = loadServiceWorkerHarness([focusedClient]);
+      harness.setRegistration(focusedClient, true);
+
+      let pending: Promise<unknown> = Promise.resolve();
+      harness.listeners.get('push')!({
+        data: {
+          json: () => ({
+            kind: 'QR_OVERDUE_REMINDER',
+            title: 'Nhắc lại: Bàn 07 chưa xác nhận',
+            body: 'Đơn đang chờ xác nhận',
+            tag: 'qr-reminder-7',
+            url: '/pos?orderId=7',
+          }),
+        },
+        waitUntil: (promise: Promise<unknown>) => { pending = promise; },
+      });
+      await pending;
+
+      expect(focusedClient.postMessage).not.toHaveBeenCalled();
+      expect(harness.showNotification).toHaveBeenCalledWith(
+        'Nhắc lại: Bàn 07 chưa xác nhận',
+        expect.objectContaining({ data: { url: '/pos?orderId=7', posShownAt: expect.any(Number) } }),
+      );
+    });
+
+    it('does not signal a registered window after the server rejects its session', async () => {
+      const staleClient = {
+        id: 'stale',
+        type: 'window' as const,
+        url: 'https://pos.example.com/pos',
+        visibilityState: 'visible',
+        focused: true,
+        postMessage: vi.fn(),
+        focus: vi.fn(async () => undefined),
+      };
+      const harness = loadServiceWorkerHarness([staleClient]);
+      harness.setRegistration(staleClient, true, 'guest-fixture');
+
+      let pending: Promise<unknown> = Promise.resolve();
+      harness.listeners.get('push')!({
+        data: {
+          json: () => ({
+            kind: 'QR_NEW',
+            title: 'Đơn QR mới',
+            body: 'Có đơn cần xác nhận',
+            tag: 'qr-new-8',
+            url: '/pos?orderId=8',
+          }),
+        },
+        waitUntil: (promise: Promise<unknown>) => { pending = promise; },
+      });
+      await pending;
+
+      expect(staleClient.postMessage).not.toHaveBeenCalled();
+      expect(harness.showNotification).toHaveBeenCalledTimes(1);
+    });
+
+    it('displays OS push in the background and opens the POS order without sending it to a tab', async () => {
       const hiddenClient = {
+        id: 'hidden',
+        type: 'window' as const,
         url: 'https://pos.example.com/pos',
         visibilityState: 'hidden',
         focused: false,
         postMessage: vi.fn(),
         focus: vi.fn(async () => undefined),
       };
-      const { listeners, showNotification } = loadServiceWorkerHarness([hiddenClient]);
+      const { listeners, showNotification, openWindow, setRegistration } = loadServiceWorkerHarness([hiddenClient]);
 
       let pendingPush: Promise<unknown> = Promise.resolve();
       listeners.get('push')!({
@@ -477,6 +590,7 @@ describe('Mobile 3-Layer Order Alert System', () => {
           tag: 'qr-reminder-5',
           requireInteraction: true,
           renotify: true,
+          data: { url: '/pos?orderId=5', posShownAt: expect.any(Number) },
         }),
       );
 
@@ -494,12 +608,34 @@ describe('Mobile 3-Layer Order Alert System', () => {
       await pendingClick;
 
       expect(close).toHaveBeenCalledTimes(1);
-      expect(hiddenClient.focus).toHaveBeenCalledTimes(1);
-      expect(hiddenClient.postMessage).toHaveBeenCalledWith({
-        type: 'POS_NOTIFICATION_CLICK',
-        url: '/pos?orderId=5',
-        orderId: 5,
+      expect(openWindow).toHaveBeenCalledWith('/pos?orderId=5');
+      expect(hiddenClient.postMessage).not.toHaveBeenCalled();
+      hiddenClient.url = 'https://pos.example.com/pos/touch/invoices';
+      setRegistration(hiddenClient, true);
+      listeners.get('notificationclick')!({
+        notification: { close, data: { url: '/pos?orderId=5' } },
+        waitUntil: (p: Promise<unknown>) => { pendingClick = p; },
       });
+      await pendingClick;
+      expect(openWindow).toHaveBeenLastCalledWith('/pos/touch?orderId=5');
+    });
+
+    it.each([
+      ['a foreign origin', '//fixture.example.test/pos?orderId=5', '/pos'],
+      ['a non-POS route', '/settings?orderId=5', '/pos'],
+      ['a repeated order ID', '/pos?orderId=5&orderId=6', '/pos'],
+      ['an out-of-range order ID', '/pos/touch?orderId=2147483648', '/pos/touch'],
+      ['an absent target', undefined, '/pos'],
+      ['a valid POS path', '/pos/touch?orderId=5&unused=yes#details', '/pos/touch?orderId=5'],
+    ])('limits the notification target for %s', async (_case, url, expected) => {
+      const { listeners, openWindow } = loadServiceWorkerHarness([]);
+      let operation: Promise<unknown> = Promise.resolve();
+      listeners.get('notificationclick')!({
+        notification: { close: vi.fn(), data: { url } },
+        waitUntil: (promise: Promise<unknown>) => { operation = promise; },
+      });
+      await operation;
+      expect(openWindow).toHaveBeenCalledExactlyOnceWith(expected);
     });
   });
 

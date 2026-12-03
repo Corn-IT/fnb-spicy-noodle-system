@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { UserPermissionsSchema } from '@fnb/shared';
 import bcrypt from 'bcryptjs';
+import { verifyPassword } from '../../../common/security/password-hash';
 import { describe, expect, it, vi } from 'vitest';
 import { durationToMilliseconds } from '../../../common/utils/duration.util';
 import { IamService } from '../iam.service';
@@ -40,7 +41,7 @@ const knownUniqueError = (target: string[]) => new Prisma.PrismaClientKnownReque
 });
 
 const makeService = (prisma: Record<string, unknown>, jwt: Record<string, unknown> = {}, lifetime = '7d') =>
-  new IamService(prisma as never, jwt as never, { get: vi.fn().mockReturnValue(lifetime) } as never);
+  new IamService({ masterData: { findUnique: vi.fn().mockResolvedValue(null) }, ...prisma } as never, jwt as never, { get: vi.fn().mockReturnValue(lifetime) } as never);
 
 /** Gives a hand-written Prisma mock the transaction surface the service now relies on. */
 const withTransaction = <T extends object>(prisma: T) => {
@@ -157,7 +158,7 @@ describe('IamService additional failure and success paths', () => {
   });
 
   it('should reject a missing or deleted employee when creating a user', async () => {
-    const input = { employeeId: 2, username: 'cashier02', password: 'Password@123', permissions };
+    const input = { employeeId: 2, username: 'cashier02', password: 'lantern maple studio', permissions };
     const missing = makeService({ employee: { findUnique: vi.fn().mockResolvedValue(null) }, user: {} });
     const deleted = makeService({ employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, isDeleted: true }) }, user: {} });
 
@@ -171,16 +172,16 @@ describe('IamService additional failure and success paths', () => {
       user: { findUnique: vi.fn(), create: vi.fn() },
     });
 
-    await expect(service.createUser({ employeeId: 2, username: 'cashier02', password: 'Password@123', permissions }))
+    await expect(service.createUser({ employeeId: 2, username: 'cashier02', password: 'lantern maple studio', permissions }))
       .rejects.toMatchObject({ status: 409, response: { code: 'HR_EMPLOYEE_ACCOUNT_EXISTS' } });
   });
 
   it('should map database uniqueness races to the correct account conflict', async () => {
     const makeRaceService = (error: Error) => makeService({
-      employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, isDeleted: false, user: null }) },
+      employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, fullName: 'Fixture One', isDeleted: false, user: null }) },
       user: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockRejectedValue(error) },
     });
-    const input = { employeeId: 2, username: 'cashier02', password: 'Password@123', permissions };
+    const input = { employeeId: 2, username: 'cashier02', password: 'lantern maple studio', permissions };
 
     await expect(makeRaceService(knownUniqueError(['username'])).createUser(input))
       .rejects.toMatchObject({ status: 409, response: { code: 'HR_USERNAME_TAKEN' } });
@@ -191,11 +192,11 @@ describe('IamService additional failure and success paths', () => {
   it('should propagate database failures that are not uniqueness conflicts', async () => {
     const databaseError = new Error('database unavailable');
     const service = makeService({
-      employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, isDeleted: false, user: null }) },
+      employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, fullName: 'Fixture One', isDeleted: false, user: null }) },
       user: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockRejectedValue(databaseError) },
     });
 
-    await expect(service.createUser({ employeeId: 2, username: 'cashier02', password: 'Password@123', permissions }))
+    await expect(service.createUser({ employeeId: 2, username: 'cashier02', password: 'lantern maple studio', permissions }))
       .rejects.toBe(databaseError);
   });
 
@@ -243,30 +244,29 @@ describe('IamService additional failure and success paths', () => {
     await expect(service.updateProfile(99, { phone: null })).rejects.toMatchObject({ status: 404 });
   });
 
-  it('should verify the current password and store a bcrypt hash for the new password', async () => {
+  it('should verify the legacy password and store a scrypt hash for the new password', async () => {
     const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValueOnce(true);
-    const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValueOnce('next-password-hash' as never);
     const update = vi.fn().mockResolvedValue({ id: 4 });
     const service = makeService({ user: {
-      findUnique: vi.fn().mockResolvedValue({ passwordHash: 'current-password-hash' }),
+      findUnique: vi.fn().mockResolvedValue({ username: 'qa-reader', passwordHash: 'current-password-hash' }),
       update,
     } });
 
     await expect(service.changePassword(4, {
       currentPassword: 'current-pass',
-      newPassword: 'new-pass-123',
-      confirmPassword: 'new-pass-123',
+      newPassword: 'cobalt hills at midday',
+      confirmPassword: 'cobalt hills at midday',
     })).resolves.toEqual({ message: 'Đổi mật khẩu thành công' });
 
     expect(compareSpy).toHaveBeenCalledWith('current-pass', 'current-password-hash');
-    expect(hashSpy).toHaveBeenCalledWith('new-pass-123', 10);
     expect(update).toHaveBeenCalledWith({
       where: { id: 4 },
       data: expect.objectContaining({
-        passwordHash: 'next-password-hash',
+        passwordHash: expect.stringMatching(/^\$scrypt\$v1\$/),
         activeSessionId: expect.any(String),
       }),
     });
+    await expect(verifyPassword('cobalt hills at midday', update.mock.calls[0]![0].data.passwordHash)).resolves.toBe(true);
   });
 
   it('should refuse password changes when the current password is incorrect', async () => {
@@ -279,8 +279,8 @@ describe('IamService additional failure and success paths', () => {
 
     await expect(service.changePassword(4, {
       currentPassword: 'wrong-pass',
-      newPassword: 'new-pass-123',
-      confirmPassword: 'new-pass-123',
+      newPassword: 'cobalt hills at midday',
+      confirmPassword: 'cobalt hills at midday',
     })).rejects.toMatchObject({
       status: 422,
       response: {
@@ -508,7 +508,7 @@ describe('IamService additional failure and success paths', () => {
       activeSessionId: 'sid-old',
       activeSessionIp: '10.0.0.5',
       activeSessionDevice: 'Chrome',
-      activeSessionAt: new Date('2026-11-28T01:00:00.000Z'),
+      activeSessionAt: new Date(),
     });
 
     const masterUpsert = vi.fn().mockResolvedValue({});

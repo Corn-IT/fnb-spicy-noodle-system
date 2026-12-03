@@ -190,6 +190,9 @@ export class PaymentQrService {
     const parsed = this.parseInput(UpdatePaymentAccountRequestSchema, input);
 
     const { updated, orderCount } = await this.prisma.$transaction(async (tx) => {
+      if (parsed.bankCode !== undefined || parsed.accountNo !== undefined) {
+        await tx.$queryRaw`SELECT id FROM payment_accounts WHERE id = ${id} FOR UPDATE`;
+      }
       const existing = (await tx.paymentAccount.findUnique({ where: { id } })) as PaymentAccountRow | null;
       if (!existing) {
         throw new NotFoundException({ message: 'Không tìm thấy mã QR thanh toán' });
@@ -205,16 +208,19 @@ export class PaymentQrService {
       const bankChanging = parsed.bankCode !== undefined && parsed.bankCode !== existing.bankCode;
       const accountNoChanging = parsed.accountNo !== undefined && parsed.accountNo !== existing.accountNo;
 
-      if (count > 0 && (bankChanging || accountNoChanging)) {
-        throw new ConflictException({
-          code: ErrorCodes.PAYMENT_QR_LOCKED_FIELD,
-          message: 'Không thể đổi Ngân hàng hoặc Số tài khoản của mã QR đã có hoá đơn gắn kết',
-        });
-      }
-
       const nextBankCode = parsed.bankCode ?? existing.bankCode;
       const nextAccountNo = parsed.accountNo ?? existing.accountNo;
       if (bankChanging || accountNoChanging) {
+        const linkedToBill = count > 0 || await this.findOpenProvisionalBill(tx, id) || await tx.splitPaymentQuote.findFirst({
+          where: { paymentAccountId: id, consumedAt: null, order: { status: 'SERVING' } },
+          select: { id: true },
+        });
+        if (linkedToBill) {
+          throw new ConflictException({
+            code: ErrorCodes.PAYMENT_QR_LOCKED_FIELD,
+            message: 'Không thể đổi ngân hàng hoặc số tài khoản của mã QR đã gắn với hóa đơn hoặc phiếu tạm tính đang phục vụ',
+          });
+        }
         const duplicate = await tx.paymentAccount.findUnique({
           where: {
             bankCode_accountNo: {
@@ -348,6 +354,7 @@ export class PaymentQrService {
 
   async remove(id: number, actorId?: number): Promise<{ deletedId: number }> {
     const deleted = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM payment_accounts WHERE id = ${id} FOR UPDATE`;
       const existing = (await tx.paymentAccount.findUnique({ where: { id } })) as PaymentAccountRow | null;
       if (!existing) {
         throw new NotFoundException({ message: 'Không tìm thấy mã QR thanh toán' });
@@ -375,26 +382,17 @@ export class PaymentQrService {
           paymentMethod: { in: ['TRANSFER', 'SPLIT'] },
         },
       });
-      if (count > 0) {
+      if (count > 0 || await this.findOpenProvisionalBill(tx, id)) {
         throw new ConflictException({
           code: ErrorCodes.PAYMENT_QR_IN_USE,
-          message: 'Mã QR đã có lịch sử hoá đơn nên không thể xoá cứng. Vui lòng giữ ở trạng thái Đang tắt.',
+          message: 'Mã QR đã gắn với hóa đơn hoặc phiếu tạm tính đang phục vụ. Vui lòng giữ ở trạng thái Đang tắt.',
         });
       }
 
-      // Detach any provisional/voided non-PAID references before deleting so RESTRICT FK never fails
-      const orderDelegate = tx.order as unknown as {
-        updateMany?: (args: {
-          where: { paymentAccountId: number; status: { not: 'PAID' } };
-          data: { paymentAccountId: null };
-        }) => Promise<unknown>;
-      };
-      if (typeof orderDelegate.updateMany === 'function') {
-        await orderDelegate.updateMany({
-          where: { paymentAccountId: id, status: { not: 'PAID' } },
-          data: { paymentAccountId: null },
-        });
-      }
+      await tx.order.updateMany({
+        where: { paymentAccountId: id, status: { notIn: ['PAID', 'SERVING'] } },
+        data: { paymentAccountId: null },
+      });
 
       await tx.paymentAccount.delete({ where: { id } });
       await this.normalizePriorities(tx);
@@ -410,6 +408,10 @@ export class PaymentQrService {
     });
 
     return { deletedId: id };
+  }
+
+  private findOpenProvisionalBill(tx: Prisma.TransactionClient, paymentAccountId: number) {
+    return tx.order.findFirst({ where: { paymentAccountId, status: 'SERVING' }, select: { id: true } });
   }
 
   private async normalizePriorities(
@@ -639,7 +641,12 @@ export class PaymentQrService {
     for (let idx = 0; idx < activeAccounts.length; idx += 1) {
       const candidate = activeAccounts[idx];
       const usage = usageMap.get(candidate.id) ?? { usedDay: ZERO, usedMonth: ZERO, usedYear: ZERO };
-      if (this.resolveAccountStatus(candidate, usage) === PaymentAccountStatus.AVAILABLE) {
+      const limits = [
+        [usage.usedDay, candidate.dailyLimit],
+        [usage.usedMonth, candidate.monthlyLimit],
+        [usage.usedYear, candidate.yearlyLimit],
+      ] as const;
+      if (limits.every(([used, limit]) => limit === null || used.plus(decimalAmount).lessThanOrEqualTo(limit))) {
         return {
           account: candidate,
           brief: this.toBriefDto(candidate),

@@ -21,6 +21,7 @@ import {
 import { PrinterHardwareSettingsPanel } from '@/features/store-settings/components/printer-hardware-settings-panel';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
+import { dispatchAuthorizedCashDrawer } from '../physical-print-transport.util';
 
 function countSubsequenceOccurrences(haystack: Uint8Array, needle: Uint8Array): number {
   if (needle.byteLength === 0 || haystack.byteLength < needle.byteLength) return 0;
@@ -507,6 +508,30 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       expect(res.rawbtUri).toBe(capturedIntentUri);
     });
 
+    it('authorizes a RawBT drawer before opening the local connection', async () => {
+      const sent = vi.fn();
+      const opened = vi.fn();
+      class FixtureWebSocket {
+        onopen: (() => void) | null = null;
+        send = sent;
+        close() {}
+        constructor() {
+          opened();
+          queueMicrotask(() => this.onopen?.());
+        }
+      }
+      vi.stubGlobal('WebSocket', FixtureWebSocket);
+      const post = vi.spyOn(apiClient, 'post')
+        .mockRejectedValueOnce(new Error('Phiên không có quyền mở két'))
+        .mockResolvedValueOnce({ driver: 'RAWBT_USB' });
+      const config = useThermalPrinterConfigStore.getState().config;
+      await expect(dispatchAuthorizedCashDrawer(config, 91)).rejects.toThrow('Phiên không có quyền mở két');
+      expect(opened).not.toHaveBeenCalled();
+      await expect(dispatchAuthorizedCashDrawer(config, 91)).resolves.toMatchObject({ transport: 'RAWBT_WS' });
+      expect(post).toHaveBeenCalledWith('/api/v1/pos/orders/91/cash-drawer', {});
+      expect(sent).toHaveBeenCalledExactlyOnceWith(buildCashDrawerKickPayload());
+    });
+
     it('dispatches ESC/POS base64 payload to backend LAN endpoint POST /api/v1/pos/print/lan-escpos', async () => {
       const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
         success: true,
@@ -593,7 +618,7 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       expect(cfg.feedLinesBeforeCut).toBe(1);
     });
 
-    it('automatically includes ESC p (RJ11 Cash Drawer kick) when printing OFFICIAL_RECEIPT with CASH or SPLIT, but omits it for TRANSFER', async () => {
+    it('keeps cash drawer commands out of official cash and transfer receipts', async () => {
       const sentPayloads: Uint8Array[] = [];
 
       class MockWebSocket {
@@ -687,10 +712,10 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       await waitFor(() => {
         expect(sentPayloads.length).toBe(1);
       });
-      // CASH receipt MUST contain ESC p 0 50 250 (0x1B 0x70 0x00 0x32 0xFA) to kick Port 5 RJ11 cash drawer
+      // Drawer dispatch is independent of the receipt payload.
       expect(
         countSubsequenceOccurrences(sentPayloads[0]!, ESC_POS_COMMANDS.CASH_DRAWER_KICK),
-      ).toBe(1);
+      ).toBe(0);
 
       fireEvent.click(screen.getByTestId('print-transfer-btn'));
       await waitFor(() => {
@@ -707,13 +732,10 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
     it('allows switching between BROWSER, RAWBT_USB (iMin D3-505 + iPOS iTP6), and LAN_ESCPOS, validating LAN IP, and testing print + RJ11 cash drawer kick', async () => {
       useAuthStore.setState({ user: { ...useAuthStore.getState().user!, isSuperAdmin: true } });
       const user = userEvent.setup();
-      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
-        success: true,
-        host: '192.168.1.200',
-        port: 9100,
-        bytesSent: 7,
-        durationMs: 8,
-      });
+      const result = { success: true, host: '192.168.1.200', port: 9100, bytesSent: 7, durationMs: 8 };
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (path) =>
+        path === '/api/v1/pos/print/cash-drawer' ? { driver: 'LAN_ESCPOS', print: result } : result,
+      );
 
       render(
         <ThermalPrintProvider>
@@ -746,12 +768,7 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       // Click [Test bung két tiền (RJ11)]
       await user.click(screen.getByTestId('btn-test-cash-drawer-kick'));
       await waitFor(() => {
-        expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/print/lan-escpos', {
-          host: '192.168.1.200',
-          port: 9100,
-          payloadBase64: 'G0AbcAAy+g==',
-          timeoutMs: 4000,
-        });
+        expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/print/cash-drawer', { driver: 'LAN_ESCPOS' });
       });
       expect(screen.getByTestId('printer-hardware-status-message')).toHaveTextContent(
         /Đã phát xung mở két tiền RJ11/i,

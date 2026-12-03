@@ -60,27 +60,11 @@ describe('restaurant seed data', () => {
     const chickenCombos = productSeed.filter((product) => product.categoryName === 'Combo Gà Rán');
     expect(chickenCombos).toHaveLength(4);
     expect(chickenCombos.every((item) => item.station === 'BEP_CHIEN' && item.comboItems.length === 0)).toBe(true);
-    expect(defaultPaymentAccountsSeed).toEqual([
-      {
-        label: 'TK Chính (BIDV)',
-        bankCode: 'BIDV',
-        accountNo: '8878564012',
-        accountName: 'TRAN VAN HUNG',
-        priority: 1,
-        isActive: true,
-      },
-      {
-        label: 'TK Phụ (Vietcombank)',
-        bankCode: 'VCB',
-        accountNo: '0351000647045',
-        accountName: 'TRAN VAN HUNG',
-        priority: 2,
-        isActive: true,
-      },
-    ]);
-    expect(defaultStoreSettingsSeed.settings.receipt.phone).toBe('0967622716');
-    expect(defaultQrSecurityConfigSeed.config.wifiSsid).toBe('An Vat Tran');
-    expect(defaultQrSecurityConfigSeed.config.wifiPassword).toBe('chucngonmieng');
+    expect(defaultPaymentAccountsSeed.map((account) => account.bankCode)).toEqual(['BIDV', 'VCB']);
+    expect(defaultPaymentAccountsSeed.every((account) => /^0+$/.test(account.accountNo))).toBe(true);
+    expect(defaultStoreSettingsSeed.settings.receipt.printName).toBeTruthy();
+    expect(defaultQrSecurityConfigSeed.config.wifiSsid).toBe('');
+    expect(defaultQrSecurityConfigSeed.config.wifiPassword).toBe('');
     expect(defaultOpeningBudgetSeed.openingBudget).toBe('2000000.00');
   });
 });

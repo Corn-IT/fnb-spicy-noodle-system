@@ -342,20 +342,6 @@ export class GeminiMultiPoolService {
       });
     }
 
-    if (principal.isSuperAdmin) {
-      decls.push({
-        name: 'run_readonly_sql',
-        description: 'Chỉ Super Admin: truy vấn SELECT PostgreSQL chỉ đọc (tối đa 50 dòng, không truy cập password_hash hoặc vapid keys).',
-        parameters: {
-          type: 'OBJECT',
-          properties: {
-            sql: { type: 'STRING', description: 'SELECT ...' },
-          },
-          required: ['sql'],
-        },
-      });
-    }
-
     return decls;
   }
 
@@ -394,7 +380,7 @@ export class GeminiMultiPoolService {
       }
       if (name === 'get_cashflow_status' && this.cashflowService) {
         const [preview, settlements] = await Promise.all([
-          this.cashflowService.preview(new Date(), principal.isSuperAdmin || principal.permissions.dashboard.viewProfit),
+          this.cashflowService.preview(new Date(), principal),
           this.cashflowService.listSettlements({
             page: 1,
             limit: 5,
@@ -463,32 +449,16 @@ export class GeminiMultiPoolService {
         return { ok: true, summary };
       }
       if (name === 'get_work_schedule' && this.schedulesService) {
-        const sched = await this.schedulesService.getScheduleWeek(String(args.week_start_date ?? ''));
+        const weekStart = String(args.week_start_date ?? '');
         if (!principal.isSuperAdmin && !principal.permissions.schedules.view) {
           return {
             ok: true,
             selfOnly: true,
-            cells: sched.cells.filter((c) => c.employees.some((e) => e.id === principal.employeeId)),
+            cells: await this.schedulesService.getOwnScheduleWeek(weekStart, principal),
           };
         }
+        const sched = await this.schedulesService.getScheduleWeek(weekStart);
         return { ok: true, cells: sched.cells };
-      }
-      if (name === 'run_readonly_sql') {
-        const rawSql = String(args.sql ?? '');
-        const validated = this.rbacPolicy.validateReadonlySql(rawSql);
-        if (!validated.ok) return { ok: false, error: validated.reason };
-        const boundedSql = `SELECT * FROM (${validated.sql}) AS _ai_ro LIMIT 50`;
-        const rows = await this.prisma.$transaction(async (tx) => {
-          await tx.$executeRawUnsafe('SET LOCAL TRANSACTION READ ONLY');
-          await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '3000ms'");
-          return tx.$queryRawUnsafe<unknown[]>(boundedSql);
-        });
-        return {
-          ok: true,
-          rows: JSON.parse(
-            JSON.stringify(rows, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)),
-          ),
-        };
       }
       return { ok: false, error: `Tool không khả dụng: ${name}` };
     } catch (err) {
@@ -552,27 +522,15 @@ export class GeminiMultiPoolService {
     }
 
     const todayIso = businessDateString(now);
-    const schemaCheatSheet = params.principal.isSuperAdmin
-      ? [
-          `SCHEMA POSTGRESQL (mọi ngày lọc theo giờ VN +07:00, VD: (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = '${todayIso}', KHÔNG dùng DATE(created_at) UTC):`,
-          `- orders(id, order_code, order_type ['DINE_IN'|'TAKEAWAY'], order_source ['POS'|'QR'], table_id, takeaway_number, status ['PENDING'|'SERVING'|'PAID'|'VOIDED'], payment_method ['CASH'|'TRANSFER'|'SPLIT'], total_amount, cash_amount, transfer_amount, discount_amount, cashier_id, created_at, paid_at)`,
-          `- order_items(id, order_id, product_id, quantity, unit_price, subtotal_amount, kitchen_status ['NEW'|'PRINTED'|'CANCELLED'], batch_no, created_at)`,
-          `- products(id, name, price, category_id, station ['BEP_NAU'|'BEP_CHIEN'|'PHA_CHE'|'COMBO'], is_available)`,
-          `- dining_tables(id, name, status ['AVAILABLE'|'OCCUPIED'|'PENDING'], active_order_id)`,
-          `- cash_drawer_settlements, inventory_imports, work_schedules, payroll_adjustments, audit_logs, discounts, payment_accounts, users, employees, v_bot_master_data`,
-        ].join('\n')
-      : '';
-
     const systemInstruction = [
       `Bạn là Lona — Trợ lý AI thông minh trên Web POS của Quán Mì Cay Ăn Vặt Tran.`,
       `Hôm nay là ${todayIso} (giờ VN +07:00).`,
       `XƯNG HÔ BẮT BUỘC: Tự xưng "${params.persona.botSelf}" và gọi người hỏi là "${params.persona.userCall}" tự nhiên, lịch sự (tuyệt đối KHÔNG tự xưng "Tôi").`,
       `NGUYÊN TẮC TRẢ LỜI CHÍNH XÁC:`,
       `1. Trả lời ĐÚNG TRỌNG TÂM vào câu hỏi ngay dòng đầu, ngắn gọn, rõ số liệu thực tế từ tool (không lan man).`,
-      `2. TUYỆT ĐỐI KHÔNG tự đoán số liệu bằng 0 khi chưa gọi tool đúng ngữ nghĩa (với đơn hàng/mang về/tại bàn, gọi get_recent_orders_and_counts hoặc run_readonly_sql nếu là Super Admin).`,
+      `2. TUYỆT ĐỐI KHÔNG tự đoán số liệu bằng 0 khi chưa gọi tool đúng ngữ nghĩa (với đơn hàng/mang về/tại bàn, gọi get_recent_orders_and_counts).`,
       `3. KHÔNG lộ tên cột, tên bảng hoặc mã enum nội bộ (như TAKEAWAY, DINE_IN, order_type) bằng dấu backtick trong câu trả lời nghiệp vụ — hãy viết tiếng Việt tự nhiên ("đơn mang về", "đơn tại bàn").`,
       `4. Chỉ trả lời dựa trên kết quả tool theo đúng quyền RBAC hiện tại (${params.principal.isSuperAdmin ? 'Super Admin' : 'Nhân viên/Quản lý phân quyền'}). Không bịa số liệu, không xuất block code lập trình, không tiết lộ secrets.`,
-      schemaCheatSheet,
       params.escalationNote ? `NGỮ CẢNH CHUYỂN TIẾP QUAN TRỌNG: ${params.escalationNote}` : '',
     ]
       .filter(Boolean)

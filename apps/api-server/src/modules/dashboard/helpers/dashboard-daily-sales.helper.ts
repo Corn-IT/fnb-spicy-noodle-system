@@ -213,7 +213,7 @@ export function resolvePeriod(query: DashboardQuery, now: Date): ResolvedPeriod 
   };
 }
 
-export function resolveScope(user: AuthPrincipal): DashboardScope {
+export function resolveScope(user: Pick<AuthPrincipal, 'isSuperAdmin' | 'permissions'>): DashboardScope {
   const p = user.permissions;
   const isAdmin = Boolean(user.isSuperAdmin);
   return {
@@ -295,7 +295,7 @@ export async function loadPaidOrderItems(prisma: PrismaService, orderIds: number
 export async function getDailyItemSalesHelper(
   prisma: PrismaService,
   rawQuery: DashboardItemSalesQuery,
-  user: AuthPrincipal,
+  user: Pick<AuthPrincipal, 'isSuperAdmin' | 'permissions'>,
   now = new Date(),
 ): Promise<DashboardDailyItemSalesResponse> {
   const query = DashboardItemSalesQuerySchema.parse(rawQuery ?? {});

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { PublicStoreSettingsResponseSchema, UpdateStoreSettingsSchema } from '@fnb/shared';
 
@@ -7,8 +8,29 @@ test.describe('@real store-wide configuration', () => {
   test('syncs real API/database/Socket changes across staff and QR, recovers missed events and retains hardware on account change', async ({ browser, baseURL }) => {
     test.setTimeout(180_000);
     const contexts: BrowserContext[] = [];
+    const adminSeed = process.env.E2E_TEST_SUPERADMIN_TOTP_KEY_HEX;
+    if (adminSeed !== undefined && !/^[0-9a-f]{40}$/i.test(adminSeed)) {
+      throw new Error('Use a 20-byte hexadecimal TOTP seed from the isolated test account.');
+    }
+    let previousTotpStep = -1;
+    const freshTotpCode = async () => {
+      if (!adminSeed) return undefined;
+      const stepInterval = 30_000;
+      const wait = (previousTotpStep + 1) * stepInterval - Date.now();
+      if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait + 100));
+      previousTotpStep = Math.floor(Date.now() / stepInterval);
+      const counter = Buffer.alloc(8);
+      counter.writeBigUInt64BE(BigInt(previousTotpStep));
+      const hash = createHmac('sha1', Buffer.from(adminSeed, 'hex')).update(counter).digest();
+      const offset = hash.at(-1)! & 0xf;
+      const value = (hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+      return String(value).padStart(6, '0');
+    };
     const makeContext = async () => {
-      const context = await browser.newContext({ baseURL });
+      const context = await browser.newContext({
+        baseURL,
+        ignoreHTTPSErrors: process.env.E2E_REAL_SELF_SIGNED === '1' && new URL(baseURL!).hostname === '127.0.0.1',
+      });
       contexts.push(context);
       return context;
     };
@@ -16,18 +38,18 @@ test.describe('@real store-wide configuration', () => {
     const cashier = await makeContext();
     const guest = await makeContext();
     const login = async (context: BrowserContext, username: string) => {
+      const totpCode = username === 'superadmin' ? await freshTotpCode() : undefined;
       const response = await context.request.post('/api/v1/auth/login', {
-        data: { username, password: process.env.E2E_TEST_PASSWORD ?? 'Password@123', force: true },
+        headers: { Origin: new URL(baseURL!).origin },
+        data: { username, password: process.env.E2E_TEST_PASSWORD ?? 'Password@123', force: true, totpCode },
       });
       expect(response.ok()).toBeTruthy();
       return response.json() as Promise<{ accessToken: string; user: Record<string, unknown> }>;
     };
     const adminSession = await login(admin, 'superadmin');
     const cashierSession = await login(cashier, 'thungan');
-    const openSessionPage = async (context: BrowserContext, session: { user: Record<string, unknown> }, path: string) => {
+    const openSessionPage = async (context: BrowserContext, path: string) => {
       const page = await context.newPage();
-      await page.goto('/login');
-      await page.evaluate((user) => localStorage.setItem('fnb-auth', JSON.stringify({ state: { user }, version: 0 })), session.user);
       await page.goto(path);
       return page;
     };
@@ -56,7 +78,7 @@ test.describe('@real store-wide configuration', () => {
     };
     const zoom = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue('--page-zoom'));
     try {
-      const staffPage = await openSessionPage(cashier, cashierSession, '/pos');
+      const staffPage = await openSessionPage(cashier, '/pos');
       await expect(staffPage.locator('main[data-app-content="true"]')).toBeVisible();
       const grid = await (await admin.request.get('/api/v1/pos/tables', { headers })).json();
       const token = grid.tables[0].qrToken;
@@ -98,7 +120,7 @@ test.describe('@real store-wide configuration', () => {
       await expect(staffPage.locator('html')).not.toHaveClass(/dark/);
       await expect.poll(() => zoom(staffPage)).toBe('1.5');
 
-      const adminPage = await openSessionPage(admin, adminSession, '/settings');
+      const adminPage = await openSessionPage(admin, '/settings');
       await expect(adminPage.getByTestId('input-store-name')).toBeVisible();
       await writeSettings({ storeName: 'Isolated concurrent update' });
       await adminPage.getByTestId('input-store-name').fill('Stale UI draft');
@@ -126,9 +148,8 @@ test.describe('@real store-wide configuration', () => {
       await expect(otherTab.getByTestId('printer-driver-option-BROWSER')).toHaveAttribute('aria-pressed', 'true');
 
       // Change to a different staff account using the real auth endpoints.
-      await admin.request.post('/api/v1/auth/logout', { headers });
-      const viewerSession = await login(admin, 'adminview');
-      await adminPage.evaluate((user) => localStorage.setItem('fnb-auth', JSON.stringify({ state: { user }, version: 0 })), viewerSession.user);
+      await admin.request.post('/api/v1/auth/logout', { headers: { ...headers, Origin: new URL(baseURL!).origin } });
+      await login(admin, 'adminview');
       await adminPage.goto('/settings');
       await adminPage.getByRole('tab', { name: /Phiếu in/i }).click();
       await expect(adminPage.getByTestId('printer-driver-option-BROWSER')).toBeDisabled();

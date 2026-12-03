@@ -11,15 +11,20 @@ description: Docker Compose production deployment, Caddyfile reverse proxy, envi
 
 ## 1. Kiến trúc Docker Compose Production (`docker-compose.yml`)
 
-Hệ thống chạy gói gọn trong **3 container** trên mạng nội bộ `fnb_internal`:
-1. **`postgres` (`postgres:16-alpine`):** `POSTGRES_DB=fnb_pos`, `POSTGRES_USER=postgres`, tối ưu bộ nhớ (`shared_buffers=512MB`, `max_connections=80`, `mem_limit: 1200m`), volume `pgdata`, healthcheck `pg_isready`.
-2. **`api-server` (`apps/api-server/Dockerfile`):** `NODE_ENV=production`, `NODE_OPTIONS="--max-old-space-size=768"`, `mem_limit: 1200m`, đọc `env_file: .env.production`, expose cổng `3000` nội bộ, healthcheck `wget -qO- http://127.0.0.1:3000/api/v1/health`.
+Hệ thống vận hành thường trực với **3 container**. PostgreSQL và API dùng `fnb_internal`. Caddy và API dùng thêm mạng riêng `fnb_proxy`:
+1. **`postgres` (`Dockerfile.postgres`, từ `postgres:16-alpine`):** `POSTGRES_DB=fnb_pos`, `POSTGRES_USER=postgres`, tối ưu bộ nhớ (`shared_buffers=512MB`, `max_connections=80`, `mem_limit: 1200m`), volume `pgdata`, healthcheck `pg_isready`.
+2. **`api-server` (`apps/api-server/Dockerfile`):** `NODE_ENV=production`, `NODE_OPTIONS="--max-old-space-size=768"`, `mem_limit: 1200m`, đọc `env_file: .env.production`, expose cổng TLS `3000` nội bộ. Health check xác minh CA và tên `api-server`.
 3. **`caddy` (`Dockerfile.caddy`):** Multi-stage build static `apps/web-app` vào `/srv/web-app` và chạy Caddy reverse proxy (`mem_limit: 256m`, ports `80:80`, `443:443`, volume `caddy_data`).
 
+Image chạy API gồm mã đã build, Prisma Client đã sinh và các gói production. Dịch vụ `db-maintenance` dùng stage `maintenance` với Prisma CLI, migration, seed và bootstrap. Khi đổi stage build, kiểm đủ API, Socket.io và migration từ PostgreSQL rỗng.
+
 ### Quy tắc Reverse Proxy (`Caddyfile`):
-- `/api/*` và `/socket.io/*` → `reverse_proxy api-server:3000`.
-- `/assets/*` và `/audio/*` (JS/CSS hash & Vietnamese MP3 voice clips) → `Cache-Control: public, max-age=31536000, immutable`.
+- Caddy chỉ chuyển `/api`, `/api/*`, `/socket.io` và `/socket.io/*` tới API qua site HTTPS. Cổng HTTP từ chối các đường dịch vụ này và đường nội bộ bằng `404`. Các đường trang web vẫn chuyển sang HTTPS.
+- Caddy xác minh TLS upstream bằng CA nội bộ và tên DNS. API và Prisma CLI production bắt buộc `sslmode=require&sslaccept=strict`. PostgreSQL bắt buộc TLS qua TCP và xác thực SCRAM. Client libpq dùng `verify-full`.
+- Cổng public chỉ thuộc Caddy. Giữ `fnb_proxy` dành riêng cho Caddy và API, với địa chỉ Caddy cố định được truyền vào `FNB_TRUSTED_PROXY_IP`. Caddy ghi đè `X-Forwarded-For` bằng địa chỉ đã xác định và loại các header IP thay thế. Khi có Cloudflare, chỉ nhận `CF-Connecting-IP` từ dải origin được khai báo và kiểm soát ingress ngoài Docker.
+- `/assets/*` và `/audio/*` (JS/CSS hash & Vietnamese MP3 voice clips) → `Cache-Control: public, max-age=31536000, immutable`. Avatar và ảnh cửa hàng phục vụ qua API quét nội dung với ClamAV, chuẩn hóa dữ liệu ảnh và cho cache tối đa 300 giây.
 - SPA fallback (`try_files {path} /index.html`) → `Cache-Control: no-cache`.
+- Caddy cấp CSP cho frontend và service worker trong nhánh phục vụ file ứng dụng. Xác minh tải script cùng origin, WebSocket POS và giới hạn đích RawBT khi thay cấu hình.
 - Bắt buộc duy trì security headers: `HSTS`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Permissions-Policy` cho phép `geolocation=(self)` (phục vụ QR GPS Geofence).
 
 ---
@@ -29,11 +34,12 @@ Hệ thống chạy gói gọn trong **3 container** trên mạng nội bộ `fn
 - Backend (`apps/api-server/src/config/env.config.ts`) hỗ trợ song song tiền tố `FNB_*` và biến chuẩn:
   - `FNB_DATABASE_URL` / `DATABASE_URL` (PostgreSQL URL)
   - `FNB_JWT_SECRET` / `JWT_SECRET` (**tối thiểu 64 ký tự**)
+  - `FNB_TOKEN_ISSUER` định danh riêng từng môi trường, mặc định là origin đầu tiên của CORS. `FNB_QR_SESSION_SECRET` là khóa gốc riêng cho phiên QR mang về khi cần xoay độc lập với staff.
   - `FNB_JWT_EXPIRES_IN` / `JWT_EXPIRES_IN` (mặc định `15m`)
   - `FNB_JWT_REFRESH_EXPIRES_IN` / `JWT_REFRESH_EXPIRES_IN` (mặc định `7d`)
   - `FNB_PORT` / `PORT` (mặc định `3000`)
   - `FNB_CORS_ORIGIN` / `CORS_ORIGIN`
-  - `FNB_SEED_INITIAL_PASSWORD` — bắt buộc khi seed production, tối thiểu 16 ký tự; đặt trước lần seed đầu tiên.
+  - Seed mặc định production chỉ thêm các cấu hình và danh mục chuẩn còn thiếu. Bootstrap Super Admin một lần trên DB chưa có tài khoản qua terminal riêng, kèm xác nhận TOTP trước khi lưu. Demo seed yêu cầu môi trường ngoài production và `FNB_DEMO_SEED_ISOLATED=1`.
   - Tuỳ chọn: `FNB_R2_*` (Cloudflare R2), `FNB_VAPID_PUBLIC_KEY` / `FNB_VAPID_PRIVATE_KEY` / `FNB_VAPID_SUBJECT` (Web Push — nếu bỏ trống hệ thống tự sinh & lưu trong PostgreSQL).
 - Frontend: `VITE_API_BASE_URL`, `VITE_SOCKET_URL`.
 - **NEVER** commit `.env` hoặc `.env.production`.
@@ -64,15 +70,15 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 ## 4. Production Deploy Checklist
 
 1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` trước khi merge vào `main`.
-2. Cài mới: đặt `FNB_SEED_INITIAL_PASSWORD`, sau đó chạy `docker compose up -d --build postgres api-server` để API tự migrate trước khi khởi động. Xác nhận log và `docker compose exec api-server npx prisma migrate status`.
-3. Chỉ với DB hoàn toàn mới, chạy `docker compose exec api-server npx prisma db seed` đúng một lần trước khi mở traffic. Mọi tài khoản seed dùng mật khẩu trên. Lệnh seed hiện tại reset menu và xoá `order_items`; **NEVER** chạy trên DB production đang có dữ liệu cần giữ.
-4. Sau khi seed thành công, chạy `docker compose up -d caddy`, đăng nhập và đổi mật khẩu các tài khoản seed.
-5. Nếu nền tảng deploy không gọi Docker entrypoint này, release job **MUST** chạy `pnpm db:migrate` trước khi khởi động hoặc chuyển traffic sang API mới.
-6. Kiểm tra `/api/v1/health` trả `200 OK` với `"status":"ok","database":"connected"`.
+2. Chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
+3. Chỉ seed một lần trên DB mới hoàn toàn. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
+4. Cấp MFA từng tài khoản staff qua console quản trị trước khi chuyển traffic. Cấu hình `FNB_MFA_ENCRYPTION_KEY` cho API và chuẩn bị đăng nhập lại các phiên cũ.
+5. Khởi động API và Caddy. Kiểm tra `/api/v1/health` trả `200 OK` với `"status":"ok","database":"connected"`.
+
 
 ## 5. MUST / NEVER Commit
 
-- **MUST commit:** `docker-compose.yml`, `Dockerfile.caddy`, `apps/api-server/Dockerfile`, `Caddyfile`, `.env.example`, `.env.production.example`, `prisma/schema.prisma`, `prisma/migrations/`, `pnpm-lock.yaml`, BMAD project skills/module records and `skills-lock.json`.
+- **MUST commit:** `docker-compose.yml`, `Dockerfile.caddy`, `Dockerfile.postgres`, `apps/api-server/Dockerfile`, `Caddyfile`, `.env.example`, `.env.production.example`, `prisma/schema.prisma`, `prisma/migrations/`, `pnpm-lock.yaml`, BMAD project skills/module records and `skills-lock.json`.
 - **NEVER commit:** `.env`, `.env.production`, `certs/*`, `node_modules/`, `dist/`, `coverage/`.
 
 ## 6. BMAD Skills & Project Runtime

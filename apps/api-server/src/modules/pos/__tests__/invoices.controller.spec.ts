@@ -187,12 +187,12 @@ describe('InvoicesController HTTP routes & RBAC (Invariant 8)', () => {
     const reviewRes = await fetch(`${baseUrl}/api/v1/invoices/101/payment-method/review`, {
       method: 'POST',
       headers: adminHeaders,
-      body: JSON.stringify({ decision: 'APPROVE', reviewNote: 'Đã đối soát VCB' }),
+      body: JSON.stringify({ decision: 'APPROVE', reviewVersion: '11111111-1111-4111-8111-111111111111', reviewNote: 'Đã đối soát VCB' }),
     });
     expect(reviewRes.status).toBe(201);
     expect(invoicesService.reviewPaymentMethodEdit).toHaveBeenCalledWith(
       101,
-      { decision: 'APPROVE', reviewNote: 'Đã đối soát VCB' },
+      { decision: 'APPROVE', reviewVersion: '11111111-1111-4111-8111-111111111111', reviewNote: 'Đã đối soát VCB' },
       expect.objectContaining({ id: 1 }),
     );
 

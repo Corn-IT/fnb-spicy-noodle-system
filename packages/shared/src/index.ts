@@ -23,6 +23,7 @@ export * from './schemas/inventory.schema';
 export * from './schemas/cashflow.schema';
 export * from './schemas/hr-schedule.schema';
 export * from './schemas/profile.schema';
+export * from './schemas/password.schema';
 export * from './schemas/audit-log.schema';
 export * from './utils/discount-calculator';
 export * from './utils/modifier-substitution.util';
@@ -34,3 +35,6 @@ export * from './schemas/ai-assistant.schema';
 export * from './ai/semantic-intents';
 export * from './ai/semantic-intent-matcher';
 export * from './ai/module-suggestions';
+
+export const QR_GUEST_SESSION_HEADER = 'x-qr-guest-session';
+export const POS_PUSH_ALERT_STATE_HEADER = 'x-pos-push-alert-state';

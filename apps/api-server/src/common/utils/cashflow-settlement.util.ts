@@ -1,12 +1,21 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { businessDateString, businessDayRange, dateAtVietnamMidnight, dateOnly } from './business-date.util';
+import { businessDateString, businessDayRange, dateAtVietnamMidnight } from './business-date.util';
 
 const ZERO = new Prisma.Decimal(0);
 
 type SalesTotalsRow = {
   totalCashSales: Prisma.Decimal | null;
   totalTransferSales: Prisma.Decimal | null;
+};
+
+type LockedSettlement = {
+  id: number;
+  shiftName: string;
+  openingBudget: Prisma.Decimal;
+  totalCashImports: Prisma.Decimal;
+  actualCountedCash: Prisma.Decimal;
+  note: string | null;
 };
 
 function timeAtBusinessDate(date: string, hour: number, minute: number): Date {
@@ -66,33 +75,20 @@ export async function recalculateSettledCashflowsForTimestamp(
   tx: Prisma.TransactionClient,
   paidAt: Date | null | undefined,
 ): Promise<number[]> {
-  if (!paidAt) return [];
-  const txAny = tx as unknown as {
-    cashDrawerSettlement?: {
-      findMany?: (args: unknown) => Promise<Array<{
-        id: number;
-        settlementDate: Date;
-        shiftName: string;
-        openingBudget: Prisma.Decimal;
-        totalCashImports: Prisma.Decimal;
-        actualCountedCash: Prisma.Decimal;
-      }>>;
-      update?: (args: unknown) => Promise<unknown>;
-    };
-  };
-
-  if (typeof txAny.cashDrawerSettlement?.findMany !== 'function' || typeof txAny.cashDrawerSettlement?.update !== 'function') {
-    return [];
-  }
+  if (!paidAt || typeof tx.cashDrawerSettlement?.update !== 'function') return [];
 
   const businessDate = businessDateString(paidAt);
-  const settlements = await txAny.cashDrawerSettlement.findMany({
-    where: { settlementDate: dateOnly(businessDate) },
-  });
+  const settlements = await tx.$queryRaw<LockedSettlement[]>`
+    SELECT id, shift_name AS "shiftName", opening_budget AS "openingBudget",
+           total_cash_imports AS "totalCashImports", actual_counted_cash AS "actualCountedCash", note
+    FROM cash_drawer_settlements
+    WHERE settlement_date = ${businessDate}::date
+    ORDER BY id FOR UPDATE
+  `;
 
   const updatedIds: number[] = [];
   for (const settlement of settlements) {
-    const { start, end } = getShiftRange(businessDateString(settlement.settlementDate), settlement.shiftName);
+    const { start, end } = getShiftRange(businessDate, settlement.shiftName);
     if (paidAt < start || paidAt >= end) continue;
 
     const totals = await queryShiftSalesTotals(tx, start, end);
@@ -102,7 +98,7 @@ export async function recalculateSettledCashflowsForTimestamp(
       ? 'MATCHED'
       : discrepancyAmount.greaterThan(0) ? 'SURPLUS' : 'SHORTAGE';
 
-    await txAny.cashDrawerSettlement.update({
+    await tx.cashDrawerSettlement.update({
       where: { id: settlement.id },
       data: {
         totalCashSales: totals.totalCashSales,
@@ -110,6 +106,9 @@ export async function recalculateSettledCashflowsForTimestamp(
         expectedCashInDrawer,
         discrepancyAmount,
         status,
+        ...(!discrepancyAmount.isZero() && !settlement.note?.trim()
+          ? { note: 'Chênh lệch phát sinh sau khi cập nhật hóa đơn của ca đã chốt.' }
+          : {}),
       },
     });
     updatedIds.push(settlement.id);

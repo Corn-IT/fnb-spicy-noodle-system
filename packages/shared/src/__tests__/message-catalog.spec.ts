@@ -24,7 +24,7 @@ import {
 } from '../index';
 
 describe('MESSAGE_CATALOG & Store Messages Contracts (Story 17)', () => {
-  it('covers all 15 modules, unique keys, and all 35 ErrorCodes', () => {
+  it('covers all 15 modules, unique keys, and all ErrorCodes', () => {
     expect(MessageModuleValues).toHaveLength(15);
     const seen = new Set<string>();
     const coveredModules = new Set<string>();
@@ -50,7 +50,6 @@ describe('MESSAGE_CATALOG & Store Messages Contracts (Story 17)', () => {
     }
 
     const allErrorCodes = Object.values(ErrorCodes);
-    expect(allErrorCodes).toHaveLength(51);
     for (const code of allErrorCodes) {
       const entry = MESSAGE_CATALOG_BY_KEY.get(`error.${code}`);
       expect(entry).toBeDefined();

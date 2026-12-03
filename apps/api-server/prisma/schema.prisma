@@ -69,6 +69,12 @@ model User {
   activeSessionDevice String?          @map("active_session_device") @db.VarChar(128)
   activeSessionAgent  String?          @map("active_session_agent") @db.VarChar(512)
   activeSessionAt     DateTime?        @map("active_session_at") @db.Timestamptz(6)
+  activeSessionActivityAt DateTime?    @map("active_session_activity_at") @db.Timestamptz(6)
+  activeSessionMfaVerified Boolean     @default(false) @map("active_session_mfa_verified")
+  mfaSecretEncrypted  String?          @map("mfa_secret_encrypted") @db.Text
+  mfaLastUsedStep     Int?             @map("mfa_last_used_step")
+  mfaFailedAttempts   Int              @default(0) @map("mfa_failed_attempts")
+  mfaAttemptWindowAt  DateTime?        @map("mfa_attempt_window_at") @db.Timestamptz(6)
   lastRevokedNotice   Json?            @map("last_revoked_notice") @db.JsonB
   createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   employee      Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
@@ -88,6 +94,7 @@ model DiningTable {
   id            Int     @id @default(autoincrement())
   name          String  @unique(map: "dining_tables_name_key") @db.VarChar(32)
   qrToken       String  @unique(map: "dining_tables_qr_token_key") @map("qr_token") @db.VarChar(64)
+  qrRevision    Int     @default(1) @map("qr_revision")
   status        String  @default("AVAILABLE") @db.VarChar(16)
   activeOrderId Int?    @map("active_order_id")
   activeOrder   Order?  @relation("ActiveOrder", fields: [activeOrderId], references: [id], onDelete: SetNull)
@@ -171,6 +178,7 @@ model PaymentAccount {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   orders       Order[]
+  splitPaymentQuotes SplitPaymentQuote[]
 
   @@unique([bankCode, accountNo], map: "uq_payment_accounts_bank_account")
   @@index([isActive, priority], map: "idx_payment_accounts_active_priority")
@@ -197,6 +205,7 @@ model Order {
   totalAmount        Decimal         @default(0) @map("total_amount") @db.Decimal(12, 2)
   mergedIntoOrderId  Int?            @map("merged_into_order_id")
   tableTransferLogs  Json            @default("[]") @map("table_transfer_logs") @db.JsonB
+  qrTransferGrants   Json            @default("[]") @map("qr_transfer_grants") @db.JsonB
   cashierId          Int?            @map("cashier_id")
   note               String?         @db.Text
   voidReason         String?         @map("void_reason") @db.Text
@@ -213,12 +222,47 @@ model Order {
   discount           Discount?       @relation(fields: [discountId], references: [id], onDelete: Restrict)
   items              OrderItem[]
   submittedPosDraft  PosDraft?
+  splitPaymentQuotes SplitPaymentQuote[]
+  cashDrawerGrant    CashDrawerGrant?
 
   @@index([createdAt(sort: Desc), status, paymentMethod], map: "idx_orders_created_status")
   @@index([status, orderSource, createdAt], map: "idx_orders_qr_pending")
   @@index([paymentAccountId, paidAt], map: "idx_orders_payment_account_paid")
   @@index([discountId], map: "idx_orders_discount_id")
   @@map("orders")
+}
+
+model CashDrawerGrant {
+  orderId     Int       @id @map("order_id")
+  requestId   String    @unique(map: "uq_cash_drawer_grants_request_id") @map("request_id") @db.Uuid
+  sessionId   String    @map("session_id") @db.VarChar(64)
+  driver      String    @db.VarChar(16)
+  lanEndpoint String?   @map("lan_endpoint") @db.VarChar(32)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("cash_drawer_grants")
+}
+
+model SplitPaymentQuote {
+  id               String          @id @db.Uuid
+  orderId          Int             @map("order_id")
+  selectionKey     String          @map("selection_key") @db.Char(64)
+  snapshotKey      String          @map("snapshot_key") @db.Char(64)
+  totalAmount      Decimal         @map("total_amount") @db.Decimal(12, 2)
+  transferAmount   Decimal         @map("transfer_amount") @db.Decimal(12, 2)
+  paymentAccountId Int?            @map("payment_account_id")
+  recipientKey     String          @map("recipient_key") @db.Char(64)
+  qrRotated        Boolean         @map("qr_rotated")
+  qrOverLimit      Boolean         @map("qr_over_limit")
+  consumedAt       DateTime?       @map("consumed_at") @db.Timestamptz(6)
+  order            Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, selectionKey], map: "uq_split_payment_quotes_selection")
+  @@index([paymentAccountId], map: "idx_split_payment_quotes_account")
+  @@map("split_payment_quotes")
 }
 
 model PosDraft {

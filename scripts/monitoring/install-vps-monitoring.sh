@@ -42,6 +42,8 @@ FNB_DOMAIN=pos.anvattran.com
 FNB_PROJECT_DIR=/opt/fnb-pos
 FNB_TELEGRAM_BOT_TOKEN=
 FNB_TELEGRAM_CHAT_ID=
+# Comma-separated Telegram user IDs allowed to run /backup in this group.
+FNB_TELEGRAM_BACKUP_USER_IDS=
 EOF
   chmod 600 /etc/fnb-monitor.env
 fi
@@ -51,17 +53,63 @@ if [[ ! -f /etc/fnb-biz-bot.env ]]; then
   chmod 600 /etc/fnb-biz-bot.env
 fi
 
-mkdir -p /var/lib/fnb-biz-alerts
-chmod 750 /var/lib/fnb-biz-alerts
+install -d -m 0700 -o 1000 -g 1000 /var/lib/fnb-biz-alerts /var/lib/fnb-biz-alert-probe
+install -d -m 0700 -o 1000 -g 1000 /var/lib/fnb-biz-api
+python3 - <<'PY'
+import errno, os, shutil, stat
 
-# 3. Apply idempotent read-only PostgreSQL role if postgres container is running
-if [[ -f "${SCRIPT_DIR}/setup-bot-readonly-role.sql" ]]; then
-  if (cd "${PROJECT_DIR}" && docker compose ps -q postgres | grep -q .); then
-    (cd "${PROJECT_DIR}" && docker compose exec -T postgres psql -U postgres -d fnb_pos -v ON_ERROR_STOP=1 < "${SCRIPT_DIR}/setup-bot-readonly-role.sql")
-    echo "[install-vps-monitoring] PostgreSQL fnb_bot_ro role & column grants synchronized."
-  else
-    echo "[install-vps-monitoring] postgres container not running; skipped setup-bot-readonly-role.sql."
+for name in ("biz-memory.json", "biz-qa-log.jsonl", "biz-token-stats.json", "tg-members.json", "state.json"):
+    try:
+        source = os.open(f"/var/lib/fnb-biz-alerts/{name}", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as err:
+        if err.errno in (errno.ENOENT, errno.ELOOP):
+            continue
+        raise
+    with os.fdopen(source, "rb") as reader:
+        if not stat.S_ISREG(os.fstat(source).st_mode):
+            continue
+        if name != "state.json":
+            os.fchmod(source, 0o600)
+            os.fchown(source, 1000, 1000)
+            continue
+        try:
+            dest = os.open("/var/lib/fnb-biz-alert-probe/state.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(dest, "wb") as writer:
+            shutil.copyfileobj(reader, writer)
+            os.fchown(dest, 1000, 1000)
+PY
+if [[ ! -e /etc/fnb-biz-report.env ]]; then
+  (
+    umask 077
+    awk '/^(FNB_ALERT_PROJECT_NAME|FNB_BIZ_BOT_TOKEN|FNB_BIZ_CHAT_ID|FNB_BIZ_HIGH_VOID_THRESHOLD)=/' \
+      /etc/fnb-biz-bot.env > /etc/fnb-biz-report.env
+  )
+fi
+
+# 3. Provision the restricted role only when all worker credentials are configured.
+business_ready=true
+for client in bot daily weekly alert; do
+  cred="/etc/fnb-biz-api-${client}.env"
+  if [[ ! -f "$cred" ]] || ! grep -Eq '^FNB_BIZ_API_SECRET=[0-9a-f]{64}$' "$cred"; then
+    business_ready=false
   fi
+done
+if "$business_ready"; then
+  FNB_BIZ_DB_PASSWORD="$(awk -F= '$1 == "FNB_BIZ_DB_PASSWORD" { print $2 }' /etc/fnb-biz-api-bot.env)"
+  if [[ ! "$FNB_BIZ_DB_PASSWORD" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "[install-vps-monitoring] FNB_BIZ_DB_PASSWORD is missing or invalid in the bot credential file." >&2
+    exit 1
+  fi
+  export FNB_BIZ_DB_PASSWORD
+  (
+    cd "${PROJECT_DIR}"
+    docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml build biz-bot
+    docker compose exec -T -u postgres -e FNB_BIZ_DB_PASSWORD postgres psql -U postgres -d fnb_pos \
+      < "${SCRIPT_DIR}/setup-bot-readonly-role.sql"
+  )
+  unset FNB_BIZ_DB_PASSWORD
 fi
 
 # 4. Install systemd units for Bot #1 (Infrastructure & Server Ops)
@@ -168,6 +216,7 @@ WantedBy=multi-user.target
 EOF
 
 # 5. Install systemd units for Bot #2 (@LonaAVT_Bot Business Stats, Reports & Alerts)
+if "$business_ready"; then
 cat <<EOF > /etc/systemd/system/fnb-biz-bot.service
 [Unit]
 Description=An Vat Tran Business Stats & Scoped AI Bot (@LonaAVT_Bot)
@@ -176,8 +225,8 @@ Requires=docker.service
 
 [Service]
 Type=simple
-Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 ${SCRIPT_DIR}/telegram-biz-bot.py
+WorkingDirectory=${PROJECT_DIR}
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-bot
 Restart=on-failure
 RestartSec=5
 MemoryMax=96M
@@ -193,7 +242,8 @@ After=network-online.target docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 ${SCRIPT_DIR}/daily-biz-report.py --mode daily
+WorkingDirectory=${PROJECT_DIR}
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-daily
 EOF
 
 cat <<'EOF' > /etc/systemd/system/fnb-daily-biz-report.timer
@@ -216,7 +266,8 @@ After=network-online.target docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 ${SCRIPT_DIR}/daily-biz-report.py --mode weekly
+WorkingDirectory=${PROJECT_DIR}
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-weekly
 EOF
 
 cat <<'EOF' > /etc/systemd/system/fnb-weekly-biz-report.timer
@@ -239,7 +290,8 @@ After=network-online.target docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 ${SCRIPT_DIR}/biz-alert-probe.py
+WorkingDirectory=${PROJECT_DIR}
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-alert
 EOF
 
 cat <<'EOF' > /etc/systemd/system/fnb-biz-alert-probe.timer
@@ -254,6 +306,7 @@ AccuracySec=10s
 [Install]
 WantedBy=timers.target
 EOF
+fi
 
 systemctl daemon-reload
 systemctl enable --now \
@@ -261,10 +314,15 @@ systemctl enable --now \
   fnb-health-probe.timer \
   fnb-hourly-report.timer \
   fnb-docker-prune.timer \
-  fnb-telegram-bot.service \
-  fnb-biz-bot.service \
-  fnb-daily-biz-report.timer \
-  fnb-weekly-biz-report.timer \
-  fnb-biz-alert-probe.timer
+  fnb-telegram-bot.service
 
-echo "[install-vps-monitoring] Installed & started all Bot #1 + Bot #2 systemd units cleanly."
+if "$business_ready"; then
+  systemctl enable fnb-biz-bot.service
+  systemctl restart fnb-biz-bot.service
+  systemctl enable --now fnb-daily-biz-report.timer fnb-weekly-biz-report.timer fnb-biz-alert-probe.timer
+  echo "[install-vps-monitoring] Business monitoring units installed."
+else
+  echo "[install-vps-monitoring] Business monitoring units require four configured service credentials."
+fi
+
+echo "[install-vps-monitoring] Infrastructure monitoring units installed."

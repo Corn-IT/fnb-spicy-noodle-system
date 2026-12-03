@@ -11,11 +11,6 @@ import { apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const superAdminUser = {
   id: 1,
   employeeId: 1,
@@ -42,7 +37,7 @@ function renderCashflow() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter future={routerFutureFlags}>
+      <MemoryRouter>
         <CashflowPage />
       </MemoryRouter>
     </QueryProvider>,
@@ -73,7 +68,7 @@ describe('Wave 5 — CashflowPage, 9-Denomination Counter, Blind Mode, Default B
       cashToHandOver: 500000,
       status: SettlementStatus.SURPLUS,
       denominationsDetail: {
-        '500000': 3, '200000': 0, '100000': 0, '50000': 0, '20000': 0,
+        '500000': 3, '200000': 0, '100000': 1, '50000': 0, '20000': 0,
         '10000': 0, '5000': 0, '2000': 0, '1000': 0,
       },
       note: 'Dư tiền ca trước',
@@ -116,6 +111,8 @@ describe('Wave 5 — CashflowPage, 9-Denomination Counter, Blind Mode, Default B
     );
     expect(screen.getByTestId('cash-sales-amount')).toHaveTextContent('500.000 đ');
     expect(screen.getByTestId('cash-imports-amount')).toHaveTextContent('100.000 đ');
+    expect(await screen.findByText(/Thực đếm lúc chốt 1\.600\.000/)).toBeVisible();
+    expect(screen.getByText(/Điều chỉnh -100\.000/)).toBeVisible();
 
     // Count 2 x 500k + 2 x 200k = 1.400.000 đ -> discrepancy 0 (MATCHED)
     fireEvent.change(screen.getByTestId('denom-input-500000'), { target: { value: '2' } });
@@ -162,6 +159,14 @@ describe('Wave 5 — CashflowPage, 9-Denomination Counter, Blind Mode, Default B
     // Export Excel
     fireEvent.click(screen.getByTestId('export-cashflow-excel-btn'));
     await waitFor(() => expect(exportSpy).toHaveBeenCalledTimes(1));
+    expect(exportSpy).toHaveBeenCalledWith(expect.objectContaining({
+      rows: [expect.objectContaining({ originalCountedCash: 1600000, cashAdjustmentAmount: -100000, actualCountedCash: 1500000 })],
+      columns: expect.arrayContaining([
+        expect.objectContaining({ key: 'originalCountedCash' }),
+        expect.objectContaining({ key: 'cashAdjustmentAmount' }),
+        expect.objectContaining({ key: 'actualCountedCash', header: 'Sau điều chỉnh' }),
+      ]),
+    }));
   });
 
   it('hides theoretical figures in Blind Mode for non-SuperAdmin and enforces discrepancy note prompt after 422 CASHFLOW_DISCREPANCY_NOTE_REQUIRED', async () => {

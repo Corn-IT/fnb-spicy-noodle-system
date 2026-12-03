@@ -33,6 +33,11 @@ function createHarness() {
       findUnique: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    splitPaymentQuote: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      upsert: vi.fn(async ({ create }: { create: { id: string } }) => create),
     },
     order: {
       findUnique: vi.fn(),
@@ -227,6 +232,7 @@ describe('PosService', () => {
     const harness = createHarness();
     const pendingCreated = new Date('2026-11-17T11:00:00.000Z');
     const qrAddonCreated = new Date('2026-11-17T11:10:00.000Z');
+    const laterQrAddon = new Date('2026-11-17T11:20:00.000Z');
 
     harness.prisma.diningTable.findMany.mockResolvedValue([
       {
@@ -267,6 +273,8 @@ describe('PosService', () => {
           items: [
             { batchNo: 1, kitchenStatus: 'PRINTED', itemSource: 'QR_CODE', createdAt: new Date('2026-11-17T10:30:00.000Z') },
             { batchNo: 2, kitchenStatus: 'NEW', itemSource: 'QR_CODE', createdAt: qrAddonCreated },
+            { batchNo: 3, kitchenStatus: 'NEW', itemSource: 'QR_CODE', createdAt: laterQrAddon },
+            { batchNo: 4, kitchenStatus: 'NEW', itemSource: 'POS_COUNTER', createdAt: laterQrAddon },
           ],
         },
       },
@@ -311,6 +319,13 @@ describe('PosService', () => {
     // Manual POS_COUNTER batch-2 item must not expose pendingQrKind/pendingQrSince
     expect(result.tables[2]?.activeOrder?.pendingQrKind).toBeUndefined();
     expect(result.tables[2]?.activeOrder?.pendingQrSince).toBeUndefined();
+    expect(result.tables[1]?.activeOrder).not.toHaveProperty('latestQrAddon');
+    const pushGrid = await service.getTableGrid(true);
+    expect(pushGrid.tables[1]?.activeOrder).toMatchObject({
+      pendingQrSince: qrAddonCreated.toISOString(),
+      latestQrAddon: { batchNo: 3, since: laterQrAddon.toISOString() },
+    });
+    expect(pushGrid.tables[2]?.activeOrder).not.toHaveProperty('latestQrAddon');
   });
 
   it('should map an order detail to its chronological kitchen batches', async () => {
@@ -335,11 +350,11 @@ describe('PosService', () => {
 
   it('should route an add-on from an old QR tab to its moved active order', async () => {
     const harness = createHarness();
-    harness.prisma.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01', status: 'AVAILABLE', activeOrderId: null });
+    harness.prisma.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01 mới', qrToken: 'a'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     harness.tx.order.findUnique.mockResolvedValue({
       id: 538, orderCode: 'HD-20261107-0039', orderType: 'DINE_IN', orderSource: 'QR_CODE',
       tableId: 7, takeawayNumber: null, status: 'SERVING', mergedIntoOrderId: null,
-      tableTransferLogs: [{ action: 'MOVE', fromTable: 'Bàn 01', toTable: 'Bàn 07' }],
+      qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
       table: { id: 7, name: 'Bàn 07' }, totalAmount: new Prisma.Decimal('100.00'),
     });
     harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 1 } });
@@ -358,17 +373,18 @@ describe('PosService', () => {
 
   it('should route an add-on from a merged QR session to the surviving order', async () => {
     const harness = createHarness();
-    harness.tx.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01', status: 'AVAILABLE', activeOrderId: null });
+    harness.tx.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01 mới', qrToken: 'a'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     harness.tx.order.findUnique
       .mockResolvedValueOnce({ id: 538, mergedIntoOrderId: 540 })
       .mockResolvedValueOnce({
         id: 538, orderCode: 'HD-20261107-0039', orderType: 'DINE_IN', orderSource: 'QR_CODE',
-        tableId: 1, takeawayNumber: null, status: 'MERGED', mergedIntoOrderId: 540,
+        tableId: 1, takeawayNumber: null, status: 'MERGED', mergedIntoOrderId: 540, qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
         table: { id: 1, name: 'Bàn 01' }, totalAmount: new Prisma.Decimal('100.00'),
       })
       .mockResolvedValueOnce({
         id: 540, orderCode: 'HD-20261107-0041', orderType: 'DINE_IN', orderSource: 'POS_COUNTER',
         tableId: 7, takeawayNumber: null, status: 'SERVING', mergedIntoOrderId: null,
+        qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
         table: { id: 7, name: 'Bàn 07' }, totalAmount: new Prisma.Decimal('300.00'),
       });
     harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 2 } });
@@ -388,10 +404,10 @@ describe('PosService', () => {
 
   it('should retry QR add-on routing when the source order merges while waiting for its row lock', async () => {
     const harness = createHarness();
-    harness.tx.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01', status: 'AVAILABLE', activeOrderId: null });
+    harness.tx.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01 mới', qrToken: 'a'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     const mergedSource = {
       id: 538, orderCode: 'HD-20261107-0039', orderType: 'DINE_IN', orderSource: 'QR_CODE',
-      tableId: 1, takeawayNumber: null, status: 'MERGED', mergedIntoOrderId: 540,
+      tableId: 1, takeawayNumber: null, status: 'MERGED', mergedIntoOrderId: 540, qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
       table: { id: 1, name: 'Bàn 01' }, totalAmount: new Prisma.Decimal('100.00'),
     };
     harness.tx.order.findUnique
@@ -402,6 +418,7 @@ describe('PosService', () => {
       .mockResolvedValueOnce({
         id: 540, orderCode: 'HD-20261107-0041', orderType: 'DINE_IN', orderSource: 'POS_COUNTER',
         tableId: 7, takeawayNumber: null, status: 'SERVING', mergedIntoOrderId: null,
+        qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
         table: { id: 7, name: 'Bàn 07' }, totalAmount: new Prisma.Decimal('300.00'),
       });
     harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 2 } });
@@ -414,13 +431,13 @@ describe('PosService', () => {
 
     expect(result).toMatchObject({ orderId: 540, currentTableLabel: 'Bàn 07' });
     expect(harness.prisma.$transaction).toHaveBeenCalledTimes(2);
-    expect(harness.lockedTables).toHaveLength(2);
-    expect(harness.lockedTables.every((sql) => sql.includes('FROM orders'))).toBe(true);
+    expect(harness.lockedTables).toHaveLength(4);
+    expect(harness.lockedTables.map((sql) => sql.includes('FROM orders'))).toEqual([true, false, true, false]);
   });
 
   it('should reject cross-table IDOR and takeaway order hijacking in createQrOrder', async () => {
     const harness = createHarness();
-    harness.tx.diningTable.findUnique.mockResolvedValue({ id: 2, name: 'Bàn 02', status: 'AVAILABLE', activeOrderId: null });
+    harness.tx.diningTable.findUnique.mockResolvedValue({ id: 2, name: 'Bàn 02', qrToken: 'b'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     harness.tx.order.findUnique
       .mockResolvedValueOnce({ id: 97, mergedIntoOrderId: null })
       .mockResolvedValueOnce({
@@ -455,7 +472,15 @@ describe('PosService', () => {
     });
     const service = createPosService(harness);
 
-    const result = await service.getProvisionalBill(42);
+    const preview = await service.getProvisionalBill(42);
+    expect(preview).toMatchObject({ status: 'SERVING', totalAmount: 129000 });
+    expect(preview.paymentAccount).toBeUndefined();
+    expect(preview.vietQrPayload).toBeUndefined();
+    expect(harness.prisma.order.update).not.toHaveBeenCalled();
+    expect(harness.tx.$queryRaw).not.toHaveBeenCalled();
+    expect(harness.gateway.emitQrOrderNotice).not.toHaveBeenCalled();
+
+    const result = await service.createProvisionalBill(42);
 
     expect(result).toMatchObject({
       status: 'SERVING',
@@ -492,15 +517,25 @@ describe('PosService', () => {
 
     const result = await service.getSplitProvisionalBill(42, {
       items: [{ orderItemId: 1, quantity: 1 }],
+      transferAmount: 60000,
     });
 
     expect(result).toMatchObject({
       status: 'SERVING',
       totalAmount: 100000,
+      splitQuoteId: expect.any(String),
+      vietQrAmount: 60000,
       paymentAccount: { id: 1, bankCode: 'VPB' },
     });
-    expect(result.vietQrPayload).toContain('amount=100000');
+    expect(result.vietQrPayload).toContain('amount=60000');
     expect(harness.prisma.order.update).not.toHaveBeenCalled();
+    const storedQuote = harness.tx.splitPaymentQuote.upsert.mock.calls[0]?.[0].create;
+    harness.tx.splitPaymentQuote.findUnique.mockResolvedValueOnce(storedQuote);
+    await expect(service.splitCheckout(42, {
+      items: [{ orderItemId: 1, quantity: 1 }], paymentMethod: 'SPLIT',
+      cashAmount: 50000, transferAmount: 50000, splitQuoteId: result.splitQuoteId,
+    }, 3)).rejects.toMatchObject({ response: { code: 'POS_SPLIT_QUOTE_CHANGED' } });
+    expect(harness.tx.order.create).not.toHaveBeenCalled();
   });
 
   it('should check out split payment after locking the order before its dining table', async () => {
@@ -511,7 +546,6 @@ describe('PosService', () => {
     };
     harness.tx.order.findUnique.mockResolvedValue(order);
     harness.tx.order.update.mockResolvedValue({ ...order, status: 'PAID', paidAt: new Date('2026-11-07T10:00:00.000Z') });
-    harness.tx.diningTable.update.mockResolvedValue({ id: 7, status: 'AVAILABLE', activeOrderId: null });
     const service = createPosService(harness);
 
     await service.checkout(42, { paymentMethod: 'SPLIT', totalAmount: 129000, cashAmount: 60000, transferAmount: 69000 }, 3);
@@ -521,8 +555,8 @@ describe('PosService', () => {
     expect(harness.tx.order.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
       status: 'PAID', paymentMethod: 'SPLIT', cashAmount: new Prisma.Decimal(60000), transferAmount: new Prisma.Decimal(69000), cashierId: 3,
     }) }));
-    expect(harness.tx.diningTable.update).toHaveBeenCalledWith({
-      where: { id: 7 }, data: { status: 'AVAILABLE', activeOrderId: null },
+    expect(harness.tx.diningTable.updateMany).toHaveBeenCalledWith({
+      where: { id: 7, activeOrderId: 42 }, data: { status: 'AVAILABLE', activeOrderId: null },
     });
     expect(harness.gateway.emitOrderStatusUpdated).toHaveBeenCalledWith(42, expect.objectContaining({ status: 'PAID' }));
   });
@@ -1004,7 +1038,7 @@ describe('PosService', () => {
       }),
     );
 
-    // 2. getProvisionalBill -> PROVISIONAL_BILL_PRINTED without leaking payment account/VietQR
+    // 2. createProvisionalBill -> PROVISIONAL_BILL_PRINTED without leaking payment account/VietQR
     harness.gateway.emitQrOrderNotice.mockClear();
     harness.tx.order.findUnique.mockResolvedValueOnce({
       id: 51,
@@ -1018,7 +1052,7 @@ describe('PosService', () => {
       table: { id: 3, name: 'Bàn 03', status: 'OCCUPIED' },
       items: [],
     });
-    await service.getProvisionalBill(51, 1);
+    await service.createProvisionalBill(51, 1);
     expect(harness.gateway.emitQrOrderNotice).toHaveBeenCalledWith(
       51,
       expect.objectContaining({
@@ -1029,7 +1063,7 @@ describe('PosService', () => {
       }),
     );
 
-    // 3. rotateTableQr -> emits TABLE_QR_ROTATED with activeOrderId
+    // 3. rotateTableQr -> invalidates the previous table credential.
     harness.tx.diningTable.findUnique
       .mockResolvedValueOnce({ id: 3, name: 'Bàn 03', status: 'OCCUPIED', activeOrderId: 51, qrToken: 'ban03-old1' })
       .mockResolvedValueOnce(null);
@@ -1041,7 +1075,7 @@ describe('PosService', () => {
       activeOrderId: 51,
     });
     await service.rotateTableQr(3, 1);
-    expect(harness.gateway.emitTableQrRotated).toHaveBeenCalledWith(3, 51);
+    expect(harness.gateway.emitTableQrRotated).toHaveBeenCalledWith(3, 'ban03-old1');
 
     // 4. approveQrOrder(false) -> forwards reason to QR room
     harness.gateway.emitOrderStatusUpdated.mockClear();
@@ -1085,6 +1119,8 @@ describe('PosService', () => {
       name: 'Bàn 03',
       status: 'OCCUPIED',
       activeOrderId: 500,
+      qrToken: 'ban03-abcd',
+      qrRevision: 1,
     });
     harness.tx.order.findUnique.mockResolvedValue({
       id: 500,
@@ -2130,10 +2166,30 @@ describe('PosService', () => {
       requireCancellationSlip: true,
     });
     expect(cancelled.kitchenCancellationSlips).toHaveLength(2);
-    expect(harness.tx.diningTable.update).toHaveBeenCalledWith({
-      where: { id: 8 },
+    expect(harness.tx.diningTable.updateMany).toHaveBeenCalledWith({
+      where: { id: 8, activeOrderId: 60 },
       data: { status: 'AVAILABLE', activeOrderId: null },
     });
+  });
+
+  it.each(['cancel', 'split-checkout'] as const)('locks the order before selecting its table during %s', async (operation) => {
+    const harness = createHarness();
+    harness.tx.order.findUnique
+      .mockResolvedValueOnce({ id: 42, tableId: 8 })
+      .mockResolvedValueOnce({ id: 42, status: 'PAID', tableId: 8 });
+    const service = createPosService(harness);
+
+    const result = operation === 'cancel'
+      ? service.cancelOrder(42, { voidReason: 'Đơn đã đóng' }, 3)
+      : service.splitCheckout(42, { items: [{ orderItemId: 1, quantity: 1 }], paymentMethod: 'CASH' }, 3);
+    await expect(result).rejects.toBeInstanceOf(ConflictException);
+
+    expect(harness.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(harness.tx.order.findUnique.mock.invocationCallOrder[0]!);
+    expect(harness.tx.$queryRaw.mock.invocationCallOrder[1]).toBeGreaterThan(harness.tx.order.findUnique.mock.invocationCallOrder[0]!);
+    expect(harness.tx.$queryRaw.mock.calls[1]?.[0].join('')).toContain('FROM dining_tables');
+    expect(harness.tx.order.update).not.toHaveBeenCalled();
+    expect(harness.tx.diningTable.updateMany).not.toHaveBeenCalled();
+    expect(harness.gateway.emitTableGridSync).not.toHaveBeenCalled();
   });
 
   it('covers createTable, updateTable, deleteTable (recent/archive/hard), and rotateTableQr guards & audit logs', async () => {
@@ -2216,7 +2272,7 @@ describe('PosService', () => {
     });
     const rotated = await svc.rotateTableQr(20, 1);
     expect(rotated.qrToken).toBe('ban20-k7m9pq');
-    expect(harness.gateway.emitTableQrRotated).toHaveBeenCalledWith(20, null);
+    expect(harness.gateway.emitTableQrRotated).toHaveBeenCalledWith(20, 'oldtoken'.padEnd(64, '0'));
   });
 
   it('covers submitPosDraft replay/conflicts/validation/success and patchOrderItems remove/update/add/merge branches', async () => {
@@ -2429,7 +2485,7 @@ describe('PosService', () => {
       response: expect.objectContaining({ code: ErrorCodes.POS_ITEM_ALREADY_PRINTED }),
     });
 
-    // 3. rotateTakeawayQr, shortenLegacyQrTokens (legacy -> short & noop), and checkQrOrderStillPending
+    // 3. rotateTakeawayQr, shortenLegacyQrTokens (legacy -> 256-bit & noop), and checkQrOrderStillPending
     (harness.tx as Record<string, unknown>).masterData = {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
@@ -2442,24 +2498,27 @@ describe('PosService', () => {
       diningTable: { findMany: ReturnType<typeof vi.fn>; findFirst?: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
     };
     txWithMaster.masterData.findUnique
-      .mockResolvedValueOnce({ metadata: { qrToken: 'a'.repeat(64) } })
       .mockResolvedValueOnce({ metadata: { qrToken: 'a'.repeat(64) } });
     const rotTakeaway = await svc.rotateTakeawayQr(1);
-    expect(rotTakeaway.qrToken).toMatch(/^mangve-/);
+    expect(rotTakeaway.qrToken).toMatch(/^[a-f0-9]{64}$/);
 
     txWithMaster.diningTable.findFirst = vi.fn().mockResolvedValue(null);
     txWithMaster.diningTable.findMany.mockResolvedValueOnce([
-      { id: 1, name: 'Bàn 01', qrToken: 'b'.repeat(64) },
-      { id: 2, name: 'Bàn 02', qrToken: 'ban02-k7m9pq' },
+      { id: 1, name: 'Bàn 01', qrToken: 'ban01-k7m9' },
+      { id: 2, name: 'Bàn 02', qrToken: 'd'.repeat(64) },
     ]);
-    txWithMaster.masterData.findUnique.mockResolvedValueOnce({ metadata: { qrToken: 'c'.repeat(64) } });
+    harness.tx.diningTable.findUnique.mockResolvedValueOnce({ id: 1, name: 'Bàn 01', qrToken: 'ban01-k7m9' });
+    txWithMaster.masterData.findUnique.mockResolvedValueOnce({ metadata: { qrToken: 'mangve-k7m9pq' } });
     const shortened = await svc.shortenLegacyQrTokens(1);
     expect(shortened).toEqual({ updatedTables: 1, updatedTakeaway: true });
+    expect(harness.gateway.emitTableQrRotated).toHaveBeenCalledWith(1, 'ban01-k7m9');
 
     txWithMaster.diningTable.findMany.mockResolvedValueOnce([{ id: 2, name: 'Bàn 02', qrToken: 'ban02-k7m9pq' }]);
-    txWithMaster.masterData.findUnique.mockResolvedValueOnce({ metadata: { qrToken: 'mangve-k7m9pq' } });
+    harness.tx.diningTable.findUnique.mockResolvedValueOnce({ id: 2, name: 'Bàn 02', qrToken: 'd'.repeat(64) });
+    txWithMaster.masterData.findUnique.mockResolvedValueOnce({ metadata: { qrToken: 'c'.repeat(64) } });
     const noopShorten = await svc.shortenLegacyQrTokens(1);
     expect(noopShorten).toEqual({ updatedTables: 0, updatedTakeaway: false });
+    expect(harness.gateway.emitTableQrRotated).not.toHaveBeenCalledWith(2, expect.anything());
 
     await expect(svc.checkQrOrderStillPending({ orderId: 0 })).resolves.toEqual({ stillPending: true });
     harness.prisma.order.findUnique.mockResolvedValueOnce(null);

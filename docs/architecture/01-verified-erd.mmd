@@ -46,6 +46,7 @@ erDiagram
     DISCOUNTS ||--o{ DISCOUNT_TARGETS : "discount_id (ON DELETE CASCADE)"
     ORDERS ||--o{ ORDERS : "merged_into_order_id (Self-ref on MERGE)"
     ORDERS ||--|{ ORDER_ITEMS : "order_id (ON DELETE CASCADE)"
+    ORDERS ||--o| CASH_DRAWER_GRANTS : "order_id (ON DELETE CASCADE)"
     PRODUCTS ||--o{ ORDER_ITEMS : "product_id (ON DELETE RESTRICT)"
     PRODUCTS ||--o{ COMBO_ITEMS : "parent_product_id (ON DELETE CASCADE)"
     PRODUCTS ||--o{ COMBO_ITEMS : "child_product_id (ON DELETE RESTRICT)"
@@ -101,6 +102,7 @@ erDiagram
         varchar active_session_device "NULLABLE (128): Thiet bi phien hien tai"
         varchar active_session_agent "NULLABLE (512): User-Agent phien hien tai"
         timestamptz active_session_at "NULLABLE: Thoi diem bat dau phien hien tai"
+        timestamptz active_session_activity_at "NULLABLE: Hoat dong duoc ghi nhan gan nhat cua phien"
         jsonb last_revoked_notice "NULLABLE: { reason, at } thong bao bi thu hoi phien"
         timestamptz created_at "NOT NULL DEFAULT NOW()"
     }
@@ -279,6 +281,16 @@ erDiagram
         boolean is_deleted "NOT NULL DEFAULT FALSE (Soft delete)"
         timestamptz deleted_at "NULLABLE: Thoi diem huy phieu nhap"
         timestamptz created_at "NOT NULL DEFAULT NOW()"
+    }
+
+    CASH_DRAWER_GRANTS {
+        int order_id PK,FK
+        uuid request_id UK
+        varchar session_id
+        varchar driver
+        varchar lan_endpoint
+        timestamptz expires_at
+        timestamptz consumed_at
     }
 
     CASH_DRAWER_SETTLEMENTS {

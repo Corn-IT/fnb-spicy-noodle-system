@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  isTrustedWebPushEndpoint,
   RegisterWebPushSubscriptionSchema,
   SendTestWebPushResponseSchema,
   UnregisterWebPushSubscriptionSchema,
@@ -15,6 +16,7 @@ import {
   type WebPushNotificationPayload,
   type WebPushSubscriptionStatusResponse,
 } from '@fnb/shared';
+import { satisfiesStaffSessionMfa, staffSessionDeadline } from '../../common/security/session-validation.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   buildVapidAuthorizationHeader,
@@ -422,6 +424,10 @@ export class WebPushService {
             isSuperAdmin: true,
             permissions: true,
             activeSessionId: true,
+            activeSessionAt: true,
+            activeSessionActivityAt: true,
+            activeSessionMfaVerified: true,
+            mfaSecretEncrypted: true,
           },
         },
       },
@@ -438,9 +444,11 @@ export class WebPushService {
       const hasActiveSession =
         typeof sub.user.activeSessionId === 'string' &&
         sub.user.activeSessionId.trim().length > 0 &&
-        sub.sessionId === sub.user.activeSessionId;
+        sub.sessionId === sub.user.activeSessionId &&
+        (staffSessionDeadline(sub.user) ?? 0) > startedAt &&
+        satisfiesStaffSessionMfa(sub.user);
 
-      if (!sub.user.isActive || !hasActiveSession || !canUserReceivePosPush(sub.user)) {
+      if (!sub.user.isActive || !hasActiveSession || !canUserReceivePosPush(sub.user) || !isTrustedWebPushEndpoint(sub.endpoint)) {
         staleIds.push(sub.id);
         continue;
       }
@@ -485,6 +493,7 @@ export class WebPushService {
           });
 
           const response = await this.fetchFn(sub.endpoint, {
+            redirect: 'error',
             method: 'POST',
             headers: {
               Authorization: authorization,

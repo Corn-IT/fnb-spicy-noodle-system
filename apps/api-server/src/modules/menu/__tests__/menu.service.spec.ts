@@ -322,7 +322,7 @@ describe('MenuService', () => {
       diningTable: {
         findUnique: vi.fn().mockResolvedValue({
           id: 1,
-          name: 'Bàn 01',
+          name: 'Bàn 01 mới', qrRevision: 1,
           status: 'AVAILABLE',
           activeOrderId: null,
         }),
@@ -332,13 +332,13 @@ describe('MenuService', () => {
       order: {
         findUnique: vi
           .fn()
-          // 1. Transferred order lookup -> belongs to Bàn 01 via tableTransferLogs
+          // 1. Transferred order lookup -> belongs to table ID 1 via a QR grant
           .mockResolvedValueOnce({
             id: 700,
             tableId: 3,
             status: 'SERVING',
             mergedIntoOrderId: null,
-            tableTransferLogs: [{ action: 'MOVE', fromTable: 'Bàn 01', toTable: 'Bàn 03' }],
+            qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
           })
           // 2. loadPublicActiveOrder for 700
           .mockResolvedValueOnce({
@@ -371,7 +371,7 @@ describe('MenuService', () => {
             tableId: 8,
             status: 'SERVING',
             mergedIntoOrderId: null,
-            tableTransferLogs: [],
+            tableTransferLogs: [{ action: 'MOVE', fromTable: 'Bàn 01 mới', toTable: 'Bàn 08' }],
           }),
       },
     };
@@ -397,7 +397,7 @@ describe('MenuService', () => {
           id: 1,
           name: 'Bàn 01',
           status: 'OCCUPIED',
-          activeOrderId: 119,
+          activeOrderId: 119, qrRevision: 1,
         }),
       },
       product: { findMany: vi.fn().mockResolvedValue([]) },
@@ -411,7 +411,7 @@ describe('MenuService', () => {
             tableId: 2,
             status: 'SERVING',
             mergedIntoOrderId: null,
-            tableTransferLogs: [{ action: 'SWAP', fromTable: 'Bàn 01', toTable: 'Bàn 02' }],
+            qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
           })
           // 2. loadPublicActiveOrder(118)
           .mockResolvedValueOnce({

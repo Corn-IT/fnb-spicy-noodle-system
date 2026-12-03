@@ -23,14 +23,37 @@ export const WebPushSubscriptionKeysSchema = z.object({
 });
 export type WebPushSubscriptionKeys = z.infer<typeof WebPushSubscriptionKeysSchema>;
 
+export function isTrustedWebPushEndpoint(value: string): boolean {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(value);
+  } catch {
+    return false;
+  }
+  if (endpoint.protocol !== 'https:' || endpoint.port || endpoint.username || endpoint.password || endpoint.hash) {
+    return false;
+  }
+  const { hostname, pathname } = endpoint;
+  if (hostname === 'fcm.googleapis.com') {
+    return /^\/(?:fcm\/send|wp)\/[^/]+$/.test(pathname);
+  }
+  if (hostname === 'updates.push.services.mozilla.com') {
+    return /^\/wpush\/v[12]\/[^/]+$/.test(pathname);
+  }
+  if (hostname.endsWith('.push.apple.com')) {
+    return /^\/[^/]+$/.test(pathname);
+  }
+  return hostname.endsWith('.notify.windows.com') && (pathname === '/w/' || (pathname === '/' && endpoint.searchParams.has('token')));
+}
+
 export const RegisterWebPushSubscriptionSchema = z.object({
   endpoint: z
     .string()
     .trim()
     .url('Push endpoint không hợp lệ')
     .max(2048)
-    .refine((value) => value.startsWith('https://'), {
-      message: 'Push endpoint bắt buộc sử dụng HTTPS',
+    .refine(isTrustedWebPushEndpoint, {
+      message: 'Push endpoint phải thuộc dịch vụ thông báo được hỗ trợ',
     }),
   keys: WebPushSubscriptionKeysSchema,
   userAgent: z.string().trim().max(512).optional(),

@@ -1,6 +1,6 @@
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ErrorCodes, MdmCategory } from '@fnb/shared';
+import { defaultUserPermissions, ErrorCodes, MdmCategory } from '@fnb/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MdmService } from '../../mdm/mdm.service';
 import { EmployeesService } from '../employees.service';
@@ -8,6 +8,7 @@ import { SchedulesService } from '../schedules.service';
 
 function createHarness() {
   const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     employee: {
       create: vi.fn(),
       count: vi.fn(),
@@ -17,6 +18,7 @@ function createHarness() {
     },
     user: {
       create: vi.fn(),
+      update: vi.fn(),
       updateMany: vi.fn(),
     },
     masterData: { findUnique: vi.fn() },
@@ -28,6 +30,7 @@ function createHarness() {
   };
   const prisma = {
     ...tx,
+    masterData: { findUnique: vi.fn().mockResolvedValue(null) },
     $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
   };
   const mdm = {
@@ -49,6 +52,7 @@ const createInput = {
 };
 const employeeManager = { isSuperAdmin: false };
 const superAdmin = { isSuperAdmin: true };
+const scheduleAdmin = { id: 9, isSuperAdmin: true, permissions: defaultUserPermissions };
 
 const activeEmployee = (id: number, overrides: Record<string, unknown> = {}) => ({
   id,
@@ -69,6 +73,8 @@ const activeEmployee = (id: number, overrides: Record<string, unknown> = {}) => 
   attachmentUrls: [],
   note: null,
   isDeleted: false,
+  deletedAt: null,
+  createdAt: new Date('2026-10-15T08:00:00Z'),
   position: { id: 1, name: 'Phục Vụ' },
   specialty: { id: 2, name: 'Bếp Nấu', normalizedName: 'bep nau' },
   user: null,
@@ -94,7 +100,7 @@ describe('EmployeesService and SchedulesService', () => {
 
     await service.createEmployee({
       ...createInput,
-      account: { username: 'anh', password: 'secret1' },
+      account: { username: 'anh', password: 'lantern maple studio' },
     }, superAdmin);
 
     expect(harness.prisma.$transaction).toHaveBeenCalledOnce();
@@ -102,7 +108,7 @@ describe('EmployeesService and SchedulesService', () => {
     expect(harness.mdm.findOrCreate).toHaveBeenNthCalledWith(2, MdmCategory.SPECIALTY, 'Bếp Nấu', {}, harness.tx);
     expect(harness.tx.employee.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ fullName: 'Nguyễn Văn Anh' }) }));
     expect(harness.tx.user.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ employeeId: 12, username: 'anh', passwordHash: expect.any(String) }),
+      data: expect.objectContaining({ employeeId: 12, username: 'anh', passwordHash: expect.stringMatching(/^\$scrypt\$v1\$/) }),
     }));
   });
 
@@ -194,7 +200,7 @@ describe('EmployeesService and SchedulesService', () => {
 
     await expect(service.createEmployee({
       ...createInput,
-      account: { username: 'anh', password: 'secret1' },
+      account: { username: 'anh', password: 'lantern maple studio' },
     }, employeeManager)).rejects.toMatchObject({
       status: 403,
       response: { code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED },
@@ -353,7 +359,7 @@ describe('EmployeesService and SchedulesService', () => {
     harness.tx.user.create.mockRejectedValue(duplicate);
     const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService);
 
-    await expect(service.createEmployee({ ...createInput, account: { username: 'anh', password: 'secret1' } }, superAdmin))
+    await expect(service.createEmployee({ ...createInput, account: { username: 'anh', password: 'lantern maple studio' } }, superAdmin))
       .rejects.toMatchObject({ response: { code: ErrorCodes.HR_USERNAME_TAKEN } });
   });
 
@@ -370,32 +376,51 @@ describe('EmployeesService and SchedulesService', () => {
     harness.tx.user.create.mockRejectedValue(duplicate);
     const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService);
 
-    await expect(service.createEmployee({ ...createInput, account: { username: 'anh', password: 'secret1' } }, superAdmin))
+    await expect(service.createEmployee({ ...createInput, account: { username: 'anh', password: 'lantern maple studio' } }, superAdmin))
       .rejects.toMatchObject({ response: { code: ErrorCodes.HR_EMPLOYEE_ACCOUNT_EXISTS } });
   });
 
-  it('should soft-delete the employee and disable their linked account in one transaction', async () => {
+  it.each(['soft-delete', 'suspend'] as const)('should %s an employee, revoke the linked session in the transaction, and notify it after commit', async (action) => {
     const harness = createHarness();
     harness.tx.employee.findUnique.mockResolvedValue(activeEmployee(12));
     harness.tx.employee.update.mockResolvedValue(activeEmployee(12, { isDeleted: true }));
-    harness.tx.user.updateMany.mockResolvedValue({ count: 1 });
-    const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService);
+    harness.tx.$queryRaw.mockResolvedValueOnce([{ id: 12 }]).mockResolvedValueOnce([
+      { id: 27, isActive: true, isSuperAdmin: false, activeSessionId: 'staff-session' },
+    ]);
+    const gateway = { emitSessionRevoked: vi.fn(), emitScheduleUpdated: vi.fn() };
+    const committed = vi.fn();
+    harness.prisma.$transaction.mockImplementationOnce(async (callback) => {
+      const result = await callback(harness.tx);
+      expect(gateway.emitSessionRevoked).not.toHaveBeenCalled();
+      committed();
+      return result;
+    });
+    const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService, undefined, gateway as never);
 
-    await service.softDeleteEmployee(12);
+    if (action === 'soft-delete') await service.softDeleteEmployee(12);
+    else await service.setEmployeeActiveStatus(12, false);
 
     expect(harness.prisma.$transaction).toHaveBeenCalledOnce();
     expect(harness.tx.employee.update).toHaveBeenCalledWith({
       where: { id: 12 },
       data: { isDeleted: true, deletedAt: expect.any(Date) },
     });
-    expect(harness.tx.user.updateMany).toHaveBeenCalledWith({ where: { employeeId: 12 }, data: { isActive: false } });
+    const notice = { reason: 'ACCOUNT_DISABLED', at: expect.any(String) };
+    expect(harness.tx.user.update).toHaveBeenCalledWith({
+      where: { id: 27 },
+      data: expect.objectContaining({ isActive: false, activeSessionId: null, activeSessionMfaVerified: false, lastRevokedNotice: notice }),
+    });
+    expect(committed).toHaveBeenCalledOnce();
+    expect(gateway.emitSessionRevoked).toHaveBeenCalledExactlyOnceWith('staff-session', notice);
   });
 
   it('should reactivate an employee and their linked login in one transaction', async () => {
     const harness = createHarness();
     harness.tx.employee.findUnique.mockResolvedValue({ id: 12, isDeleted: true });
     harness.tx.employee.update.mockResolvedValue(activeEmployee(12));
-    harness.tx.user.updateMany.mockResolvedValue({ count: 1 });
+    harness.tx.$queryRaw.mockResolvedValueOnce([{ id: 12 }]).mockResolvedValueOnce([
+      { id: 27, isActive: false, isSuperAdmin: false, activeSessionId: 'legacy-session' },
+    ]);
     const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService);
 
     await expect(service.setEmployeeActiveStatus(12, true)).resolves.toEqual({
@@ -409,7 +434,25 @@ describe('EmployeesService and SchedulesService', () => {
       where: { id: 12 },
       data: { isDeleted: false, deletedAt: null },
     });
-    expect(harness.tx.user.updateMany).toHaveBeenCalledWith({ where: { employeeId: 12 }, data: { isActive: true } });
+    expect(harness.tx.user.update).toHaveBeenCalledWith({
+      where: { id: 27 },
+      data: expect.objectContaining({ isActive: true, activeSessionId: null, activeSessionMfaVerified: false }),
+    });
+  });
+
+  it('should preserve the current session when an already active employee is kept active', async () => {
+    const harness = createHarness();
+    harness.tx.employee.findUnique.mockResolvedValue(activeEmployee(12));
+    harness.tx.$queryRaw.mockResolvedValueOnce([{ id: 12 }]).mockResolvedValueOnce([
+      { id: 27, isActive: true, isSuperAdmin: false, activeSessionId: 'current-session' },
+    ]);
+    const gateway = { emitSessionRevoked: vi.fn(), emitScheduleUpdated: vi.fn() };
+    const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService, undefined, gateway as never);
+
+    await expect(service.setEmployeeActiveStatus(12, true)).resolves.toEqual({ id: 12, isDeleted: false, isActive: true });
+    expect(harness.tx.employee.update).not.toHaveBeenCalled();
+    expect(harness.tx.user.update).not.toHaveBeenCalled();
+    expect(gateway.emitSessionRevoked).not.toHaveBeenCalled();
   });
 
   it('should forbid deactivating, soft-deleting, or permanently deleting a Super Admin employee', async () => {
@@ -424,6 +467,9 @@ describe('EmployeesService and SchedulesService', () => {
       user: { isSuperAdmin: true },
     });
     const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService);
+    harness.tx.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) => strings.join('').includes('FROM users')
+      ? [{ id: 1, isSuperAdmin: true }]
+      : [{ id: 1 }]);
 
     await expect(service.setEmployeeActiveStatus(1, false)).rejects.toMatchObject({
       status: 403,
@@ -438,7 +484,7 @@ describe('EmployeesService and SchedulesService', () => {
       response: { code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED },
     });
     expect(harness.tx.employee.update).not.toHaveBeenCalled();
-    expect(harness.tx.user.updateMany).not.toHaveBeenCalled();
+    expect(harness.tx.user.update).not.toHaveBeenCalled();
   });
 
   it('should sort by hierarchy, paginate active employees, and include safe linked-account details', async () => {
@@ -462,7 +508,7 @@ describe('EmployeesService and SchedulesService', () => {
     expect(harness.prisma.employee.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ isDeleted: false }),
     }));
-    expect(result).toMatchObject({ page: 2, limit: 10, total: 11, items: [{ id: 11, user: { username: 'anh', isActive: true } }] });
+    expect(result).toMatchObject({ page: 2, limit: 10, total: 11, items: [{ id: 11, user: { username: 'anh', isSuperAdmin: false } }] });
   });
 
   it('should match Vietnamese employee names using non-diacritic keyword search', async () => {
@@ -481,6 +527,37 @@ describe('EmployeesService and SchedulesService', () => {
     expect(byName.items.map((item) => item.id)).toEqual([1]);
     expect(byPhone.items.map((item) => item.id)).toEqual([2]);
     expect(byUser.items.map((item) => item.id)).toEqual([2]);
+  });
+
+  it('projects only the fields needed by the employee table and export', async () => {
+    const harness = createHarness();
+    const record = activeEmployee(1, {
+      dob: new Date('1996-01-01T00:00:00Z'), citizenId: 'fixture-id', bankAccountNo: 'fixture-account',
+      attachmentUrls: ['https://fixture.invalid/document'],
+      position: { id: 2, name: 'Thu ngân', normalizedName: 'thu ngan', metadata: { sortOrder: 3 } },
+      user: { id: 8, username: 'fixture-user', isSuperAdmin: false, isActive: true },
+    });
+    harness.prisma.employee.findMany.mockResolvedValue([record]);
+    harness.prisma.employee.findUnique.mockResolvedValue(record);
+    const service = new EmployeesService(harness.prisma as never, harness.mdm as unknown as MdmService);
+
+    const list = await service.listEmployees({ page: 1, limit: 20, includeDeleted: false });
+    expect(list.items).toEqual([{
+      id: 1, fullName: 'Nguyễn Văn Anh', shortName: 'V.Anh', birthYear: 1996, phone: null, note: null,
+      isDeleted: false, deletedAt: null, createdAt: '2026-10-15T08:00:00.000Z',
+      position: { id: 2, name: 'Thu ngân' }, specialty: { id: 2, name: 'Bếp Nấu' },
+      user: { username: 'fixture-user', isSuperAdmin: false },
+    }]);
+    expect(await service.getEmployeeSummary(1)).toEqual(list.items[0]);
+    const exported = await service.exportEmployees({ page: 1, limit: 20, includeDeleted: false });
+    expect(exported.items).toEqual([{
+      fullName: 'Nguyễn Văn Anh', shortName: 'V.Anh', birthYear: 1996, phone: null, note: null,
+      isDeleted: false, positionName: 'Thu ngân', specialtyName: 'Bếp Nấu', username: 'fixture-user',
+    }]);
+    const select = harness.prisma.employee.findMany.mock.calls[0]?.[0].select;
+    expect(select).not.toHaveProperty('citizenId');
+    expect(select).not.toHaveProperty('bankAccountNo');
+    expect(select).not.toHaveProperty('attachmentUrls');
   });
 
   it('should support deleted employee, position and specialty filters without a keyword', async () => {
@@ -530,6 +607,26 @@ describe('EmployeesService and SchedulesService', () => {
     expect(result.availableEmployees.map(({ id }) => id)).toEqual([15]);
   });
 
+  it('projects only the linked employee’s shifts and supports numeric legacy assignments', async () => {
+    const { prisma } = createHarness();
+    prisma.employee.findUnique.mockResolvedValue({ id: 15 });
+    prisma.workSchedule.findMany.mockResolvedValue([
+      { id: 1, dayOfWeek: 1, timeSlot: 'Ca 1', employeeIds: [12, 15] },
+      { id: 2, dayOfWeek: 2, timeSlot: 'Ca 2', employeeIds: [12] },
+      { id: 3, dayOfWeek: 2, timeSlot: 'Ca 3', employeeIds: null },
+    ]);
+    const service = new SchedulesService(prisma as never);
+
+    const cells = await service.getOwnScheduleWeek('2026-11-02', { id: 4, employeeId: 15 });
+
+    expect(prisma.employee.findUnique).toHaveBeenCalledWith({
+      where: { id: 15, isDeleted: false, user: { id: 4, isActive: true } },
+      select: { id: true },
+    });
+    expect(prisma.employee.findMany).not.toHaveBeenCalled();
+    expect(JSON.parse(JSON.stringify(cells))).toEqual([{ dayOfWeek: 1, timeSlot: 'Ca 1' }]);
+  });
+
   it('should replace a seven-day matrix with transactional idempotent upserts', async () => {
     const harness = createHarness();
     harness.tx.workSchedule.findMany.mockResolvedValue([]);
@@ -542,8 +639,8 @@ describe('EmployeesService and SchedulesService', () => {
       cells: Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, timeSlot: 'Ca Sáng', employeeIds: [] })),
     };
 
-    await service.bulkSaveSchedule(request, 9);
-    await service.bulkSaveSchedule(request, 9);
+    await service.bulkSaveSchedule(request, scheduleAdmin);
+    await service.bulkSaveSchedule(request, scheduleAdmin);
 
     expect(harness.prisma.$transaction).toHaveBeenCalledTimes(2);
     expect(harness.tx.workSchedule.upsert).toHaveBeenCalledTimes(14);
@@ -562,7 +659,7 @@ describe('EmployeesService and SchedulesService', () => {
       cells: Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, timeSlot: 'Ca Sáng', employeeIds: dayOfWeek === 0 ? [12] : [] })),
     };
 
-    await expect(service.bulkSaveSchedule(request, 9)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    await expect(service.bulkSaveSchedule(request, scheduleAdmin)).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
   it('should retain a deleted employee already assigned in the current week during bulk save', async () => {
@@ -585,7 +682,7 @@ describe('EmployeesService and SchedulesService', () => {
       })),
     };
 
-    await expect(service.bulkSaveSchedule(request, 9)).resolves.toMatchObject({ savedCells: 7 });
+    await expect(service.bulkSaveSchedule(request, scheduleAdmin)).resolves.toMatchObject({ savedCells: 7 });
     expect(harness.tx.workSchedule.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ weekStartDate_dayOfWeek_timeSlot: expect.objectContaining({ dayOfWeek: 2 }) }),
       create: expect.objectContaining({ employeeIds: [12] }),
@@ -602,7 +699,7 @@ describe('EmployeesService and SchedulesService', () => {
     harness.tx.workSchedule.upsert.mockImplementation(async ({ create }: { create: unknown }) => create);
     const service = new SchedulesService(harness.prisma as never);
 
-    const result = await service.copyPreviousWeek({ sourceWeekStartDate: '2026-10-26', targetWeekStartDate: '2026-11-02' }, 9);
+    const result = await service.copyPreviousWeek({ sourceWeekStartDate: '2026-10-26', targetWeekStartDate: '2026-11-02' }, scheduleAdmin);
 
     expect(result).toMatchObject({ sourceWeekStartDate: '2026-10-26', targetWeekStartDate: '2026-11-02', copiedCells: 1 });
     expect(harness.tx.workSchedule.upsert).toHaveBeenCalledWith(expect.objectContaining({
@@ -671,6 +768,108 @@ describe('EmployeesService and SchedulesService', () => {
     expect(result.availableEmployees[0]?.specialtyCode).toBeNull();
   });
 
+  it.each(['create', 'update', 'delete'] as const)(
+    'requires schedules.%s for the corresponding assignment change before writing',
+    async (action) => {
+      const { prisma, tx } = createHarness();
+      const audit = { record: vi.fn() };
+      const gateway = { emitScheduleUpdated: vi.fn() };
+      const schedules = { ...defaultUserPermissions.schedules, create: true, update: true, delete: true };
+      const actor = { id: 9, isSuperAdmin: false, permissions: { ...defaultUserPermissions, schedules } };
+      const service = new SchedulesService(prisma as never, audit as never, gateway as never);
+      const previous = action === 'create' ? [] : [12];
+      const next = action === 'delete' ? [] : [12];
+      tx.workSchedule.findMany.mockResolvedValue([{ id: 8, dayOfWeek: 0, timeSlot: 'Ca Sáng', employeeIds: previous }]);
+      tx.employee.findMany.mockResolvedValue([{ id: 12, isDeleted: false }]);
+      const cells = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+        dayOfWeek, timeSlot: 'Ca Sáng', employeeIds: dayOfWeek === 0 ? next : [],
+        ...(dayOfWeek === 0 && action === 'update' ? { attendances: [{ employeeId: 12, mode: 'FULL_SHIFT' as const }] } : {}),
+      }));
+
+      schedules[action] = false;
+      await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-02', cells }, actor))
+        .rejects.toMatchObject({ response: { code: ErrorCodes.RBAC_PERMISSION_DENIED } });
+      expect(tx.workSchedule.deleteMany).not.toHaveBeenCalled();
+      expect(tx.workSchedule.upsert).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+      expect(gateway.emitScheduleUpdated).not.toHaveBeenCalled();
+
+      schedules.create = action === 'create';
+      schedules.update = action === 'update';
+      schedules.delete = action === 'delete';
+      await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-02', cells }, actor))
+        .resolves.toMatchObject({ savedCells: 7 });
+      expect(tx.workSchedule.upsert).toHaveBeenCalled();
+      expect(tx.$queryRaw).toHaveBeenCalledWith(expect.anything(), 'fnb-schedules-week:2026-11-02');
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.workSchedule.findMany.mock.invocationCallOrder[0]);
+    },
+  );
+
+  it.each([
+    { timeSlot: 'Full-time', previous: [12], attendance: { employeeId: 12, mode: 'FULL_SHIFT' as const } },
+    {
+      timeSlot: 'Ca Sáng',
+      previous: [{ employeeId: 12, startTime: '8:00', endTime: '12:00' }],
+      attendance: { employeeId: 12, mode: 'CUSTOM_HOURS' as const, startTime: '08:00', endTime: '12:00' },
+    },
+  ])('lets a create-only user keep the equivalent legacy $timeSlot assignment', async ({ timeSlot, previous, attendance }) => {
+    const { prisma, tx } = createHarness();
+    const service = new SchedulesService(prisma as never);
+    tx.workSchedule.findMany.mockResolvedValue([{ id: 8, dayOfWeek: 0, timeSlot, employeeIds: previous }]);
+    tx.employee.findMany.mockResolvedValue([{ id: 12, isDeleted: false }, { id: 15, isDeleted: false }]);
+    const cells = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+      dayOfWeek, timeSlot, employeeIds: dayOfWeek === 0 ? [12, 15] : [],
+      ...(dayOfWeek === 0 ? { attendances: [attendance] } : {}),
+    }));
+    const actor = {
+      id: 9,
+      isSuperAdmin: false,
+      permissions: {
+        ...defaultUserPermissions,
+        schedules: { ...defaultUserPermissions.schedules, create: true },
+      },
+    };
+    await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-02', cells }, actor))
+      .resolves.toMatchObject({ savedCells: 7 });
+  });
+
+  it('preserves an unchanged missing employee reference without allowing it in another shift', async () => {
+    const { prisma, tx } = createHarness();
+    const service = new SchedulesService(prisma as never);
+    tx.workSchedule.findMany.mockResolvedValue([{ id: 8, dayOfWeek: 0, timeSlot: 'Ca Cũ', employeeIds: [12] }]);
+    tx.employee.findMany.mockResolvedValue([]);
+    const cells = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+      dayOfWeek, timeSlot: 'Ca Cũ', employeeIds: dayOfWeek === 0 ? [12] : [],
+    }));
+    const request = { weekStartDate: '2026-11-02', cells };
+    await expect(service.bulkSaveSchedule(request, scheduleAdmin)).resolves.toMatchObject({ savedCells: 7 });
+    tx.workSchedule.upsert.mockClear();
+    cells[1]!.employeeIds = [12];
+    await expect(service.bulkSaveSchedule(request, scheduleAdmin)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(tx.workSchedule.upsert).not.toHaveBeenCalled();
+  });
+
+  it('requires removal permission when copying replaces assigned staff in the destination week', async () => {
+    const { prisma, tx } = createHarness();
+    const service = new SchedulesService(prisma as never);
+    tx.workSchedule.findMany
+      .mockResolvedValueOnce([{ id: 1, dayOfWeek: 0, timeSlot: 'Ca Sáng', employeeIds: [12] }])
+      .mockResolvedValueOnce([{ id: 2, dayOfWeek: 0, timeSlot: 'Ca Sáng', employeeIds: [15] }]);
+    tx.employee.findMany.mockResolvedValue([{ id: 12 }]);
+    const actor = {
+      id: 9,
+      isSuperAdmin: false,
+      permissions: {
+        ...defaultUserPermissions,
+        schedules: { ...defaultUserPermissions.schedules, create: true, update: true },
+      },
+    };
+    await expect(service.copyPreviousWeek({ sourceWeekStartDate: '2026-10-26', targetWeekStartDate: '2026-11-02' }, actor))
+      .rejects.toMatchObject({ response: { code: ErrorCodes.RBAC_PERMISSION_DENIED } });
+    expect(tx.workSchedule.upsert).not.toHaveBeenCalled();
+    expect(tx.workSchedule.deleteMany).not.toHaveBeenCalled();
+  });
+
   it('should replace target cells and remove schedule cells omitted from a bulk save', async () => {
     const harness = createHarness();
     harness.tx.workSchedule.findMany.mockResolvedValue([{
@@ -688,7 +887,7 @@ describe('EmployeesService and SchedulesService', () => {
       cells: Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, timeSlot: 'Ca Mới', employeeIds: [] })),
     };
 
-    await service.bulkSaveSchedule(request, 9);
+    await service.bulkSaveSchedule(request, scheduleAdmin);
 
     expect(harness.tx.workSchedule.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [8] } } });
   });
@@ -697,12 +896,12 @@ describe('EmployeesService and SchedulesService', () => {
     const harness = createHarness();
     const service = new SchedulesService(harness.prisma as never);
 
-    await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-03', cells: [] } as never, 9))
+    await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-03', cells: [] } as never, scheduleAdmin))
       .rejects.toBeInstanceOf(UnprocessableEntityException);
     await expect(service.copyPreviousWeek({
       sourceWeekStartDate: '2026-10-26',
       targetWeekStartDate: '2026-11-03',
-    } as never, 9)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    } as never, scheduleAdmin)).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(harness.prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -720,7 +919,7 @@ describe('EmployeesService and SchedulesService', () => {
     const result = await service.copyPreviousWeek({
       sourceWeekStartDate: '2026-10-26',
       targetWeekStartDate: '2026-11-02',
-    }, 9);
+    }, scheduleAdmin);
 
     expect(result.copiedCells).toBe(1);
     expect(harness.tx.employee.findMany).not.toHaveBeenCalled();
@@ -837,7 +1036,7 @@ describe('EmployeesService and SchedulesService', () => {
           { employeeId: 2, mode: 'CUSTOM_HOURS', startTime: '09:00', endTime: '13:00' },
         ]),
       },
-      1,
+      { ...scheduleAdmin, id: 1 },
     );
     expect(saveRes).toEqual({ weekStartDate: '2026-11-16', savedCells: 7 });
     expect(harness.tx.workSchedule.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [11] } } });
@@ -861,7 +1060,7 @@ describe('EmployeesService and SchedulesService', () => {
     await expect(
       scheduleSvc.bulkSaveSchedule(
         { weekStartDate: '2026-11-16', cells: fullWeekCells([99]) },
-        1,
+        { ...scheduleAdmin, id: 1 },
       ),
     ).rejects.toMatchObject({
       response: {
@@ -873,7 +1072,7 @@ describe('EmployeesService and SchedulesService', () => {
     await expect(
       scheduleSvc.bulkSaveSchedule(
         { weekStartDate: '2026-11-16', cells: [{ dayOfWeek: 0, timeSlot: 'Full-time', employeeIds: [1] }] },
-        1,
+        { ...scheduleAdmin, id: 1 },
       ),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
 
@@ -894,7 +1093,7 @@ describe('EmployeesService and SchedulesService', () => {
 
     const copyRes = await scheduleSvc.copyPreviousWeek(
       { sourceWeekStartDate: '2026-11-16', targetWeekStartDate: '2026-11-23' },
-      1,
+      { ...scheduleAdmin, id: 1 },
     );
     expect(copyRes.copiedCells).toBe(1);
     expect(harness.tx.workSchedule.upsert).toHaveBeenLastCalledWith(

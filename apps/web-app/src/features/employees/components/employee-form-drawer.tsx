@@ -1,4 +1,4 @@
-import { defaultUserPermissions, resolveUserRoleDisplay, type MdmItem } from '@fnb/shared';
+import { defaultUserPermissions, MIN_NEW_PASSWORD_LENGTH, NewPasswordSchema, resolveUserRoleDisplay, type MdmItem } from '@fnb/shared';
 import { ExternalLink, Lock, ShieldCheck } from 'lucide-react';
 import * as React from 'react';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
@@ -144,8 +144,9 @@ export function EmployeeFormDrawer({
         setFormError('Tên đăng nhập phải có ít nhất 3 ký tự.');
         return;
       }
-      if (form.password.length < 6) {
-        setFormError('Mật khẩu tài khoản phải có ít nhất 6 ký tự.');
+      const parsedPassword = NewPasswordSchema.safeParse(form.password);
+      if (!parsedPassword.success) {
+        setFormError(parsedPassword.error.issues[0]!.message);
         return;
       }
     }
@@ -192,7 +193,6 @@ export function EmployeeFormDrawer({
           bankAccountNo: form.bankAccountNo || null,
           bankAccountName: form.bankAccountName || null,
           avatarUrl: form.avatarUrl || null,
-          attachmentUrls: [],
           note: form.note || null,
         });
         notify('employees.form.updateSuccess', { variant: 'success' });
@@ -330,7 +330,9 @@ export function EmployeeFormDrawer({
                     <Input data-testid="emp-username" value={form.username} onChange={(e) => update('username', e.target.value)} />
                   </FieldRow>
                   <FieldRow label="Mật khẩu">
-                    <Input data-testid="emp-password" type="password" value={form.password} onChange={(e) => update('password', e.target.value)} />
+                    <Input data-testid="emp-password" type="password" autoComplete="new-password"
+                      placeholder={`Tối thiểu ${MIN_NEW_PASSWORD_LENGTH} ký tự`}
+                      value={form.password} onChange={(e) => update('password', e.target.value)} />
                   </FieldRow>
                 </div>
               ) : null}

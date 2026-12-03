@@ -1,7 +1,7 @@
 import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { UserPermissionsSchema } from '@fnb/shared';
+import { ErrorCodes, QR_GUEST_SESSION_HEADER, UserPermissionsSchema } from '@fnb/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/guards/rbac.guard';
@@ -28,6 +28,7 @@ describe('MenuController HTTP routes', () => {
       skippedActiveOrderProducts: [],
     })),
   };
+  const qrSecurityService = { verifyGuestQrAccess: vi.fn(async () => undefined) };
   let mockPrincipal = {
     id: 1,
     employeeId: 1,
@@ -45,6 +46,7 @@ describe('MenuController HTTP routes', () => {
       controllers: [MenuController],
       providers: [
         { provide: MenuService, useValue: menuService },
+        { provide: QrSecurityService, useValue: qrSecurityService },
         { provide: JwtService, useValue: { verifyAsync: async () => ({ sub: 1, tokenType: 'access' }) } },
         { provide: PrismaService, useValue: { user: { findUnique: async () => mockPrincipal } } },
         {
@@ -69,6 +71,42 @@ describe('MenuController HTTP routes', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(menu);
     expect(menuService.getPublicMenu).toHaveBeenCalledWith('a'.repeat(64));
+  });
+
+  it.each([
+    ['multiple QR tokens', [['token', 'a'.repeat(64)], ['token', 'b'.repeat(64)]]],
+    ['a non-scalar coordinate', [['token', 'a'.repeat(64)], ['lat[]', '10']]],
+    ['an out-of-range coordinate', [['token', 'a'.repeat(64)], ['lng', '181']]],
+    ['an order ID outside PostgreSQL integer range', [['token', 'a'.repeat(64)], ['activeOrderId', '2147483648']]],
+    ['multiple legacy guest session values', [['token', 'a'.repeat(64)], ['guestSessionToken', '1'.repeat(64)], ['guestSessionToken', '2'.repeat(64)]]],
+  ])('validates menu query shape before reading QR policy or menu for %s', async (_case, values) => {
+    qrSecurityService.verifyGuestQrAccess.mockClear();
+    menuService.getPublicMenu.mockClear();
+    const response = await fetch(`${baseUrl}/api/v1/public/menu?${new URLSearchParams(values)}`);
+
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toMatchObject({ code: ErrorCodes.VALIDATION_FAILED });
+    expect(qrSecurityService.verifyGuestQrAccess).not.toHaveBeenCalled();
+    expect(menuService.getPublicMenu).not.toHaveBeenCalled();
+  });
+
+  it('parses optional GPS values and prefers the current guest-session header', async () => {
+    const token = 'a'.repeat(64);
+    const headerToken = 'c'.repeat(64);
+    const query = new URLSearchParams({
+      token, lat: '1e-7', lng: '-180', activeOrderId: '2147483647', guestSessionToken: 'b'.repeat(64),
+    });
+    const response = await fetch(`${baseUrl}/api/v1/public/menu?${query}`, {
+      headers: { [QR_GUEST_SESSION_HEADER]: headerToken },
+    });
+
+    expect(response.status).toBe(200);
+    expect(qrSecurityService.verifyGuestQrAccess).toHaveBeenLastCalledWith(
+      expect.objectContaining({ latitude: 1e-7, longitude: -180, qrToken: token }),
+    );
+    expect(menuService.getPublicMenu).toHaveBeenLastCalledWith(token, {
+      activeOrderId: 2147483647, guestSessionToken: headerToken,
+    });
   });
 
   it('should expose POS product configuration at the versioned menu route', async () => {
@@ -260,7 +298,7 @@ describe('MenuController HTTP routes', () => {
       ).toBe(200);
       expect(
         (await fetch(
-          `${extBase}/api/v1/public/menu?token=${'b'.repeat(64)}&lat=10.77&lng=106.7&activeOrderId=12&guestSessionToken=gs-tok`,
+          `${extBase}/api/v1/public/menu?token=${'b'.repeat(64)}&lat=10.77&lng=106.7&activeOrderId=12&guestSessionToken=${'c'.repeat(64)}`,
         )).status,
       ).toBe(200);
       expect(qrSecurityService.verifyGuestQrAccess).toHaveBeenCalledWith(

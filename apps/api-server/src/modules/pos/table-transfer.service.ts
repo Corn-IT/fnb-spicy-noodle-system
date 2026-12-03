@@ -7,6 +7,7 @@ import {
   TableActionResponseSchema,
 } from '@fnb/shared';
 import type { ErrorCode, KitchenStation, TableActionRequest, TableActionResponse } from '@fnb/shared';
+import { getRequestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   formatOrderTakeawayLabel,
@@ -16,6 +17,7 @@ import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { recomputeOrderTotals } from './order-totals.helper';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
 import { releaseDraftsForOccupiedTable } from './helpers/pos-drafts.helper';
+import { mergeTableQrGrants } from '../../common/security/table-qr-session.util';
 
 const activeStatuses = ['PENDING', 'SERVING'];
 
@@ -97,6 +99,10 @@ export class TableTransferService {
         ? formatOrderTakeawayLabel(source.takeawayNumber, (source as { takeawayLabelFormat?: unknown }).takeawayLabelFormat)
         : (sourceTable?.name ?? `Bàn #${source.tableId}`);
       const sourceNoticeStatus: 'PENDING' | 'SERVING' = source.status === 'PENDING' ? 'PENDING' : 'SERVING';
+      const sourceQrGrants = mergeTableQrGrants(source.qrTransferGrants, sourceTable ? [{
+        tableId: sourceTable.id,
+        qrRevision: sourceTable.qrRevision,
+      }] : []);
 
       // Case 1: DINE_IN -> TAKEAWAY (TO_TAKEAWAY)
       if (parsed.action === 'TO_TAKEAWAY') {
@@ -111,6 +117,8 @@ export class TableTransferService {
           action: parsed.action,
           fromTable: sourceLabel,
           toTable: toLabel,
+          fromTableId: sourceTable.id,
+          toTableId: null,
           timestamp: now.toISOString(),
           reason: parsed.reason,
         };
@@ -129,6 +137,7 @@ export class TableTransferService {
             takeawayNumber,
             takeawayLabelFormat,
             tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
+            qrTransferGrants: sourceQrGrants,
           },
         });
         await tx.diningTable.update({
@@ -182,6 +191,8 @@ export class TableTransferService {
         action: parsed.action,
         fromTable: sourceLabel,
         toTable: targetTable.name,
+        fromTableId: sourceTable?.id ?? null,
+        toTableId: targetTable.id,
         timestamp: new Date().toISOString(),
         reason: parsed.reason,
       };
@@ -208,12 +219,13 @@ export class TableTransferService {
               takeawayNumber: null,
               takeawayLabelFormat: null,
               tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
+              qrTransferGrants: sourceQrGrants,
             },
           });
         } else {
           await tx.order.update({
             where: { id: source.id },
-            data: { tableId: targetTable.id, tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry) },
+            data: { tableId: targetTable.id, tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry), qrTransferGrants: sourceQrGrants },
           });
           if (sourceTable) {
             await tx.diningTable.update({
@@ -235,6 +247,7 @@ export class TableTransferService {
         if (!targetOrder || !activeStatuses.includes(targetOrder.status) || targetOrder.tableId !== targetTable.id) {
           throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn đích không còn mở');
         }
+        const targetQrGrants = mergeTableQrGrants(targetOrder.qrTransferGrants, sourceQrGrants);
         await tx.orderItem.updateMany({
           where: { orderId: source.id },
           data: {
@@ -248,7 +261,7 @@ export class TableTransferService {
             tx,
             targetOrder.id,
             (targetOrder as { discountSnapshot?: unknown }).discountSnapshot ?? null,
-            { tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry) },
+            { tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry), qrTransferGrants: targetQrGrants },
           );
           await tx.order.update({
             where: { id: source.id },
@@ -261,6 +274,7 @@ export class TableTransferService {
               discountSnapshot: Prisma.JsonNull,
               totalAmount: new Prisma.Decimal(0),
               tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
+              qrTransferGrants: sourceQrGrants,
             },
           });
         } else {
@@ -269,6 +283,7 @@ export class TableTransferService {
             data: {
               totalAmount: targetOrder.totalAmount.add(source.totalAmount),
               tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry),
+              qrTransferGrants: targetQrGrants,
             },
           });
           await tx.order.update({
@@ -278,6 +293,7 @@ export class TableTransferService {
               mergedIntoOrderId: targetOrder.id,
               totalAmount: new Prisma.Decimal(0),
               tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
+              qrTransferGrants: sourceQrGrants,
             },
           });
         }
@@ -312,7 +328,11 @@ export class TableTransferService {
         if (!targetOrder || targetOrder.status !== 'SERVING' || targetOrder.tableId !== targetTable.id) {
           throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn ở bàn đích không còn mở');
         }
-        const targetLogEntry = { ...logEntry, fromTable: targetTable.name, toTable: sourceTable.name };
+        const targetLogEntry = {
+          ...logEntry, fromTable: targetTable.name, toTable: sourceTable.name,
+          fromTableId: targetTable.id, toTableId: sourceTable.id,
+        };
+        const targetQrGrants = mergeTableQrGrants(targetOrder.qrTransferGrants, [{ tableId: targetTable.id, qrRevision: targetTable.qrRevision }]);
 
         // Free the partial unique index before assigning each active order to the other table.
         await tx.order.updateMany({ where: { id: { in: [source.id, targetOrder.id] } }, data: { status: 'MERGED' } });
@@ -320,11 +340,11 @@ export class TableTransferService {
         await tx.order.update({ where: { id: targetOrder.id }, data: { tableId: sourceTable.id } });
         await tx.order.update({
           where: { id: source.id },
-          data: { status: source.status, tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry) },
+          data: { status: source.status, tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry), qrTransferGrants: sourceQrGrants },
         });
         await tx.order.update({
           where: { id: targetOrder.id },
-          data: { status: targetOrder.status, tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, targetLogEntry) },
+          data: { status: targetOrder.status, tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, targetLogEntry), qrTransferGrants: targetQrGrants },
         });
         await tx.diningTable.update({
           where: { id: sourceTable.id },
@@ -426,7 +446,21 @@ export class TableTransferService {
       });
     }
     this.gateway.emitTableGridSync({ tableIds: result.tableIds });
-    this.logger.log(`Table transfer: orderId=${orderId}, action=${parsed.action}, from=${result.previousTableLabel}, to=${result.newTableLabel}, userId=${_userId ?? 'unknown'}`);
+    const logEvent = JSON.stringify({
+      event: 'pos.table_transfer',
+      requestId: getRequestContext()?.requestId ?? null,
+      orderId,
+      action: result.action,
+      fromTableId: result.response.sourceTableId,
+      toTableId: result.response.targetTableId,
+      fromTableLabel: result.previousTableLabel,
+      toTableLabel: result.newTableLabel,
+      userId: _userId ?? null,
+    });
+    // Keep Unicode control characters and separators on the same physical line in text sinks.
+    this.logger.log(logEvent.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) =>
+      character.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''),
+    ));
     return result.response;
   }
 

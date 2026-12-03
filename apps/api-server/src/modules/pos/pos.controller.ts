@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Optional, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Optional, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
   ApplyPosDiscountRequestSchema,
@@ -10,7 +10,9 @@ import {
   CreateQrOrderSchema,
   ErrorCodes,
   LanEscPosPrintRequestSchema,
+  ManualCashDrawerRequestSchema,
   PatchOrderItemsSchema,
+  POS_PUSH_ALERT_STATE_HEADER,
   ReprintKitchenRequestSchema,
   SplitCheckoutOrderRequestSchema,
   SplitProvisionalBillRequestSchema,
@@ -19,6 +21,7 @@ import {
   UpdateDiningTableSchema,
   UpdatePosDraftRequestSchema,
   UpdateQrSecurityConfigSchema,
+  UpgradeQrTokensRequestSchema,
   VoidInvoiceRequestSchema,
   type ApplyPosDiscountRequest,
   type ApproveQrOrderInput,
@@ -29,6 +32,7 @@ import {
   type CreatePosOrderInput,
   type CreateQrOrderInput,
   type LanEscPosPrintRequest,
+  type ManualCashDrawerRequest,
   type PatchOrderItemsInput,
   type ReprintKitchenRequest,
   type SplitCheckoutOrderRequest,
@@ -48,6 +52,8 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { QrSecurityService } from '../../common/security/qr-security.service';
 import { extractClientIp } from '../../common/security/rate-limit.guard';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
+import { CashDrawerService } from './cash-drawer.service';
+import { decodeEscPosPayload, isReceiptCommandStream } from './escpos-receipt';
 import { PosService } from './pos.service';
 import { ThermalLanPrintService } from './thermal-lan-print.service';
 
@@ -61,6 +67,7 @@ export class PosController {
     @Optional() @Inject(QrSecurityService) private readonly qrSecurityService?: QrSecurityService,
     @Optional() @Inject(PosSocketGateway) private readonly gateway?: PosSocketGateway,
     @Optional() @Inject(ThermalLanPrintService) private readonly thermalLanPrintService?: ThermalLanPrintService,
+    @Optional() @Inject(CashDrawerService) private readonly cashDrawerService?: CashDrawerService,
   ) {}
 
   @Get('public/tts')
@@ -178,13 +185,14 @@ export class PosController {
   }
 
   @Get('pos/tables')
+  @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('pos', 'view')
   getTableGrid(@Req() req?: Request) {
     if (req && this.qrSecurityService) {
       this.qrSecurityService.recordPosClientIp(extractClientIp(req));
     }
-    return this.posService.getTableGrid();
+    return this.posService.getTableGrid(req?.headers?.[POS_PUSH_ALERT_STATE_HEADER] === '1');
   }
 
   @Post('pos/tables')
@@ -235,7 +243,10 @@ export class PosController {
   @HttpCode(200)
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('pos', 'update')
-  shortenLegacyQrTokens(@CurrentUser('id') userId: number) {
+  shortenLegacyQrTokens(
+    @Body(new ZodValidationPipe(UpgradeQrTokensRequestSchema)) _confirmation: unknown,
+    @CurrentUser('id') userId: number,
+  ) {
     return this.posService.shortenLegacyQrTokens(userId);
   }
 
@@ -342,11 +353,8 @@ export class PosController {
   @Get('pos/orders/:id/provisional-bill')
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('pos', 'view')
-  getProvisionalBill(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentUser('id') userId?: number,
-  ) {
-    return this.posService.getProvisionalBill(id, userId);
+  getProvisionalBill(@Param('id', ParseIntPipe) id: number) {
+    return this.posService.getProvisionalBill(id);
   }
 
   @Post('pos/orders/:id/provisional-bill')
@@ -357,7 +365,7 @@ export class PosController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser('id') userId?: number,
   ) {
-    return this.posService.getProvisionalBill(id, userId);
+    return this.posService.createProvisionalBill(id, userId);
   }
 
   @Post('pos/orders/:id/split-provisional-bill')
@@ -378,9 +386,9 @@ export class PosController {
   checkout(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(CheckoutOrderRequestSchema)) body: CheckoutOrderRequest,
-    @CurrentUser('id') cashierId: number,
+    @CurrentUser() actor: AuthPrincipal,
   ) {
-    return this.posService.checkout(id, body, cashierId);
+    return this.posService.checkout(id, body, actor.id, actor.sessionId);
   }
 
   @Post('pos/orders/:id/split-checkout')
@@ -389,9 +397,9 @@ export class PosController {
   splitCheckout(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(SplitCheckoutOrderRequestSchema)) body: SplitCheckoutOrderRequest,
-    @CurrentUser('id') cashierId: number,
+    @CurrentUser() actor: AuthPrincipal,
   ) {
-    return this.posService.splitCheckout(id, body, cashierId);
+    return this.posService.splitCheckout(id, body, actor.id, actor.sessionId);
   }
 
   @Post('pos/orders/:id/split-kitchen')
@@ -477,24 +485,36 @@ export class PosController {
       });
     }
 
-    const decoded = Buffer.from(body.payloadBase64.replace(/\s+/g, ''), 'base64');
-    const containsCashDrawerKick = decoded.includes(Buffer.from([0x1b, 0x70]));
-    if (containsCashDrawerKick) {
-      const canTriggerCashDrawer = Boolean(
-        user?.isSuperAdmin ||
-        user?.permissions?.pos?.openCashDrawer ||
-        user?.permissions?.pos?.checkout ||
-        user?.permissions?.settings?.update,
-      );
-      if (!canTriggerCashDrawer) {
-        throw new ForbiddenException({
-          code: ErrorCodes.RBAC_PERMISSION_DENIED,
-          message: 'Tài khoản không có quyền mở két tiền qua máy in nhiệt',
-        });
-      }
+    const decoded = decodeEscPosPayload(body.payloadBase64);
+    if (!decoded) throw new BadRequestException({ message: 'Dữ liệu in ESC/POS không hợp lệ.' });
+    if (!isReceiptCommandStream(decoded)) {
+      throw new ForbiddenException({
+        code: ErrorCodes.RBAC_PERMISSION_DENIED,
+        message: 'Dữ liệu chứa lệnh ngoài phạm vi in phiếu.',
+      });
     }
 
     const service = this.thermalLanPrintService ?? new ThermalLanPrintService();
     return service.sendEscPosPayload(body);
+  }
+
+  @Post('pos/orders/:id/cash-drawer')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequirePermission('pos', 'checkout')
+  releaseCheckoutCashDrawer(@Param('id', ParseIntPipe) id: number, @CurrentUser() actor: AuthPrincipal) {
+    if (!this.cashDrawerService) throw new ServiceUnavailableException();
+    return this.cashDrawerService.checkout(id, actor);
+  }
+
+  @Post('pos/print/cash-drawer')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  releaseManualCashDrawer(
+    @Body(new ZodValidationPipe(ManualCashDrawerRequestSchema)) body: ManualCashDrawerRequest,
+    @CurrentUser() actor: AuthPrincipal,
+  ) {
+    if (!this.cashDrawerService) throw new ServiceUnavailableException();
+    return this.cashDrawerService.manual(body.driver, actor);
   }
 }

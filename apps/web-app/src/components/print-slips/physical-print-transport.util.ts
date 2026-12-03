@@ -1,10 +1,11 @@
 import {
+  CashDrawerReleaseResponseSchema,
   LanEscPosPrintResponseSchema,
   type LanEscPosPrintResponse,
   type ThermalPrinterDeviceConfig,
 } from '@fnb/shared';
 import { apiClient } from '@/lib/api-client';
-import { uint8ArrayToBase64 } from './escpos-encoder.util';
+import { buildCashDrawerKickPayload, uint8ArrayToBase64 } from './escpos-encoder.util';
 
 export interface PhysicalPrintDispatchResult {
   transport: 'RAWBT_WS' | 'RAWBT_INTENT' | 'LAN_ESCPOS';
@@ -70,12 +71,17 @@ export function sendEscPosViaRawbtWebSocket(
     socket.onopen = () => {
       try {
         socket.send(escPosBytes);
-        socket.close(1000, 'ESC/POS print job sent');
-        finalize();
       } catch (sendErr) {
         finalize(
           sendErr instanceof Error ? sendErr : new Error('Lỗi gửi dữ liệu tới RawBT WebSocket'),
         );
+        return;
+      }
+      finalize();
+      try {
+        socket.close(1000, 'ESC/POS print job sent');
+      } catch {
+        // The payload was already queued; closing must not trigger a second dispatch.
       }
     };
 
@@ -176,4 +182,23 @@ export async function dispatchLanEscPosPrint(
     bytesSent: lanResponse.bytesSent,
     lanResponse,
   };
+}
+
+export async function dispatchAuthorizedCashDrawer(
+  config: ThermalPrinterDeviceConfig,
+  paidOrderId?: number,
+): Promise<PhysicalPrintDispatchResult> {
+  const response = paidOrderId === undefined
+    ? await apiClient.post<unknown>('/api/v1/pos/print/cash-drawer', {
+        driver: config.driver === 'LAN_ESCPOS' ? 'LAN_ESCPOS' : 'RAWBT_USB',
+      })
+    : await apiClient.post<unknown>(`/api/v1/pos/orders/${paidOrderId}/cash-drawer`, {});
+  const result = CashDrawerReleaseResponseSchema.parse(response);
+  if (result.driver === 'LAN_ESCPOS') {
+    return { transport: result.driver, bytesSent: result.print.bytesSent, lanResponse: result.print };
+  }
+  return dispatchRawbtUsbPrint(buildCashDrawerKickPayload(), {
+    wsUrl: config.rawbtWsUrl,
+    fallbackToIntent: config.rawbtFallbackToIntent,
+  });
 }

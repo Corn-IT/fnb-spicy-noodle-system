@@ -14,8 +14,10 @@ import {
   CompensateSettlementRequestSchema,
   CreateSettlementRequestSchema,
   ErrorCodes,
+  getSettlementCashBreakdown,
   InternalMdmRecord,
   UpdateDefaultBudgetSchema,
+  type AuthPrincipal,
   type CashflowSettlementFilterQuery,
   type CompensateSettlementRequest,
   type CreateSettlementRequest,
@@ -74,10 +76,18 @@ export class CashflowService {
     return budget.toNumber();
   }
 
-  async preview(now = new Date(), isSuperAdmin = true) {
+  async preview(now: Date, principal?: Pick<AuthPrincipal, 'isSuperAdmin'>) {
+    return this.buildPreview(now, principal?.isSuperAdmin === true);
+  }
+
+  previewForBusinessReport(now: Date) {
+    return this.buildPreview(now, true);
+  }
+
+  private async buildPreview(now: Date, canViewExpectedCash: boolean) {
     const date = businessDateString(now);
     const { shiftName, start, end } = this.getCurrentShiftRange(now, date);
-    if (!isSuperAdmin) {
+    if (!canViewExpectedCash) {
       const openingBudget = await this.getOpeningBudget(this.prisma);
       return {
         settlementDate: date,
@@ -188,6 +198,10 @@ export class CashflowService {
     const request = parsed.data;
     const settlementDate = dateOnly(request.settlementDate);
     const { start, end } = getShiftRange(request.settlementDate, request.shiftName);
+    const startDate = dateOnly(businessDateString(start));
+    const earliestDate = new Date(startDate);
+    // Legacy custom hours allowed two digits for both components, up to a four-day offset.
+    earliestDate.setUTCDate(earliestDate.getUTCDate() - 4);
     const actualCountedCash = this.countDenominations(request);
     if (!actualCountedCash.equals(new Prisma.Decimal(request.actualCountedCash.toString()))) {
       throw new UnprocessableEntityException({
@@ -199,10 +213,16 @@ export class CashflowService {
     let created: SettlementRecord;
     try {
       created = await this.prisma.$transaction(async (tx) => {
-        const existing = await tx.cashDrawerSettlement.findUnique({
-          where: { settlementDate_shiftName: { settlementDate, shiftName: request.shiftName } },
+        const intervalKey = `fnb-cash-drawer-settlement:${start.toISOString()}:${end.toISOString()}`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${intervalKey}, 0))::text`;
+        const settlements = await tx.cashDrawerSettlement.findMany({
+          where: { settlementDate: { gte: earliestDate, lte: startDate } },
+          select: { settlementDate: true, shiftName: true },
         });
-        if (existing) throw this.alreadySettled();
+        if (settlements.some((settlement) => {
+          const existing = getShiftRange(businessDateString(settlement.settlementDate), settlement.shiftName);
+          return existing.start.getTime() === start.getTime() && existing.end.getTime() === end.getTime();
+        })) throw this.alreadySettled();
 
         const openingBudget = await this.getOpeningBudget(tx, true);
         const [totals, totalCashImports] = await Promise.all([
@@ -238,7 +258,7 @@ export class CashflowService {
             closedBy: userId,
           },
         });
-      });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     } catch (error) {
       if (this.isUniqueConstraintError(error)) throw this.alreadySettled();
       throw error;
@@ -276,6 +296,7 @@ export class CashflowService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM cash_drawer_settlements WHERE id = ${id} FOR UPDATE`;
       const existing = await tx.cashDrawerSettlement.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException({ message: 'Không tìm thấy bản ghi kết ca' });
       if (existing.discrepancyAmount.isZero()) {
@@ -297,9 +318,8 @@ export class CashflowService {
       const compDecimal = parsed.data.compensationAmount !== undefined
         ? new Prisma.Decimal(parsed.data.compensationAmount.toString())
         : existing.discrepancyAmount.abs();
-      const newActualCash = existing.discrepancyAmount.lessThan(0)
-        ? existing.actualCountedCash.plus(compDecimal)
-        : existing.actualCountedCash.minus(compDecimal);
+      const cashDelta = existing.discrepancyAmount.lessThan(0) ? compDecimal : compDecimal.negated();
+      const newActualCash = existing.actualCountedCash.plus(cashDelta);
       if (newActualCash.lessThan(0)) {
         throw new UnprocessableEntityException({
           code: ErrorCodes.VALIDATION_FAILED,
@@ -336,15 +356,12 @@ export class CashflowService {
       });
 
       const settlementDateText = businessDateString(existing.settlementDate);
-      const oldActualNum =
-        typeof (existing.actualCountedCash as { toNumber?: () => number })?.toNumber === 'function'
-          ? (existing.actualCountedCash as { toNumber: () => number }).toNumber()
-          : Number(existing.actualCountedCash ?? 0);
+      const oldActualNum = existing.actualCountedCash.toNumber();
       const newActualNum = newActualCash.toNumber();
       const oldActualFormatted = `${oldActualNum.toLocaleString('vi-VN')}đ`;
       const newActualFormatted = `${newActualNum.toLocaleString('vi-VN')}đ`;
       const changes = [
-        { field: 'Tiền thực đếm', from: oldActualFormatted, to: newActualFormatted },
+        { field: 'Tiền sau điều chỉnh', from: oldActualFormatted, to: newActualFormatted },
         { field: 'Chênh lệch', from: prevDiffFormatted, to: newDiffFormatted },
         { field: 'Số tiền bù', from: '0đ', to: compFormatted },
       ];
@@ -358,6 +375,9 @@ export class CashflowService {
           settlementId: id,
           settlementDate: settlementDateText,
           compensationAmount: compDecimal.toNumber(),
+          cashDelta: cashDelta.toNumber(),
+          cashBeforeAdjustment: oldActualNum,
+          cashAfterAdjustment: newActualNum,
           previousDiscrepancy: prevDiff,
           newDiscrepancy: newDiffNum,
           note: parsed.data.note,
@@ -487,6 +507,7 @@ export class CashflowService {
 
   private toSettlementResponse(settlement: SettlementRecord) {
     const cashToHandOver = settlement.actualCountedCash.minus(settlement.openingBudget);
+    const actualCountedCash = settlement.actualCountedCash.toNumber();
     const closedByName = settlement.closer?.employee?.fullName;
     const closedByUsername = settlement.closer?.username;
     return {
@@ -498,12 +519,12 @@ export class CashflowService {
       totalTransferSales: settlement.totalTransferSales.toNumber(),
       totalCashImports: settlement.totalCashImports.toNumber(),
       expectedCashInDrawer: settlement.expectedCashInDrawer.toNumber(),
-      actualCountedCash: settlement.actualCountedCash.toNumber(),
+      actualCountedCash,
       discrepancyAmount: settlement.discrepancyAmount.toNumber(),
       cashRetainedInDrawer: settlement.openingBudget.toNumber(),
       cashToHandOver: cashToHandOver.greaterThan(0) ? cashToHandOver.toNumber() : 0,
       status: settlement.status,
-      denominationsDetail: settlement.denominationsDetail,
+      ...getSettlementCashBreakdown(settlement.denominationsDetail, actualCountedCash),
       note: settlement.note,
       closedBy: settlement.closedBy,
       ...(closedByName ? { closedByName } : {}),

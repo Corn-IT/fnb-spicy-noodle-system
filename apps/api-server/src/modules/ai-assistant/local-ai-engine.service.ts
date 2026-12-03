@@ -1268,8 +1268,7 @@ export class LocalAiEngineService {
 
     // E. Operational fast-paths delegating cleanly to NestJS domain services
     if (intentId === 'fast_path_cashflow' && this.cashflowService) {
-      const allowProfit = principal.isSuperAdmin || principal.permissions.dashboard.viewProfit;
-      const preview = await this.cashflowService.preview(now, allowProfit);
+      const preview = await this.cashflowService.preview(now, principal);
       const asksSettlement = /\b(?:chot ca|ai chot|lich su|da chot)\b/.test(sem.normText);
       let settlementNote = '';
       if (asksSettlement && typeof this.cashflowService.listSettlements === 'function') {
@@ -1292,7 +1291,7 @@ export class LocalAiEngineService {
           if (latest) {
             const who = latest.closedByName ?? latest.closedByUsername ?? 'Thu ngân';
             const disc = Number(latest.discrepancyAmount ?? 0);
-            settlementNote = ` (Ca đã chốt gần nhất: ${latest.shiftName ?? 'Ca'} bởi ${who}, thực đếm ${fmtVnd(latest.actualCountedCash ?? 0)}, lệch ${disc >= 0 ? '+' : '-'}${fmtVnd(Math.abs(disc))})`;
+            settlementNote = ` (Ca đã chốt gần nhất: ${latest.shiftName ?? 'Ca'} bởi ${who}, tiền sau điều chỉnh ${fmtVnd(latest.actualCountedCash ?? 0)}, lệch ${disc >= 0 ? '+' : '-'}${fmtVnd(Math.abs(disc))})`;
           }
         } catch {
           settlementNote = '';
@@ -1361,16 +1360,27 @@ export class LocalAiEngineService {
     }
 
     if (intentId === 'fast_path_schedule' && this.schedulesService) {
-      const targetIso = sem.period === 'tuan' || sem.period === 'tuantruoc' ? periodSpec.fromDate : periodSpec.fromDate;
+      const targetIso = periodSpec.fromDate;
       const d = new Date(`${targetIso}T00:00:00.000Z`);
       const monOffset = (d.getUTCDay() + 6) % 7;
       const weekStart = addDaysIso(targetIso, -monOffset);
-      const sched = await this.schedulesService.getScheduleWeek(weekStart);
       const canSeeAll = principal.isSuperAdmin || principal.permissions.schedules.view;
       const isWeekScope = sem.period === 'tuan' || sem.period === 'tuantruoc';
       const dowLabels = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
 
-      let cells = sched.cells.filter((c) => (isWeekScope ? true : c.dayOfWeek === monOffset) && c.employees.length > 0);
+      const schedule = canSeeAll
+        ? (await this.schedulesService.getScheduleWeek(weekStart)).cells
+            .filter((cell) => cell.employees.length > 0)
+            .map(({ dayOfWeek, timeSlot, employees }) => ({
+              dayOfWeek, timeSlot, details: employees.map((employee) => employee.shortName).join(', '),
+            }))
+        : (await this.schedulesService.getOwnScheduleWeek(weekStart, principal))
+            .map(({ dayOfWeek, timeSlot, mode, startTime, endTime }) => ({
+              dayOfWeek, timeSlot,
+              details: `Ca làm việc của ${persona.userCall}` +
+                (mode === 'CUSTOM_HOURS' && startTime && endTime ? ` (${startTime}–${endTime})` : ''),
+            }));
+      let cells = schedule.filter((cell) => isWeekScope || cell.dayOfWeek === monOffset);
       if (/\b(?:ca toi|toi nay|ca dem)\b/.test(sem.normText)) {
         const evening = cells.filter((c) => /(?:17|18|19|20|21|22|toi|dem)/i.test(c.timeSlot));
         if (evening.length > 0) cells = evening;
@@ -1382,17 +1392,9 @@ export class LocalAiEngineService {
         if (afternoon.length > 0) cells = afternoon;
       }
 
-      const visible = canSeeAll
-        ? cells.map(
-            (c) =>
-              `• ${isWeekScope ? `${dowLabels[c.dayOfWeek] ?? `T${c.dayOfWeek + 2}`} · ` : ''}${c.timeSlot}: ${c.employees.map((em) => em.shortName).join(', ')}`,
-          )
-        : cells
-            .filter((c) => c.employees.some((em) => em.id === principal.employeeId))
-            .map(
-              (c) =>
-                `• ${isWeekScope ? `${dowLabels[c.dayOfWeek] ?? `T${c.dayOfWeek + 2}`} · ` : ''}${c.timeSlot}: Ca làm việc của ${persona.userCall}`,
-            );
+      const visible = cells.map(({ dayOfWeek, timeSlot, details }) =>
+        `• ${isWeekScope ? `${dowLabels[dayOfWeek] ?? `T${dayOfWeek + 2}`} · ` : ''}${timeSlot}: ${details}`,
+      );
       return {
         handled: true,
         route: 'fast_path',

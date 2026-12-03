@@ -33,11 +33,6 @@ import {
 } from '@/stores/ai-assistant.store';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 function makePublicSettings(
   aiOverrides: Partial<typeof DEFAULT_AI_ASSISTANT_SETTINGS> = {},
 ): PublicStoreSettingsResponse {
@@ -74,7 +69,7 @@ function renderPet(initialRoute = '/pos', aiOverrides: Partial<typeof DEFAULT_AI
     ...render(
       <QueryProvider client={queryClient}>
         <StoreSettingsContext.Provider value={{ settings }}>
-          <MemoryRouter initialEntries={[initialRoute]} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={[initialRoute]}>
             <LonaFloatingPet />
           </MemoryRouter>
         </StoreSettingsContext.Provider>
@@ -165,7 +160,7 @@ describe('LonaFloatingPet pure geometry & component interactions', () => {
     rerender(
       <QueryProvider client={queryClient}>
         <StoreSettingsContext.Provider value={{ settings: makePublicSettings({ enabled: true, petEnabled: false }) }}>
-          <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/pos']}>
             <LonaFloatingPet />
           </MemoryRouter>
         </StoreSettingsContext.Provider>
@@ -176,7 +171,7 @@ describe('LonaFloatingPet pure geometry & component interactions', () => {
     rerender(
       <QueryProvider client={queryClient}>
         <StoreSettingsContext.Provider value={{ settings: makePublicSettings({ enabled: true, petEnabled: true }) }}>
-          <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/pos']}>
             <LonaFloatingPet />
           </MemoryRouter>
         </StoreSettingsContext.Provider>
@@ -282,7 +277,7 @@ describe('LonaFloatingPet pure geometry & component interactions', () => {
     rerender(
       <QueryProvider client={queryClient}>
         <StoreSettingsContext.Provider value={{ settings: makePublicSettings({ enabled: true, petEnabled: false }) }}>
-          <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/pos']}>
             <LonaFloatingPet />
           </MemoryRouter>
         </StoreSettingsContext.Provider>
@@ -294,7 +289,7 @@ describe('LonaFloatingPet pure geometry & component interactions', () => {
     rerender(
       <QueryProvider client={queryClient}>
         <StoreSettingsContext.Provider value={{ settings: makePublicSettings({ enabled: true, petEnabled: true }) }}>
-          <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/pos']}>
             <LonaFloatingPet />
           </MemoryRouter>
         </StoreSettingsContext.Provider>

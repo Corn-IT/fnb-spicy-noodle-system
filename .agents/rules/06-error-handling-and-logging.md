@@ -53,6 +53,7 @@ Sử dụng đúng các hằng số trong `ErrorCodes` (49 mã lỗi chuẩn —
 
 - `RequestIdMiddleware` sinh UUID v4 gắn vào `requestId` (`AsyncLocalStorage` trong `common/context/request-context.ts`) và trả header `X-Request-Id`.
 - `LoggingInterceptor` log các sự kiện quan trọng kèm `requestId`.
+- Audit phiên IAM lưu loại sự kiện, kết quả, lý do chuẩn hóa, request ID và mã tham chiếu băm của phiên nếu xác định được. Từ chối không xác định tài khoản ghi actor hệ thống và bỏ tên thử. Truy vấn HTTP tới các điểm vào phiên được loại khỏi log. Ghi audit thất bại chỉ cảnh báo module và request ID.
 - **NEVER log:** Passwords, `password_hash`, JWT access/refresh tokens, VAPID private key, số `citizen_id` đầy đủ.
 
 ## 6. Health Check

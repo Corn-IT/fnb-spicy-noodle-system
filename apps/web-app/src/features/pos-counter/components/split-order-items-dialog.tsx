@@ -43,6 +43,7 @@ export interface SplitOrderItemsDialogProps {
   onPrintSplitProvisional: (
     selectedItems: SplitSelectedItemSummary[],
     splitTotal: number,
+    transferAmount?: number,
   ) => void;
   onConfirmSplitCheckout: (
     payload: SplitCheckoutOrderRequest,
@@ -132,6 +133,8 @@ export function SplitOrderItemsDialog({
 
   const parsedCash = Number(cashInput) || 0;
   const parsedTransfer = Number(transferInput) || 0;
+  const hasCustomTransfer = transferInput !== '';
+  const isProvisionalValid = hasSelection && (!hasCustomTransfer || (parsedTransfer > 0 && parsedTransfer <= splitTotal));
 
   const isSplitPaymentValid =
     paymentMethod === PaymentMethod.SPLIT &&
@@ -298,7 +301,19 @@ export function SplitOrderItemsDialog({
           </span>
         </div>
 
-        {mode === 'CHECKOUT' ? (
+        {mode === 'PROVISIONAL' ? (
+          <div className="space-y-1">
+            <label htmlFor="split-provisional-transfer" className="text-xs font-semibold">Số tiền trên mã VietQR</label>
+            <CurrencyInput
+              id="split-provisional-transfer"
+              placeholder="Để trống để chuyển khoản toàn bộ"
+              suffix="đ"
+              value={transferInput}
+              onValueChange={setTransferInput}
+              aria-invalid={!isProvisionalValid && hasCustomTransfer}
+            />
+          </div>
+        ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {(
@@ -364,7 +379,7 @@ export function SplitOrderItemsDialog({
               </div>
             ) : null}
           </div>
-        ) : null}
+        )}
 
         <DialogFooter className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -374,8 +389,10 @@ export function SplitOrderItemsDialog({
             <Button
               type="button"
               data-testid="confirm-split-provisional-btn"
-              disabled={!hasSelection || isSubmitting}
-              onClick={() => onPrintSplitProvisional(selectedItems, splitTotal)}
+              disabled={!isProvisionalValid || isSubmitting}
+              onClick={() => hasCustomTransfer
+                ? onPrintSplitProvisional(selectedItems, splitTotal, parsedTransfer)
+                : onPrintSplitProvisional(selectedItems, splitTotal)}
               className="font-bold gap-1.5"
             >
               <QrCode className="h-4 w-4" />

@@ -168,8 +168,7 @@ export function PosTouchPage() {
   };
 
   const handleLogout = async () => {
-    await executeCleanLogout(queryClient);
-    navigate('/login', { replace: true });
+    if (await executeCleanLogout(queryClient)) navigate('/login', { replace: true });
   };
 
   const handleOpenHub = () => {

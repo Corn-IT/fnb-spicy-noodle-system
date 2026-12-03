@@ -8,13 +8,13 @@ import {
   RotateTakeawayQrResponseSchema,
   ShortenLegacyQrTokensResponseSchema,
   UpdateDiningTableSchema,
-  isLegacyLongQrToken,
+  requiresQrTokenUpgrade,
   maskQrTokenForAudit,
   type ApproveQrOrderInput,
   type CreateDiningTableInput,
   type UpdateDiningTableInput,
 } from '@fnb/shared';
-import { getOrCreateTakeawayQrToken, rotateTakeawayQrToken } from '../../../common/security/takeaway-qr.util';
+import { getOrCreateTakeawayQrToken, getTakeawayQrToken, rotateTakeawayQrToken } from '../../../common/security/takeaway-qr.util';
 import { generateUniqueTableQrToken } from '../../../common/utils/qr-token.util';
 import { formatOrderTakeawayLabel } from '../../../common/utils/takeaway-format.util';
 import {
@@ -26,8 +26,13 @@ import {
   type OrderRow,
   type PosRuntimeDeps,
 } from './pos-shared.helper';
+import type { Prisma } from '@prisma/client';
 
-export async function getTableGridHelper(deps: PosRuntimeDeps) {
+async function lockTakeawayQr(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(20261202, 27)::text`;
+}
+
+export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertState = false) {
   const [tables, takeaways, takeawayQrToken] = await Promise.all([
     deps.prisma.diningTable.findMany({
       where: { status: { in: ['AVAILABLE', 'PENDING', 'OCCUPIED'] } },
@@ -73,16 +78,20 @@ export async function getTableGridHelper(deps: PosRuntimeDeps) {
         ...(validQrToken ? { qrToken: validQrToken } : {}),
         status: table.status,
         activeOrderId: table.activeOrderId,
-        activeOrder: table.activeOrder ? orderSummary(table.activeOrder as unknown as OrderRow, table.name) : null,
+        activeOrder: table.activeOrder ? orderSummary(table.activeOrder as unknown as OrderRow, table.name, includePushAlertState) : null,
       };
     }),
-    takeaways: takeaways.map((order) => orderSummary(order as unknown as OrderRow, null)),
+    takeaways: takeaways.map((order) => orderSummary(order as unknown as OrderRow, null, includePushAlertState)),
     ...(takeawayQrToken ? { takeawayQrToken } : {}),
   });
 }
 
 export async function rotateTakeawayQrHelper(deps: PosRuntimeDeps, userId?: number) {
-  const result = await rotateTakeawayQrToken(deps.prisma);
+  const result = await deps.prisma.$transaction(async (tx) => {
+    await lockTakeawayQr(tx);
+    return rotateTakeawayQrToken(tx, await getTakeawayQrToken(tx));
+  });
+  if (result.previousQrToken) deps.gateway.emitTakeawayQrRotated?.(result.previousQrToken);
   deps.gateway.emitTableGridSync({ takeawayQrRotated: true });
   if (userId) {
     const oldShort = maskQrTokenForAudit(result.previousQrToken);
@@ -102,13 +111,13 @@ export async function rotateTakeawayQrHelper(deps: PosRuntimeDeps, userId?: numb
 }
 
 export async function shortenLegacyQrTokensHelper(deps: PosRuntimeDeps, userId?: number) {
-  const { updatedTables, updatedTakeaway } = await deps.prisma.$transaction(async (tx) => {
+  const { rotatedTables, previousTakeawayToken } = await deps.prisma.$transaction(async (tx) => {
     const activeTables = await tx.diningTable.findMany({
       where: { status: { not: 'DELETED' } },
       orderBy: { id: 'asc' },
-      select: { id: true, name: true, qrToken: true },
+      select: { id: true, qrToken: true },
     });
-    const legacyTables = activeTables.filter((t) => isLegacyLongQrToken(t.qrToken));
+    const legacyTables = activeTables.filter((t) => requiresQrTokenUpgrade(t.qrToken));
     if (legacyTables.length > 0) {
       await lockTables(
         tx,
@@ -116,35 +125,40 @@ export async function shortenLegacyQrTokensHelper(deps: PosRuntimeDeps, userId?:
       );
     }
 
-    let tableCount = 0;
-    for (const table of legacyTables) {
-      const nextToken = await generateUniqueTableQrToken(tx, table.name, table.qrToken);
+    const rotatedTables: Array<{ id: number; previousQrToken: string }> = [];
+    for (const candidate of legacyTables) {
+      const table = await tx.diningTable.findUnique({ where: { id: candidate.id } });
+      if (!table || table.status === 'DELETED' || !requiresQrTokenUpgrade(table.qrToken)) continue;
+      const nextToken = await generateUniqueTableQrToken(tx, table.qrToken);
       await tx.diningTable.update({
         where: { id: table.id },
         data: { qrToken: nextToken },
       });
-      tableCount += 1;
+      rotatedTables.push({ id: table.id, previousQrToken: table.qrToken });
     }
 
-    const currentTakeaway = await getOrCreateTakeawayQrToken(tx);
-    let takeawayRotated = false;
-    if (isLegacyLongQrToken(currentTakeaway)) {
-      await rotateTakeawayQrToken(tx);
-      takeawayRotated = true;
-    }
+    await lockTakeawayQr(tx);
+    const currentTakeaway = await getTakeawayQrToken(tx);
+    const takeawayRotation = requiresQrTokenUpgrade(currentTakeaway)
+      ? await rotateTakeawayQrToken(tx, currentTakeaway)
+      : null;
 
-    return { updatedTables: tableCount, updatedTakeaway: takeawayRotated };
+    return { rotatedTables, previousTakeawayToken: takeawayRotation?.previousQrToken ?? null };
   });
 
+  for (const table of rotatedTables) deps.gateway.emitTableQrRotated?.(table.id, table.previousQrToken);
+  if (previousTakeawayToken) deps.gateway.emitTakeawayQrRotated?.(previousTakeawayToken);
+  const updatedTakeaway = previousTakeawayToken !== null;
+  const updatedTables = rotatedTables.length;
   if (updatedTables > 0 || updatedTakeaway) {
     deps.gateway.emitTableGridSync({ shortenedLegacyQrTokens: true });
     if (userId) {
       const total = updatedTables + (updatedTakeaway ? 1 : 0);
       await deps.auditLogService?.record({
         module: 'POS',
-        action: 'Thu gọn mã QR',
+        action: 'Đổi mã QR cũ',
         detail: `${total} mã QR`,
-        message: `thu gọn ${total} mã QR sang định dạng ngắn dễ nhập`,
+        message: `thay ${total} mã QR cũ bằng mã mới`,
         actor: userId,
         metadata: { updatedTables, updatedTakeaway },
       });
@@ -179,7 +193,7 @@ export async function createTableHelper(deps: PosRuntimeDeps, input: CreateDinin
     }
   }
 
-  const qrToken = await generateUniqueTableQrToken(deps.prisma, trimmedName);
+  const qrToken = await generateUniqueTableQrToken(deps.prisma);
   const created = await deps.prisma.diningTable.create({
     data: {
       name: trimmedName,
@@ -338,7 +352,7 @@ export async function rotateTableQrHelper(deps: PosRuntimeDeps, id: number, user
       throw new NotFoundException({ message: 'Không tìm thấy bàn vật lý' });
     }
 
-    const nextQrToken = await generateUniqueTableQrToken(tx, existing.name, existing.qrToken);
+    const nextQrToken = await generateUniqueTableQrToken(tx, existing.qrToken);
     const updated = await tx.diningTable.update({
       where: { id },
       data: { qrToken: nextQrToken },
@@ -356,8 +370,8 @@ export async function rotateTableQrHelper(deps: PosRuntimeDeps, id: number, user
     };
   });
 
+  deps.gateway.emitTableQrRotated?.(id, result.previousQrToken);
   deps.gateway.emitTableGridSync({ tableId: id });
-  deps.gateway.emitTableQrRotated?.(id, result.table.activeOrderId);
   if (userId) {
     const oldShort = maskQrTokenForAudit(result.previousQrToken);
     const newShort = maskQrTokenForAudit(result.table.qrToken);
@@ -380,9 +394,9 @@ export async function rotateTableQrHelper(deps: PosRuntimeDeps, id: number, user
 export async function approveQrOrderHelper(deps: PosRuntimeDeps, id: number, input: ApproveQrOrderInput, cashierId: number) {
   const parsed = parseRequest(ApproveQrOrderSchema, input);
   const order = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [id]);
     const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
     if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng QR' });
-    await lockOrders(tx, [id]);
     if (snapshot.tableId !== null) await lockTables(tx, [snapshot.tableId]);
     const current = await tx.order.findUnique({ where: { id }, include: { table: { select: { name: true } } } }) as OrderRow | null;
     if (!current) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng QR' });

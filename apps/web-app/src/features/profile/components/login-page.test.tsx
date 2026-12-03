@@ -1,6 +1,8 @@
+import { ErrorCodes } from '@fnb/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiClientError } from '@/lib/api-client';
 
 import { LoginPage } from './login-page';
 
@@ -80,6 +82,15 @@ describe('LoginPage return navigation', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent('/pos');
   });
 
+  it('ignores backslash destinations and defaults to POS', async () => {
+    renderLogin('/\\\\outside.example/rbac');
+
+    await submitLogin();
+
+    expect(await screen.findByRole('heading', { name: 'Màn hình POS' })).toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/pos');
+  });
+
   it('shows Vietnamese validation messages when username or password are invalid', async () => {
     renderLogin();
 
@@ -95,5 +106,25 @@ describe('LoginPage return navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập Quầy POS' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Mật khẩu phải có ít nhất 6 ký tự');
     expect(mutateAsyncMock).not.toHaveBeenCalled();
+  });
+
+  it('prompts for the authenticator code and includes it when confirming session takeover', async () => {
+    mutateAsyncMock
+      .mockRejectedValueOnce(new ApiClientError({ statusCode: 401, error: 'Unauthorized',
+        code: ErrorCodes.AUTH_MFA_REQUIRED, message: 'Nhập mã xác thực' }))
+      .mockRejectedValueOnce(new ApiClientError({ statusCode: 409, error: 'Conflict',
+        code: ErrorCodes.AUTH_SESSION_CONFLICT_ONLINE, message: 'Phiên đang trực tuyến' }));
+    renderLogin();
+    await submitLogin();
+    fireEvent.change(await screen.findByLabelText('Mã xác thực 6 chữ số'), { target: { value: ' 123 456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập Quầy POS' }));
+    fireEvent.click(await screen.findByTestId('confirm-force-login-btn'));
+
+    expect(mutateAsyncMock.mock.calls).toEqual([
+      [{ username: 'cashier01', password: 'Password@123' }],
+      [{ username: 'cashier01', password: 'Password@123', totpCode: '123456' }],
+      [{ username: 'cashier01', password: 'Password@123', totpCode: '123456', force: true }],
+    ]);
+    expect(await screen.findByRole('heading', { name: 'Màn hình POS' })).toBeInTheDocument();
   });
 });

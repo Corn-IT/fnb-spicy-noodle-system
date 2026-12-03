@@ -72,6 +72,7 @@ describe('IAM Controllers (Auth, Users redaction, PublicAvatar)', () => {
     isSuperAdmin: true,
     isActive: true,
     activeSessionId: 'sid-123',
+    activeSessionAt: new Date(),
     lastRevokedNotice: null,
     permissions: UserPermissionsSchema.parse({ rbac: { view: true } }),
   };
@@ -125,7 +126,7 @@ describe('IAM Controllers (Auth, Users redaction, PublicAvatar)', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('image/png');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(res.headers.get('cache-control')).toContain('immutable');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=300, must-revalidate');
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(Array.from(bytes)).toEqual([137, 80, 78, 71]);
   });
@@ -235,8 +236,8 @@ describe('IAM Controllers (Auth, Users redaction, PublicAvatar)', () => {
       headers: { authorization: 'Bearer tok', 'content-type': 'application/json' },
       body: JSON.stringify({
         currentPassword: 'oldPassword1',
-        newPassword: 'newPassword2',
-        confirmPassword: 'newPassword2',
+        newPassword: 'cobalt hills at midday',
+        confirmPassword: 'cobalt hills at midday',
       }),
     });
     expect(patchPw.status).toBe(200);
@@ -248,7 +249,7 @@ describe('IAM Controllers (Auth, Users redaction, PublicAvatar)', () => {
     const ctrl = new ProfileController(messageOnlyIam as never, { get: vi.fn(() => 'test') } as never);
     const msgRes = await ctrl.changePassword(
       { id: 5, employeeId: 5, username: 'u5', isSuperAdmin: false, permissions: UserPermissionsSchema.parse({}) },
-      { currentPassword: 'oldPassword1', newPassword: 'newPassword2', confirmPassword: 'newPassword2' },
+      { currentPassword: 'oldPassword1', newPassword: 'cobalt hills at midday', confirmPassword: 'cobalt hills at midday' },
       { cookie: vi.fn() } as never,
       undefined,
     );

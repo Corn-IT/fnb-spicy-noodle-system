@@ -317,9 +317,6 @@ async function setupCashierDraftApi(page: Page, canDeleteDrafts = true) {
       pos: { view: true, create: true, update: true, delete: false, deleteDrafts: canDeleteDrafts },
     },
   };
-  await page.addInitScript((cashier) => {
-    localStorage.setItem('fnb-auth', JSON.stringify({ state: { user: cashier }, version: 0 }));
-  }, user);
   await page.route('**/api/v1/auth/*', (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ accessToken: 'cashier-token', user }),
   }));

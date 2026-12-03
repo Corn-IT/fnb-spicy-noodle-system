@@ -230,6 +230,7 @@ export const PosOrderSummarySchema = z.object({
   unprintedAddonBatchNo: z.number().int().positive().nullable().optional(),
   pendingQrSince: IsoDateTimeSchema.nullable().optional(),
   pendingQrKind: z.enum(['NEW', 'ADDON']).nullable().optional(),
+  latestQrAddon: z.object({ batchNo: IdSchema, since: IsoDateTimeSchema }).strict().optional(),
 }).strict();
 export type PosOrderSummary = z.infer<typeof PosOrderSummarySchema>;
 
@@ -303,6 +304,10 @@ export const RotateTakeawayQrResponseSchema = z.object({
 }).strict();
 export type RotateTakeawayQrResponse = z.infer<typeof RotateTakeawayQrResponseSchema>;
 
+export const UpgradeQrTokensRequestSchema = z.strictObject({
+  replacePrintedCodes: z.literal(true),
+});
+
 export const ShortenLegacyQrTokensResponseSchema = z.object({
   updatedTables: z.number().int().min(0),
   updatedTakeaway: z.boolean(),
@@ -335,6 +340,25 @@ const OrderDetailItemSchema = z.object({
   isTakeaway: z.boolean().optional(),
 }).strict();
 
+const PaymentEditReviewVersionSchema = z.union([z.uuid(), z.string().regex(/^legacy-[a-f0-9]{64}$/)]);
+
+export const StoredPendingPaymentEditSchema = z.object({
+  paymentMethod: PaymentMethodSchema,
+  cashAmount: MoneyAmountSchema,
+  transferAmount: MoneyAmountSchema,
+  reason: z.string().trim().min(3).max(500),
+  requestedBy: IdSchema,
+  requestedByName: z.string().trim().min(1),
+  requestedByUsername: z.string().trim().min(1),
+  requestedAt: IsoDateTimeSchema,
+  reviewVersion: z.uuid().optional(),
+}).strict();
+
+export const PendingPaymentEditSchema = StoredPendingPaymentEditSchema.extend({
+  reviewVersion: PaymentEditReviewVersionSchema,
+});
+export type PendingPaymentEdit = z.infer<typeof PendingPaymentEditSchema>;
+
 export const OrderDetailResponseSchema = z.object({
   orderId: IdSchema,
   orderCode: z.string().min(1),
@@ -358,16 +382,7 @@ export const OrderDetailResponseSchema = z.object({
   createdAt: IsoDateTimeSchema,
   openedAt: IsoDateTimeSchema.optional(),
   paidAt: IsoDateTimeSchema.nullable(),
-  pendingPaymentEdit: z.object({
-    paymentMethod: PaymentMethodSchema,
-    cashAmount: MoneyAmountSchema,
-    transferAmount: MoneyAmountSchema,
-    reason: z.string().trim().min(1),
-    requestedBy: IdSchema,
-    requestedByName: z.string().trim().min(1),
-    requestedByUsername: z.string().trim().min(1),
-    requestedAt: IsoDateTimeSchema,
-  }).strict().nullable().optional(),
+  pendingPaymentEdit: PendingPaymentEditSchema.nullable().optional(),
   tableTransferLogs: z.array(z.unknown()),
   items: z.array(OrderDetailItemSchema),
 }).strict();
@@ -492,6 +507,8 @@ export const ProvisionalBillResponseSchema = z.object({
   totalAmount: MoneyAmountSchema,
   status: z.literal('SERVING'),
   vietQrPayload: z.string().optional(),
+  splitQuoteId: z.uuid().optional(),
+  vietQrAmount: MoneyAmountSchema.optional(),
   paymentAccount: PaymentAccountBriefSchema.optional(),
   qrRotated: z.boolean().optional(),
   qrOverLimit: z.boolean().optional(),
@@ -501,12 +518,22 @@ export const ProvisionalBillResponseSchema = z.object({
 }, { message: 'Thông tin bàn và số mang về không khớp loại đơn' });
 export type ProvisionalBillResponse = z.infer<typeof ProvisionalBillResponseSchema>;
 
+export const CashDrawerDriverSchema = z.enum(['LAN_ESCPOS', 'RAWBT_USB']);
+export type CashDrawerDriver = z.infer<typeof CashDrawerDriverSchema>;
+
+const CheckoutCashDrawerSchema = z.strictObject({
+  driver: CashDrawerDriverSchema,
+  requestId: z.uuid(),
+});
+export type CheckoutCashDrawer = z.infer<typeof CheckoutCashDrawerSchema>;
+
 export const CheckoutOrderRequestSchema = z.object({
   paymentMethod: PaymentMethodSchema,
   totalAmount: MoneyAmountSchema.optional(),
   cashAmount: MoneyAmountSchema.default(0),
   transferAmount: MoneyAmountSchema.default(0),
   printReceipt: z.boolean().default(true),
+  cashDrawer: CheckoutCashDrawerSchema.optional(),
 }).strict().refine((payment) => {
   if (payment.totalAmount === undefined) return true;
   switch (payment.paymentMethod) {
@@ -542,18 +569,6 @@ export const VoidInvoiceRequestSchema = z.object({
 }).strict();
 export type VoidInvoiceRequest = z.infer<typeof VoidInvoiceRequestSchema>;
 
-export const PendingPaymentEditSchema = z.object({
-  paymentMethod: PaymentMethodSchema,
-  cashAmount: MoneyAmountSchema,
-  transferAmount: MoneyAmountSchema,
-  reason: z.string().trim().min(3).max(500),
-  requestedBy: IdSchema,
-  requestedByName: z.string().trim().min(1),
-  requestedByUsername: z.string().trim().min(1),
-  requestedAt: IsoDateTimeSchema,
-}).strict();
-export type PendingPaymentEdit = z.infer<typeof PendingPaymentEditSchema>;
-
 export const UpdateInvoicePaymentMethodSchema = z.object({
   paymentMethod: PaymentMethodSchema,
   cashAmount: MoneyAmountSchema.default(0),
@@ -564,6 +579,7 @@ export type UpdateInvoicePaymentMethodInput = z.infer<typeof UpdateInvoicePaymen
 
 export const ReviewInvoicePaymentEditSchema = z.object({
   decision: z.enum(['APPROVE', 'REJECT']),
+  reviewVersion: PaymentEditReviewVersionSchema,
   reviewNote: z.string().trim().max(500).optional(),
 }).strict();
 export type ReviewInvoicePaymentEditInput = z.infer<typeof ReviewInvoicePaymentEditSchema>;
@@ -586,6 +602,7 @@ export type SplitCheckoutItemSelection = z.infer<typeof SplitCheckoutItemSelecti
 
 export const SplitProvisionalBillRequestSchema = z.object({
   items: z.array(SplitCheckoutItemSelectionSchema).min(1, 'Phải chọn ít nhất một món để in tạm tính tách đơn'),
+  transferAmount: MoneyAmountSchema.optional(),
 }).strict();
 export type SplitProvisionalBillRequest = z.infer<typeof SplitProvisionalBillRequestSchema>;
 
@@ -596,6 +613,8 @@ export const SplitCheckoutOrderRequestSchema = z.object({
   transferAmount: MoneyAmountSchema.default(0),
   printReceipt: z.boolean().default(true),
   paymentAccountId: IdSchema.optional(),
+  splitQuoteId: z.uuid().optional(),
+  cashDrawer: CheckoutCashDrawerSchema.optional(),
 }).strict();
 export type SplitCheckoutOrderRequest = z.infer<typeof SplitCheckoutOrderRequestSchema>;
 
@@ -716,5 +735,15 @@ export const LanEscPosPrintResponseSchema = z.object({
 }).strict();
 export type LanEscPosPrintResponse = z.infer<typeof LanEscPosPrintResponseSchema>;
 
+export const ManualCashDrawerRequestSchema = z.strictObject({
+  driver: CashDrawerDriverSchema,
+});
+export type ManualCashDrawerRequest = z.infer<typeof ManualCashDrawerRequestSchema>;
+
+export const CashDrawerReleaseResponseSchema = z.discriminatedUnion('driver', [
+  z.strictObject({ driver: z.literal('LAN_ESCPOS'), print: LanEscPosPrintResponseSchema }),
+  z.strictObject({ driver: z.literal('RAWBT_USB') }),
+]);
+export type CashDrawerReleaseResponse = z.infer<typeof CashDrawerReleaseResponseSchema>;
 
 

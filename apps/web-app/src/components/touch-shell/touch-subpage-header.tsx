@@ -3,6 +3,7 @@ import {
   Expand,
   Monitor,
   Shrink,
+  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import { useQrVoiceToggle } from '@/hooks/use-qr-voice-toggle';
 import { resolveNavLabel, useStoreSettings } from '@/hooks/use-store-settings';
+import { useAiAssistantStore } from '@/stores/ai-assistant.store';
 import { cn } from '@/utils/cn';
 import { formatClockTime, useNowTick } from './elapsed-time';
 import {
@@ -76,6 +78,20 @@ export function TouchSubpageHeader() {
           {resolvedTitle}
         </h1>
       </div>
+
+      {settings.aiAssistant.enabled ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Hỏi Lona AI"
+          data-testid="touch-subpage-ai-assistant"
+          onClick={() => useAiAssistantStore.getState().openDrawer()}
+          className="h-12 w-12 shrink-0 text-accent-text"
+        >
+          <Sparkles className="h-5 w-5" />
+        </Button>
+      ) : null}
 
       <Button
         type="button"

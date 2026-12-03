@@ -44,10 +44,40 @@ export const EmployeeFilterQuerySchema = z.object({
   keyword: z.string().trim().min(1).optional(),
   positionId: z.coerce.number().int().positive().optional(),
   specialtyId: z.coerce.number().int().positive().optional(),
-  includeDeleted: z.coerce.boolean().default(false),
+  includeDeleted: z.preprocess((value) => value === 'true' ? true : value === 'false' ? false : value, z.boolean().default(false)),
   inactiveOnly: z.preprocess((value) => value === true || value === 'true', z.boolean()).optional(),
 });
 export type EmployeeFilterQuery = z.infer<typeof EmployeeFilterQuerySchema>;
+
+export interface EmployeeListItem {
+  id: number;
+  fullName: string;
+  shortName: string;
+  birthYear: number | null;
+  phone: string | null;
+  note: string | null;
+  isDeleted: boolean;
+  deletedAt: string | null;
+  createdAt: string;
+  position: { id: number; name: string } | null;
+  specialty: { id: number; name: string } | null;
+  user: { username: string; isSuperAdmin: boolean } | null;
+}
+
+export interface EmployeeExportRow {
+  fullName: string;
+  shortName: string;
+  phone: string | null;
+  birthYear: number | null;
+  positionName: string | null;
+  specialtyName: string | null;
+  isDeleted: boolean;
+  username: string | null;
+  note: string | null;
+}
+
+export type EmployeeListResponse = { page: number; limit: number; total: number; items: EmployeeListItem[] };
+export type EmployeeExportResponse = { page: number; limit: number; total: number; items: EmployeeExportRow[] };
 
 export const ScheduleAttendanceModeSchema = z.enum(['FULL_SHIFT', 'CUSTOM_HOURS']);
 export type ScheduleAttendanceMode = z.infer<typeof ScheduleAttendanceModeSchema>;

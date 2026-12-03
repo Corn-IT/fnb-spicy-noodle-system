@@ -24,11 +24,6 @@ import {
   useUiPreferencesStore,
 } from '@/stores/ui-preferences.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -125,7 +120,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       expect(queryClient.getQueryData(['invoices', { page: 1 }])).toBeUndefined();
       expect(useAuthStore.getState().accessToken).toBeNull();
       expect(useAuthStore.getState().user).toBeNull();
-      expect(postSpy).toHaveBeenCalledWith('/api/v1/auth/logout');
+      expect(postSpy).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { sessionLockHeld: true });
 
       const rawStored = localStorage.getItem(UI_PREFERENCES_STORAGE_KEY);
       expect(rawStored).not.toBeNull();
@@ -174,7 +169,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       });
 
       render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <ResizableSidebar />
           <CommandPalette open={true} onOpenChange={() => {}} />
         </MemoryRouter>,
@@ -203,7 +198,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       });
 
       render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <CommandPalette open={true} onOpenChange={() => {}} />
         </MemoryRouter>,
       );
@@ -227,7 +222,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       });
 
       render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <ResizableSidebar />
         </MemoryRouter>,
       );
@@ -261,7 +256,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       });
 
       const { unmount } = render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <ResizableSidebar />
         </MemoryRouter>,
       );
@@ -309,7 +304,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       });
 
       render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <ResizableSidebar />
         </MemoryRouter>,
       );
@@ -339,7 +334,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       });
 
       render(
-        <MemoryRouter initialEntries={['/rbac']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/rbac']}>
           <Routes>
             <Route
               path="/rbac"
@@ -564,7 +559,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
 
       const queryClient = new QueryClient();
       render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <TopNavbar queryClient={queryClient} onOpenCommandPalette={() => {}} />
         </MemoryRouter>,
       );
@@ -641,7 +636,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <ProfilePage />
           </MemoryRouter>
         </QueryProvider>,
@@ -718,7 +713,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <ProfilePage />
           </MemoryRouter>
         </QueryProvider>,
@@ -726,16 +721,16 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
 
       await screen.findByText('Nguyễn Văn Anh');
       fireEvent.change(screen.getByTestId('profile-current-password'), { target: { value: 'current-pass' } });
-      fireEvent.change(screen.getByTestId('profile-new-password'), { target: { value: 'new-pass-123' } });
-      fireEvent.change(screen.getByTestId('profile-confirm-password'), { target: { value: 'new-pass-123' } });
+      fireEvent.change(screen.getByTestId('profile-new-password'), { target: { value: 'cobalt hills at midday' } });
+      fireEvent.change(screen.getByTestId('profile-confirm-password'), { target: { value: 'cobalt hills at midday' } });
       fireEvent.click(screen.getByTestId('change-password-submit'));
 
       await waitFor(() => {
         expect(patchSpy).toHaveBeenCalledWith('/api/v1/profile/password', {
           currentPassword: 'current-pass',
-          newPassword: 'new-pass-123',
-          confirmPassword: 'new-pass-123',
-        });
+          newPassword: 'cobalt hills at midday',
+          confirmPassword: 'cobalt hills at midday',
+        }, { sessionLockHeld: true });
       });
     });
   });
@@ -828,7 +823,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       const onOpenCmd = vi.fn();
 
       render(
-        <MemoryRouter initialEntries={['/dashboard']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/dashboard']}>
           <ResizableSidebar />
           <TabletIconRail onOpenDrawer={onOpenDrawer} />
           <MobileSidebarNav onClose={onCloseMobile} onOpenCommandPalette={onOpenCmd} />
@@ -873,7 +868,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       const onOpenChange = vi.fn();
       render(
         <QueryProvider>
-          <MemoryRouter initialEntries={['/dashboard']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/dashboard']}>
             <Routes>
               <Route path="/dashboard" element={<div>DASHBOARD</div>} />
               <Route path="/pos" element={<div>POS SCREEN</div>} />
@@ -903,7 +898,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
     it('covers RbacRouteGuard unauthenticated redirects, requireSuperAdmin checks, and allowed rendering', () => {
       const renderGuard = (initialPath: string, props: { module?: 'pos' | 'rbac'; requireSuperAdmin?: boolean }) =>
         render(
-          <MemoryRouter initialEntries={[initialPath]} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={[initialPath]}>
             <Routes>
               <Route path="/login" element={<div data-testid="login-redirected">LOGIN</div>} />
               <Route

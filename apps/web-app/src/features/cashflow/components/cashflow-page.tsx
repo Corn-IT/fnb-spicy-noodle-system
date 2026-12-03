@@ -206,7 +206,9 @@ export function CashflowPage() {
           { header: 'Chuyển khoản', key: 'totalTransferSales', width: 14 },
           { header: 'Chi két', key: 'totalCashImports', width: 14 },
           { header: 'Lý thuyết', key: 'expectedCashInDrawer', width: 15 },
-          { header: 'Thực đếm', key: 'actualCountedCash', width: 15 },
+          { header: 'Thực đếm lúc chốt', key: 'originalCountedCash', width: 20 },
+          { header: 'Điều chỉnh', key: 'cashAdjustmentAmount', width: 15 },
+          { header: 'Sau điều chỉnh', key: 'actualCountedCash', width: 18 },
           { header: 'Chênh lệch', key: 'discrepancyAmount', width: 14 },
           {
             header: 'Trạng thái',
@@ -307,13 +309,26 @@ export function CashflowPage() {
       },
       {
         accessorKey: 'actualCountedCash',
-        header: 'Thực đếm',
-        size: 112,
-        cell: ({ row }) => (
-          <span className="font-bold text-price tabular-nums whitespace-nowrap">
-            {row.original.actualCountedCash.toLocaleString('vi-VN')} đ
-          </span>
-        ),
+        header: 'Sau điều chỉnh',
+        size: 165,
+        cell: ({ row }) => {
+          const { actualCountedCash, originalCountedCash, cashAdjustmentAmount } = row.original;
+          return (
+            <div className="tabular-nums">
+              <span className="block whitespace-nowrap font-bold text-price">
+                {actualCountedCash.toLocaleString('vi-VN')} đ
+              </span>
+              {originalCountedCash != null && cashAdjustmentAmount != null ? (
+                <div className="text-xs text-muted-foreground">
+                  <div>Thực đếm lúc chốt {originalCountedCash.toLocaleString('vi-VN')} đ</div>
+                  <div>Điều chỉnh {cashAdjustmentAmount.toLocaleString('vi-VN', { signDisplay: 'exceptZero' })} đ</div>
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">Thiếu bảng mệnh giá gốc</span>
+              )}
+            </div>
+          );
+        },
       },
       {
         accessorKey: 'discrepancyAmount',

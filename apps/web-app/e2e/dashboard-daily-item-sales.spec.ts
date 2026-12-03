@@ -280,9 +280,6 @@ test.describe('Dashboard Daily Sold Items Statistics', () => {
         dashboard: { view: true, viewProfit: false, export: false },
       },
     };
-    await page.addInitScript((user) => {
-      window.localStorage.setItem('fnb-auth', JSON.stringify({ state: { user }, version: 0 }));
-    }, cashierUser);
     await page.route('**/api/v1/auth/*', (route) =>
       route.fulfill({
         status: 200,

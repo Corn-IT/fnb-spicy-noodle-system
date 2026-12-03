@@ -72,7 +72,7 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 1. **Browser Kiosk (`BROWSER`):** `#thermal-print-container` + `@page { size: 80mm auto; margin: 0; }` + `break-after: page` + Chrome/Edge `--kiosk-printing`.
 2. **Android POS USB (`RAWBT`):** Cho máy `iMin D3-505` (Android 11) cắm cáp USB tới máy in nhiệt `iPOS.vn iTP6` (80mm / 576 dots) qua RawBT Print Service, gửi byte ESC/POS trực tiếp.
 3. **LAN ESC/POS (`LAN_ESCPOS`):** Gửi payload ESC/POS qua `POST /api/v1/pos/print/lan-escpos` tới IP máy in cổng TCP `:9100`.
-- Hỗ trợ xung lệnh mở két tiền `RJ11 24V` (`ESC p`, `0x1b 0x70`) qua RawBT / LAN ESC/POS: UI `/pos/touch/printer` và tab Phần cứng trong `/settings` yêu cầu `pos:openCashDrawer || settings:update || isSuperAdmin`; tự động bung két sau thanh toán tiền mặt không in bill chỉ cần quyền thanh toán (`pos:checkout`); API `POST /api/v1/pos/print/lan-escpos` chặn byte `ESC p` nếu thiếu `pos:openCashDrawer || pos:checkout || settings:update || isSuperAdmin`.
+- Lệnh mở két tách khỏi dữ liệu in, kể cả khi in lại hóa đơn tiền mặt. Mở thủ công qua `POST /api/v1/pos/print/cash-drawer` yêu cầu `pos:openCashDrawer || settings:update || isSuperAdmin`. Mở theo thanh toán qua `POST /api/v1/pos/orders/:id/cash-drawer` dùng quyền `pos:checkout` và quyền một lần trong hai phút, gắn với hóa đơn có tiền mặt và phiên đã trả tiền. Với tách đơn, dùng ID hóa đơn vừa thanh toán. Máy chủ chọn đích két LAN, ghi nhận lượt sử dụng trước khi gửi lệnh và ghi audit kết quả. Khi gửi lỗi hoặc chưa rõ thiết bị đã nhận lệnh, yêu cầu lặp không tự mở lại. RawBT trực tiếp cần ranh giới quản trị thiết bị Android.
 
 ### 5 Mẫu Phiếu Chuẩn (Cấu hình động qua `storeSettings.printTemplates`, cỡ chữ `6pt–16pt` bước `0.5pt`):
 1. `kitchen` — Phiếu tách bếp cắt rời từng trạm (`BEP_NAU`, `BEP_CHIEN`, `PHA_CHE`, `BEP_*`, nhãn `GỌI THÊM - LƯỢT N`, nhãn `[MANG VỀ]`).
@@ -89,6 +89,7 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 
 - Theme, display scale (80–150%, gồm điện thoại và Touch POS), thứ tự menu/nhóm luôn lấy từ Store Settings; không dùng override cá nhân cũ. Giữ dữ liệu `ui_preferences` và hành vi logout.
 - QR khách dùng `qr.theme`; `system` theo OS và cập nhật khi OS đổi. Không có nút theme riêng.
+- Giỏ QR lưu món, số lượng và tuỳ chọn theo mã QR tối đa bốn giờ kể từ lần sửa các mục trong giỏ. Ghi chú món và ghi chú đơn chỉ giữ ở trang đang mở tới khi gửi. Khi nạp ứng dụng, dọn bản nháp quá hạn và bỏ ghi chú khỏi dữ liệu cũ.
 - Settings và danh mục thông báo authenticated refresh khi socket connect/reconnect, trở lại foreground/online và mỗi 60 giây foreground; giữ cache khi offline. Giữ draft quản trị và phiên bản `expectedUpdatedAt` của draft cho 409.
 - Chỉ Super Admin chỉnh/khôi phục phần cứng tại Settings và Touch Printer; tài khoản khác in bằng cấu hình có sẵn, quyền mở két giữ nguyên. Cấu hình local theo origin/browser profile, đồng bộ tab, giữ khi đổi tài khoản/logout; đây là UI permission, không chống DevTools.
 - Nội dung/cấu hình giọng nói chung ở Settings; bật/tắt loa cá nhân ở profile và toolbar.

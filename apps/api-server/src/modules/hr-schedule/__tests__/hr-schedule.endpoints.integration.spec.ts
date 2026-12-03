@@ -1,7 +1,7 @@
 import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { UserPermissionsSchema } from '@fnb/shared';
+import { UserPermissionsSchema, type AuthPrincipal } from '@fnb/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/guards/rbac.guard';
@@ -14,12 +14,16 @@ import { SchedulesService } from '../schedules.service';
 describe('HR and schedule HTTP endpoints', () => {
   const permissions = UserPermissionsSchema.parse({
     employees: { view: true, create: true, update: true, delete: true },
-    schedules: { view: true, update: true },
+    schedules: { view: true, create: false, update: true, delete: false },
   });
   const limitedPermissions = UserPermissionsSchema.parse({});
+  const employeeReadPermissions = UserPermissionsSchema.parse({ employees: { view: true } });
+  const employeeExportPermissions = UserPermissionsSchema.parse({ employees: { view: true, export: true } });
+  const exportOnlyPermissions = UserPermissionsSchema.parse({ employees: { export: true } });
+  const testUsers: Record<string, number> = { superadmin: 1, manager: 4, limited: 5, viewer: 6, exporter: 7, 'export-only': 8 };
   const verifyAsync = vi.fn(async (token: string) => {
     if (token === 'invalid') throw new Error('invalid signature');
-    return { sub: token === 'superadmin' ? 1 : token === 'limited' ? 5 : 4, tokenType: 'access' };
+    return { sub: testUsers[token] ?? 4, tokenType: 'access' };
   });
   const prisma = {
     user: {
@@ -28,22 +32,24 @@ describe('HR and schedule HTTP endpoints', () => {
         employeeId: where.id + 10,
         username: where.id === 1 ? 'superadmin' : where.id === 5 ? 'limited' : 'manager',
         isSuperAdmin: where.id === 1,
-        permissions: where.id === 5 ? limitedPermissions : permissions,
+        permissions: ({ 5: limitedPermissions, 6: employeeReadPermissions, 7: employeeExportPermissions, 8: exportOnlyPermissions } as Record<number, typeof permissions>)[where.id] ?? permissions,
         isActive: true,
       })),
     },
   };
   const hrScheduleService = {
     listEmployees: vi.fn(async (query: unknown) => ({ page: 1, limit: 20, total: 0, items: [], query })),
-    getEmployee: vi.fn(async (id: number) => ({ id, fullName: 'Nguyễn Văn Anh' })),
+    getEmployee: vi.fn(async (id: number) => ({ id, fullName: 'Nguyễn Văn Anh', citizenId: 'fixture-id' })),
+    getEmployeeSummary: vi.fn(async (id: number) => ({ id, fullName: 'Nguyễn Văn Anh', birthYear: 1991 })),
+    exportEmployees: vi.fn(async (query: unknown) => ({ page: 1, limit: 20, total: 0, items: [], query })),
     createEmployee: vi.fn(async (body: unknown, actor: unknown) => ({ body, actor })),
     updateEmployee: vi.fn(async (id: number, body: unknown) => ({ id, body })),
     softDeleteEmployee: vi.fn(async (id: number) => ({ id, isDeleted: true })),
     permanentDeleteEmployee: vi.fn(async (id: number) => ({ id, deleted: true })),
     setEmployeeActiveStatus: vi.fn(async (id: number, isActive: boolean) => ({ id, isDeleted: !isActive, isActive })),
     getScheduleWeek: vi.fn(async (weekStartDate: string) => ({ weekStartDate, cells: [], availableEmployees: [] })),
-    bulkSaveSchedule: vi.fn(async (body: unknown, userId: number) => ({ body, userId })),
-    copyPreviousWeek: vi.fn(async (body: unknown, userId: number) => ({ body, userId })),
+    bulkSaveSchedule: vi.fn(async (body: unknown, actor: AuthPrincipal) => ({ body, userId: actor.id })),
+    copyPreviousWeek: vi.fn(async (body: unknown, actor: AuthPrincipal) => ({ body, userId: actor.id })),
   };
 
   let app: INestApplication;
@@ -79,6 +85,24 @@ describe('HR and schedule HTTP endpoints', () => {
 
     expect(unauthenticated.status).toBe(401);
     expect(forbidden.status).toBe(403);
+  });
+
+  it('checks view and export independently and limits read-only profiles to the summary', async () => {
+    const get = (path: string, token: string) => fetch(`${baseUrl}/api/v1/employees${path}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const viewer = await get('/12', 'viewer');
+    expect(viewer.status).toBe(200);
+    expect(await viewer.json()).toEqual({ id: 12, fullName: 'Nguyễn Văn Anh', birthYear: 1991 });
+    expect(hrScheduleService.getEmployeeSummary).toHaveBeenCalledWith(12);
+    expect((await get('/export', 'viewer')).status).toBe(403);
+    expect((await get('/export', 'export-only')).status).toBe(403);
+
+    const exported = await get('/export?includeDeleted=false&page=2', 'exporter');
+    expect(exported.status).toBe(200);
+    expect(hrScheduleService.exportEmployees).toHaveBeenCalledWith(expect.objectContaining({ page: 2, includeDeleted: false }));
+    const full = await get('/12', 'manager');
+    expect((await full.json()).citizenId).toBe('fixture-id');
   });
 
   it('serves employee reads and forwards validated filters', async () => {
@@ -172,12 +196,39 @@ describe('HR and schedule HTTP endpoints', () => {
     expect(save.status).toBe(200);
     expect(hrScheduleService.bulkSaveSchedule).toHaveBeenCalledWith(
       expect.objectContaining({ weekStartDate: '2026-11-02', cells }),
-      4,
+      expect.objectContaining({ id: 4, permissions }),
     );
     expect(copy.status).toBe(201);
     expect(hrScheduleService.copyPreviousWeek).toHaveBeenCalledWith(
       { sourceWeekStartDate: '2026-10-26', targetWeekStartDate: '2026-11-02' },
-      4,
+      expect.objectContaining({ id: 4, permissions }),
     );
+  });
+
+  it('returns 403 from the schedule service when an update-only manager removes an assignment', async () => {
+    const tx = {
+      $queryRaw: vi.fn(),
+      workSchedule: {
+        findMany: vi.fn().mockResolvedValue([{ id: 5, dayOfWeek: 0, timeSlot: 'Full-time', employeeIds: [12] }]),
+        upsert: vi.fn(),
+        deleteMany: vi.fn(),
+      },
+    };
+    const service = new SchedulesService({ $transaction: (run: (client: typeof tx) => unknown) => run(tx) } as never);
+    hrScheduleService.bulkSaveSchedule.mockImplementationOnce(async (body, actor) => {
+      const result = await service.bulkSaveSchedule(body as Parameters<SchedulesService['bulkSaveSchedule']>[0], actor);
+      return { body: result, userId: actor.id };
+    });
+    const response = await fetch(`${baseUrl}/api/v1/schedules/bulk-save`, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer manager', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        weekStartDate: '2026-11-02',
+        cells: Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, timeSlot: 'Full-time', employeeIds: [] })),
+      }),
+    });
+    expect(response.status).toBe(403);
+    expect(tx.workSchedule.upsert).not.toHaveBeenCalled();
+    expect(tx.workSchedule.deleteMany).not.toHaveBeenCalled();
   });
 });

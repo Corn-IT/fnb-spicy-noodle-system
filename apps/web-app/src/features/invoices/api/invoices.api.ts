@@ -13,7 +13,7 @@ import {
   type DiscountSnapshot,
 } from '@fnb/shared';
 
-import { apiClient } from '@/lib/api-client';
+import { ApiClientError, apiClient } from '@/lib/api-client';
 
 export interface InvoiceListItem {
   orderId: number;
@@ -154,6 +154,11 @@ export function useReviewInvoicePaymentEditMutation() {
         `/api/v1/invoices/${orderId}/payment-method/review`,
         body,
       ),
+    onError: (error) => {
+      if (error instanceof ApiClientError && error.statusCode === 409) {
+        return queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      }
+    },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       void queryClient.invalidateQueries({

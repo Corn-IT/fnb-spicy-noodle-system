@@ -50,6 +50,7 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
       : null;
   const resolvedTitle = tpl.title.trim() || PRINT_TEMPLATE_DEFAULTS.provisional.title;
   const resolvedFooterNote = tpl.footerNote.trim() || activeSettings.receipt.footerNote.trim();
+  const transferAmount = bill.vietQrAmount ?? bill.totalAmount;
 
   const transferMemo = React.useMemo(
     () =>
@@ -111,7 +112,7 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
     void generateVietQrDataUrl({
       bankCode: bill.paymentAccount.bankCode,
       accountNo: bill.paymentAccount.accountNo,
-      amount: bill.totalAmount,
+      amount: transferAmount,
       memo: transferMemo,
     })
       .then((res) => {
@@ -137,7 +138,7 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
     };
   }, [
     bill.paymentAccount,
-    bill.totalAmount,
+    transferAmount,
     transferMemo,
     notifyReadyOnce,
   ]);
@@ -341,6 +342,12 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
             {bill.totalAmount.toLocaleString('vi-VN')} đ
           </span>
         </div>
+        {transferAmount < bill.totalAmount ? (
+          <div data-print-kind="pair" data-print-bold className="flex justify-between font-bold">
+            <span>Chuyển khoản qua VietQR:</span>
+            <span>{transferAmount.toLocaleString('vi-VN')} đ</span>
+          </div>
+        ) : null}
       </div>
 
       <div data-print-kind="divider" className="hidden" />

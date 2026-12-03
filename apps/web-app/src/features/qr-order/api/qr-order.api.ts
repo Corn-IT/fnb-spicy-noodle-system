@@ -4,6 +4,7 @@ import {
   CreateQrOrderSchema,
   PublicMenuResponseSchema,
   QrOrderResponseSchema,
+  QR_GUEST_SESSION_HEADER,
   type CreateQrOrderInput,
   type PublicMenuResponse,
   type QrOrderResponse,
@@ -39,8 +40,8 @@ export async function fetchPublicMenu(
       lat: coords?.lat,
       lng: coords?.lng,
       ...(activeOrderId ? { activeOrderId } : {}),
-      ...(activeOrderId && guestSessionToken ? { guestSessionToken } : {}),
     },
+    ...(activeOrderId && guestSessionToken ? { headers: { [QR_GUEST_SESSION_HEADER]: guestSessionToken } } : {}),
     skipAuthRefresh: true,
   });
   return PublicMenuResponseSchema.parse(raw);

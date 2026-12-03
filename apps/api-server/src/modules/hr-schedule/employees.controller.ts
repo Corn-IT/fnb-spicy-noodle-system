@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, Inject, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Inject, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   CreateEmployeeSchema,
   EmployeeFilterQuerySchema,
+  ErrorCodes,
   SetEmployeeActiveStatusSchema,
   UpdateEmployeeSchema,
   type AuthPrincipal,
@@ -30,10 +31,24 @@ export class EmployeesController {
     return this.employeesService.listEmployees(query);
   }
 
+  @Get('export')
+  @RequirePermission('employees', 'view')
+  exportRows(
+    @Query(new ZodValidationPipe(EmployeeFilterQuerySchema)) query: EmployeeFilterQuery,
+    @CurrentUser() user: AuthPrincipal,
+  ) {
+    if (!user.isSuperAdmin && !user.permissions.employees.export) {
+      throw new ForbiddenException({ code: ErrorCodes.RBAC_PERMISSION_DENIED, message: 'Bạn không có quyền xuất danh sách nhân sự' });
+    }
+    return this.employeesService.exportEmployees(query);
+  }
+
   @Get(':id')
   @RequirePermission('employees', 'view')
-  get(@Param('id', ParseIntPipe) id: number) {
-    return this.employeesService.getEmployee(id);
+  get(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthPrincipal) {
+    return user.isSuperAdmin || user.permissions.employees.update
+      ? this.employeesService.getEmployee(id)
+      : this.employeesService.getEmployeeSummary(id);
   }
 
   @Post()

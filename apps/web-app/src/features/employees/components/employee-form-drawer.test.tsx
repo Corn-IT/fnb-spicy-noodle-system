@@ -114,7 +114,7 @@ describe('EmployeeFormDrawer', () => {
     fireEvent.change(screen.getByTestId('emp-username'), { target: { value: 'nv_anh' } });
     fireEvent.change(screen.getByTestId('emp-password'), { target: { value: '123' } });
     fireEvent.click(screen.getByTestId('submit-employee-btn'));
-    expect(await screen.findByTestId('employee-form-error')).toHaveTextContent('Mật khẩu tài khoản phải có ít nhất 6 ký tự.');
+    expect(await screen.findByTestId('employee-form-error')).toHaveTextContent('Mật khẩu mới phải có từ 15 đến 128 ký tự');
     expect(createMutateAsyncMock).not.toHaveBeenCalled();
   });
 
@@ -233,7 +233,6 @@ describe('EmployeeFormDrawer', () => {
     render(
       <MemoryRouter
         initialEntries={['/employees']}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         <Routes>
           <Route

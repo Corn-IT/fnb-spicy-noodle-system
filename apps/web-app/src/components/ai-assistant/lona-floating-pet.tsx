@@ -54,7 +54,7 @@ export function computePetCornerCoordinates(
   const size = isDesktop ? PET_SIZE_DESKTOP : PET_SIZE_MOBILE;
   const sideInset = isDesktop ? 20 : 14;
   const topInset = isTouchRoute ? 58 : 72;
-  const bottomInset = isTouchRoute ? 86 : 20;
+  const bottomInset = isTouchRoute ? (viewport.height <= 640 ? 146 : 86) : 20;
 
   const isLeft = corner === 'top-left' || corner === 'bottom-left';
   const isTop = corner === 'top-left' || corner === 'top-right';
@@ -259,10 +259,14 @@ export function LonaFloatingPet() {
   }
 
   const anchored = computePetCornerCoordinates(petCorner, viewport, isTouchRoute);
-  const currentX = dragPos ? dragPos.x : anchored.x;
-  const currentY = dragPos ? dragPos.y : anchored.y;
   const isRightSideCorner = petCorner === 'bottom-right' || petCorner === 'top-right';
   const isTopSideCorner = petCorner === 'top-left' || petCorner === 'top-right';
+  const dockedStyle = {
+    left: isRightSideCorner ? undefined : anchored.x,
+    right: isRightSideCorner ? viewport.width - anchored.x - anchored.size : undefined,
+    top: isTopSideCorner ? anchored.y : undefined,
+    bottom: isTopSideCorner ? undefined : viewport.height - anchored.y - anchored.size,
+  };
 
   const currentSuggestion =
     suggestions.length > 0 ? suggestions[suggestionIndex % suggestions.length] : null;
@@ -433,16 +437,13 @@ export function LonaFloatingPet() {
         data-corner={petCorner}
         data-dragging={isDragging ? 'true' : 'false'}
         style={{
-          left: `${currentX}px`,
-          top: `${currentY}px`,
+          ...(dragPos ? { left: dragPos.x, top: dragPos.y } : dockedStyle),
           width: `${anchored.size}px`,
           height: `${anchored.size}px`,
         }}
         className={cn(
-          'fixed z-40 select-none',
-          isDragging
-            ? 'z-50 cursor-grabbing transition-none'
-            : 'transition-[left,top] duration-300 ease-out',
+          'pointer-events-none fixed z-40 select-none',
+          isDragging && 'z-50 cursor-grabbing',
         )}
       >
         {showBubble && currentSuggestion ? (
@@ -453,7 +454,7 @@ export function LonaFloatingPet() {
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             className={cn(
-              'absolute z-10 w-max min-w-[205px] max-w-[min(285px,calc(100vw-100px))] rounded-2xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md transition-all hover:border-primary/50 hover:bg-card',
+              'pointer-events-auto absolute z-10 w-max min-w-[205px] max-w-[min(285px,calc(100vw-100px))] rounded-2xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md transition-all hover:border-primary/50 hover:bg-card',
               isRightSideCorner ? 'right-[calc(100%+12px)]' : 'left-[calc(100%+12px)]',
               isTopSideCorner ? 'top-0' : 'bottom-1',
             )}
@@ -510,7 +511,7 @@ export function LonaFloatingPet() {
           }}
           onMouseLeave={() => setIsHovered(false)}
           className={cn(
-            'group relative flex h-full w-full touch-none items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70',
+            'pointer-events-auto group relative flex h-full w-full touch-none items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70',
             isDragging ? 'cursor-grabbing' : 'cursor-grab hover:scale-105',
             isOverDismiss && 'scale-90 opacity-80',
           )}

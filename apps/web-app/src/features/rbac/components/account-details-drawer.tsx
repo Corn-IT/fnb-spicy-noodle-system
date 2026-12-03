@@ -1,3 +1,4 @@
+import { MIN_NEW_PASSWORD_LENGTH, NewPasswordSchema } from '@fnb/shared';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
 import * as React from 'react';
 
@@ -30,6 +31,24 @@ export interface AccountDetailsDrawerProps {
   user: UserRecord | null;
 }
 
+function AdminTotpInput({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-xs font-semibold">{label}</label>
+      <Input
+        id={id}
+        value={value}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxLength={6}
+        placeholder="Mã 6 chữ số chưa dùng"
+        onChange={(event) => onChange(event.target.value.replace(/\D/g, '').slice(0, 6))}
+      />
+    </div>
+  );
+}
+
 export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetailsDrawerProps) {
   const { notify, resolveErrorMessage } = useAppMessages();
   const currentUser = useAuthStore((s) => s.user);
@@ -52,8 +71,12 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
 
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
+  const [accountTotp, setAccountTotp] = React.useState('');
+  const [resetTotp, setResetTotp] = React.useState('');
 
   React.useEffect(() => {
+    setAccountTotp('');
+    setResetTotp('');
     if (open && user) {
       setEmployeeId(String(user.employee.id));
       setUsername(user.username);
@@ -115,6 +138,10 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
       setFormError('Nhãn vai trò tối đa 64 ký tự.');
       return;
     }
+    if ((employeeChanged || usernameChanged) && accountTotp && accountTotp.length !== 6) {
+      setFormError('Mã xác thực phải có 6 chữ số.');
+      return;
+    }
 
     try {
       await updateAccountMutation.mutateAsync({
@@ -122,6 +149,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
         ...(usernameChanged ? { username: trimmedUsername } : {}),
         ...(roleLabelChanged ? { roleLabel: normalizedRoleLabel } : {}),
         ...(activeChanged ? { isActive } : {}),
+        ...((employeeChanged || usernameChanged) && accountTotp ? { totpCode: accountTotp } : {}),
       });
       notify('rbac.account.updateSuccess', {
         variant: 'success',
@@ -140,29 +168,42 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
         variant: 'destructive',
         vars: { reason },
       });
+    } finally {
+      setAccountTotp('');
+      updateAccountMutation.reset();
     }
   };
 
   const handleResetPassword = async () => {
     if (!canEdit) return;
-    if (newPassword.trim().length < 6) {
-      notify('rbac.password.tooShort', { variant: 'destructive' });
+    const parsedPassword = NewPasswordSchema.safeParse(newPassword);
+    if (!parsedPassword.success) {
+      notify('rbac.password.tooShort', {
+        variant: 'destructive',
+        vars: { reason: parsedPassword.error.issues[0]!.message },
+      });
       return;
     }
-    if (newPassword !== confirmPassword) {
+    if (newPassword.normalize('NFC') !== confirmPassword.normalize('NFC')) {
       notify('rbac.password.mismatch', { variant: 'destructive' });
       return;
     }
     try {
-      await resetPasswordMutation.mutateAsync({ newPassword });
+      await resetPasswordMutation.mutateAsync({ newPassword, ...(resetTotp ? { totpCode: resetTotp } : {}) });
       setNewPassword('');
       setConfirmPassword('');
       notify('rbac.password.resetSuccess', {
         variant: 'success',
         vars: { username: user.username },
       });
-    } catch {
-      notify('rbac.password.resetError', { variant: 'destructive' });
+    } catch (error) {
+      notify('rbac.password.resetError', {
+        variant: 'destructive',
+        vars: { reason: error instanceof Error ? error.message : '' },
+      });
+    } finally {
+      setResetTotp('');
+      resetPasswordMutation.reset();
     }
   };
 
@@ -252,6 +293,10 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
               </p>
             ) : null}
           </div>
+
+          {!isDisabled && (employeeChanged || usernameChanged) ? (
+            <AdminTotpInput id="admin-account-totp" label="Mã xác thực của Super Admin để lưu thông tin" value={accountTotp} onChange={setAccountTotp} />
+          ) : null}
 
           <div className="space-y-1.5">
             <label htmlFor="account-role-label-input" className="text-xs font-semibold">
@@ -366,7 +411,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
                   autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mật khẩu mới (≥6 ký tự)"
+                  placeholder={`Mật khẩu mới (≥${MIN_NEW_PASSWORD_LENGTH} ký tự)`}
                   data-testid="reset-password-input"
                   toggleTestId="toggle-reset-password"
                   className="h-9 text-xs"
@@ -382,6 +427,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
                   className="h-9 text-xs"
                 />
               </div>
+              <AdminTotpInput id="admin-password-reset-totp" label="Mã xác thực của Super Admin để đặt lại mật khẩu" value={resetTotp} onChange={setResetTotp} />
               <div className="flex justify-end">
                 <Button
                   type="submit"

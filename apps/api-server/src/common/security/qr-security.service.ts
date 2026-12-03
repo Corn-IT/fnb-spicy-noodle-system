@@ -11,6 +11,7 @@ import {
 } from '@fnb/shared';
 import { AuditLogService } from '../audit/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { normalizeIpAddress } from './client-info.util';
 import { isTakeawayQrToken } from './takeaway-qr.util';
 
 const SYSTEM_CONFIG_CATEGORY = 'SYSTEM_CONFIG';
@@ -411,11 +412,10 @@ export function normalizeClientIp(rawIp: string | undefined | null): string {
   if (!rawIp || typeof rawIp !== 'string') return 'unknown';
   const trimmed = rawIp.trim();
   if (!trimmed) return 'unknown';
-  if (trimmed === '::1' || trimmed === '0:0:0:0:0:0:0:1') return '127.0.0.1';
-  if (trimmed.toLowerCase().startsWith('::ffff:')) {
-    return trimmed.slice(7);
-  }
-  return trimmed;
+  if (/^\d{1,3}(?:\.\d{1,3}){2}\.$/.test(trimmed)) return trimmed;
+  if (trimmed.endsWith('/24') && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(trimmed.slice(0, -3))
+    && normalizeIpAddress(trimmed.slice(0, -3)) !== 'unknown') return trimmed;
+  return normalizeIpAddress(trimmed);
 }
 
 export function isWifiIpAllowed(

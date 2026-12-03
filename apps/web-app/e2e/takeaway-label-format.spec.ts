@@ -348,9 +348,6 @@ test.describe('Takeaway Label Format (NUMBER vs LETTER custom cycle)', () => {
         settings: { view: false, update: false },
       },
     };
-    await page.addInitScript((user) => {
-      window.localStorage.setItem('fnb-auth', JSON.stringify({ state: { user }, version: 0 }));
-    }, nonSettingsUser);
     await page.route('**/api/v1/auth/*', (route) =>
       route.fulfill({
         status: 200,

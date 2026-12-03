@@ -2,6 +2,7 @@ import {
   ActiveSessionConflictDetailsSchema,
   type ActiveSessionConflictDetails,
   ErrorCodes,
+  type LoginRequest,
   LoginRequestSchema,
   resolveHttpErrorDefinition,
   StoreAssetKind,
@@ -58,11 +59,12 @@ export function LoginPage() {
 
   const [username, setUsername] = React.useState('');
   const [password, setPassword] = React.useState('');
+  const [totpCode, setTotpCode] = React.useState('');
+  const [showTotp, setShowTotp] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
   const [pendingConflict, setPendingConflict] = React.useState<{
     details: ActiveSessionConflictDetails;
-    username: string;
-    password: string;
+    credentials: LoginRequest;
   } | null>(null);
   const currentUser = useAuthStore((state) => state.user);
   const currentAccessToken = useAuthStore((state) => state.accessToken);
@@ -93,6 +95,7 @@ export function LoginPage() {
     return typeof pathname === 'string' &&
       pathname.startsWith('/') &&
       !pathname.startsWith('//') &&
+      !pathname.includes('\\') &&
       pathname !== '/login'
       ? `${pathname}${typeof search === 'string' ? search : ''}${typeof hash === 'string' ? hash : ''}`
       : null;
@@ -110,12 +113,13 @@ export function LoginPage() {
     }
   }, [currentUser, currentAccessToken, activeAuthNotice, navigate, resolveDestination]);
 
-  const executeLogin = async (payload: { username: string; password: string; force?: boolean }) => {
+  const executeLogin = async (payload: LoginRequest) => {
     setFormError(null);
     try {
       await loginMutation.mutateAsync(payload);
       setPendingConflict(null);
       setPassword('');
+      setTotpCode('');
       notify('profile.loginSuccess', {
         variant: 'success',
         vars: { username: payload.username },
@@ -126,12 +130,16 @@ export function LoginPage() {
         const parsedDetails = ActiveSessionConflictDetailsSchema.safeParse(err.details);
         setPendingConflict({
           details: parsedDetails.success ? parsedDetails.data : { username: payload.username },
-          username: payload.username,
-          password: payload.password,
+          credentials: payload,
         });
         return;
       }
 
+      if (err instanceof ApiClientError &&
+          (err.code === ErrorCodes.AUTH_MFA_REQUIRED || err.code === ErrorCodes.AUTH_MFA_INVALID)) {
+        setShowTotp(true);
+        setTotpCode('');
+      }
       setPendingConflict(null);
       setFormError(
         err instanceof Error
@@ -145,7 +153,7 @@ export function LoginPage() {
     event.preventDefault();
     setFormError(null);
 
-    const parsed = LoginRequestSchema.safeParse({ username, password });
+    const parsed = LoginRequestSchema.safeParse({ username, password, ...(totpCode ? { totpCode } : {}) });
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
       setFormError(
@@ -277,7 +285,11 @@ export function LoginPage() {
                 autoComplete="username"
                 placeholder="VD: superadmin, admin, thungan..."
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  setTotpCode('');
+                  setShowTotp(false);
+                }}
                 className="pl-9 h-11 lg:h-9"
               />
             </div>
@@ -301,6 +313,23 @@ export function LoginPage() {
               toggleTestId="toggle-login-password"
             />
           </div>
+
+          {showTotp ? (
+            <div className="space-y-1.5">
+              <label htmlFor="login-totp" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Mã xác thực 6 chữ số
+              </label>
+              <Input
+                id="login-totp"
+                name="totpCode"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                className="h-11 lg:h-9"
+                value={totpCode}
+                onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </div>
+          ) : null}
 
           {formError ? (
             <div
@@ -378,8 +407,7 @@ export function LoginPage() {
               onClick={() => {
                 if (!pendingConflict) return;
                 void executeLogin({
-                  username: pendingConflict.username,
-                  password: pendingConflict.password,
+                  ...pendingConflict.credentials,
                   force: true,
                 });
               }}

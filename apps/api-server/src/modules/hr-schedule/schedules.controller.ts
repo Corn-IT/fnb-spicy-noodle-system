@@ -36,7 +36,7 @@ export class SchedulesController {
     @Body(new ZodValidationPipe(BulkSaveScheduleRequestSchema)) body: BulkSaveScheduleRequest,
     @CurrentUser() user: AuthPrincipal,
   ) {
-    return this.schedulesService.bulkSaveSchedule(body, user.id);
+    return this.schedulesService.bulkSaveSchedule(body, user);
   }
 
   @Post('copy-previous-week')
@@ -48,6 +48,6 @@ export class SchedulesController {
     @Body(new ZodValidationPipe(CopyPreviousWeekRequestSchema)) body: CopyPreviousWeekRequest,
     @CurrentUser() user: AuthPrincipal,
   ) {
-    return this.schedulesService.copyPreviousWeek(body, user.id);
+    return this.schedulesService.copyPreviousWeek(body, user);
   }
 }

@@ -27,16 +27,16 @@ const allowedSubstitutesMigration = readFileSync(
 );
 
 describe('Prisma schema and initial migration', () => {
-  it('should define all twenty physical models including POS drafts and takeaway sequences', () => {
+  it('should define all physical models including split payment quotes', () => {
     const tableNames = [
       'master_data', 'employees', 'users', 'dining_tables', 'products', 'combo_items',
-      'modifier_groups', 'modifiers', 'payment_accounts', 'orders', 'pos_drafts', 'takeaway_sequences', 'discounts', 'discount_targets',
+      'modifier_groups', 'modifiers', 'payment_accounts', 'orders', 'cash_drawer_grants', 'split_payment_quotes', 'pos_drafts', 'takeaway_sequences', 'discounts', 'discount_targets',
       'order_items', 'inventory_imports', 'cash_drawer_settlements', 'work_schedules', 'audit_logs',
       'push_subscriptions',
     ];
 
     expect([...schema.matchAll(/@@map\("([a-z_]+)"\)/g)].map((match) => match[1])).toEqual(tableNames);
-    expect([...schema.matchAll(/^model\s+/gm)]).toHaveLength(20);
+    expect([...schema.matchAll(/^model\s+/gm)]).toHaveLength(tableNames.length);
     expect(posDraftsMigration).toContain('CREATE TABLE "pos_drafts"');
     expect(posDraftsMigration).toContain('CREATE TABLE "takeaway_sequences"');
     expect(takeawayFormatMigration).toContain('chk_order_takeaway_label_format');

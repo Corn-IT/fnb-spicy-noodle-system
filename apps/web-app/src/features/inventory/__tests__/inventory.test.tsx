@@ -18,11 +18,6 @@ import { apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const managerUser = {
   id: 1,
   employeeId: 1,
@@ -49,7 +44,7 @@ function renderInventory() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter future={routerFutureFlags}>
+      <MemoryRouter>
         <InventoryPage />
       </MemoryRouter>
     </QueryProvider>,

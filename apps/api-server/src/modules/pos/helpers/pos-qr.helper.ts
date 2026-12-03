@@ -1,3 +1,4 @@
+import { mayAccessOrderFromTableQr } from '../../../common/security/table-qr-session.util';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
@@ -35,24 +36,6 @@ import {
   type OrderRow,
   type PosRuntimeDeps,
 } from './pos-shared.helper';
-
-export function isQrOrderAccessibleFromTable(
-  order: { id: number; tableId: number | null; tableTransferLogs?: unknown },
-  qrTable: { id: number; name: string; activeOrderId: number | null },
-): boolean {
-  if (order.id === qrTable.activeOrderId || order.tableId === qrTable.id) {
-    return true;
-  }
-  if (!Array.isArray(order.tableTransferLogs)) {
-    return false;
-  }
-  return order.tableTransferLogs.some(
-    (entry) =>
-      typeof entry === 'object'
-      && entry !== null
-      && (entry as { fromTable?: unknown }).fromTable === qrTable.name,
-  );
-}
 
 export async function createTakeawayQrOrderTx(
   tx: Prisma.TransactionClient,
@@ -169,7 +152,7 @@ export async function createTakeawayQrOrderTx(
   };
 }
 
-export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrOrderInput): Promise<QrOrderResponse> {
+export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrOrderInput, attempt = 0): Promise<QrOrderResponse> {
   const parsed = parseRequest(CreateQrOrderSchema, input);
   const normalizedQrToken = normalizeQrToken(parsed.qrToken);
   let result: { kind: 'new' | 'addon'; response: ReturnType<typeof QrOrderResponseSchema.parse>; payload: unknown };
@@ -191,15 +174,23 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
           select: { id: true, mergedIntoOrderId: true },
         });
         if (!sourceBeforeLock) throw new NotFoundException({ message: 'Không tìm thấy phiên đơn hàng QR' });
-        const lockIds = [existingOrderId, sourceBeforeLock.mergedIntoOrderId].filter((id): id is number => id !== null);
+        const lockIds = [existingOrderId, sourceBeforeLock.mergedIntoOrderId].filter((id): id is number => typeof id === 'number');
         await lockOrders(tx, lockIds);
+        await lockTables(tx, [qrTable.id]);
+        const currentTable = await tx.diningTable.findUnique({ where: { id: qrTable.id } });
+        if (!currentTable || currentTable.qrToken !== normalizedQrToken) {
+          throw new NotFoundException({ message: 'Mã QR bàn không còn hợp lệ' });
+        }
+        if (parsed.activeOrderId === undefined && currentTable.activeOrderId !== existingOrderId) {
+          throw posConflict('POS_CONCURRENT_MODIFICATION', 'Đơn trên bàn vừa thay đổi. Vui lòng tải lại thực đơn.');
+        }
 
         const source = await tx.order.findUnique({
           where: { id: existingOrderId },
           include: { table: { select: { id: true, name: true } } },
         }) as OrderRow | null;
         if (!source) throw new NotFoundException({ message: 'Không tìm thấy phiên đơn hàng QR' });
-        if (!isQrOrderAccessibleFromTable(source, qrTable)) {
+        if (!mayAccessOrderFromTableQr(source, currentTable)) {
           throw new ForbiddenException({ message: 'Phiên đơn hàng không thuộc bàn của mã QR này' });
         }
         if (source.status === 'MERGED' && typeof source.mergedIntoOrderId === 'number' && !lockIds.includes(source.mergedIntoOrderId)) {
@@ -211,6 +202,9 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
             where: { id: source.mergedIntoOrderId },
             include: { table: { select: { id: true, name: true } } },
           }) as OrderRow | null ?? source;
+          if (!mayAccessOrderFromTableQr(target, currentTable)) {
+            throw new ForbiddenException({ message: 'Phiên đơn hàng không thuộc bàn của mã QR này' });
+          }
           if (target.status === 'MERGED' && typeof target.mergedIntoOrderId === 'number') {
             throw new RetryQrOrderWithActiveSession(target.id);
           }
@@ -251,7 +245,9 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
 
       await lockTables(tx, [qrTable.id]);
       const table = await tx.diningTable.findUnique({ where: { id: qrTable.id } });
-      if (!table) throw new NotFoundException({ message: 'Không tìm thấy bàn' });
+      if (!table || table.qrToken !== normalizedQrToken) {
+        throw new NotFoundException({ message: 'Mã QR bàn không còn hợp lệ' });
+      }
       if (table.activeOrderId !== null) throw new RetryQrOrderWithActiveSession(table.activeOrderId);
       if (table.status !== 'AVAILABLE') throw posConflict('POS_TABLE_NOT_AVAILABLE', 'Bàn hiện không nhận đơn QR mới');
 
@@ -296,7 +292,8 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
     });
   } catch (error) {
     if (error instanceof RetryQrOrderWithActiveSession) {
-      return createQrOrderHelper(deps, { ...parsed, activeOrderId: error.activeOrderId });
+      if (attempt >= 31) throw posConflict('POS_CONCURRENT_MODIFICATION', 'Phiên đơn hàng vừa thay đổi. Vui lòng tải lại thực đơn.');
+      return createQrOrderHelper(deps, { ...parsed, activeOrderId: error.activeOrderId }, attempt + 1);
     }
     throw error;
   }

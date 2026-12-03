@@ -44,7 +44,7 @@ export class AuditLogController {
     this.assertModulePermission(module, user);
     return this.auditLogService.list(
       { ...query, module },
-      { includeClientInfo: user.isSuperAdmin },
+      this.listOptions(module, user),
     );
   }
 
@@ -54,7 +54,16 @@ export class AuditLogController {
     @CurrentUser() user: AuthPrincipal,
   ) {
     this.assertModulePermission(query.module, user);
-    return this.auditLogService.list(query, { includeClientInfo: user.isSuperAdmin });
+    return this.auditLogService.list(query, this.listOptions(query.module, user));
+  }
+
+  private listOptions(module: AuditModule, user: AuthPrincipal) {
+    return {
+      includeClientInfo: user.isSuperAdmin,
+      ...(module === 'EMPLOYEES' && !user.isSuperAdmin && !user.permissions.employees.update
+        ? { includeMetadata: false }
+        : {}),
+    };
   }
 
   private assertModulePermission(module: AuditModule, user: AuthPrincipal): void {

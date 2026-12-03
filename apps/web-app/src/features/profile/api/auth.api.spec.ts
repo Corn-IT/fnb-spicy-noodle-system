@@ -2,12 +2,13 @@ import { UserPermissionsSchema } from '@fnb/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loginWithCredentials } from './auth.api';
 import { apiClient } from '@/lib/api-client';
-import { useAuthStore } from '@/stores/auth.store';
+import { AUTH_SESSION_EVENT_KEY, useAuthStore } from '@/stores/auth.store';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
 describe('loginWithCredentials', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
     useAuthStore.getState().clearAuth();
     useUiPreferencesStore.setState({
       theme: 'light',
@@ -43,15 +44,14 @@ describe('loginWithCredentials', () => {
 
     expect(post).toHaveBeenCalledWith('/api/v1/auth/login', {
       username: 'cashier01', password: 'Password@123',
-    }, { skipAuthRefresh: true });
+    }, { skipAuthRefresh: true, sessionLockHeld: true });
     expect(result).not.toHaveProperty('refreshToken');
     expect(useAuthStore.getState()).toMatchObject({
       accessToken: 'access-token',
       user: { username: 'cashier01', fullName: 'Cashier One', avatarUrl: 'https://assets.example/avatar.png' },
     });
-    const storedAuth = JSON.parse(localStorage.getItem('fnb-auth') || '{}');
-    expect(storedAuth?.state?.accessToken).toBeUndefined();
-    expect(storedAuth?.state?.user?.username).toBe('cashier01');
+    expect(localStorage.getItem('fnb-auth')).toBeNull();
+    expect(localStorage.getItem(AUTH_SESSION_EVENT_KEY)).toMatch(/^active:[a-z0-9-]+$/);
     expect(useUiPreferencesStore.getState()).toMatchObject({ theme: 'dark', sidebarWidth: 280 });
     expect(useUiPreferencesStore.getState().columnWidths).toEqual({ orders: { name: 240 } });
   });
@@ -86,7 +86,7 @@ describe('loginWithCredentials', () => {
     expect(localStorage.getItem('fnb-pos-voice-alert')).toBe('true');
   });
 
-  it('should persist auth state across page reloads and clear it upon clearAuth', () => {
+  it('holds the authenticated identity in memory and clears it upon clearAuth', () => {
     useAuthStore.getState().setAuth({
       accessToken: 'sample-jwt',
       user: {
@@ -99,9 +99,9 @@ describe('loginWithCredentials', () => {
       },
     });
 
-    const storedAuth = JSON.parse(localStorage.getItem('fnb-auth') || '{}');
-    expect(storedAuth?.state?.accessToken).toBeUndefined();
-    expect(storedAuth?.state?.user?.username).toBe('admin');
+    expect(useAuthStore.getState().user?.username).toBe('admin');
+    expect(localStorage.getItem('fnb-auth')).toBeNull();
+    expect(sessionStorage.getItem('fnb-auth')).toBeNull();
 
     useAuthStore.getState().clearAuth();
     expect(useAuthStore.getState().accessToken).toBeNull();

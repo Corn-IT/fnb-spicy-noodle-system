@@ -114,21 +114,20 @@ class TestAiMultiPoolAndQuota(unittest.TestCase):
 
         with (
             mock.patch.object(prompt_builder, "call_internal_biz", return_value={"kpis": {}, "items": [], "liveTables": {"tables": []}}),
-            mock.patch.object(prompt_builder, "run_readonly_sql_json", return_value=[{"cnt": 5}]),
         ):
             self.assertTrue(prompt_builder.execute_ai_tool("get_store_overview", {"from_date": "2026-11-28", "to_date": "2026-11-28"}, self.cfg)["ok"])
             self.assertTrue(prompt_builder.execute_ai_tool("get_item_sales", {"from_date": "2026-11-28", "to_date": "2026-11-28"}, self.cfg)["ok"])
             self.assertTrue(prompt_builder.execute_ai_tool("get_cashflow_status", {"from_date": "2026-11-28", "to_date": "2026-11-28"}, self.cfg)["ok"])
             self.assertTrue(prompt_builder.execute_ai_tool("get_payroll_summary", {"from_date": "2026-11-28", "to_date": "2026-11-28"}, self.cfg)["ok"])
             self.assertTrue(prompt_builder.execute_ai_tool("get_work_schedule", {"week_start_date": "2026-11-23"}, self.cfg)["ok"])
-            self.assertTrue(prompt_builder.execute_ai_tool("run_readonly_sql", {"sql": "SELECT 1"}, self.cfg)["ok"])
+            self.assertFalse(prompt_builder.execute_ai_tool("run_readonly_sql", {"sql": "SELECT 1"}, self.cfg)["ok"])
             self.assertTrue(prompt_builder.execute_ai_tool("search_system_docs", {"query": "RawBT", "topic": "printer"}, self.cfg)["ok"])
             self.assertFalse(prompt_builder.execute_ai_tool("unknown_tool", {}, self.cfg)["ok"])
 
         round1 = {
             "_model_used": "gemini-3.5-flash-lite",
             "usageMetadata": {"promptTokenCount": 40, "candidatesTokenCount": 15, "totalTokenCount": 55},
-            "candidates": [{"content": {"parts": [{"functionCall": {"name": "run_readonly_sql", "args": {"sql": "SELECT count(*) FROM orders"}}}]}}],
+            "candidates": [{"content": {"parts": [{"functionCall": {"name": "get_store_overview", "args": {}}}]}}],
         }
         round2 = {
             "_model_used": "gemini-3.5-flash-lite",
@@ -137,7 +136,7 @@ class TestAiMultiPoolAndQuota(unittest.TestCase):
         }
         with (
             mock.patch.object(gemini_client, "_call_gemini", side_effect=[round1, round2]),
-            mock.patch.object(prompt_builder, "run_readonly_sql_json", return_value=[{"cnt": 12}]),
+            mock.patch.object(prompt_builder, "call_internal_biz", return_value={"cnt": 12}),
         ):
             out = gemini_client.answer_with_gemini_detailed(
                 "Hôm nay phân tích đơn hàng giúp em",

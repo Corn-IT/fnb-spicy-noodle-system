@@ -189,9 +189,9 @@ export async function fetchPosSplitProvisionalBill(params: {
 export async function checkoutPosOrder(params: {
   orderId: number;
   input: CheckoutOrderRequest;
-}): Promise<{ orderId: number; status: 'PAID'; paidAt: string }> {
+}): Promise<{ orderId: number; status: 'PAID'; paidAt: string; cashDrawerGranted?: boolean }> {
   const parsed = CheckoutOrderRequestSchema.parse(params.input);
-  return apiClient.post<{ orderId: number; status: 'PAID'; paidAt: string }>(
+  return apiClient.post<{ orderId: number; status: 'PAID'; paidAt: string; cashDrawerGranted?: boolean }>(
     `/api/v1/pos/orders/${params.orderId}/checkout`,
     parsed,
   );
@@ -206,6 +206,7 @@ export interface SplitCheckoutPosOrderResponse {
   paidTotalAmount: number;
   paidAt: string;
   status: 'PAID' | 'SERVING';
+  cashDrawerGranted?: boolean;
 }
 
 export async function splitCheckoutPosOrder(params: {
@@ -255,7 +256,7 @@ export async function rotatePosTakeawayQr(): Promise<RotateTakeawayQrResponse> {
 }
 
 export async function shortenPosLegacyQrTokens(): Promise<ShortenLegacyQrTokensResponse> {
-  const raw = await apiClient.post<unknown>('/api/v1/pos/tables/shorten-qr', {});
+  const raw = await apiClient.post<unknown>('/api/v1/pos/tables/shorten-qr', { replacePrintedCodes: true });
   return ShortenLegacyQrTokensResponseSchema.parse(raw);
 }
 

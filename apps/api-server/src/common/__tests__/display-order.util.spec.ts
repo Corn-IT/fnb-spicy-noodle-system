@@ -105,7 +105,7 @@ describe('display-order.util', () => {
       compareUsersForDisplay: cmpUser,
       readMetadataSortOrder,
     } = await import('../utils/display-order.util');
-    const { extractClientIpFromHeaders, normalizeIpAddress, parseDeviceLabel } = await import(
+    const { extractClientIp, normalizeIpAddress, parseDeviceLabel } = await import(
       '../security/client-info.util'
     );
 
@@ -136,8 +136,7 @@ describe('display-order.util', () => {
     expect(normalizeIpAddress(null)).toBe('unknown');
     expect(normalizeIpAddress('::ffff:192.168.1.9:4321')).toBe('192.168.1.9');
     expect(normalizeIpAddress('::1')).toBe('127.0.0.1');
-    expect(extractClientIpFromHeaders({ 'x-real-ip': '203.0.113.9, 10.0.0.1' })).toBe('203.0.113.9');
-    expect(extractClientIpFromHeaders({}, '127.0.0.1')).toBe('127.0.0.1');
+    expect(extractClientIp({ ip: '203.0.113.9' } as Parameters<typeof extractClientIp>[0])).toBe('203.0.113.9');
 
     expect(parseDeviceLabel(undefined)).toBe('Không rõ thiết bị');
     expect(parseDeviceLabel('curl/8.4.0')).toBe('API Client');

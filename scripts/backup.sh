@@ -1,37 +1,57 @@
 #!/bin/sh
-# Backup script — pg_dump compressed, upload to Cloudflare R2
-# Scheduled via cron at 03:00 daily
+# Create a compressed PostgreSQL dump and confirm it is visible in R2.
+set -eu
 
-set -euo pipefail
+fail() {
+    printf 'Backup failed: %s\n' "$1" >&2
+    exit 1
+}
 
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="/tmp/fnb_pos_${TIMESTAMP}.sql.gz"
+[ -n "${POSTGRES_PASSWORD:-}" ] || fail 'POSTGRES_PASSWORD is required.'
+[ -r "${PGSSLROOTCERT:-/etc/fnb-tls/ca.crt}" ] || fail 'PostgreSQL CA certificate is required.'
+export PGSSLROOTCERT="${PGSSLROOTCERT:-/etc/fnb-tls/ca.crt}" PGSSLMODE=verify-full
+[ -n "${FNB_R2_ACCOUNT_ID:-}" ] || fail 'FNB_R2_ACCOUNT_ID is required.'
+[ -n "${FNB_R2_BACKUP_BUCKET:-}" ] || fail 'FNB_R2_BACKUP_BUCKET is required.'
+[ -n "${FNB_R2_ACCESS_KEY_ID:-}" ] || fail 'FNB_R2_ACCESS_KEY_ID is required.'
+[ -n "${FNB_R2_SECRET_ACCESS_KEY:-}" ] || fail 'FNB_R2_SECRET_ACCESS_KEY is required.'
+case "$FNB_R2_ACCOUNT_ID" in
+    *[!a-zA-Z0-9-]*) fail 'FNB_R2_ACCOUNT_ID is invalid.' ;;
+esac
+for tool in pg_dump gzip aws; do
+    command -v "$tool" >/dev/null 2>&1 || fail "Required command is unavailable: $tool."
+done
 
-echo "[$(date)] Starting backup..."
+umask 077
+backup_dir=$(mktemp -d "${TMPDIR:-/tmp}/fnb-backup.XXXXXXXX") || fail 'Could not create temporary directory.'
+trap 'rm -rf -- "$backup_dir"' 0
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-PGPASSWORD="${POSTGRES_PASSWORD}" pg_dump \
-  -h "${POSTGRES_HOST:-postgres}" \
-  -U "${POSTGRES_USER:-postgres}" \
-  -d "${POSTGRES_DB:-fnb_pos}" \
-  --no-owner \
-  --no-privileges \
-  | gzip > "${BACKUP_FILE}"
+backup_file="$backup_dir/fnb_pos.sql.gz"
+timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+object_key="daily/${timestamp}-${backup_dir##*.}.sql.gz"
+endpoint="https://${FNB_R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
 
-echo "[$(date)] Backup created: ${BACKUP_FILE}"
-
-# Upload to Cloudflare R2 (requires aws CLI configured with R2 credentials)
-if [ -n "${FNB_R2_BUCKET_NAME:-}" ] && [ -n "${FNB_R2_ACCESS_KEY_ID:-}" ]; then
-  export AWS_ACCESS_KEY_ID="${FNB_R2_ACCESS_KEY_ID}"
-  export AWS_SECRET_ACCESS_KEY="${FNB_R2_SECRET_ACCESS_KEY}"
-
-  aws s3 cp "${BACKUP_FILE}" \
-    "s3://${FNB_R2_BACKUP_BUCKET:-fnb-pos-backups}/daily/${TIMESTAMP}.sql.gz" \
-    --endpoint-url "https://${FNB_R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
-
-  echo "[$(date)] Uploaded to R2: daily/${TIMESTAMP}.sql.gz"
+if ! PGPASSWORD="$POSTGRES_PASSWORD" pg_dump \
+    --no-password --host "${POSTGRES_HOST:-postgres}" --username "${POSTGRES_USER:-postgres}" \
+    --dbname "${POSTGRES_DB:-fnb_pos}" --no-owner --no-privileges --compress=6 \
+    > "$backup_file" 2>/dev/null; then
+    fail 'PostgreSQL dump failed.'
 fi
+unset POSTGRES_PASSWORD
+[ -s "$backup_file" ] && gzip -t "$backup_file" 2>/dev/null || fail 'Local gzip validation failed.'
+expected_size=$(wc -c < "$backup_file")
 
-# Cleanup local backup
-rm -f "${BACKUP_FILE}"
+export AWS_ACCESS_KEY_ID="$FNB_R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$FNB_R2_SECRET_ACCESS_KEY"
+export AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
+unset AWS_SESSION_TOKEN
+aws --region auto --endpoint-url "$endpoint" s3 cp --only-show-errors \
+    "$backup_file" "s3://$FNB_R2_BACKUP_BUCKET/$object_key" >/dev/null 2>&1 || fail 'R2 upload failed.'
 
-echo "[$(date)] Backup complete."
+remote_size=$(aws --region auto --endpoint-url "$endpoint" s3api head-object \
+    --bucket "$FNB_R2_BACKUP_BUCKET" --key "$object_key" --query ContentLength --output text 2>/dev/null) \
+    || fail 'R2 object could not be verified.'
+[ "$remote_size" -eq "$expected_size" ] 2>/dev/null || fail 'R2 object size does not match the dump.'
+
+printf 'Backup complete: %s\n' "$object_key"

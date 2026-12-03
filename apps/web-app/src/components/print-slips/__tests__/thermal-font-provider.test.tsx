@@ -110,6 +110,6 @@ it.each(['broken', 'stalled'])('dispatches a physical cash receipt when its opti
   fireEvent.click(screen.getByText('Receipt'));
   await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
   const bytes = dispatch.mock.calls[0]![0];
-  expect(Array.from(bytes).join(',')).toContain(Array.from(ESC_POS_COMMANDS.CASH_DRAWER_KICK).join(','));
+  expect(Array.from(bytes).join(',')).not.toContain(Array.from(ESC_POS_COMMANDS.CASH_DRAWER_KICK).join(','));
   expect(decode).not.toHaveBeenCalled();
 });

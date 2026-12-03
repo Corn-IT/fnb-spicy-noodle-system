@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateEmployeeInput,
+  type EmployeeExportResponse,
   type EmployeeFilterQuery,
+  type EmployeeListResponse,
   type MdmCategory,
   type MdmItem,
   type UpdateEmployeeInput,
@@ -41,25 +43,24 @@ export interface EmployeeRecord {
   } | null;
 }
 
-export interface EmployeeListResponse {
-  page: number;
-  limit: number;
-  total: number;
-  items: EmployeeRecord[];
+function employeeFilterParams(filter: EmployeeFilterQuery) {
+  return {
+    page: filter.page,
+    limit: filter.limit,
+    keyword: filter.keyword || undefined,
+    positionId: filter.positionId,
+    specialtyId: filter.specialtyId,
+    includeDeleted: filter.includeDeleted || undefined,
+    inactiveOnly: filter.inactiveOnly || undefined,
+  };
 }
 
 export async function fetchEmployees(filter: EmployeeFilterQuery) {
-  return apiClient.get<EmployeeListResponse>('/api/v1/employees', {
-    params: {
-      page: filter.page,
-      limit: filter.limit,
-      keyword: filter.keyword || undefined,
-      positionId: filter.positionId,
-      specialtyId: filter.specialtyId,
-      includeDeleted: filter.includeDeleted || undefined,
-      inactiveOnly: filter.inactiveOnly || undefined,
-    },
-  });
+  return apiClient.get<EmployeeListResponse>('/api/v1/employees', { params: employeeFilterParams(filter) });
+}
+
+export async function fetchEmployeeExport(filter: EmployeeFilterQuery) {
+  return apiClient.get<EmployeeExportResponse>('/api/v1/employees/export', { params: employeeFilterParams(filter) });
 }
 
 export function useEmployeesQuery(filter: EmployeeFilterQuery) {
@@ -75,6 +76,7 @@ export function useEmployeeDetailQuery(id: number | null) {
     queryKey: ['employees', id],
     queryFn: () => apiClient.get<EmployeeRecord>(`/api/v1/employees/${id}`),
     enabled: id !== null,
+    gcTime: 0,
   });
 }
 

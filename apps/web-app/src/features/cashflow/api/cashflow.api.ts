@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  getSettlementCashBreakdown,
   type CashflowSettlementFilterQuery,
   type CompensateSettlementRequest,
   type CreateSettlementRequest,
@@ -35,7 +36,7 @@ export function useCashflowPreviewQuery() {
 }
 
 export async function fetchCashflowSettlements(filter: CashflowSettlementFilterQuery) {
-  return apiClient.get<CashflowSettlementListResponse>('/api/v1/cashflow/settlements', {
+  const response = await apiClient.get<CashflowSettlementListResponse>('/api/v1/cashflow/settlements', {
     params: {
       page: filter.page,
       limit: filter.limit,
@@ -44,6 +45,13 @@ export async function fetchCashflowSettlements(filter: CashflowSettlementFilterQ
       closerKeyword: filter.closerKeyword,
     },
   });
+  return {
+    ...response,
+    items: response.items.map((settlement) => settlement.originalCountedCash === undefined ? {
+      ...settlement,
+      ...getSettlementCashBreakdown(settlement.denominationsDetail, settlement.actualCountedCash),
+    } : settlement),
+  };
 }
 
 export function useCashflowSettlementsQuery(filter: CashflowSettlementFilterQuery) {

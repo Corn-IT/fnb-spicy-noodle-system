@@ -64,7 +64,7 @@ export class DashboardService {
 
   async getOverview(
     rawQuery: DashboardQuery,
-    user: AuthPrincipal,
+    user: Pick<AuthPrincipal, 'isSuperAdmin' | 'permissions'>,
     now = new Date(),
   ): Promise<DashboardOverviewResponse> {
     const query = DashboardQuerySchema.parse(rawQuery ?? {});
@@ -234,7 +234,7 @@ export class DashboardService {
 
   async getDailyItemSales(
     rawQuery: DashboardItemSalesQuery,
-    user: AuthPrincipal,
+    user: Pick<AuthPrincipal, 'isSuperAdmin' | 'permissions'>,
     now = new Date(),
   ): Promise<DashboardDailyItemSalesResponse> {
     return getDailyItemSalesHelper(this.prisma, rawQuery, user, now);
@@ -378,7 +378,7 @@ export class DashboardService {
     }
   }
 
-  private async loadRecentAuditLogs(user: AuthPrincipal): Promise<AuditLogItem[]> {
+  private async loadRecentAuditLogs(user: Pick<AuthPrincipal, 'isSuperAdmin' | 'permissions'>): Promise<AuditLogItem[]> {
     if (typeof this.prisma.auditLog?.findMany !== 'function') return [];
     const allowedModules = AuditModuleValues.filter((mod) => {
       if (mod === 'RBAC') return user.isSuperAdmin;

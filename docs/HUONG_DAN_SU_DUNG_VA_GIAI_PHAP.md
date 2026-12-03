@@ -188,7 +188,8 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 
 ### NGHIỆP VỤ 5: KHÁCH QUÉT QR GỌI MÓN, BẢO MẬT QR & CẢNH BÁO REALTIME
 
-- **Đường dẫn QR rút gọn:** Hỗ trợ `/q/:token` (ngắn gọn, dễ quét) và `/qr/:token` cho cả **QR Bàn vật lý** và **QR Mang về** dán tại quầy. Có nút xoay mã QR từng bàn/mang về và xuất ảnh thẻ QR để in.
+- **Đường dẫn đặt món QR:** Hỗ trợ `/q/:token` và `/qr/:token` cho cả bàn vật lý và Mang về. Có thể đổi từng mã và xuất ảnh để in.
+- **Thay mã đã in:** Mã QR cũ tiếp tục dùng được đến khi người quản lý đổi mã. Trong **Quản lý Sơ đồ Bàn Vật lý**, chọn **Đổi các mã QR cũ** rồi xác nhận vào lúc có thể thay toàn bộ thẻ liên quan. Mã cũ hết hiệu lực ngay sau khi đổi. Các đơn đang mở vẫn còn trong POS. Xuất hoặc in lại thẻ đã đổi, thay thẻ giấy và đường dẫn đã gửi, rồi quét thử mã mới cho bàn và Mang về.
 - **Bảo mật QR (Wi-Fi / GPS):** Quản lý có quyền `pos:qrSecurity` bật khoá theo IP Wi-Fi quán và/hoặc bán kính GPS trong `/settings` để chặn đơn đặt từ xa.
 - **Cảnh báo Đa kênh & Tự động huỷ quá hạn:**
   - Khi khách gửi đơn QR mới hoặc gọi thêm món, POS đổ chuông, phát giọng nói tiếng Việt và gửi **Web Push** tới điện thoại nhân viên đang đăng ký (có kiểm tra `qr-pending-check` để không báo lại đơn đã xử lý).

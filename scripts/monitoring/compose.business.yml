@@ -1,0 +1,83 @@
+x-biz-worker: &biz-worker
+  profiles: [business-monitoring]
+  image: fnb-biz-monitoring:local
+  build:
+    context: .
+    dockerfile: scripts/monitoring/Dockerfile.business
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 32
+  mem_limit: 128m
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  init: true
+  networks: [fnb_biz_outbound]
+
+x-biz-env: &biz-env
+  FNB_PROJECT_DIR: /opt/fnb-pos
+  FNB_BIZ_API_SOCKET: /run/fnb-biz-api/reports.sock
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+services:
+  biz-bot:
+    <<: *biz-worker
+    env_file:
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-bot.env
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-api-bot.env
+    environment:
+      <<: *biz-env
+      FNB_BIZ_API_CLIENT: bot
+      PGSSLROOTCERT: /etc/fnb-tls/ca.crt
+    networks: [fnb_internal]
+    volumes:
+      - ${FNB_BIZ_SOCKET_DIR:-/var/lib/fnb-biz-api}:/run/fnb-biz-api:ro
+      - ${FNB_TLS_DIR:-./certs/internal}/ca.crt:/etc/fnb-tls/ca.crt:ro
+      - ${FNB_BIZ_BOT_STATE_DIR:-/var/lib/fnb-biz-alerts}:/var/lib/fnb-biz-alerts
+    command: ["scripts/monitoring/telegram-biz-bot.py"]
+
+  biz-daily:
+    <<: *biz-worker
+    env_file:
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-report.env
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-api-daily.env
+    environment:
+      <<: *biz-env
+      FNB_BIZ_API_CLIENT: daily
+    volumes:
+      - ${FNB_BIZ_SOCKET_DIR:-/var/lib/fnb-biz-api}:/run/fnb-biz-api:ro
+    command: ["scripts/monitoring/daily-biz-report.py", "--mode", "daily"]
+
+  biz-weekly:
+    <<: *biz-worker
+    env_file:
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-report.env
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-api-weekly.env
+    environment:
+      <<: *biz-env
+      FNB_BIZ_API_CLIENT: weekly
+    volumes:
+      - ${FNB_BIZ_SOCKET_DIR:-/var/lib/fnb-biz-api}:/run/fnb-biz-api:ro
+    command: ["scripts/monitoring/daily-biz-report.py", "--mode", "weekly"]
+
+  biz-alert:
+    <<: *biz-worker
+    env_file:
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-report.env
+      - ${FNB_BIZ_CONFIG_DIR:-/etc}/fnb-biz-api-alert.env
+    environment:
+      <<: *biz-env
+      FNB_BIZ_API_CLIENT: alert
+      FNB_BIZ_ALERT_STATE_FILE: /var/lib/fnb-biz-alerts/state.json
+    volumes:
+      - ${FNB_BIZ_SOCKET_DIR:-/var/lib/fnb-biz-api}:/run/fnb-biz-api:ro
+      - ${FNB_BIZ_ALERT_STATE_DIR:-/var/lib/fnb-biz-alert-probe}:/var/lib/fnb-biz-alerts
+    command: ["scripts/monitoring/biz-alert-probe.py"]
+
+networks:
+  fnb_biz_outbound:
+    driver: bridge

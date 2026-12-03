@@ -1,9 +1,15 @@
-import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { ErrorCodes } from '@fnb/shared';
+import sharp from 'sharp';
+import { verifyImageIsClean } from '../security/image-scan';
 
 export type SupportedImageMime = 'image/png' | 'image/jpeg' | 'image/webp';
+export const IMAGE_ENCODING_VERSION = 1;
+export const PUBLIC_IMAGE_CACHE_CONTROL = 'public, max-age=300, must-revalidate';
+const MAX_IMAGE_EDGE = 4096;
+const imageFormats = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp' } as const;
 
-export function detectImageMimeFromMagicBytes(buf: Buffer): SupportedImageMime | null {
+function detectImageMimeFromMagicBytes(buf: Buffer): SupportedImageMime | null {
   if (
     buf.byteLength >= 8 &&
     buf[0] === 0x89 &&
@@ -33,11 +39,39 @@ export function detectImageMimeFromMagicBytes(buf: Buffer): SupportedImageMime |
   return null;
 }
 
-export function decodeValidatedImageBase64(
+function checkByteLimit(buffer: Buffer, maxBytes: number, label: string): void {
+  if (buffer.byteLength > maxBytes) {
+    const limitKb = Math.round(maxBytes / 1024);
+    throw new PayloadTooLargeException({
+      code: ErrorCodes.STORE_ASSET_TOO_LARGE,
+      message: `${label} vượt quá giới hạn dung lượng (${limitKb}KB)`,
+    });
+  }
+}
+
+async function normalizeImage(buffer: Buffer, mime: SupportedImageMime): Promise<Buffer> {
+  try {
+    const image = sharp(buffer, { limitInputPixels: MAX_IMAGE_EDGE ** 2, failOn: 'warning' });
+    const info = await image.metadata();
+    if (info.format !== imageFormats[mime] || info.width > MAX_IMAGE_EDGE || info.height > MAX_IMAGE_EDGE ||
+        (info.pages ?? 1) > 1) {
+      throw new Error('Unexpected image format, dimensions or frame count');
+    }
+    return await image.autoOrient().toFormat(imageFormats[mime]).timeout({ seconds: 3 }).toBuffer();
+  } catch {
+    throw new BadRequestException({
+      code: ErrorCodes.STORE_ASSET_INVALID_TYPE,
+      message: 'Ảnh không hợp lệ hoặc vượt quá kích thước 4096 × 4096 pixel.',
+    });
+  }
+}
+
+async function validateImageBase64(
   rawBase64: string,
   maxBytes: number,
   label: string,
-): { buffer: Buffer; mime: SupportedImageMime; canonicalBase64: string } {
+  alreadyNormalized: boolean,
+): Promise<{ buffer: Buffer; mime: SupportedImageMime }> {
   const strippedBase64 = rawBase64
     .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/i, '')
     .replace(/\s+/g, '');
@@ -58,17 +92,23 @@ export function decodeValidatedImageBase64(
     });
   }
 
-  if (buffer.byteLength > maxBytes) {
-    const limitKb = Math.round(maxBytes / 1024);
-    throw new PayloadTooLargeException({
-      code: ErrorCodes.STORE_ASSET_TOO_LARGE,
-      message: `${label} vượt quá giới hạn dung lượng (${limitKb}KB)`,
-    });
-  }
+  checkByteLimit(buffer, maxBytes, label);
+  await verifyImageIsClean(buffer);
+  const cleaned = alreadyNormalized ? buffer : await normalizeImage(buffer, detectedMime);
+  checkByteLimit(cleaned, maxBytes, label);
+  return { buffer: cleaned, mime: detectedMime };
+}
 
-  return {
-    buffer,
-    mime: detectedMime,
-    canonicalBase64: buffer.toString('base64'),
-  };
+export async function decodeValidatedImageBase64(rawBase64: string, maxBytes: number, label: string) {
+  const image = await validateImageBase64(rawBase64, maxBytes, label, false);
+  return { ...image, canonicalBase64: image.buffer.toString('base64') };
+}
+
+export async function readStoredImageBase64(rawBase64: string, maxBytes: number, label: string, encodingVersion: unknown) {
+  try {
+    return await validateImageBase64(rawBase64, maxBytes, label, encodingVersion === IMAGE_ENCODING_VERSION);
+  } catch (error) {
+    if (!(error instanceof BadRequestException) && !(error instanceof PayloadTooLargeException)) throw error;
+    throw new NotFoundException(`Không tìm thấy ${label.toLowerCase()} đã được kiểm tra.`);
+  }
 }

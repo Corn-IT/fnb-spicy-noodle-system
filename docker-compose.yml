@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
     restart: unless-stopped
     command: >
       postgres
@@ -9,6 +11,11 @@ services:
       -c work_mem=8MB
       -c maintenance_work_mem=64MB
       -c max_connections=80
+      -c hba_file=/etc/postgresql/pg_hba.conf
+      -c ssl=on
+      -c ssl_min_protocol_version=TLSv1.2
+      -c ssl_cert_file=/etc/fnb-tls/postgres.crt
+      -c ssl_key_file=/etc/fnb-tls/postgres.key
     mem_limit: 1200m
     cpus: 1.0
     environment:
@@ -17,6 +24,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ${FNB_TLS_DIR:-./certs/internal}/postgres.crt:/etc/fnb-tls/postgres.crt:ro
+      - ${FNB_TLS_DIR:-./certs/internal}/postgres.key:/etc/fnb-tls/postgres.key:ro
     networks:
       - fnb_internal
     logging:
@@ -40,12 +49,26 @@ services:
     environment:
       NODE_ENV: production
       NODE_OPTIONS: "--max-old-space-size=768"
+      FNB_IMAGE_SCAN_SOCKET: /run/fnb-asset-scan/clamd.sock
+      FNB_API_TLS_KEY: /etc/fnb-tls/api-server.key
+      FNB_API_TLS_CERT: /etc/fnb-tls/api-server.crt
+      FNB_API_TLS_CA: /etc/fnb-tls/ca.crt
+      FNB_TRUSTED_PROXY_IP: ${FNB_CADDY_API_IP:-172.31.247.2}
     depends_on:
       postgres:
         condition: service_healthy
     env_file: .env.production
+    group_add: ["101"]
+    volumes:
+      - /var/lib/fnb-biz-api:/run/fnb-biz-api
+      - ${FNB_IMAGE_SCAN_DIR:-/var/lib/fnb-asset-scan}:/run/fnb-asset-scan:ro
+      - ${FNB_TLS_DIR:-./certs/internal}/api-server.key:/etc/fnb-tls/api-server.key:ro
+      - ${FNB_TLS_DIR:-./certs/internal}/api-server.crt:/etc/fnb-tls/api-server.crt:ro
+      - ${FNB_TLS_DIR:-./certs/internal}/ca.crt:/etc/fnb-tls/ca.crt:ro
     networks:
-      - fnb_internal
+      fnb_internal:
+      fnb_proxy:
+        ipv4_address: ${FNB_API_PROXY_IP:-172.31.247.3}
     expose:
       - "3000"
     logging:
@@ -53,12 +76,53 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+  clamav:
+    profiles: [media-scan]
+    image: fnb-pos-clamav:1.4.7-patched-apk-20261203
+    pull_policy: never
+    platform: linux/amd64
+    user: "100:101"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 3g
+    cpus: 1.0
+    entrypoint: ["/sbin/tini", "-g", "--", "/bin/sh", "-ec"]
+    command:
+      - |
+        if ! freshclam --stdout --config-file=/etc/fnb-clamav/freshclam.conf; then
+          printf '%s\n' 'Initial signature refresh failed. ClamAV will only start with a recent local database.' >&2
+        fi
+        freshclam --foreground --daemon --stdout --config-file=/etc/fnb-clamav/freshclam.conf &
+        exec clamd --foreground --config-file=/etc/fnb-clamav/clamd.conf
+    volumes:
+      - ${FNB_IMAGE_SCAN_DIR:-/var/lib/fnb-asset-scan}:/run/fnb-asset-scan
+      - clamav_db:/var/lib/clamav
+      - ./scripts/clamav:/etc/fnb-clamav:ro
+    networks:
+      - fnb_media_updates
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health | grep -q '\"status\":\"ok\"' || exit 1"]
+      test: ["CMD", "clamdscan", "--config-file=/etc/fnb-clamav/clamd.conf", "--ping", "1:1"]
       interval: 30s
       timeout: 5s
-      start_period: 40s
       retries: 3
+      start_period: 90s
+  db-maintenance:
+    profiles: [maintenance]
+    build:
+      context: .
+      dockerfile: apps/api-server/Dockerfile
+      target: maintenance
+    env_file: .env.maintenance
+    environment:
+      NODE_ENV: production
+    volumes:
+      - ${FNB_TLS_DIR:-./certs/internal}/ca.crt:/etc/fnb-tls/ca.crt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - fnb_internal
 
   caddy:
     build:
@@ -69,15 +133,21 @@ services:
     cpus: 0.5
     environment:
       DOMAIN: ${DOMAIN:-localhost}
+      FNB_WEB_CSP_HEADER: ${FNB_WEB_CSP_HEADER:-Content-Security-Policy}
+      FNB_WEB_CSP_CONNECT_SOURCES: ${FNB_WEB_CSP_CONNECT_SOURCES:-}
+      FNB_CADDY_TRUSTED_EDGE_CIDRS: ${FNB_CADDY_TRUSTED_EDGE_CIDRS:-}
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - caddy_data:/data
+      - ${FNB_TLS_DIR:-./certs/internal}/ca.crt:/etc/fnb-tls/ca.crt:ro
       # Nếu dùng Cloudflare Origin Certificate, bỏ dấu # dòng dưới và đặt file origin.crt, origin.key vào ./certs/
       # - ./certs:/etc/caddy/certs:ro
     networks:
-      - fnb_internal
+      fnb_ingress:
+      fnb_proxy:
+        ipv4_address: ${FNB_CADDY_API_IP:-172.31.247.2}
     logging:
       driver: "json-file"
       options:
@@ -90,7 +160,18 @@ services:
 networks:
   fnb_internal:
     driver: bridge
+  fnb_ingress:
+    driver: bridge
+  fnb_media_updates:
+    driver: bridge
+  fnb_proxy:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${FNB_PROXY_SUBNET:-172.31.247.0/29}
 
 volumes:
   pgdata:
   caddy_data:
+  clamav_db:

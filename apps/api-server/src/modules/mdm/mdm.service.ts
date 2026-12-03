@@ -12,6 +12,7 @@ import {
   ErrorCodes,
   InternalMdmRecord,
   MdmCategory,
+  MdmCategorySchema,
   ProductStationSchema,
   type AuditModule,
   type AuthPrincipal,
@@ -199,9 +200,13 @@ export class MdmService {
     return { page: query.page, limit: query.limit, total: sorted.length, items };
   }
 
-  async update(id: number, input: UpdateMdmInput, actor?: AuthPrincipal): Promise<MasterData> {
-    const existing = await this.prisma.masterData.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Không tìm thấy dữ liệu danh mục');
+  async update(id: number, input: UpdateMdmInput, actor?: AuthPrincipal, category?: MdmCategory): Promise<MasterData> {
+    const existing = await this.prisma.masterData.findUnique({
+      where: { id, category: category ?? { in: [...MdmCategorySchema.options] } },
+    });
+    if (!existing || (category && existing.category !== category) || !MdmCategorySchema.safeParse(existing.category).success) {
+      throw new NotFoundException('Không tìm thấy dữ liệu danh mục');
+    }
     if (this.isInternalCashflowRecord(existing)) throw this.internalRecordForbidden();
 
     const data: Prisma.MasterDataUpdateInput = {};
@@ -263,14 +268,14 @@ export class MdmService {
         typeof this.prisma.$transaction === 'function' &&
         typeof this.prisma.product?.updateMany === 'function'
           ? await this.prisma.$transaction(async (tx) => {
-              const row = await tx.masterData.update({ where: { id }, data });
+              const row = await tx.masterData.update({ where: { id, category: existing.category }, data });
               await tx.product.updateMany({
                 where: { categoryId: id, station: { not: 'COMBO' }, sortOrder: { gte: 0 } },
                 data: { station: nextMenuStation },
               });
               return row;
             })
-          : await this.prisma.masterData.update({ where: { id }, data });
+          : await this.prisma.masterData.update({ where: { id, category: existing.category }, data });
 
       this.notifyMenuIfRelevant(existing.category);
       if (actor) {
@@ -340,12 +345,14 @@ export class MdmService {
     }
   }
 
-  async softDisable(id: number, actor?: AuthPrincipal): Promise<MasterData> {
+  async softDisable(id: number, actor?: AuthPrincipal, category?: MdmCategory): Promise<MasterData> {
     const existing = await this.prisma.masterData.findUnique({
-      where: { id },
+      where: { id, category: category ?? { in: [...MdmCategorySchema.options] } },
       select: { id: true, category: true, name: true, normalizedName: true, metadata: true },
     });
-    if (!existing) throw new NotFoundException('Không tìm thấy dữ liệu danh mục');
+    if (!existing || (category && existing.category !== category) || !MdmCategorySchema.safeParse(existing.category).success) {
+      throw new NotFoundException('Không tìm thấy dữ liệu danh mục');
+    }
     if (this.isInternalCashflowRecord(existing)) throw this.internalRecordForbidden();
 
     await this.assertCanDeleteRecord(existing);
@@ -353,8 +360,8 @@ export class MdmService {
     let deletedRecord: MasterData;
     try {
       deletedRecord = typeof this.prisma.masterData?.delete === 'function'
-        ? await this.prisma.masterData.delete({ where: { id } })
-        : await this.prisma.masterData.update({ where: { id }, data: { isActive: false } });
+        ? await this.prisma.masterData.delete({ where: { id, category: existing.category } })
+        : await this.prisma.masterData.update({ where: { id, category: existing.category }, data: { isActive: false } });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
         throw new ConflictException(

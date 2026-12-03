@@ -13,6 +13,7 @@ import {
   assertActiveSessionMatches,
   extractTokenSessionId,
 } from '../security/session-validation.util';
+import { STAFF_ACCESS_AUDIENCE } from '../security/token-keys';
 
 type JwtRequest = Request & { user?: AuthPrincipal };
 type AccessTokenPayload = { sub?: unknown; tokenType?: unknown; sid?: unknown };
@@ -38,7 +39,7 @@ export class JwtAuthGuard implements CanActivate {
 
     let payload: AccessTokenPayload;
     try {
-      payload = await this.jwtService.verifyAsync<AccessTokenPayload>(match[1]);
+      payload = await this.jwtService.verifyAsync<AccessTokenPayload>(match[1], { audience: STAFF_ACCESS_AUDIENCE });
     } catch (error) {
       const expired = error instanceof Error && error.name === 'TokenExpiredError';
       throw this.unauthorized(
@@ -62,6 +63,10 @@ export class JwtAuthGuard implements CanActivate {
         permissions: true,
         isActive: true,
         activeSessionId: true,
+        activeSessionAt: true,
+        activeSessionActivityAt: true,
+        activeSessionMfaVerified: true,
+        mfaSecretEncrypted: true,
         lastRevokedNotice: true,
       },
     });

@@ -28,11 +28,6 @@ import { QueryProvider } from '@/providers/query-provider';
 import { SocketProvider } from '@/providers/socket-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 type EventHandler = (payload: unknown) => void;
 
 class MockSocket {
@@ -206,7 +201,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter initialEntries={[`/qr/${validQrToken}`]} future={routerFutureFlags}>
+            <MemoryRouter initialEntries={[`/qr/${validQrToken}`]}>
               <Routes>
                 <Route path="/qr/:token" element={<QrOrderPage />} />
               </Routes>
@@ -490,7 +485,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <PosUnifiedPage />
             </MemoryRouter>
           </SocketProvider>
@@ -666,7 +661,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <PosUnifiedPage />
             </MemoryRouter>
           </SocketProvider>
@@ -864,7 +859,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <PosUnifiedPage />
             </MemoryRouter>
           </SocketProvider>
@@ -1030,7 +1025,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter initialEntries={[`/qr/${qrToken}`]} future={routerFutureFlags}>
+            <MemoryRouter initialEntries={[`/qr/${qrToken}`]}>
               <Routes>
                 <Route path="/qr/:token" element={<QrOrderPage />} />
               </Routes>
@@ -1111,7 +1106,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <PosUnifiedPage />
             </MemoryRouter>
           </SocketProvider>
@@ -1341,7 +1336,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       render(
         <QueryProvider client={queryClient}>
           <SocketProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <PosUnifiedPage />
             </MemoryRouter>
           </SocketProvider>
@@ -1482,7 +1477,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
         <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <SocketProvider>
             <ThermalPrintProvider>
-              <MemoryRouter future={routerFutureFlags}>
+              <MemoryRouter>
                 <PosUnifiedPage />
               </MemoryRouter>
             </ThermalPrintProvider>
@@ -1792,9 +1787,10 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       expect(screen.getByTestId('copy-short-takeaway-qr-chip')).toHaveTextContent('/q/mangve-x4p2');
       const shortenBtn = screen.getByTestId('shorten-legacy-qr-btn');
       fireEvent.click(shortenBtn);
+      fireEvent.click(await screen.findByTestId('confirm-rotate-table-qr-btn'));
 
       await waitFor(() => {
-        expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/tables/shorten-qr', {});
+        expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/tables/shorten-qr', { replacePrintedCodes: true });
       });
     });
 
@@ -1975,7 +1971,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
         <QueryProvider client={queryClient}>
           <SocketProvider>
             <ThermalPrintProvider>
-              <MemoryRouter future={routerFutureFlags}>
+              <MemoryRouter>
                 <PosUnifiedPage />
               </MemoryRouter>
             </ThermalPrintProvider>
@@ -2164,7 +2160,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
         <QueryProvider client={queryClient}>
           <SocketProvider>
             <ThermalPrintProvider>
-              <MemoryRouter future={routerFutureFlags}>
+              <MemoryRouter>
                 <PosUnifiedPage />
               </MemoryRouter>
             </ThermalPrintProvider>

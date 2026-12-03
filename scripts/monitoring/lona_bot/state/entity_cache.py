@@ -57,8 +57,8 @@ class EntityCache:
                        COALESCE(mp.name, '') AS position_name,
                        COALESCE(ms.name, '') AS specialty_name
                 FROM employees e
-                LEFT JOIN v_bot_master_data mp ON mp.id = e.position_id
-                LEFT JOIN v_bot_master_data ms ON ms.id = e.specialty_id
+                LEFT JOIN v_bot_lookup mp ON mp.id = e.position_id
+                LEFT JOIN v_bot_lookup ms ON ms.id = e.specialty_id
                 WHERE e.is_deleted = FALSE
                 ORDER BY e.id ASC
                 """,

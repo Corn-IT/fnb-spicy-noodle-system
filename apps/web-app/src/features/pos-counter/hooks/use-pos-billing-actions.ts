@@ -2,6 +2,7 @@ import {
   formatTakeawayLabel,
   TableActionType,
   type ApplyPosDiscountRequest,
+  type CheckoutCashDrawer,
   type CheckoutOrderRequest,
   type OrderDetailResponse,
   type PaymentMethod,
@@ -85,6 +86,10 @@ function resolvePosTableLabel(orderSnapshot: OrderDetailResponse): string {
   );
 }
 
+function splitSelectionKey(orderId: number, items: SplitCheckoutOrderRequest['items']): string {
+  return JSON.stringify([orderId, [...items].sort((a, b) => a.orderItemId - b.orderItemId)]);
+}
+
 interface UsePosBillingActionsParams {
   selectedOrderId: number | null;
   currentOrder: OrderDetailResponse | undefined;
@@ -116,10 +121,10 @@ export function usePosBillingActions({
   const [checkoutOpen, setCheckoutOpen] = React.useState(false);
   const [discountDialogOpen, setDiscountDialogOpen] = React.useState(false);
   const [splitDialogMode, setSplitDialogMode] = React.useState<SplitOrderDialogMode | null>(null);
-  const [lastSplitPaymentAccountId, setLastSplitPaymentAccountId] = React.useState<number | null>(null);
+  const [lastSplitQuote, setLastSplitQuote] = React.useState<{ selectionKey: string; id: string } | null>(null);
 
   React.useEffect(() => {
-    setLastSplitPaymentAccountId(null);
+    setLastSplitQuote(null);
   }, [selectedOrderId]);
 
   const splitKitchenMutation = useSplitKitchenMutation();
@@ -250,13 +255,15 @@ export function usePosBillingActions({
     }
   };
 
-  // Thanh toán có liên quan tiền mặt (CASH / SPLIT) khi chọn "Xác nhận & Không in":
-  // tự động bung két theo hành động thanh toán (không phụ thuộc quyền `pos.openCashDrawer`).
-  const autoKickCashDrawerForNoPrintCashPayment = (paymentMethod: PaymentMethod) => {
-    if (paymentMethod !== 'CASH' && paymentMethod !== 'SPLIT') return;
+  const buildDrawerRequest = (paymentMethod: PaymentMethod): CheckoutCashDrawer | undefined => {
+    if (paymentMethod === 'TRANSFER') return undefined;
     const printerConfig = useThermalPrinterConfigStore.getState().config;
-    if (printerConfig.driver === 'BROWSER' || !printerConfig.cashDrawerKick) return;
-    void thermalPrinter.kickCashDrawerNow().catch(() => undefined);
+    if (printerConfig.driver === 'BROWSER' || !printerConfig.cashDrawerKick) return undefined;
+    return { driver: printerConfig.driver, requestId: crypto.randomUUID() };
+  };
+
+  const openCheckoutDrawer = (orderId: number, granted?: boolean) => {
+    if (granted) void thermalPrinter.kickCheckoutCashDrawer(orderId).catch((error) => notifyErr('pos.checkout.cashDrawerError', error));
   };
 
   const handleConfirmCheckout = async (payload: CheckoutOrderRequest) => {
@@ -264,10 +271,12 @@ export function usePosBillingActions({
     markClosingLocally(selectedOrderId);
     try {
       const orderSnapshot = currentOrder;
+      const cashDrawer = buildDrawerRequest(payload.paymentMethod);
       const response = await checkoutMutation.mutateAsync({
         orderId: selectedOrderId,
-        input: payload,
+        input: { ...payload, ...(cashDrawer ? { cashDrawer } : {}) },
       });
+      openCheckoutDrawer(response.orderId, response.cashDrawerGranted);
 
       if (payload.printReceipt && orderSnapshot) {
         const discountLabel =
@@ -302,8 +311,6 @@ export function usePosBillingActions({
                 : {}),
             })),
         });
-      } else {
-        autoKickCashDrawerForNoPrintCashPayment(payload.paymentMethod);
       }
 
       setCheckoutOpen(false);
@@ -321,19 +328,18 @@ export function usePosBillingActions({
   const handlePrintSplitProvisional = async (
     selectedItems: SplitSelectedItemSummary[],
     splitTotal: number,
+    transferAmount?: number,
   ) => {
     if (!currentOrder || splitProvisionalBillMutation.isPending) return;
     try {
+      const items = selectedItems.map(({ orderItemId, quantity }) => ({ orderItemId, quantity }));
       const bill = await splitProvisionalBillMutation.mutateAsync({
         orderId: currentOrder.orderId,
-        input: {
-          items: selectedItems.map((item) => ({
-            orderItemId: item.orderItemId,
-            quantity: item.quantity,
-          })),
-        },
+        input: { items, transferAmount: transferAmount ?? Math.round(splitTotal * 100) / 100 },
       });
-      setLastSplitPaymentAccountId(bill.paymentAccount?.id ?? null);
+      setLastSplitQuote(bill.splitQuoteId ? {
+        selectionKey: splitSelectionKey(currentOrder.orderId, items), id: bill.splitQuoteId,
+      } : null);
       await preloadVietQrImage(bill.vietQrPayload);
       thermalPrinter.printProvisionalVietQr({
         ...bill,
@@ -365,14 +371,19 @@ export function usePosBillingActions({
     markClosingLocally(selectedOrderId);
     try {
       const orderSnapshot = currentOrder;
+      const selectionKey = splitSelectionKey(selectedOrderId, payload.items);
+      const splitQuoteId = lastSplitQuote?.selectionKey === selectionKey ? lastSplitQuote.id : undefined;
+      const cashDrawer = buildDrawerRequest(payload.paymentMethod);
       const response = await splitCheckoutMutation.mutateAsync({
         orderId: selectedOrderId,
         input: {
           ...payload,
-          ...(lastSplitPaymentAccountId ? { paymentAccountId: lastSplitPaymentAccountId } : {}),
+          ...(splitQuoteId ? { splitQuoteId } : {}),
+          ...(cashDrawer ? { cashDrawer } : {}),
         },
       });
-      setLastSplitPaymentAccountId(null);
+      setLastSplitQuote((quote) => quote?.selectionKey === selectionKey ? null : quote);
+      openCheckoutDrawer(response.paidOrderId, response.cashDrawerGranted);
 
       if (payload.printReceipt) {
         thermalPrinter.printOfficialReceipt({
@@ -398,8 +409,6 @@ export function usePosBillingActions({
               : {}),
           })),
         });
-      } else {
-        autoKickCashDrawerForNoPrintCashPayment(payload.paymentMethod);
       }
 
       setSplitDialogMode(null);

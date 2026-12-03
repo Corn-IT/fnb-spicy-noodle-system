@@ -1,26 +1,12 @@
-import type { OrderItemModifierSelection, Product, PublicMenuActiveOrder, PublicMenuResponse } from '@fnb/shared';
+import type { Product, PublicMenuActiveOrder, PublicMenuResponse } from '@fnb/shared';
 
-export interface CartLineItem {
-  key: string;
-  productId: number;
-  name: string;
-  quantity: number;
-  unitPrice: number;
-  modifiers: OrderItemModifierSelection[];
-  modifierLabels: string[];
-  itemNote?: string;
-}
+import type { CartLineItem } from '@/lib/qr-draft-storage';
 
 export interface ReconciledCartLineItem extends CartLineItem {
   effectiveName: string;
   effectiveUnitPrice: number;
   isUnavailable: boolean;
   priceChanged: boolean;
-}
-
-export interface StoredQrDraftCart {
-  items: CartLineItem[];
-  takeawayNote: string;
 }
 
 export interface TakeawayKitchenProgress {
@@ -58,51 +44,6 @@ export const KITCHEN_STATUS_LABELS: Record<string, { label: string; className: s
     className: 'border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300',
   },
 };
-
-const getDraftCartKey = (qrToken: string) => `fnb_qr_draft_cart_${qrToken}`;
-
-/** Reads the persisted guest QR cart and note for a QR token from localStorage. */
-export function readStoredDraftCart(qrToken: string): StoredQrDraftCart {
-  if (!qrToken) return { items: [], takeawayNote: '' };
-  try {
-    const raw = localStorage.getItem(getDraftCartKey(qrToken));
-    if (!raw) return { items: [], takeawayNote: '' };
-    const parsed = JSON.parse(raw) as Partial<StoredQrDraftCart>;
-    const items = Array.isArray(parsed.items)
-      ? parsed.items.filter(
-          (item): item is CartLineItem =>
-            Boolean(item) &&
-            typeof item.key === 'string' &&
-            typeof item.productId === 'number' &&
-            typeof item.name === 'string' &&
-            typeof item.quantity === 'number' &&
-            item.quantity > 0 &&
-            typeof item.unitPrice === 'number' &&
-            Array.isArray(item.modifiers) &&
-            Array.isArray(item.modifierLabels),
-        )
-      : [];
-    const takeawayNote = typeof parsed.takeawayNote === 'string' ? parsed.takeawayNote : '';
-    return { items, takeawayNote };
-  } catch {
-    return { items: [], takeawayNote: '' };
-  }
-}
-
-/** Persists the current guest QR cart and note to localStorage, clearing empty drafts. */
-export function writeStoredDraftCart(qrToken: string, draft: StoredQrDraftCart): void {
-  if (!qrToken) return;
-  const key = getDraftCartKey(qrToken);
-  try {
-    if (draft.items.length === 0 && !draft.takeawayNote.trim()) {
-      localStorage.removeItem(key);
-    } else {
-      localStorage.setItem(key, JSON.stringify(draft));
-    }
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 /** Reconciles cached cart items against live menu product prices and modifier availability. */
 export function reconcileCartItems(

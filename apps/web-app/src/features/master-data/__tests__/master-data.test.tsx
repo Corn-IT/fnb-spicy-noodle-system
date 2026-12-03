@@ -10,11 +10,6 @@ import { MasterDataPage } from '@/features/master-data';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const adminUser = {
   id: 1,
   employeeId: 1,
@@ -64,7 +59,7 @@ function renderMdmPage() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={routerFutureFlags}>
+      <MemoryRouter>
         <MasterDataPage />
       </MemoryRouter>
     </QueryClientProvider>,

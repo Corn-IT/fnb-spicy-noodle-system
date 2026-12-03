@@ -28,9 +28,10 @@ describe('resolvePublicAssetUrl, store-messages-cache & useAuthStore edges', () 
     expect(resolvePublicAssetUrl('   ')).toBeNull();
     expect(resolvePublicAssetUrl('https://cdn.example.com/logo.png')).toBe('https://cdn.example.com/logo.png');
     expect(resolvePublicAssetUrl('/api/v1/public/avatars/2', 'http://127.0.0.1:3000/api/v1/')).toBe(
-      'http://127.0.0.1:3000/api/v1/public/avatars/2',
+      'http://127.0.0.1:3000/api/v1/public/avatars/2?scan=1',
     );
-    expect(resolvePublicAssetUrl('/api/v1/public/avatars/2', '   ')).toBe('/api/v1/public/avatars/2');
+    expect(resolvePublicAssetUrl('/api/v1/public/avatars/2', '   ')).toBe('/api/v1/public/avatars/2?scan=1');
+    expect(resolvePublicAssetUrl('/api/v1/public/avatars/2?v=old#picture', '')).toBe('/api/v1/public/avatars/2?v=old&scan=1#picture');
   });
 
   it('reads/writes cached store messages & qrMessages defensively on invalid JSON or quota errors', () => {

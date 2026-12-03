@@ -55,6 +55,8 @@ export interface QrVoiceAlertItem {
   isReminder?: boolean;
   reminderTables?: Array<{ tableLabel: string; kind: QrVoiceAlertKind }>;
   configOverride?: Partial<QrVoiceEngineConfig>;
+  canPlay?: () => boolean;
+  onAudioStarted?: () => void;
 }
 
 export interface QrVoiceAnnouncerOptions {
@@ -62,14 +64,22 @@ export interface QrVoiceAnnouncerOptions {
   maxQueueSize?: number;
   interItemDelayMs?: number;
   nowFn?: () => number;
-  playChimeFn?: (volume?: number) => Promise<void>;
+  playChimeFn?: (volume?: number, canPlay?: () => boolean) => Promise<boolean | void>;
   playClipFn?: (
     src: string,
     rate?: number,
     volume?: number,
     voiceProfile?: QrVoiceProfileType,
+    onPlaybackStarted?: () => void,
+    canPlay?: () => boolean,
   ) => Promise<void>;
-  speakTtsFn?: (text: string, lang: string, config?: QrVoiceEngineConfig) => Promise<void>;
+  speakTtsFn?: (
+    text: string,
+    lang: string,
+    config?: QrVoiceEngineConfig,
+    onPlaybackStarted?: () => void,
+    canPlay?: () => boolean,
+  ) => Promise<void>;
 }
 
 export function getVoiceProfileDetuneCents(profile: QrVoiceProfileType): number {
@@ -506,8 +516,9 @@ export function getMultiTableReminderClipSequence(rawTableLabels: string[]): str
 /**
  * Plays a pleasant 2-tone "Ting-ting" chime using the singleton AudioContext.
  */
-export async function playCashierChime(volume = 1): Promise<void> {
+export async function playCashierChime(volume = 1, canPlay?: () => boolean): Promise<boolean | void> {
   try {
+    if (canPlay?.() === false) return;
     configureIosAudioSessionPlayback();
     const ctx = getSharedAudioContext();
     if (!ctx) return;
@@ -518,6 +529,7 @@ export async function playCashierChime(volume = 1): Promise<void> {
       setAudioUnlockState('locked');
       return;
     }
+    if (canPlay?.() === false) return;
 
     const gainPeak = Math.max(0.02, Math.min(0.3, 0.16 * clampVoiceVolume(volume)));
     const now = ctx.currentTime;
@@ -538,6 +550,7 @@ export async function playCashierChime(volume = 1): Promise<void> {
 
     playTone(880, 0, 0.14);
     playTone(1174.66, 0.14, 0.2);
+    return true;
   } catch {
     // Ignore audio context errors in headless/test environments
   }
@@ -584,6 +597,7 @@ export function preloadCoreOfflineAudioClips(): void {
 type WebAudioPlayOutcome =
   | { status: 'played' }
   | { status: 'fallback_html_audio' }
+  | { status: 'cancelled' }
   | { status: 'network_failed'; reason: string };
 
 async function fetchAudioBufferWithTimeout(src: string, timeoutMs = AUDIO_FETCH_TIMEOUT_MS): Promise<ArrayBuffer> {
@@ -616,7 +630,10 @@ async function playAudioClipViaWebAudio(
   rate: number,
   volume: number,
   detuneCents: number,
+  onPlaybackStarted?: () => void,
+  canPlay?: () => boolean,
 ): Promise<WebAudioPlayOutcome> {
+  if (canPlay?.() === false) return { status: 'cancelled' };
   const ctx = getSharedAudioContext();
   if (
     !ctx ||
@@ -648,6 +665,7 @@ async function playAudioClipViaWebAudio(
         };
       }
       audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      if (canPlay?.() === false) return { status: 'cancelled' };
       if (decodedAudioBufferCache.size >= MAX_DECODED_AUDIO_CACHE) {
         const oldestKey = decodedAudioBufferCache.keys().next().value;
         if (oldestKey) decodedAudioBufferCache.delete(oldestKey);
@@ -684,8 +702,16 @@ async function playAudioClipViaWebAudio(
         window.clearTimeout(timer);
         resolve();
       };
+      if (canPlay?.() === false) {
+        window.clearTimeout(timer);
+        settled = true;
+        resolve();
+        return;
+      }
       source.start(0);
+      if (canPlay?.() !== false) onPlaybackStarted?.();
     });
+    if (canPlay?.() === false) return { status: 'cancelled' };
     return { status: 'played' };
   } catch (err) {
     if (isAutoplayBlockedError(err)) {
@@ -700,7 +726,10 @@ export async function defaultPlayAudioClip(
   rate = 1,
   volume = 1,
   voiceProfile: QrVoiceProfileType = 'vi-female-standard',
+  onPlaybackStarted?: () => void,
+  canPlay?: () => boolean,
 ): Promise<void> {
+  if (canPlay?.() === false) return;
   if (typeof window === 'undefined' || typeof window.Audio !== 'function') {
     throw new Error('HTMLAudioElement not available');
   }
@@ -713,8 +742,16 @@ export async function defaultPlayAudioClip(
   // autoplay policies on async Socket.io events once the AudioContext has been unlocked,
   // and GainNode volume works reliably on iOS Safari (where HTMLAudioElement.volume is read-only).
   const detuneCents = getVoiceProfileDetuneCents(voiceProfile);
-  const webAudioOutcome = await playAudioClipViaWebAudio(src, rate, volume, detuneCents);
+  const webAudioOutcome = await playAudioClipViaWebAudio(
+    src,
+    rate,
+    volume,
+    detuneCents,
+    onPlaybackStarted,
+    canPlay,
+  );
   if (webAudioOutcome.status === 'played') return;
+  if (webAudioOutcome.status === 'cancelled') return;
   // Do NOT waste 6.5s retrying a broken HTTP 5xx/timed-out Cloud TTS URL in HTMLAudioElement —
   // reject immediately so QrVoiceAnnouncer falls back to offline /audio/vi/*.mp3 clips in < 50ms!
   if (webAudioOutcome.status === 'network_failed') {
@@ -722,6 +759,10 @@ export async function defaultPlayAudioClip(
   }
 
   return new Promise<void>((resolve, reject) => {
+    if (canPlay?.() === false) {
+      resolve();
+      return;
+    }
     const audio = getSharedHtmlAudioElement() ?? new window.Audio();
     audio.preload = 'auto';
     audio.src = src;
@@ -734,6 +775,7 @@ export async function defaultPlayAudioClip(
     }
 
     let settled = false;
+    let playbackReported = false;
     const timer = window.setTimeout(() => {
       if (settled) return;
       settled = true;
@@ -745,6 +787,7 @@ export async function defaultPlayAudioClip(
       window.clearTimeout(timer);
       audio.onended = null;
       audio.onerror = null;
+      audio.onplaying = null;
     };
 
     audio.onended = () => {
@@ -754,6 +797,21 @@ export async function defaultPlayAudioClip(
       resolve();
     };
 
+    audio.onplaying = () => {
+      if (canPlay?.() === false) {
+        audio.pause();
+        if (!settled) {
+          settled = true;
+          cleanup();
+          resolve();
+        }
+        return;
+      }
+      if (playbackReported) return;
+      playbackReported = true;
+      onPlaybackStarted?.();
+    };
+
     audio.onerror = () => {
       if (settled) return;
       settled = true;
@@ -761,6 +819,11 @@ export async function defaultPlayAudioClip(
       reject(new Error(`Failed to load audio clip: ${src}`));
     };
 
+    if (canPlay?.() === false) {
+      cleanup();
+      resolve();
+      return;
+    }
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch((err) => {
@@ -780,7 +843,10 @@ export async function defaultSpeakWebSpeechTts(
   text: string,
   lang = 'vi-VN',
   config?: QrVoiceEngineConfig,
+  onPlaybackStarted?: () => void,
+  canPlay?: () => boolean,
 ): Promise<void> {
+  if (canPlay?.() === false) return;
   if (
     typeof window === 'undefined' ||
     !('speechSynthesis' in window) ||
@@ -823,6 +889,18 @@ export async function defaultSpeakWebSpeechTts(
 
       utterance.onend = finish;
       utterance.onerror = finish;
+      utterance.onstart = () => {
+        if (canPlay?.() === false) {
+          synth.cancel();
+          finish();
+          return;
+        }
+        onPlaybackStarted?.();
+      };
+      if (canPlay?.() === false) {
+        finish();
+        return;
+      }
       synth.speak(utterance);
     } catch {
       finish();
@@ -840,17 +918,21 @@ export class QrVoiceAnnouncer {
   private readonly maxQueueSize: number;
   private readonly interItemDelayMs: number;
   private readonly nowFn: () => number;
-  private readonly playChimeFn: (volume?: number) => Promise<void>;
+  private readonly playChimeFn: (volume?: number, canPlay?: () => boolean) => Promise<boolean | void>;
   private readonly playClipFn: (
     src: string,
     rate?: number,
     volume?: number,
     voiceProfile?: QrVoiceProfileType,
+    onPlaybackStarted?: () => void,
+    canPlay?: () => boolean,
   ) => Promise<void>;
   private readonly speakTtsFn: (
     text: string,
     lang: string,
     config?: QrVoiceEngineConfig,
+    onPlaybackStarted?: () => void,
+    canPlay?: () => boolean,
   ) => Promise<void>;
 
   private readonly recentSeen = new Map<string, number>();
@@ -868,7 +950,7 @@ export class QrVoiceAnnouncer {
   }
 
   async enqueue(item: QrVoiceAlertItem): Promise<void> {
-    if (!item.forcePlay && !isQrVoiceAlertEnabled()) {
+    if (item.canPlay?.() === false || (!item.forcePlay && !isQrVoiceAlertEnabled())) {
       return;
     }
 
@@ -933,9 +1015,15 @@ export class QrVoiceAnnouncer {
   }
 
   private async playSingleAnnouncement(item: QrVoiceAlertItem): Promise<void> {
-    if (!item.forcePlay && !isQrVoiceAlertEnabled()) return;
+    if (item.canPlay?.() === false || (!item.forcePlay && !isQrVoiceAlertEnabled())) return;
 
     const config = getActiveQrVoiceEngineConfig(item.configOverride);
+    let audioStartReported = false;
+    const reportAudioStarted = () => {
+      if (audioStartReported || item.canPlay?.() === false) return;
+      audioStartReported = true;
+      item.onAudioStarted?.();
+    };
     const isMultiReminder = Boolean(item.reminderTables && item.reminderTables.length > 1);
     const isReminder = Boolean(item.isReminder || isMultiReminder);
     const spokenText =
@@ -949,7 +1037,10 @@ export class QrVoiceAnnouncer {
           }));
 
     if (config.chimeEnabled) {
-      await this.playChimeFn(config.volume);
+      const started = item.canPlay
+        ? await this.playChimeFn(config.volume, item.canPlay)
+        : await this.playChimeFn(config.volume);
+      if (started) reportAudioStarted();
     }
 
     const clipSequence = isMultiReminder
@@ -960,7 +1051,15 @@ export class QrVoiceAnnouncer {
     if (config.voiceProfile === 'offline-mp3' && clipSequence) {
       try {
         for (const clipSrc of clipSequence) {
-          await this.playClipFn(clipSrc, config.rate, config.volume, config.voiceProfile);
+          if (item.canPlay?.() === false) return;
+          await this.playClipFn(
+            clipSrc,
+            config.rate,
+            config.volume,
+            config.voiceProfile,
+            reportAudioStarted,
+            item.canPlay,
+          );
         }
         pendingBlockedAnnouncement = null;
         return;
@@ -974,7 +1073,15 @@ export class QrVoiceAnnouncer {
       const normalizedSpokenText = spokenText.replace(/\b0+(\d+)\b/g, '$1');
       const cloudTtsUrl = buildPublicTtsUrl(normalizedSpokenText);
       try {
-        await this.playClipFn(cloudTtsUrl, config.rate, config.volume, config.voiceProfile);
+        if (item.canPlay?.() === false) return;
+        await this.playClipFn(
+          cloudTtsUrl,
+          config.rate,
+          config.volume,
+          config.voiceProfile,
+          reportAudioStarted,
+          item.canPlay,
+        );
         pendingBlockedAnnouncement = null;
         return;
       } catch {
@@ -986,7 +1093,15 @@ export class QrVoiceAnnouncer {
     if (clipSequence) {
       try {
         for (const clipSrc of clipSequence) {
-          await this.playClipFn(clipSrc, config.rate, config.volume, config.voiceProfile);
+          if (item.canPlay?.() === false) return;
+          await this.playClipFn(
+            clipSrc,
+            config.rate,
+            config.volume,
+            config.voiceProfile,
+            reportAudioStarted,
+            item.canPlay,
+          );
         }
         pendingBlockedAnnouncement = null;
         return;
@@ -995,6 +1110,7 @@ export class QrVoiceAnnouncer {
       }
     }
 
+    if (item.canPlay?.() === false) return;
     if (getQrAudioUnlockState() === 'locked') {
       pendingBlockedAnnouncement = {
         item: { ...item },
@@ -1002,7 +1118,7 @@ export class QrVoiceAnnouncer {
       };
     }
 
-    await this.speakTtsFn(spokenText, 'vi-VN', config);
+    await this.speakTtsFn(spokenText, 'vi-VN', config, reportAudioStarted, item.canPlay);
   }
 
   private pruneDedupMap(now: number): void {

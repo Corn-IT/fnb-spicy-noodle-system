@@ -10,11 +10,6 @@ import { apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const superAdminUser = {
   id: 1,
   employeeId: 1,
@@ -104,7 +99,7 @@ function renderRbacPage(initialUrl = '/rbac') {
     queryClient,
     ...render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter initialEntries={[initialUrl]} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={[initialUrl]}>
           <RbacUsersPage />
         </MemoryRouter>
       </QueryProvider>,
@@ -331,11 +326,11 @@ describe('RBAC Users Module (Wave 1 Comprehensive)', () => {
 
     fireEvent.change(screen.getByTestId('create-user-username-input'), { target: { value: 'newstaff' } });
     fireEvent.click(screen.getByTestId('submit-create-user-btn'));
-    expect(screen.getByTestId('create-user-error')).toHaveTextContent('Mật khẩu phải có ít nhất 6 ký tự.');
+    expect(screen.getByTestId('create-user-error')).toHaveTextContent('Mật khẩu mới phải có từ 15 đến 128 ký tự');
 
     // Toggle entire `discounts` module on using the newly wired per-module Select All button
     fireEvent.click(screen.getByTestId('create-perm-select-all-discounts'));
-    fireEvent.change(screen.getByTestId('create-user-password-input'), { target: { value: 'Secret@123' } });
+    fireEvent.change(screen.getByTestId('create-user-password-input'), { target: { value: 'lantern maple studio' } });
     fireEvent.click(screen.getByTestId('submit-create-user-btn'));
 
     await waitFor(() => {
@@ -359,21 +354,24 @@ describe('RBAC Users Module (Wave 1 Comprehensive)', () => {
     fireEvent.change(screen.getByTestId('reset-password-input'), { target: { value: '12345' } });
     fireEvent.change(screen.getByTestId('reset-password-confirm-input'), { target: { value: '12345' } });
     fireEvent.click(screen.getByTestId('reset-password-submit-btn'));
-    expect(useToastStore.getState().toasts.some((t) => t.title.includes('6 ký tự') || t.description?.includes('6 ký tự'))).toBe(true);
+    expect(useToastStore.getState().toasts.some((t) => t.title.includes('Mật khẩu mới không hợp lệ') && t.description?.includes('15 đến 128 ký tự'))).toBe(true);
     expect(postSpy).not.toHaveBeenCalledWith('/api/v1/users/2/reset-password', expect.anything());
 
-    fireEvent.change(screen.getByTestId('reset-password-input'), { target: { value: 'Reset@123' } });
-    fireEvent.change(screen.getByTestId('reset-password-confirm-input'), { target: { value: 'Mismatch@123' } });
+    fireEvent.change(screen.getByTestId('reset-password-input'), { target: { value: 'cobalt hills at midday' } });
+    fireEvent.change(screen.getByTestId('reset-password-confirm-input'), { target: { value: 'different coral harbor' } });
     fireEvent.click(screen.getByTestId('reset-password-submit-btn'));
     expect(postSpy).not.toHaveBeenCalledWith('/api/v1/users/2/reset-password', expect.anything());
 
-    fireEvent.change(screen.getByTestId('reset-password-confirm-input'), { target: { value: 'Reset@123' } });
+    fireEvent.change(screen.getByTestId('reset-password-confirm-input'), { target: { value: 'cobalt hills at midday' } });
+    fireEvent.change(screen.getByLabelText('Mã xác thực của Super Admin để đặt lại mật khẩu'), { target: { value: '628514' } });
     fireEvent.click(screen.getByTestId('reset-password-submit-btn'));
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith('/api/v1/users/2/reset-password', {
-        newPassword: 'Reset@123',
+        newPassword: 'cobalt hills at midday',
+        totpCode: '628514',
       });
+      expect(screen.getByLabelText('Mã xác thực của Super Admin để đặt lại mật khẩu')).toHaveValue('');
     });
   });
 

@@ -12,7 +12,7 @@ import { apiClient, ApiClientError } from '@/lib/api-client';
 import { AppProvider } from '@/providers/app-provider';
 import { QueryProvider } from '@/providers/query-provider';
 import { SocketProvider } from '@/providers/socket-provider';
-import { AUTH_STORAGE_KEY, useAuthStore } from '@/stores/auth.store';
+import { AUTH_SESSION_EVENT_KEY, publishAuthSessionEvent, useAuthStore } from '@/stores/auth.store';
 import { UI_PREFERENCES_STORAGE_KEY, useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
 const { socketHandlers, mockSocketInstance, loginMutateAsyncMock } = vi.hoisted(() => {
@@ -44,11 +44,6 @@ vi.mock('@/features/profile/api/auth.api', async (importOriginal) => {
     useLoginMutation: () => ({ mutateAsync: loginMutateAsyncMock, isPending: false }),
   };
 });
-
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
 
 const superAdminUser = {
   id: 1,
@@ -157,7 +152,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
     });
 
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/login']} future={routerFutureFlags}>
+      <MemoryRouter initialEntries={['/login']}>
         <LoginPage />
       </MemoryRouter>,
     );
@@ -175,7 +170,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
     });
 
     rerender(
-      <MemoryRouter initialEntries={['/login']} future={routerFutureFlags}>
+      <MemoryRouter initialEntries={['/login']}>
         <LoginPage />
       </MemoryRouter>,
     );
@@ -334,7 +329,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
 
     render(
       <QueryProvider client={new QueryClient()}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <RbacUsersPage />
         </MemoryRouter>
       </QueryProvider>,
@@ -426,7 +421,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
 
     render(
       <QueryProvider client={new QueryClient()}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <RbacUsersPage />
         </MemoryRouter>
       </QueryProvider>,
@@ -496,7 +491,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/login']} future={routerFutureFlags}>
+      <MemoryRouter initialEntries={['/login']}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/pos" element={<h1>Màn hình POS</h1>} />
@@ -525,7 +520,7 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
       .mockResolvedValueOnce({});
 
     render(
-      <MemoryRouter initialEntries={['/login']} future={routerFutureFlags}>
+      <MemoryRouter initialEntries={['/login']}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/pos" element={<h1>Màn hình POS</h1>} />
@@ -607,10 +602,12 @@ describe('Single Active Session & IP/Device Audit UI (Frontend)', () => {
     );
 
     act(() => {
+      publishAuthSessionEvent('signed-out');
       window.dispatchEvent(
         new StorageEvent('storage', {
-          key: AUTH_STORAGE_KEY,
-          newValue: JSON.stringify({ state: { user: null }, version: 0 }),
+          key: AUTH_SESSION_EVENT_KEY,
+          newValue: localStorage.getItem(AUTH_SESSION_EVENT_KEY),
+          storageArea: localStorage,
         }),
       );
     });

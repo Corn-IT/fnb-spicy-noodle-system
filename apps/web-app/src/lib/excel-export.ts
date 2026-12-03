@@ -316,8 +316,21 @@ export async function fetchAllPaginated<Item>(
 interface ParsedZipEntry {
   compressionMethod: number;
   compressedSize: number;
+  uncompressedSize: number;
   localHeaderOffset: number;
 }
+
+const MEBIBYTE = 1024 * 1024;
+const MAX_XLSX_BYTES = 5 * MEBIBYTE;
+const MAX_XML_ENTRY_BYTES = 4 * MEBIBYTE;
+const MAX_EXPANDED_XML_BYTES = 8 * MEBIBYTE;
+const MAX_ZIP_ENTRIES = 512;
+const MAX_WORKSHEET_ROWS = 2001; // One header row and the menu API's 2,000-item limit.
+const MAX_WORKSHEET_COLUMNS = 128;
+const MAX_WORKSHEET_CELLS = 60_000;
+const MAX_CELL_TEXT_LENGTH = 8192;
+const MAX_WORKSHEET_TEXT_LENGTH = 1_000_000;
+const DEFLATE_INPUT_CHUNK_BYTES = 1024;
 
 function parseZipDirectory(bytes: Uint8Array): Map<string, ParsedZipEntry> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -326,7 +339,7 @@ function parseZipDirectory(bytes: Uint8Array): Map<string, ParsedZipEntry> {
   let eocdOffset = -1;
   const minOffset = Math.max(0, bytes.length - 65557);
   for (let i = bytes.length - 22; i >= minOffset; i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
+    if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === bytes.length) {
       eocdOffset = i;
       break;
     }
@@ -336,25 +349,40 @@ function parseZipDirectory(bytes: Uint8Array): Map<string, ParsedZipEntry> {
   }
 
   const totalEntries = view.getUint16(eocdOffset + 10, true);
+  if (totalEntries > MAX_ZIP_ENTRIES) throw new Error('File Excel chứa quá 512 mục ZIP.');
   let cursor = view.getUint32(eocdOffset + 16, true);
+  const directoryEnd = cursor + view.getUint32(eocdOffset + 12, true);
+  if (directoryEnd > eocdOffset || view.getUint16(eocdOffset + 4, true) !== 0
+    || view.getUint16(eocdOffset + 6, true) !== 0 || view.getUint16(eocdOffset + 8, true) !== totalEntries) {
+    throw new Error('Thư mục ZIP trong file Excel không hợp lệ.');
+  }
   const entries = new Map<string, ParsedZipEntry>();
 
-  for (let idx = 0; idx < totalEntries && cursor + 46 <= eocdOffset; idx++) {
-    if (view.getUint32(cursor, true) !== 0x02014b50) break;
+  for (let idx = 0; idx < totalEntries; idx++) {
+    if (cursor + 46 > directoryEnd || view.getUint32(cursor, true) !== 0x02014b50) {
+      throw new Error('Thư mục ZIP trong file Excel không hợp lệ.');
+    }
     const compressionMethod = view.getUint16(cursor + 10, true);
     const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
     const nameLen = view.getUint16(cursor + 28, true);
     const extraLen = view.getUint16(cursor + 30, true);
     const commentLen = view.getUint16(cursor + 32, true);
     const localHeaderOffset = view.getUint32(cursor + 42, true);
 
-    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLen));
-    entries.set(name.replace(/\\/g, '/'), {
+    const next = cursor + 46 + nameLen + extraLen + commentLen;
+    if (next > directoryEnd || localHeaderOffset + 30 > bytes.length) {
+      throw new Error('Thư mục ZIP trong file Excel không hợp lệ.');
+    }
+    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLen)).replace(/\\/g, '/');
+    if (entries.has(name)) throw new Error('File Excel chứa tên mục ZIP trùng lặp.');
+    entries.set(name, {
       compressionMethod,
       compressedSize,
+      uncompressedSize,
       localHeaderOffset,
     });
-    cursor += 46 + nameLen + extraLen + commentLen;
+    cursor = next;
   }
 
   return entries;
@@ -363,6 +391,7 @@ function parseZipDirectory(bytes: Uint8Array): Map<string, ParsedZipEntry> {
 async function readZipEntryText(
   bytes: Uint8Array,
   entry: ParsedZipEntry,
+  budget: { remaining: number },
 ): Promise<string> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const offset = entry.localHeaderOffset;
@@ -372,30 +401,71 @@ async function readZipEntryText(
   const nameLen = view.getUint16(offset + 26, true);
   const extraLen = view.getUint16(offset + 28, true);
   const dataStart = offset + 30 + nameLen + extraLen;
-  const rawSlice = bytes.subarray(dataStart, dataStart + entry.compressedSize);
+  const dataEnd = dataStart + entry.compressedSize;
+  if (dataEnd > bytes.length) throw new Error('Cấu trúc mục ZIP trong file .xlsx không hợp lệ');
+  const rawSlice = bytes.subarray(dataStart, dataEnd);
+  const limit = Math.min(MAX_XML_ENTRY_BYTES, budget.remaining);
+  const limitMessage = 'Dữ liệu Excel sau giải nén vượt giới hạn 4 MiB mỗi mục hoặc 8 MiB tổng cộng.';
+  if (entry.uncompressedSize > limit) throw new Error(limitMessage);
+  const decoder = new TextDecoder('utf-8');
 
-  let decodedBytes: Uint8Array;
   if (entry.compressionMethod === 0) {
-    decodedBytes = rawSlice;
-  } else if (entry.compressionMethod === 8) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('Trình duyệt không hỗ trợ giải nén DEFLATE');
-    }
-    const copy = new Uint8Array(rawSlice.byteLength);
-    copy.set(rawSlice);
-    const stream = new Blob([copy]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const ab = await new Response(stream).arrayBuffer();
-    decodedBytes = new Uint8Array(ab);
-  } else {
+    if (rawSlice.byteLength > limit) throw new Error(limitMessage);
+    if (rawSlice.byteLength !== entry.uncompressedSize) throw new Error('Kích thước mục ZIP không khớp.');
+    budget.remaining -= rawSlice.byteLength;
+    return decoder.decode(rawSlice);
+  }
+  if (entry.compressionMethod !== 8) {
     throw new Error(`Chuẩn nén ZIP (${entry.compressionMethod}) chưa được hỗ trợ`);
   }
+  if (typeof DecompressionStream === 'undefined') throw new Error('Trình duyệt không hỗ trợ giải nén DEFLATE');
 
-  return new TextDecoder('utf-8').decode(decodedBytes);
+  let compressedOffset = 0;
+  const compressed = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      if (compressedOffset === rawSlice.byteLength) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(compressedOffset + DEFLATE_INPUT_CHUNK_BYTES, rawSlice.byteLength);
+      controller.enqueue(Uint8Array.from(rawSlice.subarray(compressedOffset, end)));
+      compressedOffset = end;
+    },
+  });
+  const stream = compressed.pipeThrough(new DecompressionStream('deflate-raw'));
+  const reader = stream.getReader();
+  let decodedLength = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      decodedLength += value.byteLength;
+      if (decodedLength > limit) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(limitMessage);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (decodedLength !== entry.uncompressedSize) throw new Error('Kích thước mục ZIP không khớp.');
+  budget.remaining -= decodedLength;
+  return text + decoder.decode();
+}
+
+function parseSpreadsheetXml(parser: DOMParser, text: string): Document {
+  if (/<!DOCTYPE\b/i.test(text)) throw new Error('File Excel chứa khai báo XML không được hỗ trợ.');
+  const document = parser.parseFromString(text, 'application/xml');
+  if (document.getElementsByTagName('parsererror').length > 0) throw new Error('Dữ liệu XML trong file Excel không hợp lệ.');
+  return document;
 }
 
 function columnLettersToIndex(cellRef: string): number {
   const lettersMatch = /^([A-Za-z]+)/.exec(cellRef.trim());
   if (!lettersMatch) return -1;
+  if (lettersMatch[1]!.length > 2) return MAX_WORKSHEET_COLUMNS;
   const letters = lettersMatch[1]!.toUpperCase();
   let col = 0;
   for (let i = 0; i < letters.length; i++) {
@@ -407,23 +477,28 @@ function columnLettersToIndex(cellRef: string): number {
 export async function parseExcelFile(
   input: Blob | ArrayBuffer | Uint8Array,
 ): Promise<Record<string, string>[]> {
+  const size = input instanceof Uint8Array || input instanceof ArrayBuffer ? input.byteLength : input.size;
+  if (size > MAX_XLSX_BYTES) throw new Error('File Excel vượt giới hạn 5 MiB.');
   const bytes =
     input instanceof Uint8Array
       ? input
       : input instanceof ArrayBuffer
         ? new Uint8Array(input)
         : new Uint8Array(await input.arrayBuffer());
+  if (bytes.byteLength > MAX_XLSX_BYTES) throw new Error('File Excel vượt giới hạn 5 MiB.');
 
   const entries = parseZipDirectory(bytes);
   const parser = new DOMParser();
+  const budget = { remaining: MAX_EXPANDED_XML_BYTES };
+  const readXml = async (entry: ParsedZipEntry) => parseSpreadsheetXml(parser, await readZipEntryText(bytes, entry, budget));
 
   // Parse shared strings if present (Excel / Google Sheets default)
   const sharedStrings: string[] = [];
   const sharedEntry = entries.get('xl/sharedStrings.xml');
   if (sharedEntry) {
-    const sharedXml = await readZipEntryText(bytes, sharedEntry);
-    const sharedDoc = parser.parseFromString(sharedXml, 'application/xml');
+    const sharedDoc = await readXml(sharedEntry);
     const siNodes = sharedDoc.getElementsByTagName('si');
+    if (siNodes.length > MAX_WORKSHEET_CELLS) throw new Error('File Excel chứa quá nhiều chuỗi dùng chung.');
     for (let i = 0; i < siNodes.length; i++) {
       const si = siNodes[i]!;
       const tNodes = si.getElementsByTagName('t');
@@ -440,10 +515,8 @@ export async function parseExcelFile(
   const workbookEntry = entries.get('xl/workbook.xml');
   const relsEntry = entries.get('xl/_rels/workbook.xml.rels');
   if (workbookEntry && relsEntry) {
-    const [wbDoc, relsDoc] = await Promise.all([
-      readZipEntryText(bytes, workbookEntry).then((t) => parser.parseFromString(t, 'application/xml')),
-      readZipEntryText(bytes, relsEntry).then((t) => parser.parseFromString(t, 'application/xml')),
-    ]);
+    const wbDoc = await readXml(workbookEntry);
+    const relsDoc = await readXml(relsEntry);
     const firstSheet = wbDoc.getElementsByTagName('sheet')[0];
     const relId =
       firstSheet?.getAttribute('r:id') ??
@@ -477,14 +550,18 @@ export async function parseExcelFile(
     throw new Error('Không tìm thấy sheet dữ liệu trong file Excel');
   }
 
-  const sheetXml = await readZipEntryText(bytes, sheetEntry);
-  const sheetDoc = parser.parseFromString(sheetXml, 'application/xml');
+  const sheetDoc = await readXml(sheetEntry);
   const rowNodes = sheetDoc.getElementsByTagName('row');
+  if (rowNodes.length > MAX_WORKSHEET_ROWS) throw new Error('File Excel vượt giới hạn 2.000 dòng dữ liệu và một dòng tiêu đề.');
 
   const matrix: string[][] = [];
+  let cellCount = 0;
+  let textLength = 0;
   for (let r = 0; r < rowNodes.length; r++) {
     const rowEl = rowNodes[r]!;
     const cellNodes = rowEl.getElementsByTagName('c');
+    cellCount += cellNodes.length;
+    if (cellCount > MAX_WORKSHEET_CELLS) throw new Error('File Excel chứa quá 60.000 ô.');
     const rowValues: string[] = [];
     let fallbackCol = 0;
 
@@ -492,6 +569,7 @@ export async function parseExcelFile(
       const cell = cellNodes[c]!;
       const ref = cell.getAttribute('r') ?? '';
       const colIdx = ref ? columnLettersToIndex(ref) : fallbackCol;
+      if (colIdx >= MAX_WORKSHEET_COLUMNS) throw new Error('File Excel chứa dữ liệu sau cột thứ 128.');
       fallbackCol = Math.max(colIdx + 1, fallbackCol + 1);
       if (colIdx < 0) continue;
 
@@ -510,6 +588,10 @@ export async function parseExcelFile(
         value = cell.getElementsByTagName('v')[0]?.textContent ?? '';
       }
 
+      textLength += value.length;
+      if (value.length > MAX_CELL_TEXT_LENGTH || textLength > MAX_WORKSHEET_TEXT_LENGTH) {
+        throw new Error('Nội dung ô Excel quá dài. Hãy rút gọn văn bản trong file.');
+      }
       rowValues[colIdx] = value.trim();
     }
     matrix.push(rowValues);

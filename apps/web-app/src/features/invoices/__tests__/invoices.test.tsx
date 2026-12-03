@@ -12,11 +12,6 @@ import { apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const superAdminUser = {
   id: 1,
   employeeId: 1,
@@ -79,6 +74,7 @@ const baseListResponse = {
         requestedByName: 'Thu Ngân An',
         requestedByUsername: 'cashier01',
         requestedAt: '2026-11-27T02:30:00.000Z',
+        reviewVersion: '11111111-1111-4111-8111-111111111111',
       },
       createdAt: '2026-11-27T02:15:00.000Z',
       paidAt: '2026-11-27T02:20:00.000Z',
@@ -112,7 +108,7 @@ function renderInvoicesPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter future={routerFutureFlags}>
+      <MemoryRouter>
         <ThermalPrintProvider>
           <InvoicesPage />
         </ThermalPrintProvider>
@@ -336,6 +332,7 @@ describe('Wave 4 — InvoicesPage, InvoiceDualFilterBar, Detail Modal, Void & Re
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith('/api/v1/invoices/601/payment-method/review', {
         decision: 'REJECT',
+        reviewVersion: baseListResponse.items[0].pendingPaymentEdit?.reviewVersion,
         reviewNote: 'Chưa thấy sao kê',
       });
     });

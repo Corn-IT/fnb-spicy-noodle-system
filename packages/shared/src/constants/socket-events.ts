@@ -21,6 +21,8 @@ export const SocketEvents = {
 
 export const SocketRooms = {
   POS_CASHIER: 'pos_cashier_room',
+  STAFF_SCHEDULES: 'staff_schedules_room',
+  STAFF_PAYROLL: 'staff_payroll_room',
   PUBLIC_MENU: 'public_menu_room',
   tableSession: (tableId: number | string) => `table_session_${tableId}`,
   orderSession: (orderId: number | string) => `order_session_${orderId}`,

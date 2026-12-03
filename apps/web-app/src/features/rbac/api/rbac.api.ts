@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateUserInput,
+  type EmployeeListItem,
   type ResetUserPasswordInput,
   type UpdatePermissionsInput,
   type UpdateUserAccountInput,
@@ -14,13 +15,7 @@ import { apiClient } from '@/lib/api-client';
 export type UserRecord = UserAdminRecord;
 export type { UserListResponse };
 
-export interface RbacEmployeeCandidate {
-  id: number;
-  fullName: string;
-  isDeleted: boolean;
-  position: { id: number; name: string } | null;
-  user: { id: number; username: string; isActive: boolean } | null;
-}
+export type RbacEmployeeCandidate = Pick<EmployeeListItem, 'id' | 'fullName' | 'isDeleted' | 'position' | 'user'>;
 
 export function useAvailableEmployeesForAccountQuery(enabled: boolean) {
   return useQuery({
@@ -67,6 +62,8 @@ export function useUpdateUserAccountMutation(userId: number) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    gcTime: 0,
+    retry: false,
     mutationFn: (body: UpdateUserAccountInput) =>
       apiClient.put<UserRecord>(`/api/v1/users/${userId}`, body),
     onSuccess: () => {
@@ -97,6 +94,8 @@ export function useResetUserPasswordMutation(userId: number) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    gcTime: 0,
+    retry: false,
     mutationFn: (body: ResetUserPasswordInput) =>
       apiClient.post<{ id: number; username: string; passwordReset: boolean }>(
         `/api/v1/users/${userId}/reset-password`,

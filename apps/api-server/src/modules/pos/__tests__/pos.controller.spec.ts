@@ -24,6 +24,7 @@ describe('POS and invoice HTTP routes', () => {
     approveQrOrder: vi.fn(async () => ({ orderId: 42, status: 'SERVING' })),
     patchOrderItems: vi.fn(async () => ({ orderId: 43 })),
     getProvisionalBill: vi.fn(async () => ({ orderId: 43, status: 'SERVING' })),
+    createProvisionalBill: vi.fn(async () => ({ orderId: 43, status: 'SERVING' })),
     checkout: vi.fn(async () => ({ orderId: 43, status: 'PAID' })),
     splitKitchen: vi.fn(async () => ({ tickets: [] })),
     tableAction: vi.fn(async () => ({ action: 'MOVE' })),
@@ -132,7 +133,7 @@ describe('POS and invoice HTTP routes', () => {
     expect(posService.getTableGrid).toHaveBeenCalledOnce();
     expect(posService.checkout).toHaveBeenCalledWith(43, {
       paymentMethod: 'CASH', cashAmount: 0, transferAmount: 0, printReceipt: true,
-    }, 1);
+    }, 1, undefined);
   });
 
   it('should expose permission-protected kitchen split and table transfer endpoints', async () => {
@@ -286,7 +287,11 @@ describe('POS and invoice HTTP routes', () => {
       expect((await fetch(`${extBase}/api/v1/pos/tables/9`, { method: 'DELETE', headers })).status).toBe(200);
       expect((await fetch(`${extBase}/api/v1/pos/tables/9/rotate-qr`, { method: 'POST', headers })).status).toBe(200);
       expect((await fetch(`${extBase}/api/v1/pos/takeaway-qr/rotate`, { method: 'POST', headers })).status).toBe(200);
-      expect((await fetch(`${extBase}/api/v1/pos/tables/shorten-qr`, { method: 'POST', headers })).status).toBe(200);
+      expect((await fetch(`${extBase}/api/v1/pos/tables/shorten-qr`, { method: 'POST', headers, body: '{}' })).status).toBe(422);
+      expect(extPosService.shortenLegacyQrTokens).not.toHaveBeenCalled();
+      expect((await fetch(`${extBase}/api/v1/pos/tables/shorten-qr`, {
+        method: 'POST', headers, body: JSON.stringify({ replacePrintedCodes: true }),
+      })).status).toBe(200);
 
       expect((await fetch(`${extBase}/api/v1/pos/orders/43`, { headers })).status).toBe(200);
       expect((await fetch(`${extBase}/api/v1/pos/orders/43/provisional-bill`, { method: 'POST', headers })).status).toBe(200);
@@ -330,13 +335,18 @@ describe('POS and invoice HTTP routes', () => {
         body: JSON.stringify({ removeItemIds: [1] }),
       })).status).toBe(200);
       expect((await fetch(`${extBase}/api/v1/pos/orders/43/provisional-bill`, { headers })).status).toBe(200);
+      const head = await fetch(`${extBase}/api/v1/pos/orders/43/provisional-bill`, { method: 'HEAD', headers });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe('');
+      expect(extPosService.getProvisionalBill).toHaveBeenCalledTimes(2);
+      expect(extPosService.createProvisionalBill).toHaveBeenCalledOnce();
       expect((await fetch(`${extBase}/api/v1/pos/orders/43/table-action`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ action: 'TO_TAKEAWAY', reason: 'Khách xin gói mang về' }),
       })).status).toBe(201);
 
-      // LAN ESC/POS print: 403 no print perm, 403 cash drawer kick without perm, 200 superadmin
+      // The receipt endpoint rejects drawer commands for every role.
       const escKickBase64 = Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x32, 0xfa]).toString('base64');
       expect((await fetch(`${extBase}/api/v1/pos/print/lan-escpos`, {
         method: 'POST',
@@ -352,6 +362,10 @@ describe('POS and invoice HTTP routes', () => {
         method: 'POST',
         headers,
         body: JSON.stringify({ host: '192.168.1.200', port: 9100, payloadBase64: escKickBase64, timeoutMs: 2000 }),
+      })).status).toBe(403);
+      expect((await fetch(`${extBase}/api/v1/pos/print/lan-escpos`, {
+        method: 'POST', headers,
+        body: JSON.stringify({ host: '192.168.1.200', port: 9100, payloadBase64: 'G0AK', timeoutMs: 2000 }),
       })).status).toBe(200);
 
       // TTS blank text -> 400; mocked upstream -> audio/mpeg cache hit

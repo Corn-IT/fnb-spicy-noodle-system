@@ -33,6 +33,7 @@ import {
   type WebPushSupportInfo,
 } from '@/lib/web-push-client';
 import { usePosSocketContext } from '@/providers/socket-provider';
+import { useAuthStore } from '@/stores/auth.store';
 
 export interface MobileOrderAlertsState {
   voiceEnabled: boolean;
@@ -268,31 +269,16 @@ export function useMobileOrderAlerts(options?: {
  *   re-unlocks whenever iOS/Android suspends or interrupts AudioContext after backgrounding
  * - Starting/stopping Layer 2 background keep-alive & Screen Wake Lock
  * - Silently re-syncing granted Web Push subscriptions to the active session
- * - Navigating when user taps a Web Push notification from lock screen
  */
-export interface SwForegroundPushPayload {
-  kind?: string;
-  title?: string;
-  body?: string;
-  tag?: string;
-  url?: string;
-  orderId?: number;
-  tableLabel?: string;
-  batchNo?: number;
-  timestamp?: string;
-}
-
 export function useMobileOrderAlertLifecycle(options: {
   enabled: boolean;
   storeName?: string;
-  onNavigateToUrl?: (url: string) => void;
-  onForegroundPushOrderAlert?: (payload: SwForegroundPushPayload) => void;
+  onForegroundPushRefresh?: (isCurrentSession: () => boolean, onAudioStarted: () => void) => Promise<boolean>;
 }): void {
-  const { enabled, storeName, onNavigateToUrl, onForegroundPushOrderAlert } = options;
-  const navigateRef = React.useRef(onNavigateToUrl);
-  navigateRef.current = onNavigateToUrl;
-  const foregroundPushAlertRef = React.useRef(onForegroundPushOrderAlert);
-  foregroundPushAlertRef.current = onForegroundPushOrderAlert;
+  const { enabled, storeName, onForegroundPushRefresh } = options;
+  const sessionRevision = useAuthStore((state) => state.sessionRevision);
+  const refreshRef = React.useRef(onForegroundPushRefresh);
+  refreshRef.current = onForegroundPushRefresh;
 
   const [voiceEnabled, setVoiceEnabled] = React.useState<boolean>(() => false);
   const { voiceEnabled: liveVoice } = useQrVoiceToggle();
@@ -353,44 +339,72 @@ export function useMobileOrderAlertLifecycle(options: {
     }
   }, [enabled, voiceEnabled]);
 
-  // 3. Re-sync existing Web Push subscription with current active session & handle SW click navigation
+  // 3. Allow this staff window to receive a refresh signal while its session is active.
   React.useEffect(() => {
     if (!enabled || typeof window === 'undefined') return;
 
     void syncExistingPushSubscriptionWithSession();
 
     if (!('serviceWorker' in navigator)) return;
+    const serviceWorker = navigator.serviceWorker;
+    let registered: ServiceWorker | null = null;
+    let active = true;
+    const isCurrentSession = () => {
+      const { accessToken, user, sessionRevision: current } = useAuthStore.getState();
+      return Boolean(active && current === sessionRevision && accessToken && (user?.isSuperAdmin || user?.permissions.pos?.view));
+    };
+    const register = () => {
+      if (!isCurrentSession()) return;
+      const controller = serviceWorker.controller;
+      if (!controller) return;
+      if (registered !== controller) registered?.postMessage({ type: 'POS_ALERTS_UNREGISTER' });
+      registered = controller;
+      controller.postMessage({ type: 'POS_ALERTS_REGISTER', token: useAuthStore.getState().accessToken });
+    };
     const handleSwMessage = (event: MessageEvent) => {
-      const data = event.data as {
-        type?: string;
-        url?: string;
-        payload?: SwForegroundPushPayload;
-      } | null;
-      if (data?.type === 'POS_NOTIFICATION_CLICK' && typeof data.url === 'string') {
-        navigateRef.current?.(data.url);
-        return;
-      }
-      if (data?.type === 'POS_PUSH_FOREGROUND_CHECK') {
-        const audioReady =
-          isQrVoiceAlertEnabled() && getQrAudioUnlockState() === 'unlocked';
-        const replyPort = event.ports?.[0];
-        if (replyPort && typeof replyPort.postMessage === 'function') {
-          try {
-            replyPort.postMessage({ handledByAudio: audioReady });
-          } catch {
-            // Ignore MessageChannel reply error
-          }
+      if (event.source !== registered || !registered || !isCurrentSession() || event.data?.type !== 'POS_PUSH_REFRESH') return;
+      const reply = event.ports?.[0];
+      let replied = false;
+      const acknowledge = (handled: boolean) => {
+        if (!reply || replied) return;
+        replied = true;
+        window.clearTimeout(timeout);
+        try {
+          reply.postMessage({ handledByAudio: handled && isCurrentSession() && document.visibilityState === 'visible'
+            && document.hasFocus()
+            && isQrVoiceAlertEnabled() && getQrAudioUnlockState() === 'unlocked' });
+        } catch {
+          // The worker may have closed the port after its own deadline.
+        } finally {
+          reply.close();
         }
-        return;
-      }
-      if (data?.type === 'POS_PUSH_SUPPRESSED_FOREGROUND' && data.payload) {
-        foregroundPushAlertRef.current?.(data.payload);
-      }
+      };
+      const timeout = reply ? window.setTimeout(() => acknowledge(false), 350) : 0;
+      void Promise.resolve().then(() => isCurrentSession()
+        ? refreshRef.current?.(isCurrentSession, () => acknowledge(true)) ?? false : false)
+        .then((scheduled) => { if (!scheduled) acknowledge(false); }, () => acknowledge(false));
     };
 
-    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    serviceWorker.addEventListener('message', handleSwMessage);
+    serviceWorker.addEventListener('controllerchange', register);
+    document.addEventListener('visibilitychange', register);
+    window.addEventListener('focus', register);
+    const renew = window.setInterval(() => {
+      if (document.visibilityState === 'visible') register();
+    }, 20_000);
+    const unsubscribe = useAuthStore.subscribe((state, previous) => {
+      if (state.accessToken !== previous.accessToken && isCurrentSession()) register();
+    });
+    register();
     return () => {
-      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      active = false;
+      unsubscribe();
+      window.clearInterval(renew);
+      window.removeEventListener('focus', register);
+      serviceWorker.removeEventListener('message', handleSwMessage);
+      serviceWorker.removeEventListener('controllerchange', register);
+      document.removeEventListener('visibilitychange', register);
+      registered?.postMessage({ type: 'POS_ALERTS_UNREGISTER' });
     };
-  }, [enabled]);
+  }, [enabled, sessionRevision]);
 }

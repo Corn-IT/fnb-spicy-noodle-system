@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from 'node:http';
 import { JwtService } from '@nestjs/jwt';
 import { UiPreferencesSchema, UserPermissionsSchema, SocketEvents, SocketRooms } from '@fnb/shared';
 import { describe, expect, it, vi } from 'vitest';
@@ -31,15 +32,36 @@ describe('PosSocketGateway', () => {
 
     await gateway.handleConnection(client as never);
 
-    expect(jwt.verifyAsync).toHaveBeenCalledWith('valid-jwt');
+    expect(jwt.verifyAsync).toHaveBeenCalledWith('valid-jwt', { audience: 'fnb-pos:staff-access' });
     expect(client.data.user).toMatchObject({ id: 3, username: 'cashier01' });
-    expect(client.join).toHaveBeenCalledWith(SocketRooms.POS_CASHIER);
+    expect(client.join).toHaveBeenCalledWith(expect.arrayContaining([SocketRooms.POS_CASHIER]));
     expect(client.disconnect).not.toHaveBeenCalled();
   });
 
-  it('should let a QR guest join only its table room and order session room', async () => {
+  it('keeps account updates available while restricting business rooms by module', async () => {
+    const jwt = { verifyAsync: vi.fn().mockResolvedValue({ sub: 3, tokenType: 'access' }) };
+    const permissions = UserPermissionsSchema.parse({ schedules: { view: true } });
+    const prisma = { user: { findUnique: vi.fn().mockResolvedValue({ ...staff, permissions }) } };
+    const client = createClient({ token: 'fixture' });
+    const gateway = new PosSocketGateway(jwt as never, prisma as never);
+    await gateway.handleConnection(client as never);
+    expect(client.join).toHaveBeenCalledWith([SocketRooms.userAccount(3), SocketRooms.STAFF_SCHEDULES]);
+
+    const account = { socketsLeave: vi.fn(), socketsJoin: vi.fn(), emit: vi.fn() };
+    (gateway as unknown as { server: unknown }).server = { in: () => ({ except: () => account }) };
+    gateway.emitPermissionsUpdated(3, UserPermissionsSchema.parse({ pos: { view: true } }));
+    expect(account.socketsLeave).toHaveBeenCalledWith([SocketRooms.STAFF_SCHEDULES, SocketRooms.STAFF_PAYROLL]);
+    expect(account.socketsJoin).toHaveBeenCalledWith([SocketRooms.POS_CASHIER]);
+    expect(account.emit).toHaveBeenCalledWith(SocketEvents.PERMISSIONS_UPDATED, expect.anything());
+  });
+
+  it('separates an order-bound guest from the table room used by idle guests', async () => {
     const jwt = { verifyAsync: vi.fn() };
-    const prisma = { user: { findUnique: vi.fn() }, diningTable: { findUnique: vi.fn().mockResolvedValue({ id: 7, name: 'Bàn 07' }) } };
+    const prisma = {
+      user: { findUnique: vi.fn() },
+      diningTable: { findUnique: vi.fn().mockResolvedValue({ id: 7, name: 'Bàn 07', activeOrderId: 42, qrRevision: 1 }) },
+      order: { findUnique: vi.fn().mockResolvedValue({ id: 42, tableId: 7, status: 'SERVING' }) },
+    };
     const clientWithOrder = createClient({ qrToken: 'a'.repeat(64), orderId: '42' });
     const clientIdle = createClient({ qrToken: 'a'.repeat(64) });
     const gateway = new PosSocketGateway(jwt as unknown as JwtService, prisma as never);
@@ -47,12 +69,63 @@ describe('PosSocketGateway', () => {
     await gateway.handleConnection(clientWithOrder as never);
     await gateway.handleConnection(clientIdle as never);
 
-    expect(clientWithOrder.join).toHaveBeenCalledWith(SocketRooms.tableSession(7));
-    expect(clientWithOrder.join).toHaveBeenCalledWith(SocketRooms.orderSession(42));
-    expect(clientWithOrder.join).toHaveBeenCalledTimes(2);
-    expect(clientWithOrder.join).not.toHaveBeenCalledWith(SocketRooms.POS_CASHIER);
-    expect(clientIdle.join).toHaveBeenCalledExactlyOnceWith(SocketRooms.tableSession(7));
+    const credentialRoom = expect.stringMatching(/^table_qr_7_[a-f0-9]{64}$/);
+    expect(clientWithOrder.join).toHaveBeenCalledExactlyOnceWith([credentialRoom, SocketRooms.orderSession(42)]);
+    expect(clientIdle.join).toHaveBeenCalledExactlyOnceWith([SocketRooms.tableSession(7), credentialRoom]);
     expect(jwt.verifyAsync).not.toHaveBeenCalled();
+  });
+
+  it('notifies and disconnects only the previous QR credential, even when another guest shares the order room', async () => {
+    const oldToken = 'a'.repeat(64);
+    const newToken = 'b'.repeat(64);
+    const gateway = new PosSocketGateway({} as JwtService, {
+      diningTable: { findUnique: vi.fn(async ({ where }) => ({ id: 7, name: where.qrToken, activeOrderId: 42, qrRevision: 1 })) },
+      order: { findUnique: vi.fn().mockResolvedValue({ id: 42, tableId: 7, status: 'SERVING' }) },
+    } as never);
+    const priorClient = createClient({ qrToken: oldToken.toUpperCase(), orderId: 42 });
+    const currentClient = createClient({ qrToken: newToken, orderId: 42 });
+    await gateway.handleConnection(priorClient as never);
+    await gateway.handleConnection(currentClient as never);
+    const expired = { emit: vi.fn(), disconnectSockets: vi.fn() };
+    const targetRoom = vi.fn(() => expired);
+    (gateway as unknown as { server: unknown }).server = { in: targetRoom };
+
+    gateway.emitTableQrRotated(7, oldToken);
+
+    expect(targetRoom).toHaveBeenCalledExactlyOnceWith(priorClient.data.qrCredentialRoom);
+    expect(priorClient.data.qrCredentialRoom).not.toBe(currentClient.data.qrCredentialRoom);
+    expect(priorClient.data.qrCredentialRoom).not.toContain(oldToken);
+    expect(expired.emit).toHaveBeenCalledExactlyOnceWith(SocketEvents.TABLE_QR_ROTATED, { tableId: 7, rotatedAt: expect.any(String) });
+    expect(expired.emit).toHaveBeenCalledBefore(expired.disconnectSockets);
+    expect(expired.disconnectSockets).toHaveBeenCalledOnce();
+  });
+
+  it('rechecks credentials when QR rotation overlaps guest authentication before the room join', async () => {
+    const table = { id: 7, name: 'Bàn 07', activeOrderId: 42, qrRevision: 1 };
+    let enteredLookup = () => {};
+    let finishLookup = () => {};
+    const lookupStarted = new Promise<void>((resolve) => { enteredLookup = resolve; });
+    const lookupMayFinish = new Promise<void>((resolve) => { finishLookup = resolve; });
+    const findTable = vi.fn().mockResolvedValueOnce(table).mockResolvedValueOnce(null);
+    const gateway = new PosSocketGateway({} as JwtService, {
+      diningTable: { findUnique: findTable },
+      masterData: { findUnique: vi.fn().mockResolvedValue(null) },
+      order: { findUnique: vi.fn(async () => {
+        enteredLookup();
+        await lookupMayFinish;
+        return { id: 42, tableId: 7, status: 'SERVING' };
+      }) },
+    } as never);
+    const client = createClient({ qrToken: 'a'.repeat(64), orderId: 42 });
+    const connecting = gateway.handleConnection(client as never);
+    await lookupStarted;
+    gateway.emitTableQrRotated(7, 'a'.repeat(64));
+    finishLookup();
+    await connecting;
+
+    expect(findTable).toHaveBeenCalledTimes(2);
+    expect(client.join).not.toHaveBeenCalled();
+    expect(client.disconnect).toHaveBeenCalledWith(true);
   });
 
   it('should reject a DINE_IN QR guest joining another table active order (anti-IDOR)', async () => {
@@ -104,7 +177,10 @@ describe('PosSocketGateway', () => {
     const prisma = { user: { findUnique: vi.fn() }, diningTable: { findUnique: vi.fn() } };
     const gateway = new PosSocketGateway(jwt as unknown as JwtService, prisma as never);
     let middleware: ((client: never, next: (error?: Error) => void) => void) | undefined;
-    gateway.afterInit({ use: (handler: typeof middleware) => { middleware = handler; } } as never);
+    gateway.afterInit({
+      server: { engine: { use: vi.fn() } },
+      use: (handler: typeof middleware) => { middleware = handler; },
+    } as never);
     const client = createClient({ token: 'invalid' });
     const next = vi.fn();
 
@@ -114,6 +190,42 @@ describe('PosSocketGateway', () => {
     expect(client.join).not.toHaveBeenCalled();
   });
 
+  it('checks Origin and Fetch Metadata before the Engine.IO transport handles the request', () => {
+    type Guard = (request: { headers: IncomingHttpHeaders }, response: unknown, next: (error?: Error) => void) => void;
+    const useEngineMiddleware = vi.fn<(guard: Guard) => void>();
+    const gateway = new PosSocketGateway({} as JwtService, {} as PrismaService);
+    gateway.afterInit({
+      server: { engine: { use: useEngineMiddleware } },
+      use: vi.fn(),
+    } as never);
+    const guard = useEngineMiddleware.mock.calls[0]?.[0];
+    expect(guard).toBeTypeOf('function');
+
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('FNB_CORS_ORIGIN', 'https://pos.example.test');
+    try {
+      const requestCases: Array<[IncomingHttpHeaders, boolean]> = [
+        [{ origin: 'https://pos.example.test' }, true],
+        [{ 'sec-fetch-site': 'same-origin' }, true],
+        [{}, true],
+        [{ 'sec-fetch-site': 'cross-site' }, false],
+        [{ 'sec-fetch-site': 'same-site' }, false],
+        [{ origin: 'null' }, false],
+        [{ origin: 'https://pos.example.test/' }, false],
+        [{ origin: 'https://pos.example.test:443' }, false],
+        [{ origin: 'https://other.example.test' }, false],
+        [{ origin: 'http://localhost:5173' }, false],
+      ];
+      for (const [headers, allowed] of requestCases) {
+        const next = vi.fn();
+        guard?.({ headers }, null, next);
+        expect(next).toHaveBeenCalledExactlyOnceWith(allowed ? undefined : expect.any(Error));
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('should reject WebSocket handshakes from untrusted cross-origin domains', async () => {
     const gateway = new PosSocketGateway(
       { verifyAsync: vi.fn() } as unknown as JwtService,
@@ -121,6 +233,7 @@ describe('PosSocketGateway', () => {
     );
     let middleware: ((client: unknown, next: (err?: Error) => void) => Promise<void>) | undefined;
     gateway.afterInit({
+      server: { engine: { use: vi.fn() } },
       use: (fn: (client: unknown, next: (err?: Error) => void) => Promise<void>) => {
         middleware = fn;
       },
@@ -160,6 +273,7 @@ describe('PosSocketGateway', () => {
     const gateway = new PosSocketGateway({} as JwtService, prisma);
     let middleware: ((client: unknown, next: (err?: Error) => void) => Promise<void>) | undefined;
     gateway.afterInit({
+      server: { engine: { use: vi.fn() } },
       use: (fn: (client: unknown, next: (err?: Error) => void) => Promise<void>) => {
         middleware = fn;
       },
@@ -223,7 +337,6 @@ describe('PosSocketGateway', () => {
       totalAmount: 50000,
       timestamp: '2026-11-22T12:00:00.000Z',
     });
-    gateway.emitTableQrRotated(7, 42);
 
     expect(emissions).toEqual([
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.ORDER_QR_NEW, payload },
@@ -234,8 +347,8 @@ describe('PosSocketGateway', () => {
       { room: SocketRooms.orderSession(42), event: SocketEvents.ORDER_SESSION_REDIRECTED, payload },
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.TABLE_GRID_SYNC, payload },
       { room: null, event: SocketEvents.MENU_UPDATED, payload: { updatedAt: 't1' } },
-      { room: SocketRooms.POS_CASHIER, event: SocketEvents.SCHEDULE_UPDATED, payload },
-      { room: SocketRooms.POS_CASHIER, event: SocketEvents.PAYROLL_UPDATED, payload },
+      { room: SocketRooms.STAFF_SCHEDULES, event: SocketEvents.SCHEDULE_UPDATED, payload },
+      { room: SocketRooms.STAFF_PAYROLL, event: SocketEvents.PAYROLL_UPDATED, payload },
       { room: null, event: SocketEvents.STORE_SETTINGS_UPDATED, payload: { version: 'v1' } },
       {
         room: SocketRooms.userAccount(7),
@@ -260,11 +373,6 @@ describe('PosSocketGateway', () => {
           timestamp: '2026-11-22T12:00:00.000Z',
         },
       },
-      {
-        room: [SocketRooms.tableSession(7), SocketRooms.orderSession(42)],
-        event: SocketEvents.TABLE_QR_ROTATED,
-        payload: { tableId: 7, rotatedAt: expect.any(String) },
-      },
     ]);
   });
 
@@ -275,11 +383,11 @@ describe('PosSocketGateway', () => {
       const disconnectSockets = vi.fn();
       const jwt = { verifyAsync: vi.fn().mockResolvedValue({ sub: 3, tokenType: 'access', sid: 'sid-1' }) };
       const prisma = {
-        user: { findUnique: vi.fn().mockResolvedValue({ ...staff, activeSessionId: 'sid-1' }) },
+        user: { findUnique: vi.fn().mockResolvedValue({ ...staff, activeSessionId: 'sid-1', activeSessionAt: new Date() }) },
         diningTable: {
           findUnique: vi
             .fn()
-            .mockResolvedValueOnce({ id: 9, name: 'Bàn 09' })
+            .mockResolvedValueOnce({ id: 9, name: 'Bàn 09 mới', activeOrderId: null, qrRevision: 1 })
             .mockResolvedValueOnce(null),
         },
         masterData: {
@@ -293,7 +401,7 @@ describe('PosSocketGateway', () => {
             orderType: 'DINE_IN',
             orderSource: 'QR_CODE',
             status: 'SERVING',
-            tableTransferLogs: [{ fromTable: 'Bàn 09', toTable: 'Bàn 12' }],
+            qrTransferGrants: [{ tableId: 9, qrRevision: 1 }],
           }),
         },
       };
@@ -302,7 +410,7 @@ describe('PosSocketGateway', () => {
       (gateway as unknown as { server: unknown }).server = {
         emit: vi.fn(),
         to: (room: string) => ({ emit: (event: string, payload: unknown) => emissions.push({ room, event, payload }) }),
-        in: () => ({ disconnectSockets }),
+        in: () => ({ disconnectSockets, socketsJoin: vi.fn(), socketsLeave: vi.fn() }),
       };
 
       const staffSocket = { ...createClient({ token: 'tok' }), id: 'sock-1' };
@@ -328,12 +436,12 @@ describe('PosSocketGateway', () => {
       // Transferred table QR guest still authenticates for old table -> redirected room works
       const transferredGuest = createClient({ qrToken: 'a'.repeat(64), orderId: 77 });
       await gateway.handleConnection(transferredGuest as never);
-      expect(transferredGuest.join).toHaveBeenCalledWith(SocketRooms.orderSession(77));
+      expect(transferredGuest.join).toHaveBeenCalledWith(expect.arrayContaining([SocketRooms.orderSession(77)]));
 
       // Takeaway guest without orderId joins PUBLIC_MENU
       const takeawayPublicGuest = createClient({ qrToken: 'c'.repeat(64) });
       await gateway.handleConnection(takeawayPublicGuest as never);
-      expect(takeawayPublicGuest.join).toHaveBeenCalledWith(SocketRooms.PUBLIC_MENU);
+      expect(takeawayPublicGuest.join).toHaveBeenCalledWith(expect.arrayContaining([SocketRooms.PUBLIC_MENU]));
 
       // Extra event emitters + catalog revision
       const revBefore = gateway.getMenuCatalogRevision();

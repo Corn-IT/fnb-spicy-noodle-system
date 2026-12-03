@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PosSocketGateway } from '../../../gateways/pos-socket.gateway';
 import { signTakeawayGuestSessionToken, setCachedTakeawayQrToken } from '../../../common/security/takeaway-qr.util';
 import {
-  generateShortQrToken,
+  generateQrToken,
   generateUniqueTableQrToken,
 } from '../../../common/utils/qr-token.util';
 import { MenuService } from '../../menu/menu.service';
@@ -293,13 +293,13 @@ describe('Takeaway QR End-to-End Backend Logic', () => {
     });
 
     const rotated = await harness.service.rotateTakeawayQr(1);
-    expect(rotated.qrToken).toMatch(/^mangve-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/);
+    expect(rotated.qrToken).toMatch(/^[a-f0-9]{64}$/);
     expect(rotated.qrToken).not.toBe(TAKEAWAY_TOKEN);
     expect(harness.gateway.emitTableGridSync).toHaveBeenCalledWith({ takeawayQrRotated: true });
     expect(harness.auditLog.record).toHaveBeenCalledWith(
       expect.objectContaining({
         metadata: {
-          changes: [{ field: 'Mã QR Mang về', from: 'cccccc...', to: 'mangve-****' }],
+          changes: [{ field: 'Mã QR Mang về', from: '***', to: '***' }],
         },
       }),
     );
@@ -415,9 +415,9 @@ describe('Takeaway QR End-to-End Backend Logic', () => {
     ).rejects.toThrow(/Order does not belong/);
   });
 
-  it('generates short readable table & takeaway QR tokens and converts legacy 64-char tokens in bulk', async () => {
-    const generated = generateShortQrToken('Bàn 05');
-    expect(generated).toMatch(/^ban05-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/);
+  it('generates opaque QR tokens and upgrades weak printed credentials in bulk', async () => {
+    const generated = generateQrToken();
+    expect(generated).toMatch(/^[a-f0-9]{64}$/);
 
     let checks = 0;
     const uniqueToken = await generateUniqueTableQrToken(
@@ -429,22 +429,21 @@ describe('Takeaway QR End-to-End Backend Logic', () => {
           }),
         },
       },
-      'Bàn VIP 02',
     );
-    expect(uniqueToken).toMatch(/^banvip02-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/);
+    expect(uniqueToken).toMatch(/^[a-f0-9]{64}$/);
     expect(checks).toBe(2);
 
     const updatedTableTokens: Array<{ id: number; qrToken: string }> = [];
-    let currentTakeawayToken = 'f'.repeat(64);
+    let currentTakeawayToken = 'mangve-x4p2';
     const mockTx = {
       $queryRaw: vi.fn().mockResolvedValue([]),
       $executeRaw: vi.fn().mockResolvedValue(1),
       diningTable: {
         findMany: vi.fn().mockResolvedValue([
-          { id: 1, name: 'Bàn 01', qrToken: 'a'.repeat(64) },
-          { id: 2, name: 'Bàn 02', qrToken: 'ban02-k7m9' },
+          { id: 1, name: 'Bàn 01', qrToken: 'ban01-k7m9' },
+          { id: 2, name: 'Bàn 02', qrToken: 'a'.repeat(64) },
         ]),
-        findUnique: vi.fn().mockResolvedValue(null),
+        findUnique: vi.fn().mockResolvedValueOnce({ id: 1, name: 'Bàn 01', qrToken: 'ban01-k7m9' }).mockResolvedValue(null),
         update: vi.fn(async ({ where, data }: { where: { id: number }; data: { qrToken: string } }) => {
           updatedTableTokens.push({ id: where.id, qrToken: data.qrToken });
           return { id: where.id, qrToken: data.qrToken };
@@ -477,8 +476,8 @@ describe('Takeaway QR End-to-End Backend Logic', () => {
     expect(summary).toEqual({ updatedTables: 1, updatedTakeaway: true });
     expect(updatedTableTokens).toHaveLength(1);
     expect(updatedTableTokens[0]!.id).toBe(1);
-    expect(updatedTableTokens[0]!.qrToken).toMatch(/^ban01-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/);
-    expect(currentTakeawayToken).toMatch(/^mangve-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/);
+    expect(updatedTableTokens[0]!.qrToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(currentTakeawayToken).toMatch(/^[a-f0-9]{64}$/);
     expect(gateway.emitTableGridSync).toHaveBeenCalledWith({ shortenedLegacyQrTokens: true });
 
     // Case-insensitive guest menu lookup supports mixed-case manual entry

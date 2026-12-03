@@ -8,7 +8,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import {
   CreateEmployeeSchema,
   EmployeeFilterQuerySchema,
@@ -17,7 +16,11 @@ import {
   UpdateEmployeeSchema,
   type AuthPrincipal,
   type CreateEmployeeInput,
+  type EmployeeExportResponse,
   type EmployeeFilterQuery,
+  type EmployeeListItem,
+  type EmployeeListResponse,
+  type RevokedSessionNotice,
   type UpdateEmployeeInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
@@ -25,6 +28,7 @@ import { maskSensitiveIdentifier } from '../../common/security/redact.util';
 import { compareEmployeesForDisplay } from '../../common/utils/display-order.util';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { hashNewPassword } from '../../common/security/staff-password-policy';
 import { dateOnly } from '../../common/utils/business-date.util';
 import { MdmService } from '../mdm/mdm.service';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
@@ -38,6 +42,36 @@ const employeeRelations = {
 
 type EmployeeRecord = Prisma.EmployeeGetPayload<{ include: typeof employeeRelations }>;
 
+const mdmSummary = { select: { id: true, name: true, normalizedName: true, metadata: true } } as const;
+const employeeListSelect = {
+  id: true,
+  fullName: true,
+  shortName: true,
+  dob: true,
+  phone: true,
+  note: true,
+  isDeleted: true,
+  deletedAt: true,
+  createdAt: true,
+  position: mdmSummary,
+  specialty: mdmSummary,
+  user: { select: { username: true, isSuperAdmin: true } },
+} satisfies Prisma.EmployeeSelect;
+
+type EmployeeListRecord = Prisma.EmployeeGetPayload<{ select: typeof employeeListSelect }>;
+
+function toEmployeeListItem(employee: EmployeeListRecord): EmployeeListItem {
+  const { id, fullName, shortName, dob, phone, note, isDeleted, deletedAt, createdAt, position, specialty, user } = employee;
+  return {
+    id, fullName, shortName, birthYear: dob?.getUTCFullYear() ?? null, phone, note, isDeleted,
+    deletedAt: deletedAt?.toISOString() ?? null,
+    createdAt: createdAt.toISOString(),
+    position: position ? { id: position.id, name: position.name } : null,
+    specialty: specialty ? { id: specialty.id, name: specialty.name } : null,
+    user: user ? { username: user.username, isSuperAdmin: user.isSuperAdmin } : null,
+  };
+}
+
 @Injectable()
 export class EmployeesService {
   constructor(
@@ -47,7 +81,30 @@ export class EmployeesService {
     @Optional() @Inject(PosSocketGateway) private readonly posSocketGateway?: PosSocketGateway,
   ) {}
 
-  async listEmployees(input: EmployeeFilterQuery) {
+  async listEmployees(input: EmployeeFilterQuery): Promise<EmployeeListResponse> {
+    const result = await this.readEmployeePage(input);
+    return { ...result, items: result.items.map(toEmployeeListItem) };
+  }
+
+  async exportEmployees(input: EmployeeFilterQuery): Promise<EmployeeExportResponse> {
+    const result = await this.readEmployeePage(input);
+    return {
+      ...result,
+      items: result.items.map(({ fullName, shortName, phone, dob, position, specialty, isDeleted, user, note }) => ({
+        fullName, shortName, phone, birthYear: dob?.getUTCFullYear() ?? null,
+        positionName: position?.name ?? null, specialtyName: specialty?.name ?? null,
+        isDeleted, username: user?.username ?? null, note,
+      })),
+    };
+  }
+
+  async getEmployeeSummary(id: number): Promise<EmployeeListItem> {
+    const employee = await this.prisma.employee.findUnique({ where: { id }, select: employeeListSelect });
+    if (!employee) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+    return toEmployeeListItem(employee);
+  }
+
+  private async readEmployeePage(input: EmployeeFilterQuery) {
     const { page, limit, keyword, positionId, specialtyId, includeDeleted, inactiveOnly } = this.parseEmployeeFilter(input);
     const where: Prisma.EmployeeWhereInput = {
       ...(inactiveOnly ? { isDeleted: true } : includeDeleted ? {} : { isDeleted: false }),
@@ -56,7 +113,7 @@ export class EmployeesService {
     };
     const employees = await this.prisma.employee.findMany({
       where,
-      include: employeeRelations,
+      select: employeeListSelect,
       orderBy: [{ id: 'asc' }],
     });
     const trimmedKeyword = keyword?.trim() ?? '';
@@ -104,7 +161,9 @@ export class EmployeesService {
         message: 'Chỉ Super Admin mới được tạo tài khoản đăng nhập',
       });
     }
-    const passwordHash = employeeInput.account ? await bcrypt.hash(employeeInput.account.password, 10) : undefined;
+    const passwordHash = employeeInput.account
+      ? await hashNewPassword(this.prisma, employeeInput.account.password, 'account.password', [employeeInput.account.username, employeeInput.fullName])
+      : undefined;
     let employeeId: number | undefined;
 
     try {
@@ -324,23 +383,7 @@ export class EmployeesService {
   }
 
   async softDeleteEmployee(id: number, actor?: AuthPrincipal): Promise<{ id: number; isDeleted: true }> {
-    const res = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.employee.findUnique({
-        where: { id },
-        select: { id: true, fullName: true, shortName: true, isDeleted: true, user: { select: { isSuperAdmin: true } } },
-      });
-      if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
-      if (existing.user?.isSuperAdmin) {
-        throw new ForbiddenException({
-          code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
-          message: 'Tài khoản Super Admin mặc định luôn hoạt động và không thể tạm ngưng',
-        });
-      }
-      if (existing.isDeleted) throw this.employeeDeleted();
-      await tx.employee.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
-      await tx.user.updateMany({ where: { employeeId: id }, data: { isActive: false } });
-      return { id, isDeleted: true as const, fullName: existing.fullName, shortName: existing.shortName };
-    });
+    const res = await this.changeEmployeeStatus(id, false, true);
     if (actor) {
       await this.auditLogService?.record({
         module: 'EMPLOYEES',
@@ -356,11 +399,12 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
-    return { id: res.id, isDeleted: res.isDeleted };
+    return { id: res.id, isDeleted: true };
   }
 
   async permanentDeleteEmployee(id: number, actor?: AuthPrincipal): Promise<{ id: number; deleted: true }> {
     const res = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM employees WHERE id = ${id} FOR UPDATE`;
       const existing = await tx.employee.findUnique({
         where: { id },
         select: {
@@ -417,36 +461,7 @@ export class EmployeesService {
   }
 
   async setEmployeeActiveStatus(id: number, isActive: boolean, actor?: AuthPrincipal): Promise<{ id: number; isDeleted: boolean; isActive: boolean }> {
-    const res = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.employee.findUnique({
-        where: { id },
-        select: { id: true, fullName: true, shortName: true, isDeleted: true, user: { select: { isSuperAdmin: true } } },
-      });
-      if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
-      if (existing.user?.isSuperAdmin && !isActive) {
-        throw new ForbiddenException({
-          code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
-          message: 'Tài khoản Super Admin mặc định luôn hoạt động và không thể tạm ngưng',
-        });
-      }
-
-      const isDeleted = !isActive;
-      if (existing.isDeleted !== isDeleted) {
-        await tx.employee.update({
-          where: { id },
-          data: { isDeleted, deletedAt: isDeleted ? new Date() : null },
-        });
-      }
-      await tx.user.updateMany({ where: { employeeId: id }, data: { isActive } });
-      return {
-        id,
-        isDeleted,
-        isActive,
-        wasActive: !existing.isDeleted,
-        fullName: existing.fullName,
-        shortName: existing.shortName,
-      };
-    });
+    const res = await this.changeEmployeeStatus(id, isActive);
     if (actor) {
       await this.auditLogService?.record({
         module: 'EMPLOYEES',
@@ -473,7 +488,68 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
-    return { id: res.id, isDeleted: res.isDeleted, isActive: res.isActive };
+    return { id: res.id, isDeleted: !isActive, isActive };
+  }
+
+  private async changeEmployeeStatus(id: number, isActive: boolean, rejectAlreadyInactive = false) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM employees WHERE id = ${id} FOR UPDATE`;
+      const employee = await tx.employee.findUnique({
+        where: { id },
+        select: { id: true, fullName: true, shortName: true, isDeleted: true },
+      });
+      if (!employee) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+
+      // Login takes the same user lock before writing its session in production.
+      const [account] = await tx.$queryRaw<Array<{
+        id: number;
+        isActive: boolean;
+        isSuperAdmin: boolean;
+        activeSessionId: string | null;
+      }>>`
+        SELECT id, is_active AS "isActive", is_super_admin AS "isSuperAdmin",
+               active_session_id AS "activeSessionId"
+        FROM users WHERE employee_id = ${id} FOR UPDATE
+      `;
+      if (!isActive && account?.isSuperAdmin) {
+        throw new ForbiddenException({
+          code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
+          message: 'Tài khoản Super Admin mặc định luôn hoạt động và không thể tạm ngưng',
+        });
+      }
+      if (rejectAlreadyInactive && employee.isDeleted) throw this.employeeDeleted();
+
+      const now = new Date();
+      const isDeleted = !isActive;
+      if (employee.isDeleted !== isDeleted) {
+        await tx.employee.update({ where: { id }, data: { isDeleted, deletedAt: isDeleted ? now : null } });
+      }
+
+      let revokedSession: { id: string; notice: RevokedSessionNotice } | null = null;
+      if (account && (!isActive || !account.isActive || employee.isDeleted)) {
+        const notice: RevokedSessionNotice = { reason: 'ACCOUNT_DISABLED', at: now.toISOString() };
+        await tx.user.update({
+          where: { id: account.id },
+          data: {
+            isActive,
+            activeSessionId: null,
+            activeSessionAt: null,
+            activeSessionIp: null,
+            activeSessionDevice: null,
+            activeSessionAgent: null,
+            activeSessionMfaVerified: false,
+            ...(!isActive || account.activeSessionId ? { lastRevokedNotice: notice } : {}),
+          },
+        });
+        if (account.activeSessionId) revokedSession = { id: account.activeSessionId, notice };
+      }
+
+      return { ...employee, wasActive: !employee.isDeleted, revokedSession };
+    });
+    if (result.revokedSession) {
+      this.posSocketGateway?.emitSessionRevoked(result.revokedSession.id, result.revokedSession.notice);
+    }
+    return result;
   }
 
   private parseEmployeeFilter(input: EmployeeFilterQuery) {

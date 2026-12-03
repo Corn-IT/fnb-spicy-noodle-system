@@ -5,7 +5,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { Prisma, type MasterData, type User } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import {
   ALLOWED_STORE_NAV_PATHS,
   AuthUserSchema,
@@ -28,8 +27,11 @@ import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { getRequestContext } from '../../../common/context/request-context';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { type ClientMeta } from '../../../common/security/client-info.util';
-import type { EnvConfig } from '../../../config/env.config';
+import { allowsTemporaryPasswordOnly } from '../../../common/security/session-validation.util';
+import { STAFF_ACCESS_AUDIENCE, STAFF_REFRESH_AUDIENCE } from '../../../common/security/token-keys';
+import { requiresMfa, type EnvConfig } from '../../../config/env.config';
 import { PosSocketGateway } from '../../../gateways/pos-socket.gateway';
+import { sessionAuditMetadata } from '../../../common/audit/session-audit.util';
 
 export const SYSTEM_CONFIG_CATEGORY = 'SYSTEM_CONFIG';
 export const MAX_AVATAR_BYTES = 512 * 1024;
@@ -74,8 +76,6 @@ export type UserWithEmployee = Prisma.UserGetPayload<{
 export type LoginResult = { accessToken: string; refreshToken: string; user: AuthUser };
 export type RefreshClaims = { sub?: unknown; tokenType?: unknown; sid?: unknown };
 
-export const DUMMY_PASSWORD_HASH = bcrypt.hashSync('invalid-account-password', 10);
-
 export interface IamRuntimeDeps {
   prisma: PrismaService;
   jwtService: JwtService;
@@ -84,7 +84,7 @@ export interface IamRuntimeDeps {
   posSocketGateway?: PosSocketGateway;
 }
 
-export async function findUserWithEmployee(prisma: PrismaService, id: number): Promise<UserWithEmployee | null> {
+export async function findUserWithEmployee(prisma: Pick<Prisma.TransactionClient, 'user'>, id: number): Promise<UserWithEmployee | null> {
   return prisma.user.findUnique({
     where: { id },
     include: { employee: { include: { position: true, specialty: true } } },
@@ -115,10 +115,13 @@ export async function issueTokens(
     permissions,
     sid: sessionId,
   };
-  const accessToken = await deps.jwtService.signAsync({ ...baseClaims, tokenType: 'access' });
+  const accessToken = await deps.jwtService.signAsync(
+    { ...baseClaims, tokenType: 'access' },
+    { audience: STAFF_ACCESS_AUDIENCE },
+  );
   const refreshToken = await deps.jwtService.signAsync(
     { sub: user.id, tokenType: 'refresh', sid: sessionId },
-    { expiresIn: deps.config.get('jwtRefreshExpiresIn') as JwtSignOptions['expiresIn'] },
+    { audience: STAFF_REFRESH_AUDIENCE, expiresIn: deps.config.get('jwtRefreshExpiresIn') as JwtSignOptions['expiresIn'] },
   );
   return { accessToken, refreshToken };
 }
@@ -287,6 +290,7 @@ export function toProfile(user: UserWithEmployee): ProfileResponse {
       ipAddress: user.activeSessionIp ?? null,
       deviceLabel: user.activeSessionDevice ?? null,
       startedAt: user.activeSessionAt ? user.activeSessionAt.toISOString() : null,
+      ...(requiresMfa() && !allowsTemporaryPasswordOnly(user) ? { requiresTotpToRevoke: true } : {}),
     },
   });
 }
@@ -299,10 +303,14 @@ export async function recordFailedLoginAttempt(
   deps: IamRuntimeDeps,
   user: UserWithEmployee,
   meta: ClientMeta,
-  failureReason: 'INVALID_PASSWORD' | 'ACCOUNT_DISABLED',
+  failureReason: string,
 ): Promise<void> {
-  const reasonText =
-    failureReason === 'ACCOUNT_DISABLED' ? 'Tài khoản đang bị khoá' : 'Sai mật khẩu';
+  const reasonLabels: Record<string, string> = {
+    ACCOUNT_DISABLED: 'Tài khoản đang bị khoá',
+    INVALID_PASSWORD: 'Sai mật khẩu',
+    INVALID_MFA_CODE: 'Mã xác thực không hợp lệ hoặc đã được dùng',
+  };
+  const reasonText = reasonLabels[failureReason] ?? 'Yêu cầu xác thực bị từ chối';
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Đăng nhập thất bại',
@@ -315,6 +323,7 @@ export async function recordFailedLoginAttempt(
       targetUserId: user.id,
       targetUsername: user.username,
       failureReason,
+      ...sessionAuditMetadata('LOGIN', 'DENIED', failureReason),
     },
   });
 }

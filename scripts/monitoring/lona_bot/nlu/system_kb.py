@@ -43,23 +43,9 @@ PHẦN MỀM POS ĂN VẶT TRAN (16 phân hệ UI · chi tiết hướng dẫn/m
 - 16 phân hệ: POS Desktop (/pos), POS Touch (/pos/touch/*), QR Khách (/q/:token, khóa Wi-Fi IP/GPS), Thực đơn (/menu: Bếp->Danh mục->Món, Size M/L, Cấp cay 0-7, Auto-Check, Đổi món), Dashboard (/dashboard), Hóa đơn (/invoices), Nhập kho (/inventory), Kết ca (/cashflow: Blind Mode), VietQR xoay vòng (/payment-qr), Khuyến mãi (/discounts), Nhân sự (/employees), Lịch tuần (/schedules), Bảng lương (/payroll), Master Data (/master-data), RBAC (/rbac: 14 nhóm quyền, Single-Session 401), Cài đặt 80mm/RawBT/LAN :9100 (/settings), Hồ sơ (/profile).
 - ĐÚNG 20 lệnh gạch chéo @LonaAVT_Bot (KHÔNG tự bịa lệnh ngoài danh sách): /tongquan, /ban, /don, /doanhthu, /ket, /qr, /topmon, /bep, /kho, /khuyenmai, /huy, /audit, /lich, /luong, /loinhuan, /token, /gemini, /hoi, /quen, /help.
 
-POSTGRESQL fnb_pos (UTC+7 · 20 BẢNG/VIEW CHỦ QUÁN):
-- orders(id, order_code, order_type['DINE_IN'|'TAKEAWAY'], order_source['POS_COUNTER'|'QR_CODE'], table_id, takeaway_number, status['PENDING'|'SERVING'|'PAID'|'VOIDED'], payment_method['CASH'|'TRANSFER'|'SPLIT'], payment_account_id, cash_amount, transfer_amount, subtotal_amount, discount_amount, discount_id, total_amount, merged_into_order_id, table_transfer_logs, cashier_id, note, void_reason, pending_payment_edit, created_at, paid_at)
-- order_items(id, order_id, product_id, quantity, unit_price, modifiers_snapshot, item_note, batch_no, item_source, kitchen_status['NEW'|'PRINTED'|'CANCELLED'], is_takeaway, created_at)
-- dining_tables(id, name, qr_token, status['AVAILABLE'|'PENDING'|'OCCUPIED'], active_order_id)
-- pos_drafts(id, order_type, table_id, items, note, created_by, submitted_order_id, submitted_at, updated_at) | takeaway_sequences(business_date, last_number)
-- products(id, name, category_id, price, station['BEP_NAU'|'BEP_CHIEN'|'PHA_CHE'|'COMBO'|'BEP_*'], is_available, sort_order) | combo_items(parent_product_id, child_product_id, quantity)
-- modifier_groups(id, product_id, name, is_required, max_select, is_auto_select, allow_substitution) | modifiers(id, group_id, name, extra_price, is_default_checked, is_available, default_substitute_name, allowed_substitute_names)
-- discounts(id, code, name, value_type['PERCENT'|'FIXED'], value, max_discount_amount, scope['ORDER'|'CATEGORY'|'PRODUCT'], min_order_amount, starts_at, ends_at, active_weekdays, time_window_start, time_window_end, usage_limit, used_count, is_active, is_archived) | discount_targets(id, discount_id, category_id, product_id)
-- payment_accounts(id, label, bank_code, account_no, account_name, priority, is_active, daily_limit, monthly_limit, yearly_limit)
-- inventory_imports(id, ingredient_mdm_id, supplier_mdm_id, supplier_name_snapshot, item_name_snapshot, unit_name, unit_price, quantity, total_cost, payment_source['CASH_DRAWER'|'EXTERNAL'], import_date, note, created_by, is_deleted)
-- cash_drawer_settlements(id, settlement_date, shift_name, opening_budget, total_cash_sales, total_transfer_sales, total_cash_imports, expected_cash_in_drawer, actual_counted_cash, discrepancy_amount, status['MATCHED'|'SURPLUS'|'SHORTAGE'], denominations_detail, note, closed_by)
-- work_schedules(id, week_start_date, day_of_week[0=T2..6=CN], time_slot, employee_ids)
-- employees(id, full_name, short_name, phone, citizen_id, position_id, specialty_id, start_date, bank_name, bank_account_no, bank_account_name, note, is_deleted)
-- users(id, employee_id, username, is_super_admin, role_label, permissions, is_active, active_session_ip, active_session_device, active_session_agent, active_session_at)
-- v_bot_master_data(id, category, name, normalized_name, metadata, is_active) -- dùng thay master_data gốc (chỉ trừ web_push_vapid_keys)
-- push_subscriptions(id, user_id, session_id, endpoint, user_agent, device_label, last_notified_at) | audit_logs(id, module, action, actor_id, actor_full_name, actor_username, summary, ip_address, device_label, metadata, created_at)
-BÍ MẬT BỊ KHÓA TUYỆT ĐỐI: users.password_hash, master_data gốc, push_subscriptions.p256dh/auth.
+NGUỒN BÁO CÁO POS (UTC+7):
+- Dùng các công cụ nghiệp vụ được cấp cho tổng quan, món, dòng tiền, lịch và lương.
+- Tra cứu hướng dẫn vận hành, phân quyền và quy tắc nghiệp vụ bằng search_system_docs.
 """.strip()
 
 _DOC_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}

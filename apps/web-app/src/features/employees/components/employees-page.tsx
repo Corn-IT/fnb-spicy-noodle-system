@@ -1,3 +1,4 @@
+import type { EmployeeListItem } from '@fnb/shared';
 import { type ColumnDef } from '@tanstack/react-table';
 import { Eye, FileSpreadsheet, Pencil, Trash2 } from 'lucide-react';
 import * as React from 'react';
@@ -16,8 +17,8 @@ import { exportToExcel, fetchAllPaginated } from '@/lib/excel-export';
 import { useAuthStore } from '@/stores/auth.store';
 
 import {
-  type EmployeeRecord,
-  fetchEmployees,
+  fetchEmployeeExport,
+  useEmployeeDetailQuery,
   useEmployeesQuery,
   useMdmLookupForEmployeesQuery,
   usePermanentDeleteEmployeeMutation,
@@ -28,7 +29,7 @@ import { EmployeeFormDrawer } from './employee-form-drawer';
 const MS_PER_DAY = 86_400_000;
 const PERMANENT_DELETE_WAIT_DAYS = 30;
 
-function getPermanentDeleteEligibility(employee: EmployeeRecord): {
+function getPermanentDeleteEligibility(employee: EmployeeListItem): {
   canPermanentDelete: boolean;
   remainingDays: number;
 } {
@@ -63,10 +64,12 @@ export function EmployeesPage() {
 
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [drawerMode, setDrawerMode] = React.useState<'create' | 'edit' | 'view'>('create');
-  const [selectedEmployee, setSelectedEmployee] = React.useState<EmployeeRecord | null>(null);
+  const [selectedEmployee, setSelectedEmployee] = React.useState<EmployeeListItem | null>(null);
+  const detailId = drawerOpen && canUpdate ? (selectedEmployee?.id ?? null) : null;
+  const employeeDetail = useEmployeeDetailQuery(detailId);
 
-  const [permanentDeleteTarget, setPermanentDeleteTarget] = React.useState<EmployeeRecord | null>(null);
-  const [statusTarget, setStatusTarget] = React.useState<{ employee: EmployeeRecord; isActive: boolean } | null>(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = React.useState<EmployeeListItem | null>(null);
+  const [statusTarget, setStatusTarget] = React.useState<{ employee: EmployeeListItem; isActive: boolean } | null>(null);
 
   const employeesQuery = useEmployeesQuery({
     page,
@@ -85,13 +88,13 @@ export function EmployeesPage() {
   const permanentDeleteMutation = usePermanentDeleteEmployeeMutation();
   const statusMutation = useSetEmployeeActiveMutation();
 
-  const handleView = (emp: EmployeeRecord) => {
+  const handleView = (emp: EmployeeListItem) => {
     setSelectedEmployee(emp);
     setDrawerMode('view');
     setDrawerOpen(true);
   };
 
-  const handleEdit = (emp: EmployeeRecord) => {
+  const handleEdit = (emp: EmployeeListItem) => {
     setSelectedEmployee(emp);
     setDrawerMode('edit');
     setDrawerOpen(true);
@@ -130,7 +133,7 @@ export function EmployeesPage() {
     setIsExporting(true);
     try {
       const allRows = await fetchAllPaginated((exportPage, exportLimit) =>
-        fetchEmployees({
+        fetchEmployeeExport({
           page: exportPage,
           limit: exportLimit,
           keyword: keyword || undefined,
@@ -149,19 +152,15 @@ export function EmployeesPage() {
           { header: 'Tên nhân viên', key: 'fullName', width: 26 },
           { header: 'Tên viết tắt', key: 'shortName', width: 14 },
           { header: 'Số điện thoại', key: 'phone', width: 16 },
-          {
-            header: 'Năm sinh',
-            value: (row) => (row.dob ? new Date(row.dob).getFullYear() : ''),
-            width: 12,
-          },
-          { header: 'Chức vụ', value: (row) => row.position?.name ?? '', width: 18 },
-          { header: 'Chuyên môn', value: (row) => row.specialty?.name ?? '', width: 18 },
+          { header: 'Năm sinh', key: 'birthYear', width: 12 },
+          { header: 'Chức vụ', key: 'positionName', width: 18 },
+          { header: 'Chuyên môn', key: 'specialtyName', width: 18 },
           {
             header: 'Trạng thái',
             value: (row) => (row.isDeleted ? 'Tạm ngưng' : 'Đang hoạt động'),
             width: 16,
           },
-          { header: 'Tài khoản', value: (row) => row.user?.username ?? '', width: 16 },
+          { header: 'Tài khoản', key: 'username', width: 16 },
           { header: 'Ghi chú', key: 'note', width: 28 },
         ],
       });
@@ -218,7 +217,7 @@ export function EmployeesPage() {
     }
   };
 
-  const columns = React.useMemo<ColumnDef<EmployeeRecord, unknown>[]>(
+  const columns = React.useMemo<ColumnDef<EmployeeListItem, unknown>[]>(
     () => [
       {
         id: 'stt',
@@ -253,13 +252,10 @@ export function EmployeesPage() {
         ),
       },
       {
-        accessorKey: 'dob',
+        accessorKey: 'birthYear',
         header: 'Năm sinh',
         size: 92,
-        cell: ({ row }) =>
-          row.original.dob
-            ? new Date(row.original.dob).getFullYear()
-            : '—',
+        cell: ({ row }) => row.original.birthYear ?? '—',
       },
       {
         id: 'position',
@@ -470,7 +466,7 @@ export function EmployeesPage() {
         }
       />
 
-      <BaseTable<EmployeeRecord>
+      <BaseTable<EmployeeListItem>
         tableId="employees"
         data={data?.items ?? []}
         columns={columns}
@@ -551,13 +547,46 @@ export function EmployeesPage() {
       />
 
       <EmployeeFormDrawer
-        open={drawerOpen}
+        open={drawerOpen && (drawerMode === 'create' || (detailId !== null && employeeDetail.isSuccess))}
         onOpenChange={setDrawerOpen}
         mode={drawerMode}
-        employee={selectedEmployee}
+        employee={employeeDetail.data ?? null}
         positions={positions ?? []}
         specialties={specialties ?? []}
       />
+
+      {drawerOpen && selectedEmployee && !canUpdate && drawerMode === 'view' ? (
+        <Dialog open onOpenChange={setDrawerOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{selectedEmployee.fullName}</DialogTitle>
+              <DialogDescription>{selectedEmployee.isDeleted ? 'Tạm ngưng' : 'Đang hoạt động'}</DialogDescription>
+            </DialogHeader>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt>Tên viết tắt</dt><dd>{selectedEmployee.shortName}</dd>
+              <dt>Số điện thoại</dt><dd>{selectedEmployee.phone ?? '—'}</dd>
+              <dt>Năm sinh</dt><dd>{selectedEmployee.birthYear ?? '—'}</dd>
+              <dt>Chức vụ</dt><dd>{selectedEmployee.position?.name ?? '—'}</dd>
+              <dt>Chuyên môn</dt><dd>{selectedEmployee.specialty?.name ?? '—'}</dd>
+              <dt>Ghi chú</dt><dd className="break-words">{selectedEmployee.note ?? '—'}</dd>
+            </dl>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {detailId !== null && !employeeDetail.isSuccess ? (
+        <Dialog open onOpenChange={setDrawerOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Hồ sơ nhân sự</DialogTitle>
+              <DialogDescription>{selectedEmployee?.fullName}</DialogDescription>
+            </DialogHeader>
+            {employeeDetail.isError ? (
+              <SystemErrorView variant="section" error={employeeDetail.error} onRetry={() => void employeeDetail.refetch()} />
+            ) : <p role="status" className="text-sm text-muted-foreground">Đang tải hồ sơ…</p>}
+          </DialogContent>
+        </Dialog>
+      ) : null}
 
       {(() => {
         const deleteConfirmCopy = resolveMessage('employees.confirm.permanentDelete', {

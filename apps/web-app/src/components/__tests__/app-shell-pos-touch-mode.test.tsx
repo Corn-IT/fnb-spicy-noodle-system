@@ -10,11 +10,6 @@ import * as qrVoiceAnnouncer from '@/lib/qr-voice-announcer';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-};
-
 vi.mock('@/providers/socket-provider', () => ({
   SocketProvider: ({ children }: { children: React.ReactNode }) => children,
   usePosSocketContext: () => ({ socket: null, connectGuestSocket: vi.fn() }),
@@ -24,7 +19,7 @@ function renderShellAt(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]} future={routerFutureFlags}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/pos" element={<div data-testid="mock-pos-view" />} />

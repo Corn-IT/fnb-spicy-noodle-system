@@ -609,7 +609,7 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
       const service = new CashflowService(prisma as never);
 
       // Non-SuperAdmin (Cashier) -> Blind Settlement Mode
-      const cashierPreview = await service.preview(new Date('2026-11-17T08:00:00.000Z'), false);
+      const cashierPreview = await service.preview(new Date('2026-11-17T08:00:00.000Z'), { isSuperAdmin: false });
       expect(cashierPreview).toEqual({
         settlementDate: '2026-11-17',
         shiftName: 'CA_NGAY',
@@ -622,7 +622,7 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
       });
 
       // SuperAdmin -> Full Preview Mode
-      const adminPreview = await service.preview(new Date('2026-11-17T08:00:00.000Z'), true);
+      const adminPreview = await service.preview(new Date('2026-11-17T08:00:00.000Z'), { isSuperAdmin: true });
       expect(adminPreview).toEqual({
         settlementDate: '2026-11-17',
         shiftName: 'CA_NGAY',
@@ -637,14 +637,14 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
 
     it('requires discrepancy note without leaking theoretical discrepancy amount when settleShift has a mismatch', async () => {
       const mockTx = {
-        $queryRaw: vi.fn().mockResolvedValue([
+        $queryRaw: vi.fn().mockResolvedValueOnce([]).mockResolvedValue([
           {
             totalCashSales: new Prisma.Decimal(500000),
             totalTransferSales: new Prisma.Decimal(0),
           },
         ]),
         cashDrawerSettlement: {
-          findUnique: vi.fn().mockResolvedValue(null),
+          findMany: vi.fn().mockResolvedValue([]),
           create: vi.fn(),
         },
         masterData: {
@@ -660,7 +660,6 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
       };
 
       const prisma = {
-        employee: mockTx.employee,
         $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
       };
       const service = new CashflowService(prisma as never);
@@ -789,7 +788,7 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
       expect(rotated.id).toBe(8);
       expect(rotated.status).toBe('OCCUPIED');
       expect(rotated.activeOrderId).toBe(888);
-      expect(rotated.qrToken).toMatch(/^ban08-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/);
+      expect(rotated.qrToken).toMatch(/^[a-f0-9]{64}$/);
       expect(rotated.qrToken).not.toBe(VALID_TOKEN_1);
       expect(gateway.emitTableGridSync).toHaveBeenCalledWith({ tableId: 8 });
       expect(auditLogService.record).toHaveBeenCalledWith(
@@ -797,7 +796,7 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
           module: 'POS',
           action: 'Đổi mã QR bàn',
           metadata: expect.objectContaining({
-            changes: [{ field: 'Mã QR bàn', from: '111111...', to: 'ban08-****' }],
+            changes: [{ field: 'Mã QR bàn', from: '***', to: '***' }],
           }),
         }),
       );

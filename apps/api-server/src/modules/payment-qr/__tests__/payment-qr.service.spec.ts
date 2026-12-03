@@ -57,6 +57,8 @@ function createQrHarness(initialAccounts: MockAccount[] = [], initialOrders: Moc
   let nextAccountId = accounts.reduce((max, a) => Math.max(max, a.id), 0) + 1;
 
   const client = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    splitPaymentQuote: { findFirst: vi.fn().mockResolvedValue(null) },
     paymentAccount: {
       findMany: vi.fn(async (args?: { where?: { isActive?: boolean } }) => {
         const filtered = args?.where?.isActive !== undefined
@@ -101,6 +103,8 @@ function createQrHarness(initialAccounts: MockAccount[] = [], initialOrders: Moc
       }),
     },
     order: {
+      findFirst: vi.fn(async ({ where }: { where: { paymentAccountId: number; status: string } }) =>
+        orders.find((order) => order.paymentAccountId === where.paymentAccountId && order.status === where.status) ?? null),
       findMany: vi.fn(async (args?: {
         where?: {
           paymentAccountId?: number | { not: null };
@@ -150,7 +154,7 @@ function createQrHarness(initialAccounts: MockAccount[] = [], initialOrders: Moc
       ),
       updateMany: vi.fn(
         async (args: {
-          where: { paymentAccountId?: number; status?: { not?: string } };
+          where: { paymentAccountId?: number; status?: { notIn?: string[] } };
           data: { paymentAccountId: number | null };
         }) => {
           let count = 0;
@@ -158,7 +162,7 @@ function createQrHarness(initialAccounts: MockAccount[] = [], initialOrders: Moc
             if (args.where.paymentAccountId !== undefined && o.paymentAccountId !== args.where.paymentAccountId) {
               continue;
             }
-            if (args.where.status?.not && o.status === args.where.status.not) {
+            if (args.where.status?.notIn?.includes(o.status)) {
               continue;
             }
             o.paymentAccountId = args.data.paymentAccountId;
@@ -204,7 +208,7 @@ function createQrHarness(initialAccounts: MockAccount[] = [], initialOrders: Moc
 
 describe('PaymentQrService', () => {
   describe('selectForAmount', () => {
-    it('should select priority 1 account when usage has not yet reached configured limits (even if single bill exceeds small test limit)', async () => {
+    it('rotates when the incoming bill would exceed the daily limit and keeps priority at the exact limit', async () => {
       const now = new Date('2026-11-15T10:00:00.000+07:00');
       const { service, client } = createQrHarness([
         makeAccount({ id: 1, priority: 1, dailyLimit: new Prisma.Decimal('5000.00') }),
@@ -213,9 +217,11 @@ describe('PaymentQrService', () => {
 
       const selection = await service.selectForAmount(client as never, new Prisma.Decimal('10000.00'), now);
 
-      expect(selection.account.id).toBe(1);
-      expect(selection.rotated).toBe(false);
+      expect(selection.account.id).toBe(2);
+      expect(selection.rotated).toBe(true);
       expect(selection.overLimit).toBe(false);
+      const exact = await service.selectForAmount(client as never, new Prisma.Decimal('5000.00'), now);
+      expect(exact).toMatchObject({ account: { id: 1 }, rotated: false, overLimit: false });
     });
 
     it('should rotate to priority 2 when priority 1 has reached or exceeded dailyLimit', async () => {
@@ -247,9 +253,9 @@ describe('PaymentQrService', () => {
       expect(selection.overLimit).toBe(false);
     });
 
-    it('should rotate when monthlyLimit or yearlyLimit is reached and count only transferAmount for SPLIT orders', async () => {
+    it('checks projected monthly and annual limits and counts only transferAmount for SPLIT orders', async () => {
       const now = new Date('2026-11-15T10:00:00.000+07:00');
-      const { service, client, orders } = createQrHarness(
+      const { service, client } = createQrHarness(
         [
           makeAccount({ id: 1, priority: 1, monthlyLimit: new Prisma.Decimal('200000.00') }),
           makeAccount({ id: 2, priority: 2, bankCode: 'TCB', accountNo: '888888', yearlyLimit: new Prisma.Decimal('300000.00') }),
@@ -280,7 +286,7 @@ describe('PaymentQrService', () => {
             transferAmount: new Prisma.Decimal('500000.00'),
             paidAt: new Date('2026-11-03T12:00:00.000+07:00'),
           },
-          // Earlier this year (May) on QR 2: 300k (reached yearlyLimit)
+          // Earlier this year (May) on QR 2: 280k, with 20k remaining
           {
             id: 203,
             orderCode: 'HD-20260510-0001',
@@ -288,30 +294,17 @@ describe('PaymentQrService', () => {
             paymentMethod: 'TRANSFER',
             paymentAccountId: 2,
             status: 'PAID',
-            totalAmount: new Prisma.Decimal('300000.00'),
-            transferAmount: new Prisma.Decimal('300000.00'),
+            totalAmount: new Prisma.Decimal('280000.00'),
+            transferAmount: new Prisma.Decimal('280000.00'),
             paidAt: new Date('2026-05-10T12:00:00.000+07:00'),
           },
         ],
       );
 
-      // QR 1 has 180k < 200k monthlyLimit -> still AVAILABLE, selects QR 1
-      const withinQr1 = await service.selectForAmount(client as never, new Prisma.Decimal('25000.00'), now);
+      const withinQr1 = await service.selectForAmount(client as never, new Prisma.Decimal('20000.00'), now);
       expect(withinQr1.account.id).toBe(1);
 
-      // Once that 25k order is paid on QR 1 (180k + 25k = 205k >= 200k), QR 1 is MONTH_FULL and QR 2 is YEAR_FULL (300k >= 300k) -> selects QR 3
-      orders.push({
-        id: 204,
-        orderCode: 'HD-20261115-0002',
-        orderType: 'DINE_IN',
-        paymentMethod: 'TRANSFER',
-        paymentAccountId: 1,
-        status: 'PAID',
-        totalAmount: new Prisma.Decimal('25000.00'),
-        transferAmount: new Prisma.Decimal('25000.00'),
-        paidAt: new Date('2026-11-15T09:30:00.000+07:00'),
-      });
-      const rotatedToQr3 = await service.selectForAmount(client as never, new Prisma.Decimal('25000.00'), now);
+      const rotatedToQr3 = await service.selectForAmount(client as never, new Prisma.Decimal('20000.01'), now);
       expect(rotatedToQr3.account.id).toBe(3);
       expect(rotatedToQr3.rotated).toBe(true);
       expect(rotatedToQr3.overLimit).toBe(false);
@@ -345,7 +338,7 @@ describe('PaymentQrService', () => {
       expect(selection.rotated).toBe(false);
     });
 
-    it('should fall back to the highest-priority active account with overLimit=true when all active accounts are full', async () => {
+    it('falls back to the highest-priority active account with a warning when every projected balance exceeds its limit', async () => {
       const now = new Date('2026-11-15T10:00:00.000+07:00');
       const { service, client } = createQrHarness(
         [
@@ -360,8 +353,8 @@ describe('PaymentQrService', () => {
             paymentMethod: 'TRANSFER',
             paymentAccountId: 1,
             status: 'PAID',
-            totalAmount: new Prisma.Decimal('50000.00'),
-            transferAmount: new Prisma.Decimal('50000.00'),
+            totalAmount: new Prisma.Decimal('45000.00'),
+            transferAmount: new Prisma.Decimal('45000.00'),
             paidAt: new Date('2026-11-15T08:00:00.000+07:00'),
           },
           {
@@ -371,14 +364,14 @@ describe('PaymentQrService', () => {
             paymentMethod: 'TRANSFER',
             paymentAccountId: 2,
             status: 'PAID',
-            totalAmount: new Prisma.Decimal('50000.00'),
-            transferAmount: new Prisma.Decimal('50000.00'),
+            totalAmount: new Prisma.Decimal('48000.00'),
+            transferAmount: new Prisma.Decimal('48000.00'),
             paidAt: new Date('2026-11-15T09:00:00.000+07:00'),
           },
         ],
       );
 
-      const selection = await service.selectForAmount(client as never, new Prisma.Decimal('80000.00'), now);
+      const selection = await service.selectForAmount(client as never, new Prisma.Decimal('10000.00'), now);
       expect(selection.account.id).toBe(1);
       expect(selection.overLimit).toBe(true);
     });
@@ -564,6 +557,11 @@ describe('PaymentQrService', () => {
         usedDay: 0,
       });
 
+      await expect(service.update(2, { accountNo: '555555' }, 1)).rejects.toMatchObject({
+        response: { code: ErrorCodes.PAYMENT_QR_LOCKED_FIELD },
+      });
+      await expect(service.remove(2, 1)).rejects.toMatchObject({ response: { code: ErrorCodes.PAYMENT_QR_IN_USE } });
+      orders[0]!.status = 'VOIDED';
       const edited = await service.update(2, { accountNo: '555555' }, 1);
       expect(edited.accountNo).toBe('555555');
 
@@ -658,6 +656,8 @@ describe('PaymentQrService', () => {
       const existing = makeAccount({ id: 1, bankCode: 'VCB', accountNo: '111222', priority: 1 });
       const other = makeAccount({ id: 2, bankCode: 'MB', accountNo: '333444', priority: 2 });
       const client = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
+        splitPaymentQuote: { findFirst: vi.fn().mockResolvedValue(null) },
         paymentAccount: {
           findUnique: vi
             .fn()
@@ -668,6 +668,7 @@ describe('PaymentQrService', () => {
           findMany: vi.fn().mockResolvedValue([existing, other]),
         },
         order: {
+          findFirst: vi.fn().mockResolvedValue(null),
           count: vi
             .fn()
             .mockResolvedValueOnce(3) // linked orders > 0

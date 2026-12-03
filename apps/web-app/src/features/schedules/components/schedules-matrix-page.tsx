@@ -180,7 +180,12 @@ export function SchedulesMatrixPage() {
   };
 
   const handleSave = async () => {
-    const cells = [];
+    if (scheduleQuery.isPlaceholderData) return;
+    const cells = (data?.cells ?? [])
+      .filter((cell) => !timeSlots.some((slot) => slot === cell.timeSlot))
+      .map(({ dayOfWeek, timeSlot, employeeIds, attendances }) => ({
+        dayOfWeek, timeSlot, employeeIds, ...(attendances?.length ? { attendances } : {}),
+      }));
     for (let day = 0; day <= 6; day++) {
       for (const slot of timeSlots) {
         const key = buildCellKey(day, slot);
@@ -326,7 +331,7 @@ export function SchedulesMatrixPage() {
                 className="font-bold shadow-xs active:scale-[0.98]"
                 data-testid="save-schedule-btn"
                 onClick={handleSave}
-                disabled={bulkSave.isPending || !isDirty}
+                disabled={bulkSave.isPending || scheduleQuery.isPlaceholderData || !isDirty}
               >
                 <Save className="h-4 w-4 shrink-0" />
                 <span>Lưu thay đổi</span>

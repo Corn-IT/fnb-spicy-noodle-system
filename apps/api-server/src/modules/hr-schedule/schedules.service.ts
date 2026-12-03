@@ -1,10 +1,12 @@
-import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
+import { ForbiddenException, Inject, Injectable, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   BulkSaveScheduleRequestSchema,
   CopyPreviousWeekRequestSchema,
   ErrorCodes,
   ScheduleWeekQuerySchema,
+  type AuthPrincipal,
   type BulkSaveScheduleRequest,
   type CopyPreviousWeekRequest,
   type ScheduleAttendanceEntry,
@@ -24,6 +26,9 @@ type ScheduleEmployee = {
   specialtyCode: string | null;
 };
 type ExistingScheduleCell = { id: number; dayOfWeek: number; timeSlot: string; employeeIds: Prisma.JsonValue };
+type ScheduleAssignmentsCell = Omit<ExistingScheduleCell, 'id'>;
+type ScheduleAssignments = Map<string, ScheduleAttendanceEntry>;
+type ScheduleActor = Pick<AuthPrincipal, 'id' | 'isSuperAdmin' | 'permissions'>;
 
 @Injectable()
 export class SchedulesService {
@@ -34,13 +39,7 @@ export class SchedulesService {
   ) {}
 
   async getScheduleWeek(weekStartDate: string) {
-    const parsed = ScheduleWeekQuerySchema.safeParse({ weekStartDate });
-    if (!parsed.success) throw this.invalidScheduleData(parsed.error.flatten().fieldErrors);
-    const weekDate = dateOnly(parsed.data.weekStartDate);
-    const cells = await this.prisma.workSchedule.findMany({
-      where: { weekStartDate: weekDate },
-      orderBy: [{ dayOfWeek: 'asc' }, { timeSlot: 'asc' }],
-    });
+    const cells = await this.readWeekCells(weekStartDate);
     const assignedIds = [...new Set(cells.flatMap((cell) => this.readEmployeeIds(cell.employeeIds)))];
     const scheduleEmployeeInclude = {
       position: { select: { name: true, normalizedName: true, metadata: true } },
@@ -65,7 +64,7 @@ export class SchedulesService {
     ]));
 
     return {
-      weekStartDate: parsed.data.weekStartDate,
+      weekStartDate,
       cells: cells.map((cell) => {
         const employeeIds = this.readEmployeeIds(cell.employeeIds);
         const attendances = this.readAttendances(cell.employeeIds);
@@ -82,20 +81,46 @@ export class SchedulesService {
     };
   }
 
-  async bulkSaveSchedule(input: BulkSaveScheduleRequest, userId: number) {
+  async getOwnScheduleWeek(weekStartDate: string, account: { id: number; employeeId: number }) {
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: account.employeeId, isDeleted: false, user: { id: account.id, isActive: true } },
+      select: { id: true },
+    });
+    if (!employee) return [];
+
+    const cells = await this.readWeekCells(weekStartDate);
+    return cells.flatMap(({ dayOfWeek, timeSlot, employeeIds }) => {
+      const attendance = this.readAttendances(employeeIds).find(({ employeeId }) => employeeId === employee.id);
+      if (!attendance) return [];
+      const { mode, startTime, endTime } = attendance;
+      return [{ dayOfWeek, timeSlot, mode, startTime, endTime }];
+    });
+  }
+
+  private async readWeekCells(weekStartDate: string) {
+    const parsed = ScheduleWeekQuerySchema.safeParse({ weekStartDate });
+    if (!parsed.success) throw this.invalidScheduleData(parsed.error.flatten().fieldErrors);
+    return this.prisma.workSchedule.findMany({
+      where: { weekStartDate: dateOnly(parsed.data.weekStartDate) },
+      orderBy: [{ dayOfWeek: 'asc' }, { timeSlot: 'asc' }],
+      select: { id: true, dayOfWeek: true, timeSlot: true, employeeIds: true },
+    });
+  }
+
+  async bulkSaveSchedule(input: BulkSaveScheduleRequest, actor: ScheduleActor) {
     const parsed = BulkSaveScheduleRequestSchema.safeParse(input);
     if (!parsed.success) throw this.invalidScheduleData(parsed.error.flatten().fieldErrors);
     const weekStartDate = dateOnly(parsed.data.weekStartDate);
 
     let previousCellsSnapshot: Array<{ dayOfWeek: number; timeSlot: string; employeeIds: unknown }> = [];
     await this.prisma.$transaction(async (tx) => {
+      await this.lockScheduleWeek(tx, parsed.data.weekStartDate);
       const existingCells = await tx.workSchedule.findMany({
         where: { weekStartDate },
         select: { id: true, dayOfWeek: true, timeSlot: true, employeeIds: true },
       });
       previousCellsSnapshot = existingCells;
-      await this.validateScheduleEmployees(tx, parsed.data.cells, existingCells);
-      await this.replaceScheduleCells(tx, weekStartDate, parsed.data.cells, userId, existingCells);
+      await this.replaceScheduleCells(tx, weekStartDate, parsed.data.cells, actor, existingCells, true);
     });
 
     if (this.auditLogService) {
@@ -191,7 +216,7 @@ export class SchedulesService {
         action: 'Lưu lịch tuần',
         detail: `${parsed.data.weekStartDate} (${parsed.data.cells.length} ô ca)`,
         message: 'lưu phân công lịch làm việc tuần',
-        actor: userId,
+        actor: actor.id,
         metadata: {
           weekStartDate: parsed.data.weekStartDate,
           savedCells: parsed.data.cells.length,
@@ -205,7 +230,7 @@ export class SchedulesService {
     return { weekStartDate: parsed.data.weekStartDate, savedCells: parsed.data.cells.length };
   }
 
-  async copyPreviousWeek(input: CopyPreviousWeekRequest, userId: number) {
+  async copyPreviousWeek(input: CopyPreviousWeekRequest, actor: ScheduleActor) {
     const parsed = CopyPreviousWeekRequestSchema.safeParse(input);
     if (!parsed.success) throw this.invalidScheduleData(parsed.error.flatten().fieldErrors);
     const sourceWeekStartDate = dateOnly(parsed.data.sourceWeekStartDate);
@@ -213,6 +238,7 @@ export class SchedulesService {
     let copiedCells = 0;
 
     await this.prisma.$transaction(async (tx) => {
+      await this.lockScheduleWeek(tx, parsed.data.targetWeekStartDate);
       const sourceCells = await tx.workSchedule.findMany({
         where: { weekStartDate: sourceWeekStartDate },
         orderBy: [{ dayOfWeek: 'asc' }, { timeSlot: 'asc' }],
@@ -242,7 +268,7 @@ export class SchedulesService {
         where: { weekStartDate: targetWeekStartDate },
         select: { id: true, dayOfWeek: true, timeSlot: true, employeeIds: true },
       });
-      await this.replaceScheduleCells(tx, targetWeekStartDate, cells, userId, targetCells);
+      await this.replaceScheduleCells(tx, targetWeekStartDate, cells, actor, targetCells);
       copiedCells = cells.length;
     });
 
@@ -251,7 +277,7 @@ export class SchedulesService {
       action: 'Sao chép lịch tuần',
       detail: `${parsed.data.sourceWeekStartDate} -> ${parsed.data.targetWeekStartDate} (${copiedCells} ô ca)`,
       message: `sao chép lịch làm việc từ tuần ${parsed.data.sourceWeekStartDate} sang tuần ${parsed.data.targetWeekStartDate} (${copiedCells} ô ca)`,
-      actor: userId,
+      actor: actor.id,
       metadata: { sourceWeekStartDate: parsed.data.sourceWeekStartDate, targetWeekStartDate: parsed.data.targetWeekStartDate, copiedCells },
     });
 
@@ -266,26 +292,32 @@ export class SchedulesService {
 
   private async validateScheduleEmployees(
     tx: Prisma.TransactionClient,
-    cells: ScheduleCell[],
-    existingCells: ExistingScheduleCell[],
+    before: ScheduleAssignments,
+    after: ScheduleAssignments,
   ): Promise<void> {
-    const requestedIds = [...new Set(cells.flatMap((cell) => cell.employeeIds))];
+    const requestedIds = [...new Set([...after.values()].map(({ employeeId }) => employeeId))];
     if (requestedIds.length === 0) return;
-    const previouslyAssigned = new Set(existingCells.flatMap((cell) => this.readEmployeeIds(cell.employeeIds)));
     const employees = await tx.employee.findMany({
       where: { id: { in: requestedIds } },
       select: { id: true, isDeleted: true },
     });
     const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
-    const invalidIds = requestedIds.filter((id) => {
-      const employee = employeeById.get(id);
-      return !employee || (employee.isDeleted && !previouslyAssigned.has(id));
-    });
-    if (invalidIds.length > 0) {
+    const previouslyAssigned = new Set([...before.values()].map(({ employeeId }) => employeeId));
+    const invalidIds = new Set<number>();
+    for (const [key, entry] of after) {
+      const employee = employeeById.get(entry.employeeId);
+      const invalid = employee
+        ? employee.isDeleted && !previouslyAssigned.has(entry.employeeId)
+        : !isDeepStrictEqual(before.get(key), entry);
+      if (invalid) {
+        invalidIds.add(entry.employeeId);
+      }
+    }
+    if (invalidIds.size > 0) {
       throw new UnprocessableEntityException({
         code: ErrorCodes.VALIDATION_FAILED,
         message: 'Không thể phân ca cho nhân viên không tồn tại hoặc đã nghỉ việc',
-        details: { employeeIds: invalidIds },
+        details: { employeeIds: [...invalidIds] },
       });
     }
   }
@@ -294,21 +326,16 @@ export class SchedulesService {
     tx: Prisma.TransactionClient,
     weekStartDate: Date,
     cells: ScheduleCell[],
-    userId: number,
+    actor: ScheduleActor,
     existingCells: ExistingScheduleCell[],
+    validateEmployees = false,
   ): Promise<void> {
-    const requestedKeys = new Set(cells.map((cell) => `${cell.dayOfWeek}\u0000${cell.timeSlot}`));
-    const staleIds = existingCells
-      .filter((cell) => !requestedKeys.has(`${cell.dayOfWeek}\u0000${cell.timeSlot}`))
-      .map((cell) => cell.id);
-    if (staleIds.length > 0) await tx.workSchedule.deleteMany({ where: { id: { in: staleIds } } });
-
-    for (const cell of cells) {
+    const prepared = cells.map((cell) => {
       const hasRichAttendance =
         Array.isArray(cell.attendances) &&
         cell.attendances.some((att) => Boolean(att.mode || att.startTime?.trim() || att.endTime?.trim()));
 
-      const employeeIdsPayload: Prisma.InputJsonArray = hasRichAttendance
+      const employeeIds: Prisma.JsonArray = hasRichAttendance
         ? cell.employeeIds.map((empId) => {
             const matched = cell.attendances?.find((a) => a.employeeId === empId);
             if (matched?.mode === 'FULL_SHIFT') {
@@ -324,8 +351,22 @@ export class SchedulesService {
               ...(matched?.endTime ? { endTime: matched.endTime } : {}),
             };
           })
-        : (cell.employeeIds as Prisma.InputJsonArray);
+        : cell.employeeIds;
+      return { dayOfWeek: cell.dayOfWeek, timeSlot: cell.timeSlot, employeeIds };
+    });
 
+    const before = this.scheduleAssignments(existingCells);
+    const after = this.scheduleAssignments(prepared);
+    this.assertAssignmentPermissions(actor, before, after);
+    if (validateEmployees) await this.validateScheduleEmployees(tx, before, after);
+
+    const requestedKeys = new Set(prepared.map((cell) => `${cell.dayOfWeek}\u0000${cell.timeSlot}`));
+    const staleIds = existingCells
+      .filter((cell) => !requestedKeys.has(`${cell.dayOfWeek}\u0000${cell.timeSlot}`))
+      .map((cell) => cell.id);
+    if (staleIds.length > 0) await tx.workSchedule.deleteMany({ where: { id: { in: staleIds } } });
+
+    for (const cell of prepared) {
       const uniqueKey = {
         weekStartDate,
         dayOfWeek: cell.dayOfWeek,
@@ -333,8 +374,46 @@ export class SchedulesService {
       };
       await tx.workSchedule.upsert({
         where: { weekStartDate_dayOfWeek_timeSlot: uniqueKey },
-        create: { ...uniqueKey, employeeIds: employeeIdsPayload, createdBy: userId },
-        update: { employeeIds: employeeIdsPayload, updatedAt: new Date() },
+        create: { ...uniqueKey, employeeIds: cell.employeeIds, createdBy: actor.id },
+        update: { employeeIds: cell.employeeIds, updatedAt: new Date() },
+      });
+    }
+  }
+
+  private async lockScheduleWeek(tx: Prisma.TransactionClient, weekStartDate: string): Promise<void> {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`fnb-schedules-week:${weekStartDate}`}))::text`;
+  }
+
+  private scheduleAssignments(cells: ScheduleAssignmentsCell[]): ScheduleAssignments {
+    return new Map(cells.flatMap((cell) => {
+      const isFullTime = cell.timeSlot.toLowerCase().includes('full');
+      return this.readAttendances(cell.employeeIds).map((entry) => {
+        const isFullShift = entry.mode === 'FULL_SHIFT' ||
+          (isFullTime && !entry.mode && !entry.startTime && !entry.endTime);
+        const attendance: ScheduleAttendanceEntry = isFullShift
+          ? { employeeId: entry.employeeId, mode: 'FULL_SHIFT' }
+          : {
+              employeeId: entry.employeeId,
+              mode: entry.mode ?? (entry.startTime || entry.endTime ? 'CUSTOM_HOURS' : undefined),
+              startTime: entry.startTime?.replace(/^(\d:[0-5]\d)$/, '0$1'),
+              endTime: entry.endTime?.replace(/^(\d:[0-5]\d)$/, '0$1'),
+            };
+        return [JSON.stringify([cell.dayOfWeek, cell.timeSlot, entry.employeeId]), attendance] as const;
+      });
+    }));
+  }
+
+  private assertAssignmentPermissions(actor: ScheduleActor, before: ScheduleAssignments, after: ScheduleAssignments): void {
+    if (actor.isSuperAdmin) return;
+    const permissions = actor.permissions.schedules;
+    if (
+      (!permissions.create && [...after.keys()].some((key) => !before.has(key))) ||
+      (!permissions.delete && [...before.keys()].some((key) => !after.has(key))) ||
+      (!permissions.update && [...after].some(([key, entry]) => before.has(key) && !isDeepStrictEqual(before.get(key), entry)))
+    ) {
+      throw new ForbiddenException({
+        code: ErrorCodes.RBAC_PERMISSION_DENIED,
+        message: 'Bạn không có đủ quyền để thực hiện các thay đổi phân ca này.',
       });
     }
   }

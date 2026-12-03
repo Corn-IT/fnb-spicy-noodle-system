@@ -75,34 +75,34 @@ export function getAiModuleLabel(module: AiModuleContext): string {
 }
 
 const hasAnyDashboard = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.dashboard.view);
+  p.isSuperAdmin || Boolean(p.permissions?.dashboard?.view);
 const hasProfit = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.dashboard.view && p.permissions?.dashboard.viewProfit);
+  p.isSuperAdmin || Boolean(p.permissions?.dashboard?.view && p.permissions?.dashboard?.viewProfit);
 const hasInvoices = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.invoices.view);
+  p.isSuperAdmin || Boolean(p.permissions?.invoices?.view);
 const hasPosOrInvoices = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.pos.view || p.permissions?.invoices.view);
+  p.isSuperAdmin || Boolean(p.permissions?.pos?.view || p.permissions?.invoices?.view);
 const hasMenuRead = (p: AiSuggestionPrincipal) =>
   p.isSuperAdmin ||
-  Boolean(p.permissions?.menu.view || p.permissions?.pos.view || p.permissions?.dashboard.view);
+  Boolean(p.permissions?.menu?.view || p.permissions?.pos?.view || p.permissions?.dashboard?.view);
 const hasKitchen = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.pos.view || p.permissions?.dashboard.view);
+  p.isSuperAdmin || Boolean(p.permissions?.pos?.view || p.permissions?.dashboard?.view);
 const hasCashflow = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.cashflow.view);
+  p.isSuperAdmin || Boolean(p.permissions?.cashflow?.view);
 const hasPaymentQr = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.paymentQr.view);
+  p.isSuperAdmin || Boolean(p.permissions?.paymentQr?.view);
 const hasInventory = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.inventory.view);
+  p.isSuperAdmin || Boolean(p.permissions?.inventory?.view);
 const hasDiscounts = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.discounts.view);
+  p.isSuperAdmin || Boolean(p.permissions?.discounts?.view);
 const hasEmployees = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.employees.view);
+  p.isSuperAdmin || Boolean(p.permissions?.employees?.view);
 const hasSchedule = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.schedules.view) || (p.employeeId ?? 0) > 0;
+  p.isSuperAdmin || Boolean(p.permissions?.schedules?.view) || (p.employeeId ?? 0) > 0;
 const hasPayroll = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.payroll.view);
+  p.isSuperAdmin || Boolean(p.permissions?.payroll?.view);
 const hasRbac = (p: AiSuggestionPrincipal) =>
-  p.isSuperAdmin || Boolean(p.permissions?.rbac.view);
+  p.isSuperAdmin || Boolean(p.permissions?.rbac?.view);
 const alwaysAllowed = () => true;
 
 const CHIP_LIVE_TABLES: ModuleSuggestionSeed = {

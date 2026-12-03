@@ -87,7 +87,7 @@ function renderSection(props: Partial<React.ComponentProps<typeof DailyItemSales
   const onFilterChange = vi.fn();
   const utils = render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DailyItemSalesSection
           filter={{ preset: 'today', fromDate: '2026-11-27', toDate: '2026-11-27' }}
           onFilterChange={onFilterChange}

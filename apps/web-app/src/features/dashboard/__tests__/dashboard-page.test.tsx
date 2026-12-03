@@ -495,7 +495,7 @@ function renderDashboard() {
   });
   return render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardPage />
       </MemoryRouter>
     </QueryProvider>,
@@ -768,7 +768,6 @@ describe('DashboardPage (/dashboard)', () => {
       <QueryProvider client={guardClient}>
         <MemoryRouter
           initialEntries={['/dashboard']}
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <Routes>
             <Route
@@ -790,7 +789,7 @@ describe('DashboardPage (/dashboard)', () => {
   it('renders DashboardKpiGrid blind-mode shield, null-permission fallbacks, negative growth, and null profit metrics', () => {
     const base = makeSuperAdminOverview();
     const { rerender } = render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardKpiGrid
           data={{
             ...base,
@@ -823,7 +822,7 @@ describe('DashboardPage (/dashboard)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Xem trạng thái TK VietQR/i }));
 
     rerender(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardKpiGrid
           data={{
             ...base,
@@ -853,7 +852,7 @@ describe('DashboardPage (/dashboard)', () => {
 
   it('covers DashboardAlertsStrip empty/overdue/addon/blocked states and currency formatting edge cases', () => {
     const emptyRender = render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardAlertsStrip alerts={{ pendingQrTables: [], pendingPaymentEdits: [], nearLimitQrAccounts: [] }} />
       </MemoryRouter>,
     );
@@ -861,7 +860,7 @@ describe('DashboardPage (/dashboard)', () => {
     emptyRender.unmount();
 
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardAlertsStrip
           alerts={{
             pendingQrTables: [
@@ -924,7 +923,7 @@ describe('DashboardPage (/dashboard)', () => {
     // DashboardInsightsRow restricted/empty fallbacks & station tab filter
     const base = makeSuperAdminOverview();
     const { rerender } = render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardInsightsRow
           data={{
             ...base,
@@ -944,7 +943,7 @@ describe('DashboardPage (/dashboard)', () => {
     expect(screen.getByText('Không có quyền xem thống kê món bán chạy.')).toBeInTheDocument();
 
     rerender(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <DashboardInsightsRow data={base} />
       </MemoryRouter>,
     );

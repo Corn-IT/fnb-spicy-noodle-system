@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   ForbiddenException,
   HttpException,
@@ -9,6 +10,7 @@ import {
 import { normalizeQrToken, type AuthPrincipal } from '@fnb/shared';
 import type { Request, Response } from 'express';
 import { extractClientIp } from './client-info.util';
+import { readRefreshCookie } from './refresh-cookie-name';
 import { isCachedTakeawayQrToken } from './takeaway-qr.util';
 
 export { extractClientIp };
@@ -213,8 +215,10 @@ export class RateLimitGuard implements CanActivate {
         ? `user:${request.user.id}`
         : extractBearerTokenFingerprint(request.headers?.authorization) ?? `ip:${clientIp}`;
 
-    // Self-service password change: protect logged-in terminals against brute-forcing currentPassword
-    if (method === 'PATCH' && path === '/api/v1/profile/password') {
+    // Bound password verification across both self-service actions.
+    const profilePath = path.replace(/\/+$/, '').toLowerCase();
+    if ((method === 'PATCH' && profilePath === '/api/v1/profile/password') ||
+        (method === 'POST' && profilePath === '/api/v1/profile/session/revoke')) {
       return [
         {
           key: `pwd-chg:actor:${actorKey}`,
@@ -318,12 +322,8 @@ function extractBearerTokenFingerprint(authorizationHeader: unknown): string | n
 }
 
 function extractRefreshCookieFingerprint(request: RateLimitRequest): string {
-  const cookieToken =
-    typeof (request as RateLimitRequest & { cookies?: Record<string, unknown> }).cookies?.refreshToken === 'string'
-      ? String((request as RateLimitRequest & { cookies?: Record<string, unknown> }).cookies?.refreshToken)
-      : '';
-  const rawHeader = cookieToken || String(request.headers?.cookie ?? '');
-  const trimmed = rawHeader.trim();
-  if (trimmed.length < 8) return 'anon';
-  return trimmed.slice(-24);
+  const cookies = (request as RateLimitRequest & { cookies?: Record<string, unknown> }).cookies;
+  const bodyToken = typeof request.body?.refreshToken === 'string' ? request.body.refreshToken : undefined;
+  const token = readRefreshCookie(cookies, process.env.NODE_ENV) ?? bodyToken;
+  return token ? createHash('sha256').update(token).digest('hex').slice(0, 24) : 'anon';
 }

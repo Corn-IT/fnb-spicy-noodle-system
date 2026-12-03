@@ -17,42 +17,30 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { buildStoreAssetUrl, resolveNavLabel, useStoreSettings } from '@/hooks/use-store-settings';
 import { apiClient } from '@/lib/api-client';
-import { stopMobileAudioKeepAlive } from '@/lib/mobile-audio-keepalive';
+import { changeBrowserSession } from '@/lib/browser-session-lock';
+import { clearBrowserSession } from '@/lib/clear-browser-session';
 import { useAiAssistantStore } from '@/stores/ai-assistant.store';
-import { AUTH_STORAGE_KEY, useAuthStore } from '@/stores/auth.store';
+import { useAuthStore } from '@/stores/auth.store';
 import { resolvePublicAssetUrl } from '@/utils/asset-url';
 
 /**
- * HARD INVARIANT 9 & EC-UI-01:
- * Thực thi đúng thứ tự khi Đăng xuất:
- * 1. queryClient.clear() -> Xoá toàn bộ cache dữ liệu nghiệp vụ API trong bộ nhớ
- * 2. useAuthStore.getState().clearAuth() -> Xoá token và thông tin định danh
- * 3. Gọi API xoá refreshToken cookie
- * 4. TUYỆT ĐỐI KHÔNG xoá key 'fnb-ui-preferences' trong localStorage và KHÔNG reset useUiPreferencesStore
+ * Gửi yêu cầu logout khi còn phiên. Sau đó xóa trạng thái trong trình duyệt
+ * và giữ ui_preferences theo Invariant 9.
  */
-export async function executeCleanLogout(queryClient: QueryClient): Promise<void> {
-  // 1. Gọi API xoá refreshToken cookie TRƯỚC khi xoá auth state để tránh redirect huỷ fetch giữa chừng
-  try {
-    await apiClient.post('/api/v1/auth/logout');
-  } catch {
-    // Ignore logout API failures so client auth state always clears
-  } finally {
-    // Dừng phiên giữ âm thanh nền của ca cũ (không xoá preference trong localStorage — Invariant 9)
-    stopMobileAudioKeepAlive();
-    // 2. Xoá toàn bộ cache dữ liệu nghiệp vụ API trong bộ nhớ (chống rò rỉ dữ liệu ca trước)
-    queryClient.clear();
-    // 2b. Xoá ngữ cảnh hội thoại AI tạm thời trong RAM (bảo mật thông tin ca trước)
-    useAiAssistantStore.getState().reset();
-    // 3. Xoá token và thông tin định danh khỏi authStore
-    useAuthStore.getState().clearAuth();
+export async function executeCleanLogout(queryClient: QueryClient): Promise<boolean> {
+  return changeBrowserSession(async (options) => {
     try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+      await apiClient.post('/api/v1/auth/logout', undefined, options);
     } catch {
-      // Ignore storage errors
+      // Clear the local session even if the server is unreachable.
+    } finally {
+      clearBrowserSession(queryClient);
     }
-    // 4. HARD INVARIANT 9: TUYỆT ĐỐI KHÔNG xoá key 'fnb-ui-preferences' trong localStorage
-    // và KHÔNG reset useUiPreferencesStore (theme, sidebarWidth, columnWidths phải giữ nguyên!)
-  }
+    return true;
+  }).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === 'AbortError') return false;
+    throw error;
+  });
 }
 
 export interface TopNavbarProps {
@@ -88,8 +76,7 @@ export function TopNavbar({
 
 
   const handleLogout = async () => {
-    await executeCleanLogout(queryClient);
-    navigate('/login', { replace: true });
+    if (await executeCleanLogout(queryClient)) navigate('/login', { replace: true });
   };
 
   const displayName = user?.fullName || user?.username || 'Nhân viên';

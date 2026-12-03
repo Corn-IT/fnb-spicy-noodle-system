@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, PaginationFields } from './common.schema';
 import { EmployeeProfileSchema, ProfileSessionInfoSchema, UiPreferencesSchema } from './profile.schema';
+import { LoginPasswordSchema, NewPasswordSchema, TotpCodeSchema } from './password.schema';
 
 export const ModulePermissionsSchema = z.object({
   view: z.boolean().default(false),
@@ -296,11 +297,9 @@ export const LoginRequestSchema = z.object({
     .trim()
     .min(1, 'Vui lòng nhập tên đăng nhập')
     .max(64, 'Tên đăng nhập tối đa 64 ký tự'),
-  password: z
-    .string()
-    .min(6, 'Mật khẩu phải có ít nhất 6 ký tự')
-    .max(128, 'Mật khẩu tối đa 128 ký tự'),
+  password: LoginPasswordSchema,
   force: z.boolean().optional(),
+  totpCode: TotpCodeSchema.optional(),
 }).strict();
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
@@ -316,6 +315,7 @@ export const SessionRevokeReasonSchema = z.enum([
   'PASSWORD_CHANGED',
   'ACCOUNT_DISABLED',
   'LOGGED_OUT',
+  'SESSION_TIMEOUT',
 ]);
 export type SessionRevokeReason = z.infer<typeof SessionRevokeReasonSchema>;
 
@@ -428,7 +428,7 @@ export type RefreshRequest = z.infer<typeof RefreshRequestSchema>;
 export const CreateUserSchema = z.object({
   employeeId: IdSchema,
   username: z.string().trim().min(3).max(64),
-  password: z.string().min(6).max(128),
+  password: NewPasswordSchema,
   roleLabel: RoleLabelSchema.nullable().optional(),
   permissions: UserPermissionsSchema.default(defaultUserPermissions),
 }).strict();
@@ -444,6 +444,7 @@ export const UpdateUserAccountSchema = z.object({
     .optional(),
   roleLabel: RoleLabelSchema.nullable().optional(),
   isActive: z.boolean().optional(),
+  totpCode: TotpCodeSchema.optional(),
 }).strict().refine(
   (input) =>
     input.employeeId !== undefined ||
@@ -463,7 +464,8 @@ export const UpdatePermissionsSchema = z.object({
 export type UpdatePermissionsInput = z.infer<typeof UpdatePermissionsSchema>;
 
 export const ResetUserPasswordSchema = z.object({
-  newPassword: z.string().min(6, 'Mật khẩu mới phải có ít nhất 6 ký tự').max(128),
+  newPassword: NewPasswordSchema,
+  totpCode: TotpCodeSchema.optional(),
 }).strict();
 export type ResetUserPasswordInput = z.infer<typeof ResetUserPasswordSchema>;
 

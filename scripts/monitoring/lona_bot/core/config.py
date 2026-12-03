@@ -74,7 +74,10 @@ def get_biz_config(env_file: str | None = None) -> dict[str, str]:
         "project_name": env.get("FNB_ALERT_PROJECT_NAME", "Ăn Vặt Tran").strip() or "Ăn Vặt Tran",
         "project_dir": env.get("FNB_PROJECT_DIR", "/opt/fnb-pos").strip() or "/opt/fnb-pos",
         "domain": env.get("FNB_DOMAIN", "pos.anvattran.com").strip() or "pos.anvattran.com",
-        "ro_db_user": env.get("FNB_BOT_RO_DB_USER", "fnb_bot_ro").strip() or "fnb_bot_ro",
+        "ro_db_password": env.get("FNB_BIZ_DB_PASSWORD", "").strip(),
+        "report_client": env.get("FNB_BIZ_API_CLIENT", "").strip(),
+        "report_secret": env.get("FNB_BIZ_API_SECRET", "").strip(),
+        "report_socket": env.get("FNB_BIZ_API_SOCKET", "").strip() or "/var/lib/fnb-biz-api/reports.sock",
         "high_void_threshold": env.get("FNB_BIZ_HIGH_VOID_THRESHOLD", "150000").strip() or "150000",
         "alert_state_file": env.get("FNB_BIZ_ALERT_STATE_FILE", "/var/lib/fnb-biz-alerts/state.json").strip() or "/var/lib/fnb-biz-alerts/state.json",
         "memory_file": env.get("FNB_BIZ_MEMORY_FILE", "/var/lib/fnb-biz-alerts/biz-memory.json").strip() or "/var/lib/fnb-biz-alerts/biz-memory.json",
@@ -199,16 +202,14 @@ def resolve_ai_engine_toggles(
     if not force_refresh and _TOGGLE_CACHE["payload"] is not None and (now - _TOGGLE_CACHE["ts"]) < _TOGGLE_CACHE_TTL_SEC:
         return dict(_TOGGLE_CACHE["payload"])
 
-    if not cfg_eff.get("ro_db_url") and os.environ.get("FNB_BIZ_SYNC_DB_SKIP") == "1":
+    if not cfg_eff.get("ro_db_password") and os.environ.get("FNB_BIZ_SYNC_DB_SKIP") == "1":
         return fallback
 
     try:
         from .internal_api import run_readonly_sql_json
 
         rows = run_readonly_sql_json(
-            "SELECT metadata->'aiAssistant' AS ai_cfg "
-            "FROM public.v_bot_master_data "
-            "WHERE category = 'SYSTEM_CONFIG' AND normalized_name = 'store_settings'",
+            "SELECT ai_cfg FROM public.v_bot_ai_settings",
             max_rows=1,
             cfg=cfg_eff,
         )

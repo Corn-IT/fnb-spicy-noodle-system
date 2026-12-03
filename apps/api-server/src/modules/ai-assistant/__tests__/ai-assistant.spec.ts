@@ -7,6 +7,7 @@ import {
   type AuthPrincipal,
   type StoreSettings,
 } from '@fnb/shared';
+import { SchedulesService } from '../../hr-schedule/schedules.service';
 import { AiAssistantController } from '../ai-assistant.controller';
 import { AiAssistantService } from '../ai-assistant.service';
 import {
@@ -179,15 +180,15 @@ describe('AiAssistantModule', () => {
   };
 
   const cashflowMock = {
-    preview: vi.fn(async () => ({
+    preview: vi.fn(async (_now: Date, principal: AuthPrincipal) => ({
       settlementDate: '2026-11-28',
       shiftName: 'Cả ngày',
-      blindMode: false,
+      blindMode: !principal.isSuperAdmin,
       openingBudget: 500000,
-      totalCashSales: 1400000,
-      totalTransferSales: 900000,
-      totalCashImports: 200000,
-      expectedCashInDrawer: 1700000,
+      totalCashSales: principal.isSuperAdmin ? 1400000 : null,
+      totalTransferSales: principal.isSuperAdmin ? 900000 : null,
+      totalCashImports: principal.isSuperAdmin ? 200000 : null,
+      expectedCashInDrawer: principal.isSuperAdmin ? 1700000 : null,
     })),
     listSettlements: vi.fn(async () => ({ items: [] })),
   };
@@ -210,7 +211,19 @@ describe('AiAssistantModule', () => {
     list: vi.fn(async () => ({ items: [{ code: 'MOMO10', name: 'Giảm 10%', isActive: true }] })),
   };
 
+  const personalSchedulePrisma = {
+    employee: { findUnique: vi.fn().mockResolvedValue({ id: 15 }) },
+    workSchedule: { findMany: vi.fn().mockResolvedValue([
+      { dayOfWeek: 5, timeSlot: '08:00-14:00', employeeIds: [
+        { employeeId: 15, mode: 'CUSTOM_HOURS', startTime: '09:00', endTime: '13:00' },
+        { employeeId: 99, mode: 'CUSTOM_HOURS', startTime: '08:30', endTime: '12:30' },
+      ] },
+      { dayOfWeek: 6, timeSlot: 'Ca của đồng nghiệp', employeeIds: [99] },
+    ]) },
+  };
+  const personalSchedule = new SchedulesService(personalSchedulePrisma as never);
   const schedulesMock = {
+    getOwnScheduleWeek: vi.fn(personalSchedule.getOwnScheduleWeek.bind(personalSchedule)),
     getScheduleWeek: vi.fn(async () => {
       const today = new Date('2026-11-28T10:00:00.000Z');
       const vnDow = (today.getUTCDay() + 6) % 7;
@@ -271,6 +284,110 @@ describe('AiAssistantModule', () => {
     sessionMemory.onModuleDestroy();
     process.env = { ...savedEnv };
     vi.unstubAllGlobals();
+  });
+
+  it('keeps current cash drawer totals hidden for staff with dashboard profit access on both AI routes', async () => {
+    const principal = makePrincipal({
+      isSuperAdmin: false,
+      permissions: UserPermissionsSchema.parse({
+        dashboard: { view: true, viewProfit: true },
+        cashflow: { view: true },
+      }),
+    });
+    const local = await service.chat({ message: 'Kiểm tra két tiền hôm nay' }, principal);
+    expect(local.reply).toContain('Chế độ kiểm két kín');
+    expect(local.reply).toContain('500.000');
+    expect(local.reply).not.toContain('1.700.000');
+
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        candidates: [{ content: { parts: [{ functionCall: { name: 'get_cashflow_status', args: {} } }] } }],
+      }))
+      .mockResolvedValueOnce(Response.json({
+        candidates: [{ content: { parts: [{ text: 'Số tiền lý thuyết đã được ẩn.' }] } }],
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    await geminiPool.generateReply({
+      question: 'Kiểm tra két tiền hôm nay',
+      principal,
+      persona: { mode: 'em_anh', botSelf: 'em', userCall: 'anh' },
+    });
+
+    expect(cashflowMock.preview.mock.calls).toEqual([
+      [expect.any(Date), principal],
+      [expect.any(Date), principal],
+    ]);
+    const followup = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(followup.contents).toContainEqual(expect.objectContaining({
+      parts: [expect.objectContaining({ functionResponse: {
+        name: 'get_cashflow_status',
+        response: expect.objectContaining({ preview: {
+          settlementDate: '2026-11-28',
+          shiftName: 'Cả ngày',
+          blindMode: true,
+          openingBudget: 500000,
+          totalCashSales: null,
+          totalTransferSales: null,
+          totalCashImports: null,
+          expectedCashInDrawer: null,
+        } }),
+      } })],
+    }));
+  });
+
+  it.each(['self', 'manager', 'stale-link'] as const)('scopes Gemini schedule tool data for %s', async (scope) => {
+    const cashier = makeCashierPrincipal();
+    const principal = scope === 'manager'
+      ? { ...cashier, permissions: UserPermissionsSchema.parse({ schedules: { view: true } }) }
+      : cashier;
+    const teamCells = [{
+      dayOfWeek: 5, timeSlot: '08:00-14:00', employees: [{ id: 15, shortName: 'Ngân' }, { id: 99, shortName: 'Khác' }],
+    }];
+    if (scope === 'manager') schedulesMock.getScheduleWeek.mockResolvedValueOnce({ cells: teamCells });
+    if (scope === 'stale-link') personalSchedulePrisma.employee.findUnique.mockResolvedValueOnce(null);
+
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        candidates: [{ content: { parts: [{ functionCall: {
+          name: 'get_work_schedule', args: { week_start_date: '2026-11-23' },
+        } }] } }],
+      }))
+      .mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ text: 'Đã kiểm tra lịch trực.' }] } }] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await geminiPool.generateReply({
+      question: 'Xem lịch trực tuần này', principal,
+      persona: { mode: 'em_anh', botSelf: 'em', userCall: 'anh' },
+    });
+
+    const payload = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    const response = scope === 'manager' ? { ok: true, cells: teamCells } : {
+      ok: true,
+      selfOnly: true,
+      cells: scope === 'stale-link' ? [] : [{
+        dayOfWeek: 5, timeSlot: '08:00-14:00', mode: 'CUSTOM_HOURS', startTime: '09:00', endTime: '13:00',
+      }],
+    };
+    expect(payload.contents).toContainEqual(expect.objectContaining({ parts: [
+      { functionResponse: { name: 'get_work_schedule', response } },
+    ] }));
+    expect(schedulesMock.getScheduleWeek).toHaveBeenCalledTimes(scope === 'manager' ? 1 : 0);
+    expect(personalSchedulePrisma.workSchedule.findMany).toHaveBeenCalledTimes(scope === 'self' ? 1 : 0);
+  });
+
+  it('uses the personal scope locally when Gemini is disabled', async () => {
+    aiSettings.geminiEnabled = false;
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await service.chat(
+      { message: 'Lịch trực của mình tuần này?' }, makeCashierPrincipal(), new Date('2026-11-28T10:00:00Z'),
+    );
+
+    expect(result.tokensUsed).toBe(0);
+    expect(result.reply).toContain('09:00–13:00');
+    expect(result.reply).not.toMatch(/08:30|12:30|đồng nghiệp/);
+    expect(schedulesMock.getScheduleWeek).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('answers synonymous best-selling & revenue product queries at 0 tokens', async () => {
@@ -369,11 +486,7 @@ describe('AiAssistantModule', () => {
 
     // run_readonly_sql blocked cleanly for non-SuperAdmin even in RBAC policy
     expect(rbacPolicy.canExecuteTool('run_readonly_sql', cashier).allowed).toBe(false);
-    expect(rbacPolicy.canExecuteTool('run_readonly_sql', makePrincipal()).allowed).toBe(true);
-    expect(rbacPolicy.validateReadonlySql('DELETE FROM orders').ok).toBe(false);
-    expect(rbacPolicy.validateReadonlySql('SELECT password_hash FROM users').ok).toBe(false);
-    expect(rbacPolicy.validateReadonlySql('SELECT * FROM master_data').ok).toBe(false);
-    expect(rbacPolicy.validateReadonlySql('SELECT id FROM orders LIMIT 5').ok).toBe(true);
+    expect(rbacPolicy.canExecuteTool('run_readonly_sql', makePrincipal()).allowed).toBe(false);
   });
 
   it('enforces all 4 runtime feature toggle combinations from StoreSettings.aiAssistant', async () => {
@@ -422,7 +535,7 @@ describe('AiAssistantModule', () => {
     const owner = makePrincipal();
     const cashier = makeCashierPrincipal();
 
-    // SuperAdmin tool-calling loop with run_readonly_sql followed by final reply
+    // SuperAdmin tool-calling loop with a scoped order tool followed by final reply
     let callIdx = 0;
     const fetchSpy = vi.fn(async () => {
       callIdx += 1;
@@ -433,7 +546,7 @@ describe('AiAssistantModule', () => {
         return {
           ok: true,
           json: async () => ({
-            candidates: [{ content: { parts: [{ functionCall: { name: 'run_readonly_sql', args: { sql: 'SELECT count(*) AS total FROM orders' } } }] } }],
+            candidates: [{ content: { parts: [{ functionCall: { name: 'get_recent_orders_and_counts', args: {} } }] } }],
             usageMetadata: { totalTokenCount: 40 },
           }),
         };
@@ -520,7 +633,7 @@ describe('AiAssistantModule', () => {
       permissions: UserPermissionsSchema.parse({}),
     });
 
-    // All RbacToolPolicyService tool & SQL validation branches
+    // All RbacToolPolicyService tool authorization branches
     for (const tool of [
       'search_system_docs',
       'get_store_overview',
@@ -537,11 +650,6 @@ describe('AiAssistantModule', () => {
     expect(rbacPolicy.canExecuteTool('unknown_tool', viewer).allowed).toBe(false);
     expect(rbacPolicy.canAccessIntent('unknown_intent' as never, viewer).allowed).toBe(false);
     expect(rbacPolicy.formatPermissionDenied('Báo cáo', { mode: 'minh_ban', botSelf: 'mình', userCall: 'bạn' })).toContain('nhé');
-
-    for (const badSql of ['', 'SELECT 1 -- comment', 'SELECT 1; SELECT 2', 'SHOW TABLES', 'SELECT pg_read_file("/etc/passwd")']) {
-      expect(rbacPolicy.validateReadonlySql(badSql).ok, badSql).toBe(false);
-    }
-    expect(rbacPolicy.validateReadonlySql('WITH c AS (SELECT id FROM orders) SELECT * FROM c').ok).toBe(true);
 
     // Blind mode cashflow & missing table number & empty list local branches
     cashflowMock.preview.mockResolvedValueOnce({
@@ -1148,7 +1256,7 @@ describe('AiAssistantModule', () => {
     const clusters = sessionMemory.getMissedIntentClusters(5);
     expect(clusters[0]?.count).toBe(2);
 
-    // 3. GeminiMultiPoolService: HTTP 429 cooldown failover -> SQL tool -> code-fence block, and HTTP 401 break + tool error catch
+    // 3. GeminiMultiPoolService: HTTP 429 cooldown failover -> documentation tool -> code-fence block, and HTTP 401 break + tool error catch
     process.env.FNB_WEB_GEMINI_API_KEY = 'AIzaSyWebSecretKey987654321';
     process.env.FNB_GEMINI_MODEL_POOL = 'gemini-2.5-flash,gemini-2.5-flash-lite';
     geminiPool.resetRuntimeStateForTests();
@@ -1174,7 +1282,7 @@ describe('AiAssistantModule', () => {
             json: async () => ({
               candidates: [{
                 content: {
-                  parts: [{ functionCall: { name: 'run_readonly_sql', args: { sql: 'SELECT 12 AS total' } } }],
+                  parts: [{ functionCall: { name: 'search_system_docs', args: { query: 'đơn hàng' } } }],
                 },
               }],
             }),

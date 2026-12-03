@@ -124,9 +124,6 @@ test.describe('POS Touch Shell & Trung tâm Quản lý kiểu iPOS (/pos/touch/*
         pos: { view: true, create: true, update: true, checkout: true, openCashDrawer: false },
       },
     };
-    await page.addInitScript((user) => {
-      window.localStorage.setItem('fnb-auth', JSON.stringify({ state: { user }, version: 0 }));
-    }, cashierNoDrawer);
     await page.route('**/api/v1/auth/refresh', async (route) => {
       await route.fulfill({
         status: 200,

@@ -1,5 +1,5 @@
 import {
-  isLegacyLongQrToken,
+  requiresQrTokenUpgrade,
   resolveQrCardDisplay,
   StoreAssetKind,
   type PosTableGridResponse,
@@ -88,7 +88,7 @@ export function TableManageDialog({
     PosTableGridResponse['tables'][number] | null
   >(null);
   const [confirmRotateQrTarget, setConfirmRotateQrTarget] = React.useState<{
-    id: number | 'TAKEAWAY';
+    id: number | 'TAKEAWAY' | 'ALL_LEGACY';
     name: string;
   } | null>(null);
   const [printQrTarget, setPrintQrTarget] = React.useState<QrPreviewTarget | null>(null);
@@ -106,8 +106,8 @@ export function TableManageDialog({
 
   const canEditQrTemplate = Boolean(user?.isSuperAdmin || user?.permissions?.settings?.update);
 
-  const hasLegacyLongQr = React.useMemo(
-    () => tables.some((t) => isLegacyLongQrToken(t.qrToken)) || isLegacyLongQrToken(takeawayQrToken),
+  const hasLegacyQr = React.useMemo(
+    () => tables.some((t) => requiresQrTokenUpgrade(t.qrToken)) || requiresQrTokenUpgrade(takeawayQrToken),
     [tables, takeawayQrToken],
   );
 
@@ -458,18 +458,21 @@ export function TableManageDialog({
         variant: 'success',
         vars: { count: total },
       });
+      setConfirmRotateQrTarget(null);
     } catch (error) {
       const resolvedErr = resolveErrorMessage(
         'pos.table.qrExportError',
         error,
-        'Không thể rút gọn danh sách mã QR cũ',
+        'Không thể đổi danh sách mã QR cũ',
       );
       notify('pos.table.qrExportError', {
         variant: 'destructive',
-        vars: { reason: resolvedErr.description ?? 'Không thể rút gọn danh sách mã QR cũ' },
+        vars: { reason: resolvedErr.description ?? 'Không thể đổi danh sách mã QR cũ' },
       });
     }
   };
+
+  const isQrRotationPending = rotateQrMutation.isPending || rotateTakeawayQrMutation.isPending || shortenQrMutation.isPending;
 
   return (
     <>
@@ -497,18 +500,18 @@ export function TableManageDialog({
                 </DialogDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {canManageTables && hasLegacyLongQr ? (
+                {canManageTables && hasLegacyQr ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     data-testid="shorten-legacy-qr-btn"
                     disabled={shortenQrMutation.isPending}
-                    onClick={() => void handleShortenAllLegacyQr()}
+                    onClick={() => setConfirmRotateQrTarget({ id: 'ALL_LEGACY', name: 'các mã QR cũ' })}
                     className="gap-1.5 font-semibold border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
                   >
                     <Sparkles className="h-4 w-4" />
-                    <span>{shortenQrMutation.isPending ? 'Đang rút gọn...' : 'Thu gọn mã QR cũ'}</span>
+                    <span>{shortenQrMutation.isPending ? 'Đang đổi mã...' : 'Đổi các mã QR cũ'}</span>
                   </Button>
                 ) : null}
                 <Button
@@ -914,7 +917,7 @@ export function TableManageDialog({
       <Dialog
         open={Boolean(confirmRotateQrTarget)}
         onOpenChange={(next) => {
-          if (!next && !rotateQrMutation.isPending && !rotateTakeawayQrMutation.isPending) {
+          if (!next && !isQrRotationPending) {
             setConfirmRotateQrTarget(null);
           }
         }}
@@ -932,7 +935,7 @@ export function TableManageDialog({
                       <strong className="text-foreground">{confirmRotateQrTarget?.name}</strong>?
                     </p>
                     <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20">
-                      Mã QR cũ sẽ bị vô hiệu hoá ngay lập tức để tránh quét nhầm/lạm dụng. Các đơn hàng đang mở vẫn được giữ nguyên.
+                      Mã QR cũ sẽ hết hiệu lực ngay. Hãy in lại hoặc gửi đường dẫn mới cho khách. Các đơn đang mở vẫn được giữ.
                     </p>
                   </div>
                 </DialogDescription>
@@ -942,7 +945,7 @@ export function TableManageDialog({
               type="button"
               variant="outline"
               onClick={() => setConfirmRotateQrTarget(null)}
-              disabled={rotateQrMutation.isPending || rotateTakeawayQrMutation.isPending}
+              disabled={isQrRotationPending}
             >
               Huỷ bỏ
             </Button>
@@ -950,14 +953,16 @@ export function TableManageDialog({
               type="button"
               data-testid="confirm-rotate-table-qr-btn"
               onClick={() => {
-                if (confirmRotateQrTarget) void handleRotateQr(confirmRotateQrTarget);
+                if (confirmRotateQrTarget?.id === 'ALL_LEGACY') {
+                  void handleShortenAllLegacyQr();
+                } else if (confirmRotateQrTarget) {
+                  void handleRotateQr({ id: confirmRotateQrTarget.id, name: confirmRotateQrTarget.name });
+                }
               }}
-              disabled={rotateQrMutation.isPending || rotateTakeawayQrMutation.isPending}
+              disabled={isQrRotationPending}
               className="font-bold"
             >
-              {rotateQrMutation.isPending || rotateTakeawayQrMutation.isPending
-                ? 'Đang tạo mã mới...'
-                : 'Xác nhận đổi mã QR'}
+              {isQrRotationPending ? 'Đang tạo mã mới...' : 'Xác nhận đổi mã QR'}
             </Button>
           </DialogFooter>
         </DialogContent>

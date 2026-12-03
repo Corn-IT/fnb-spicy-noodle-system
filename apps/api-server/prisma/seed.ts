@@ -1,11 +1,13 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { hash } from 'bcryptjs';
-import { MdmCategory, ProductStation, type UserPermissions } from '@fnb/shared';
+import { isWellFormedPassword, LoginPasswordSchema, MdmCategory, ProductStation, type UserPermissions } from '@fnb/shared';
+import { requirePostgresTls } from '../src/common/prisma/postgres-tls';
 import { normalizeVietnameseString } from '../src/common/utils/normalized-string.util';
-import { generateShortQrToken } from '../src/common/utils/qr-token.util';
+import { generateQrToken } from '../src/common/utils/qr-token.util';
+import { hashPassword } from '../src/common/security/password-hash';
 import { seedSampleDiscounts } from './seed-discounts';
+import { assertDemoSeedAllowed } from './seed-mode';
 import {
   adminPermissions,
   adminViewPermissions,
@@ -23,6 +25,10 @@ import {
 } from './seed-data';
 
 type SeedClient = Pick<PrismaClient, '$transaction'>;
+type SeedOptions = { demo: true; reset?: 'menu' | 'all' };
+const baselineCategories = new Set<MdmCategory>([
+  MdmCategory.KITCHEN_STATION, MdmCategory.POSITION, MdmCategory.SPECIALTY, MdmCategory.UNIT,
+]);
 
 function resolveAccountPermissions(roleKey: NonNullable<SeedEmployeeDef['account']>['roleKey']): UserPermissions | Record<string, never> {
   if (roleKey === 'SUPERADMIN') return {};
@@ -31,26 +37,29 @@ function resolveAccountPermissions(roleKey: NonNullable<SeedEmployeeDef['account
   return cashierPermissions;
 }
 
-function resolveInitialSeedPassword(): string {
-  const configuredPassword = process.env.FNB_SEED_INITIAL_PASSWORD?.trim();
-  if (process.env.NODE_ENV === 'production') {
-    if (!configuredPassword || configuredPassword.length < 16) {
-      throw new Error('FNB_SEED_INITIAL_PASSWORD is required in production and must be at least 16 characters.');
+export async function seedDatabase(prisma: SeedClient, options?: SeedOptions): Promise<void> {
+  const demoHashes = new Map<string, string>();
+  if (options?.demo) {
+    assertDemoSeedAllowed();
+    const password = process.env.FNB_SEED_INITIAL_PASSWORD || 'Password@123';
+    if (!LoginPasswordSchema.safeParse(password).success || !isWellFormedPassword(password)) {
+      throw new Error('FNB_SEED_INITIAL_PASSWORD is invalid for the demo seed.');
     }
-    return configuredPassword;
+    for (const { account } of seedEmployees) {
+      if (account) demoHashes.set(account.username, await hashPassword(password));
+    }
   }
-  return configuredPassword || 'Password@123';
-}
-
-export async function seedDatabase(prisma: SeedClient): Promise<void> {
-  const passwordHash = await hash(resolveInitialSeedPassword(), 10);
 
   await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(20261202, 26)::text`;
+    if (options?.reset === 'menu') await resetDemoMenu(tx);
+    if (options?.reset === 'all') await resetDemoOperations(tx);
     const masterDataIds = new Map<string, number>();
     for (const entry of masterDataSeed) {
+      if (!options?.demo && !baselineCategories.has(entry.category)) continue;
       const record = await tx.masterData.upsert({
         where: { category_normalizedName: { category: entry.category, normalizedName: entry.normalizedName } },
-        update: { name: entry.name, metadata: entry.metadata as Prisma.InputJsonObject, isActive: true },
+        update: {},
         create: {
           category: entry.category,
           name: entry.name,
@@ -116,11 +125,13 @@ export async function seedDatabase(prisma: SeedClient): Promise<void> {
         name: defaultOpeningBudgetSeed.name,
         normalizedName: defaultOpeningBudgetSeed.normalizedName,
         metadata: {
-          opening_budget: defaultOpeningBudgetSeed.openingBudget,
+          opening_budget: options?.demo ? defaultOpeningBudgetSeed.openingBudget : '0.00',
         } as Prisma.InputJsonObject,
         isActive: false,
       },
     });
+
+    if (!options?.demo) return;
 
     for (const employee of seedEmployees) {
       const positionId =
@@ -134,47 +145,28 @@ export async function seedDatabase(prisma: SeedClient): Promise<void> {
       }
 
       const existingEmployee = await tx.employee.findFirst({ where: { fullName: employee.fullName } });
-      const employeeRecord = existingEmployee
-        ? await tx.employee.update({
-            where: { id: existingEmployee.id },
-            data: {
-              shortName: employee.shortName,
-              positionId,
-              specialtyId,
-              ...(employee.phone ? { phone: employee.phone } : {}),
-              ...(employee.note ? { note: employee.note } : {}),
-              isDeleted: false,
-            },
-          })
-        : await tx.employee.create({
-            data: {
-              fullName: employee.fullName,
-              shortName: employee.shortName,
-              positionId,
-              specialtyId,
-              ...(employee.phone ? { phone: employee.phone } : {}),
-              ...(employee.note ? { note: employee.note } : {}),
-            },
-          });
+      const employeeRecord = existingEmployee ?? await tx.employee.create({
+        data: {
+          fullName: employee.fullName,
+          shortName: employee.shortName,
+          positionId,
+          specialtyId,
+          ...(employee.phone ? { phone: employee.phone } : {}),
+          ...(employee.note ? { note: employee.note } : {}),
+        },
+      });
 
       if (employee.account) {
         const permissionsPayload = resolveAccountPermissions(employee.account.roleKey) as Prisma.InputJsonObject;
-        await tx.user.upsert({
-          where: { username: employee.account.username },
-          update: {
-            employeeId: employeeRecord.id,
-            passwordHash,
-            isSuperAdmin: employee.account.isSuperAdmin,
-            permissions: permissionsPayload,
-            isActive: true,
-          },
-          create: {
+        await tx.user.createMany({
+          data: {
             employeeId: employeeRecord.id,
             username: employee.account.username,
-            passwordHash,
+            passwordHash: demoHashes.get(employee.account.username)!,
             isSuperAdmin: employee.account.isSuperAdmin,
             permissions: permissionsPayload,
           },
+          skipDuplicates: true,
         });
       }
     }
@@ -183,7 +175,7 @@ export async function seedDatabase(prisma: SeedClient): Promise<void> {
       await tx.diningTable.upsert({
         where: { name },
         update: {},
-        create: { name, qrToken: generateShortQrToken(name) },
+        create: { name, qrToken: generateQrToken() },
       });
     }
 
@@ -337,63 +329,62 @@ async function upsertModifierGroup(
   }
 }
 
-export async function resetAndSeedMenu(prisma: PrismaClient): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await tx.orderItem.deleteMany({});
-    await tx.comboItem.deleteMany({});
-    await tx.modifier.deleteMany({});
-    await tx.modifierGroup.deleteMany({});
-    await tx.product.deleteMany({});
-    await tx.masterData.deleteMany({ where: { category: MdmCategory.MENU_CATEGORY } });
-  }, { maxWait: 15000, timeout: 120000 });
-  await seedDatabase(prisma);
+async function resetDemoMenu(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.orderItem.deleteMany({});
+  await tx.comboItem.deleteMany({});
+  await tx.modifier.deleteMany({});
+  await tx.modifierGroup.deleteMany({});
+  await tx.product.deleteMany({});
+  await tx.masterData.deleteMany({ where: { category: MdmCategory.MENU_CATEGORY } });
 }
 
-export async function resetAllOperationalAndSeed(prisma: PrismaClient): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await tx.diningTable.updateMany({ data: { status: 'AVAILABLE', activeOrderId: null } });
-    await tx.diningTable.deleteMany({ where: { name: { notIn: tableNames } } });
-    await tx.pushSubscription.deleteMany({});
-    await tx.posDraft.deleteMany({});
-    await tx.takeawaySequence.deleteMany({});
-    await tx.auditLog.deleteMany({});
-    await tx.workSchedule.deleteMany({});
-    await tx.inventoryImport.deleteMany({});
-    await tx.cashDrawerSettlement.deleteMany({});
-    await tx.orderItem.deleteMany({});
-    await tx.order.deleteMany({});
-    await tx.paymentAccount.deleteMany({});
-    await tx.discountTarget.deleteMany({});
-    await tx.discount.deleteMany({});
-    await tx.comboItem.deleteMany({});
-    await tx.modifier.deleteMany({});
-    await tx.modifierGroup.deleteMany({});
-    await tx.product.deleteMany({});
-    await tx.user.deleteMany({});
-    await tx.employee.deleteMany({});
-    await tx.masterData.deleteMany({
-      where: {
-        NOT: {
-          category: 'SYSTEM_CONFIG',
-          normalizedName: { in: ['store_settings', 'store_logo', 'store_favicon', 'store_qr_logo'] },
-        },
+async function resetDemoOperations(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.diningTable.updateMany({ data: { status: 'AVAILABLE', activeOrderId: null } });
+  await tx.diningTable.deleteMany({ where: { name: { notIn: tableNames } } });
+  await tx.pushSubscription.deleteMany({});
+  await tx.posDraft.deleteMany({});
+  await tx.takeawaySequence.deleteMany({});
+  await tx.auditLog.deleteMany({});
+  await tx.workSchedule.deleteMany({});
+  await tx.inventoryImport.deleteMany({});
+  await tx.cashDrawerSettlement.deleteMany({});
+  await tx.orderItem.deleteMany({});
+  await tx.order.deleteMany({});
+  await tx.paymentAccount.deleteMany({});
+  await tx.discountTarget.deleteMany({});
+  await tx.discount.deleteMany({});
+  await tx.comboItem.deleteMany({});
+  await tx.modifier.deleteMany({});
+  await tx.modifierGroup.deleteMany({});
+  await tx.product.deleteMany({});
+  await tx.user.deleteMany({});
+  await tx.employee.deleteMany({});
+  await tx.masterData.deleteMany({
+    where: {
+      NOT: {
+        category: 'SYSTEM_CONFIG',
+        normalizedName: { in: ['store_settings', 'store_logo', 'store_favicon', 'store_qr_logo'] },
       },
-    });
-  }, { maxWait: 15000, timeout: 120000 });
-  await seedDatabase(prisma);
+    },
+  });
 }
 
 async function main(): Promise<void> {
-  const prisma = new PrismaClient();
-  const isResetAll = process.argv.includes('--reset-all');
+  const args = process.argv.slice(2).filter((arg) => arg !== '--');
+  const demo = args.includes('--demo');
+  const resetMenu = args.includes('--reset-menu');
+  const resetAll = args.includes('--reset-all');
+  if (args.some((arg) => !['--demo', '--reset-menu', '--reset-all'].includes(arg))
+      || (resetMenu && resetAll) || ((resetMenu || resetAll) && !demo)) {
+    throw new Error('Use seed.ts for defaults, or seed.ts --demo [--reset-menu|--reset-all] on an isolated demo database.');
+  }
+  const databaseUrl = process.env.FNB_DATABASE_URL ?? process.env.DATABASE_URL;
+  const prisma = new PrismaClient({
+    datasourceUrl: process.env.NODE_ENV === 'production' ? requirePostgresTls(databaseUrl) : databaseUrl,
+  });
   try {
-    if (isResetAll) {
-      await resetAllOperationalAndSeed(prisma);
-      console.info('Full database operational reset & seed completed.');
-    } else {
-      await resetAndSeedMenu(prisma);
-      console.info('Database menu reset & seed completed.');
-    }
+    await seedDatabase(prisma, demo ? { demo, reset: resetAll ? 'all' : resetMenu ? 'menu' : undefined } : undefined);
+    console.info(demo ? 'Isolated demo seed completed.' : 'Baseline seed completed.');
   } finally {
     await prisma.$disconnect();
   }

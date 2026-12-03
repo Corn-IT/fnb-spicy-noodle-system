@@ -358,15 +358,21 @@ describe('Diagnostic & Regression Suite: Mobile Order Notification Delay Causes'
         listeners.set(name, fn);
       },
     };
+    const staffWindow = {
+      id: 'staff-window',
+      type: 'window',
+      url: 'https://pos.example.com/pos',
+    };
 
     vm.runInNewContext(swSource, {
       self: swSelf,
-      fetch: vi.fn(),
+      fetch: vi.fn(async () => ({ ok: true, status: 200 })),
       AbortController,
       setTimeout,
       clearTimeout,
       Date,
       JSON,
+      URL,
       URLSearchParams,
       console,
     });
@@ -393,9 +399,50 @@ describe('Diagnostic & Regression Suite: Mobile Order Notification Delay Causes'
       expect.objectContaining({ tag: 'pos-push-test-1' }),
     );
 
-    // POS_CLOSE_ORDER_NOTIFICATIONS for orderId=42 closes tags for 42 only (not 99)
+    // A public same-origin page cannot close staff notifications just by guessing an order ID.
     let pendingMsg: Promise<unknown> = Promise.resolve();
     listeners.get('message')!({
+      source: { ...staffWindow, id: 'unregistered-window' },
+      data: { type: 'POS_CLOSE_ORDER_NOTIFICATIONS', orderId: 42 },
+      waitUntil: (p: Promise<unknown>) => {
+        pendingMsg = p;
+      },
+    });
+    await pendingMsg;
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    for (const url of ['https://pos.example.com/q/fixture', 'https://pos.example.com/%71r/fixture', 'https://pos.example.com/login', 'https://fixture.example.test/pos']) {
+      const source = { ...staffWindow, id: url, url };
+      listeners.get('message')!({
+        source,
+        data: { type: 'POS_ALERTS_REGISTER', token: 'staff-token' },
+      });
+      const waitUntil = vi.fn();
+      listeners.get('message')!({
+        source,
+        data: { type: 'POS_CLOSE_ORDER_NOTIFICATIONS', orderId: 42 },
+        waitUntil,
+      });
+      expect(waitUntil).not.toHaveBeenCalled();
+    }
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // POS_CLOSE_ORDER_NOTIFICATIONS for orderId=42 closes tags for 42 only (not 99)
+    listeners.get('message')!({
+      source: staffWindow,
+      data: { type: 'POS_ALERTS_REGISTER', token: 'staff-token' },
+    });
+    for (const orderId of [undefined, '42', 0, 1.5, 2_147_483_648, Number.NaN]) {
+      const waitUntil = vi.fn();
+      listeners.get('message')!({
+        source: staffWindow,
+        data: { type: 'POS_CLOSE_ORDER_NOTIFICATIONS', orderId },
+        waitUntil,
+      });
+      expect(waitUntil).not.toHaveBeenCalled();
+    }
+    listeners.get('message')!({
+      source: staffWindow,
       data: { type: 'POS_CLOSE_ORDER_NOTIFICATIONS', orderId: 42 },
       waitUntil: (p: Promise<unknown>) => {
         pendingMsg = p;

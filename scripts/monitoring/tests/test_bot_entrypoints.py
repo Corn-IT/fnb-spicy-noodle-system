@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import importlib.util
+import gzip
 import io
 import json
+import os
+import stat
+import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -29,6 +34,158 @@ def _load_script_module(filename: str, mod_name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+class TestTelegramMetrics(unittest.TestCase):
+    def test_errors_reads_metrics_without_reset(self) -> None:
+        bot = _load_script_module("telegram-command-bot.py", "telegram_metrics_fixture")
+        raw = json.dumps({"windowRequests": 19, "windowSlowCount": 3, "window5xxCount": 2})
+        with mock.patch.object(bot, "run_cmd", side_effect=[(0, raw), (0, "")]) as run:
+            reply = bot.handle_errors()
+        self.assertEqual(
+            run.call_args_list[0],
+            mock.call(["bash", str(MONITORING_DIR / "read-api-metrics.sh")], cwd=bot.PROJECT_DIR, timeout=8),
+        )
+        self.assertIn("19 req</b> · Chậm: <b>3</b> · 5xx: <b>2</b>", reply)
+
+    def test_errors_distinguishes_unavailable_metrics_from_zero(self) -> None:
+        bot = _load_script_module("telegram-command-bot.py", "telegram_metrics_failure_fixture")
+        with mock.patch.object(bot, "run_cmd", side_effect=[(1, "TLS failed"), (0, "ERROR fixture log")]):
+            reply = bot.handle_errors()
+        self.assertIn("Không lấy được thống kê", reply)
+        self.assertIn("ERROR fixture log", reply)
+        self.assertNotIn("TLS failed", reply)
+
+
+class TestTelegramManualBackup(unittest.TestCase):
+    def setUp(self) -> None:
+        self.bot = _load_script_module("telegram-command-bot.py", "telegram_manual_backup_fixture")
+        self.bot.ALLOWED_CHAT_ID = "-1001"
+        self.bot.ENV = {"FNB_TELEGRAM_BACKUP_USER_IDS": " 42, 87 "}
+
+    def test_backup_command_checks_chat_and_sender(self) -> None:
+        self.bot.BOT_TOKEN = "fixture-token"
+        messages = [
+            {"chat": {"id": -999, "type": "supergroup"}, "from": {"id": 42, "is_bot": False}},
+            {"chat": {"id": -1001, "type": "supergroup"}, "from": {"id": 13, "is_bot": False}},
+            {"chat": {"id": -1001, "type": "supergroup"}, "from": {"id": 42, "is_bot": False}},
+        ]
+        updates = {"ok": True, "result": [
+            {"update_id": index, "message": {**message, "text": "/backup", "message_id": index}}
+            for index, message in enumerate(messages, start=1)
+        ]}
+        with (
+            mock.patch.object(self.bot, "tg_api", side_effect=[updates, KeyboardInterrupt]),
+            mock.patch.object(self.bot, "register_bot_commands"),
+            mock.patch.object(self.bot, "drain_stale_updates", return_value=0),
+            mock.patch.object(self.bot.time, "monotonic", side_effect=[10, 13]),
+            mock.patch.object(self.bot, "reply_tg") as reply,
+            mock.patch.object(self.bot, "handle_backup", return_value="fixture-backup-created") as backup,
+            redirect_stdout(io.StringIO()),
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.bot.main()
+        backup.assert_called_once()
+        self.assertEqual([call.args[2] for call in reply.call_args_list], [2, 3])
+        self.assertIn("cấp quyền", reply.call_args_list[0].args[1])
+
+    def test_private_fallback_and_group_fail_closed(self) -> None:
+        group = {"chat": {"id": -1001, "type": "supergroup"}, "from": {"id": 42, "is_bot": False}}
+        self.assertTrue(self.bot.can_run_backup(group))
+        self.assertFalse(self.bot.can_run_backup({**group, "sender_chat": group["chat"]}))
+        self.assertFalse(self.bot.can_run_backup({**group, "forward_origin": {"type": "user"}}))
+        self.assertFalse(self.bot.can_run_backup({**group, "from": {"id": 42, "is_bot": True}}))
+        self.bot.ENV = {}
+        self.assertFalse(self.bot.can_run_backup(group))
+        self.bot.ALLOWED_CHAT_ID = "42"
+        direct = {"chat": {"id": 42, "type": "private"}, "from": {"id": 42, "is_bot": False}}
+        self.assertTrue(self.bot.can_run_backup(direct))
+        self.assertFalse(self.bot.can_run_backup({**direct, "from": {"id": 13, "is_bot": False}}))
+
+    def test_real_gzip_validation_and_private_files_on_concurrent_requests(self) -> None:
+        real_run = subprocess.run
+        sql = b"SELECT 42;\n"
+
+        def dump_or_validate(args, **kwargs):
+            if args[0] == "gzip":
+                return real_run(args, **kwargs)
+            self.assertIn("--compress=6", args)
+            self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
+            self.assertEqual(stat.S_IMODE(os.fstat(kwargs["stdout"].fileno()).st_mode), 0o600)
+            kwargs["stdout"].write(gzip.compress(sql))
+            kwargs["stdout"].flush()
+            return subprocess.CompletedProcess(args, 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.bot.PROJECT_DIR = tmp
+            backup_dir = Path(tmp) / "backups"
+            backup_dir.mkdir(0o755)
+            with (
+                mock.patch.object(self.bot.subprocess, "run", side_effect=dump_or_validate),
+                ThreadPoolExecutor(max_workers=2) as executor,
+            ):
+                replies = list(executor.map(lambda _: self.bot.handle_backup(), range(2)))
+            self.assertTrue(all("THÀNH CÔNG" in reply for reply in replies))
+            self.assertEqual(stat.S_IMODE(backup_dir.stat().st_mode), 0o700)
+            files = list(backup_dir.iterdir())
+            self.assertEqual(len(files), 2)
+            for file in files:
+                self.assertTrue(file.name.endswith(".sql.gz"))
+                self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+                self.assertEqual(gzip.decompress(file.read_bytes()), sql)
+
+    def test_cleanup_on_dump_error_timeout_and_corrupt_gzip(self) -> None:
+        real_run = subprocess.run
+        for mode in ("error", "timeout", "corrupt"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                self.bot.PROJECT_DIR = tmp
+
+                def failed_dump(args, **kwargs):
+                    if args[0] == "gzip":
+                        return real_run(args, **kwargs)
+                    kwargs["stdout"].write(b"fixture-secret")
+                    kwargs["stdout"].flush()
+                    if mode == "timeout":
+                        raise subprocess.TimeoutExpired(args, 60, stderr=b"fixture-secret")
+                    return subprocess.CompletedProcess(args, int(mode == "error"), stderr=b"fixture-secret")
+
+                with mock.patch.object(self.bot.subprocess, "run", side_effect=failed_dump):
+                    reply = self.bot.handle_backup()
+                self.assertNotIn("THÀNH CÔNG", reply)
+                self.assertNotIn("fixture-secret", reply)
+                self.assertEqual(list((Path(tmp) / "backups").iterdir()), [])
+
+    def test_symlink_is_refused_before_dump(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.bot.PROJECT_DIR = tmp
+            alternate = Path(tmp) / "other-dir"
+            alternate.mkdir()
+            (Path(tmp) / "backups").symlink_to(alternate, target_is_directory=True)
+            with mock.patch.object(self.bot.subprocess, "run") as run:
+                self.assertNotIn("THÀNH CÔNG", self.bot.handle_backup())
+            run.assert_not_called()
+            self.assertEqual(list(alternate.iterdir()), [])
+
+    def test_directory_sync_failure_removes_the_final_name(self) -> None:
+        real_run = subprocess.run
+
+        def dump_or_validate(args, **kwargs):
+            if args[0] == "gzip":
+                return real_run(args, **kwargs)
+            kwargs["stdout"].write(gzip.compress(b"SELECT 42;\n"))
+            kwargs["stdout"].flush()
+            return subprocess.CompletedProcess(args, 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.bot.PROJECT_DIR = tmp
+            with (
+                mock.patch.object(self.bot.subprocess, "run", side_effect=dump_or_validate),
+                mock.patch.object(self.bot.os, "fsync", side_effect=[None, OSError("fixture-secret")]),
+            ):
+                reply = self.bot.handle_backup()
+            self.assertNotIn("THÀNH CÔNG", reply)
+            self.assertNotIn("fixture-secret", reply)
+            self.assertEqual(list((Path(tmp) / "backups").iterdir()), [])
 
 
 class TestBotEntrypointsAndDispatcher(unittest.TestCase):
@@ -195,8 +352,7 @@ class TestBotEntrypointsAndDispatcher(unittest.TestCase):
             fresh_state = Path(tmp) / "fresh_alerts.json"
             with (
                 mock.patch.object(alert_probe, "get_biz_config", return_value={**self.cfg, "alert_state_file": str(fresh_state), "high_void_threshold": "150000"}),
-                mock.patch.object(alert_probe, "call_internal_biz", return_value=overview),
-                mock.patch.object(alert_probe, "run_readonly_sql_json", return_value=void_rows),
+                mock.patch.object(alert_probe, "call_internal_biz", side_effect=[overview, {"items": void_rows}]),
                 mock.patch.object(sys, "argv", ["biz-alert-probe.py", "--stdout", "--dry-run"]),
             ):
                 buf_a = io.StringIO()

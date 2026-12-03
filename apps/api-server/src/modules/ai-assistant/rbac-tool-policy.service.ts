@@ -13,12 +13,6 @@ export interface RbacCheckResult {
   readonly missingLabel?: string;
 }
 
-const SQL_FORBIDDEN_KEYWORDS =
-  /\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|VACUUM|ANALYZE|REINDEX|CLUSTER|COMMENT|LOCK|SET|RESET|SHOW|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|PREPARE|EXECUTE|DEALLOCATE|CALL|DO)\b/i;
-const SQL_FORBIDDEN_SECRETS = /\b(?:password_hash|web_push_vapid_keys|p256dh|auth)\b/i;
-const SQL_FORBIDDEN_FUNCTIONS =
-  /\b(?:pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_sleep|dblink|lo_import|lo_export|inet_server_addr|current_setting)\b/i;
-
 @Injectable()
 export class RbacToolPolicyService {
   private readonly intentRules: Readonly<
@@ -92,12 +86,10 @@ export class RbacToolPolicyService {
 
   canExecuteTool(toolName: string, principal: AuthPrincipal): RbacCheckResult {
     if (toolName === 'search_system_docs') return { allowed: true };
-    if (toolName === 'run_readonly_sql') {
-      return principal.isSuperAdmin
-        ? { allowed: true }
-        : { allowed: false, missingLabel: 'Truy vấn SQL nâng cao (Chỉ Super Admin)' };
-    }
-    if (principal.isSuperAdmin) return { allowed: true };
+    if (principal.isSuperAdmin && [
+      'get_store_overview', 'get_item_sales', 'get_cashflow_status', 'get_recent_orders_and_counts',
+      'get_payroll_summary', 'get_work_schedule',
+    ].includes(toolName)) return { allowed: true };
 
     switch (toolName) {
       case 'get_store_overview':
@@ -131,33 +123,6 @@ export class RbacToolPolicyService {
       return `Dạ tài khoản của ${persona.userCall} hiện chưa được cấp quyền xem <b>${missingLabel}</b> nên ${persona.botSelf} chưa thể tra thông tin này ạ.`;
     }
     return `Tài khoản của ${persona.userCall} hiện chưa được cấp quyền xem <b>${missingLabel}</b> nên ${persona.botSelf} chưa thể tra thông tin này nhé.`;
-  }
-
-  validateReadonlySql(rawSql: string): { ok: true; sql: string } | { ok: false; reason: string } {
-    const cleaned = rawSql.trim().replace(/;+\s*$/, '');
-    if (!cleaned) return { ok: false, reason: 'Câu lệnh SQL trống.' };
-    if (/--|\/\*|\*\//.test(cleaned)) {
-      return { ok: false, reason: 'Không cho phép comment SQL trong truy vấn AI.' };
-    }
-    if (cleaned.includes(';')) {
-      return { ok: false, reason: 'Chỉ được phép chạy 1 câu lệnh SELECT duy nhất.' };
-    }
-    if (!/^(?:SELECT|WITH)\b/i.test(cleaned)) {
-      return { ok: false, reason: 'Chỉ cho phép truy vấn SELECT hoặc WITH...SELECT.' };
-    }
-    if (SQL_FORBIDDEN_KEYWORDS.test(cleaned)) {
-      return { ok: false, reason: 'Chặn từ khóa ghi/sửa dữ liệu trong chế độ chỉ đọc.' };
-    }
-    if (SQL_FORBIDDEN_SECRETS.test(cleaned)) {
-      return { ok: false, reason: 'Chặn cột bí mật kỹ thuật (password_hash, vapid, p256dh/auth).' };
-    }
-    if (SQL_FORBIDDEN_FUNCTIONS.test(cleaned)) {
-      return { ok: false, reason: 'Chặn hàm hệ thống PostgreSQL.' };
-    }
-    if (/\bmaster_data\b/i.test(cleaned)) {
-      return { ok: false, reason: 'Hãy dùng view an toàn v_bot_master_data thay cho bảng master_data gốc.' };
-    }
-    return { ok: true, sql: cleaned };
   }
 
   getSuggestionChips(

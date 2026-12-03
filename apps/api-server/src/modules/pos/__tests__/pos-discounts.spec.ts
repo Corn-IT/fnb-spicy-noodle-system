@@ -206,13 +206,18 @@ function createPosDiscountHarness(options: {
     diningTable: {
       findUnique: vi.fn(async () => ({ id: 1, name: 'Bàn 01', status: 'OCCUPIED', activeOrderId: orderState.id })),
       update: vi.fn(async () => ({})),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    splitPaymentQuote: { findUnique: vi.fn().mockResolvedValue(null) },
     product: {
       findMany: vi.fn(async () => [
         { id: 11, name: 'Mì Cay Bò', categoryId: 100, price: new Prisma.Decimal(100000), station: 'BEP_NAU', isAvailable: true, modifierGroups: [] },
       ]),
     },
     paymentAccount: {
+      findUnique: vi.fn(async () => ({
+        id: 1, label: 'TK Chính', bankCode: 'VPB', accountNo: '186877721', accountName: 'THAN THI LOAN', isActive: true,
+      })),
       findMany: vi.fn(async () => [
         {
           id: 1,
@@ -258,6 +263,9 @@ function createPosDiscountHarness(options: {
     })),
     buildVietQrUrl: vi.fn((_acc: unknown, amount: Prisma.Decimal | number, orderCode: string) =>
       `https://img.vietqr.io/image/VPB-186877721-compact2.png?amount=${Math.round(Number(amount))}&addInfo=${orderCode}`),
+    toBriefDto: vi.fn(({ id, label, bankCode, accountNo, accountName }: { id: number; label: string; bankCode: string; accountNo: string; accountName: string }) => ({
+      id, label, bankCode, bankName: 'VPBank', accountNo, accountName,
+    })),
   };
   const auditLogService = { record: vi.fn(async () => {}) };
   const discountsService = new DiscountsService(prisma as never, auditLogService as never);
@@ -340,7 +348,7 @@ describe('POS & Invoice Discount Integration (Story 18)', () => {
     expect(applied.discountSnapshot?.code).toBe('GIAM10');
     expect(harness.gateway.emitTableGridSync).toHaveBeenCalled();
 
-    const bill = await harness.posService.getProvisionalBill(42, cashierNoManual.id);
+    const bill = await harness.posService.createProvisionalBill(42, cashierNoManual.id);
     expect(bill.subtotalAmount).toBe(200000);
     expect(bill.discountAmount).toBe(15000);
     expect(bill.totalAmount).toBe(185000);

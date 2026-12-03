@@ -1,3 +1,4 @@
+import { resolveTableQrOrderId } from '../../common/security/table-qr-session.util';
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
@@ -202,7 +203,7 @@ export class MenuService {
     const normalizedToken = normalizeQrToken(parsedToken.data);
     const table = await this.prisma.diningTable.findUnique({
       where: { qrToken: normalizedToken },
-      select: { id: true, name: true, status: true, activeOrderId: true },
+      select: { id: true, name: true, status: true, activeOrderId: true, qrRevision: true },
     });
 
     if (!table) {
@@ -244,7 +245,7 @@ export class MenuService {
     const catalog = await this.getCachedPublicMenuCatalog();
     const transferredOrderId =
       options?.activeOrderId && options.activeOrderId !== table.activeOrderId
-        ? await this.resolveTransferredTableOrderId(options.activeOrderId, table)
+        ? await resolveTableQrOrderId(this.prisma, table, options.activeOrderId)
         : null;
     let loadedTableOrder =
       transferredOrderId !== null
@@ -268,42 +269,6 @@ export class MenuService {
       products: catalog.products,
       updatedAt: new Date().toISOString(),
     });
-  }
-
-  private async resolveTransferredTableOrderId(
-    requestedOrderId: number,
-    table: { id: number; name: string },
-  ): Promise<number | null> {
-    if (typeof this.prisma.order?.findUnique !== 'function') {
-      return null;
-    }
-    const source = await this.prisma.order.findUnique({
-      where: { id: requestedOrderId },
-      select: {
-        id: true,
-        tableId: true,
-        status: true,
-        mergedIntoOrderId: true,
-        tableTransferLogs: true,
-      },
-    });
-    if (!source) return null;
-    const isTransferredFromTable =
-      source.tableId === table.id ||
-      (Array.isArray(source.tableTransferLogs) &&
-        source.tableTransferLogs.some(
-          (entry) =>
-            typeof entry === 'object' &&
-            entry !== null &&
-            (entry as { fromTable?: unknown }).fromTable === table.name,
-        ));
-    if (!isTransferredFromTable) {
-      return null;
-    }
-    if (source.status === 'MERGED' && typeof source.mergedIntoOrderId === 'number') {
-      return source.mergedIntoOrderId;
-    }
-    return source.status === 'PENDING' || source.status === 'SERVING' ? source.id : null;
   }
 
   private async loadPublicActiveOrder(

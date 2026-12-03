@@ -481,7 +481,7 @@ export function PaymentQrFormDrawer({
               </div>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Khi tổng tiền đã thu chạm hoặc vượt hạn mức (<code>Đã thu &ge; Hạn mức</code>) ở bất kỳ chu kỳ nào, hệ thống sẽ tự động chuyển sang mã QR ưu tiên kế tiếp.
+              Khi tiền đã thu cộng khoản sắp thu vượt hạn mức ngày, tháng hoặc năm, hệ thống chuyển sang mã QR tiếp theo còn đủ hạn mức. Nếu tất cả đều vượt, POS vẫn cho thanh toán bằng mã ưu tiên cao nhất và hiển thị cảnh báo.
             </p>
           </div>
 

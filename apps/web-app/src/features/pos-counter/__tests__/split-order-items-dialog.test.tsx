@@ -145,6 +145,13 @@ describe('SplitOrderItemsDialog', () => {
       150000,
     );
 
+    const qrAmount = screen.getByLabelText('Số tiền trên mã VietQR');
+    fireEvent.change(qrAmount, { target: { value: '200000' } });
+    expect(screen.getByTestId('confirm-split-provisional-btn')).toBeDisabled();
+    fireEvent.change(qrAmount, { target: { value: '90000' } });
+    fireEvent.click(screen.getByTestId('confirm-split-provisional-btn'));
+    expect(onPrintSplitProvisional).toHaveBeenLastCalledWith(expect.any(Array), 150000, 90000);
+
     // Toggle item 102 off and dismiss dialog
     fireEvent.click(screen.getByTestId('split-item-toggle-102'));
     expect(screen.getByTestId('split-item-qty-102')).toHaveTextContent('0/1');

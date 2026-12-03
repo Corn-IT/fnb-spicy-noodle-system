@@ -8,12 +8,21 @@ import {
   UserPermissionsSchema,
   type AuthPrincipal,
 } from '@fnb/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PosController } from '../pos.controller';
 import type { PosService } from '../pos.service';
 import { ThermalLanPrintService } from '../thermal-lan-print.service';
 
 describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', () => {
+  it('rejects unlisted ports before creating a connection', async () => {
+    vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', '192.168.1.200:9100');
+    await expect(new ThermalLanPrintService().sendEscPosPayload({
+      host: '192.168.1.200', port: 9200, payloadBase64: 'G0A=',
+    })).rejects.toMatchObject({ status: 403 });
+  });
+  beforeEach(() => vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', '192.168.1.200:9100,127.0.0.1:9100'));
+  afterEach(() => vi.unstubAllEnvs());
+
   const service = new ThermalLanPrintService();
 
   it('connects to a TCP ESC/POS printer socket, delivers exact bytes (including cash drawer kick ESC p & auto-cut GS V), and closes cleanly', async () => {
@@ -30,6 +39,7 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
     });
 
     const address = tcpServer.address() as net.AddressInfo;
+    vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', `127.0.0.1:${address.port}`);
 
     try {
       // Sample ESC/POS payload: ESC @ (init) + ESC p 0 50 250 (Cash Drawer RJ11 kick) + text + GS V 66 0 (Auto-cutter)
@@ -95,6 +105,7 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
     const tempServer = net.createServer();
     await new Promise<void>((resolve) => tempServer.listen(0, '127.0.0.1', () => resolve()));
     const closedPort = (tempServer.address() as net.AddressInfo).port;
+    vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', `127.0.0.1:${closedPort}`);
     await new Promise<void>((resolve) => tempServer.close(() => resolve()));
 
     await expect(
@@ -171,7 +182,7 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
     expect(mockPrintService.sendEscPosPayload).toHaveBeenCalledTimes(1);
   });
 
-  it('blocks ESC p cash drawer kick bytes for settings.view / invoices.reprint users without openCashDrawer/checkout/settings.update', async () => {
+  it('blocks cash drawer commands on receipt transport for viewers and staff with explicit drawer permission', async () => {
     const mockPrintService = {
       sendEscPosPayload: vi.fn(async () => ({
         success: true,
@@ -238,7 +249,7 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
       ),
     ).rejects.toThrow(ForbiddenException);
 
-    // Explicitly granting pos.openCashDrawer allows the drawer kick command
+    // Manual drawer permission is exercised through the dedicated endpoint.
     const drawerAllowedUser: AuthPrincipal = {
       id: 16,
       employeeId: 16,
@@ -254,8 +265,8 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
         { host: '192.168.1.200', port: 9100, payloadBase64: escCashDrawerKick, timeoutMs: 2000 },
         drawerAllowedUser,
       ),
-    ).resolves.toMatchObject({ success: true });
-    expect(mockPrintService.sendEscPosPayload).toHaveBeenCalledTimes(2);
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockPrintService.sendEscPosPayload).toHaveBeenCalledTimes(1);
   });
 
   it('covers empty payload, whitespace-padded base64, socket timeout, and missing printer service on PosController', async () => {
@@ -276,6 +287,7 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
     });
     await new Promise<void>((resolve) => hangingServer.listen(0, '127.0.0.1', () => resolve()));
     const hangingPort = (hangingServer.address() as net.AddressInfo).port;
+    vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', `127.0.0.1:${hangingPort}`);
     try {
       await expect(
         service.sendEscPosPayload({
@@ -290,6 +302,7 @@ describe('ThermalLanPrintService & PosController LAN ESC/POS (:9100) printing', 
       await new Promise<void>((resolve) => hangingServer.close(() => resolve()));
     }
 
+    vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', '127.0.0.1:9100');
     // PosController without injected ThermalLanPrintService -> ServiceUnavailableException
     const controllerWithoutPrinter = new PosController({} as PosService);
     const adminUser: AuthPrincipal = {

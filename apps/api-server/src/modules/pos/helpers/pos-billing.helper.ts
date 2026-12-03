@@ -1,10 +1,9 @@
 import {
-  BadRequestException,
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type PaymentAccount } from '@prisma/client';
 import {
   ApplicableDiscountsResponseSchema,
   ApplyPosDiscountRequestSchema,
@@ -29,7 +28,8 @@ import {
   normalizeTakeawayLabelFormat,
   resolveStoreTakeawayLabelFormat,
 } from '../../../common/utils/takeaway-format.util';
-import type { QrSelectionResult } from '../../payment-qr/payment-qr.service';
+import type { PaymentQrService, QrSelectionResult } from '../../payment-qr/payment-qr.service';
+import { grantCheckoutDrawer } from '../cash-drawer.service';
 import {
   computeTotalsFromRows,
   extractDiscountSnapshot,
@@ -43,6 +43,7 @@ import {
   fromCents,
   lockOrderSequence,
   lockOrders,
+  lockPaymentAccountForBill,
   lockTables,
   modifierNames,
   nextOrderCode,
@@ -51,11 +52,17 @@ import {
   parseRequest,
   posConflict,
   pricedModifierNames,
+  releaseActiveOrderTable,
   toCents,
   totalForItems,
   type OrderRow,
   type PosRuntimeDeps,
 } from './pos-shared.helper';
+import {
+  consumeSplitPaymentQuote,
+  issueSplitPaymentQuote,
+  resolveSplitSelection,
+} from './split-payment-quote.helper';
 
 async function recordQrSelectionAudit(
   deps: PosRuntimeDeps,
@@ -123,9 +130,9 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
 
   const discountSvc = deps.getDiscountSvc();
   const result = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [id]);
     const head = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
     if (!head) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-    await lockOrders(tx, [id]);
     if (head.tableId !== null) await lockTables(tx, [head.tableId]);
 
     const order = (await tx.order.findUnique({
@@ -298,9 +305,9 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
 
 export async function removeDiscountHelper(deps: PosRuntimeDeps, id: number, userId?: number) {
   const result = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [id]);
     const head = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
     if (!head) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-    await lockOrders(tx, [id]);
     if (head.tableId !== null) await lockTables(tx, [head.tableId]);
 
     const order = (await tx.order.findUnique({
@@ -395,35 +402,52 @@ export async function removeDiscountHelper(deps: PosRuntimeDeps, id: number, use
   return result.detail;
 }
 
-export async function getProvisionalBillHelper(deps: PosRuntimeDeps, id: number, userId?: number) {
-  const qrService = deps.getQrService();
-  const { order, qrSelection } = await deps.prisma.$transaction(async (tx) => {
-    await lockOrders(tx, [id]);
-    const found = (await tx.order.findUnique({
-      where: { id },
-      include: {
-        table: { select: { id: true, name: true, status: true } },
-        items: {
-          include: { product: { select: { name: true, categoryId: true } } },
-          orderBy: [{ batchNo: 'asc' }, { id: 'asc' }],
-        },
+async function loadProvisionalOrder(db: Prisma.TransactionClient, id: number) {
+  const order = (await db.order.findUnique({
+    where: { id },
+    include: {
+      paymentAccount: true,
+      table: { select: { id: true, name: true, status: true } },
+      items: {
+        include: { product: { select: { name: true, categoryId: true } } },
+        orderBy: [{ batchNo: 'asc' }, { id: 'asc' }],
       },
-    })) as OrderRow | null;
-    if (!found) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-    if (found.status !== 'SERVING') {
-      throw posConflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể in tạm tính cho đơn đang phục vụ');
+    },
+  })) as (OrderRow & { paymentAccount: PaymentAccount | null }) | null;
+  if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+  if (order.status !== 'SERVING') {
+    throw posConflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Chỉ có thể xem tạm tính cho đơn đang phục vụ');
+  }
+  return order;
+}
+
+export async function getProvisionalBillHelper(deps: PosRuntimeDeps, id: number) {
+  const order = await deps.prisma.$transaction((tx) => loadProvisionalOrder(tx, id), {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+  });
+  return formatProvisionalBill(order, deps.getQrService(), order.paymentAccount);
+}
+
+export async function createProvisionalBillHelper(deps: PosRuntimeDeps, id: number, userId?: number) {
+  const qrService = deps.getQrService();
+  const { order, bill, selection } = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [id]);
+    const order = await loadProvisionalOrder(tx, id);
+    if (order.paymentAccount) {
+      return { order, bill: formatProvisionalBill(order, qrService, order.paymentAccount), selection: null };
     }
 
-    const selection = await qrService.selectForAmount(tx, found.totalAmount);
-    await tx.order.update({
-      where: { id: found.id },
-      data: { paymentAccountId: selection.account.id },
-    });
-
-    return { order: found, qrSelection: selection };
+    const selection = await qrService.selectForAmount(tx, order.totalAmount);
+    const account = await lockPaymentAccountForBill(tx, selection.account.id);
+    if (!account?.isActive || account.bankCode !== selection.account.bankCode || account.accountNo !== selection.account.accountNo) {
+      throw posConflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Tài khoản VietQR vừa thay đổi, vui lòng thử in lại phiếu tạm tính');
+    }
+    const bill = formatProvisionalBill(order, qrService, account, selection);
+    await tx.order.update({ where: { id }, data: { paymentAccountId: account.id } });
+    return { order, bill, selection };
   });
 
-  await recordQrSelectionAudit(deps, qrSelection, order.orderCode, order.totalAmount.toNumber(), userId);
+  if (selection) await recordQrSelectionAudit(deps, selection, order.orderCode, order.totalAmount.toNumber(), userId);
   deps.gateway.emitQrOrderNotice?.(order.id, {
     orderId: order.id,
     tableId: order.tableId,
@@ -431,16 +455,16 @@ export async function getProvisionalBillHelper(deps: PosRuntimeDeps, id: number,
     totalAmount: order.totalAmount.toNumber(),
     timestamp: new Date().toISOString(),
   });
+  return bill;
+}
 
-  const tableCode = orderTableCode(order);
+function formatProvisionalBill(
+  order: OrderRow,
+  qrService: PaymentQrService,
+  account: PaymentAccount | null,
+  selection?: QrSelectionResult | null,
+) {
   const totals = computeTotalsFromRows(order.items ?? [], order.discountSnapshot);
-  const vietQrPayload = qrService.buildVietQrUrl(
-    qrSelection.account,
-    order.totalAmount,
-    order.orderCode,
-    tableCode,
-  );
-
   return ProvisionalBillResponseSchema.parse({
     orderId: order.id,
     openedAt: (order.openedAt ?? order.createdAt ?? new Date(0)).toISOString(),
@@ -467,10 +491,12 @@ export async function getProvisionalBillHelper(deps: PosRuntimeDeps, id: number,
     discountWarning: totals.warningCode,
     totalAmount: order.totalAmount.toNumber(),
     status: 'SERVING',
-    vietQrPayload,
-    paymentAccount: qrSelection.brief,
-    qrRotated: qrSelection.rotated,
-    qrOverLimit: qrSelection.overLimit,
+    ...(account ? {
+      vietQrPayload: qrService.buildVietQrUrl(account, order.totalAmount, order.orderCode, orderTableCode(order)),
+      paymentAccount: qrService.toBriefDto(account),
+      qrRotated: selection?.rotated ?? false,
+      qrOverLimit: selection?.overLimit ?? false,
+    } : {}),
   });
 }
 
@@ -481,75 +507,44 @@ export async function getSplitProvisionalBillHelper(
   userId?: number,
 ) {
   const parsed = parseRequest(SplitProvisionalBillRequestSchema, input);
-  const order = (await deps.prisma.order.findUnique({
-    where: { id },
-    include: {
-      table: { select: { id: true, name: true, status: true } },
-      items: {
-        include: { product: { select: { id: true, name: true } } },
-        orderBy: [{ batchNo: 'asc' }, { id: 'asc' }],
+  const qrService = deps.getQrService();
+  const { order, split, transferAmount, quote, selection: qrSelection, isNew } = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [id]);
+    const order = (await tx.order.findUnique({
+      where: { id },
+      include: {
+        table: { select: { id: true, name: true, status: true } },
+        items: {
+          include: { product: { select: { id: true, name: true } } },
+          orderBy: [{ batchNo: 'asc' }, { id: 'asc' }],
+        },
       },
-    },
-  })) as OrderRow | null;
-  if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-  if (order.status !== 'SERVING') {
-    throw posConflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể in tạm tính tách đơn cho đơn đang phục vụ');
-  }
-  if (hasOrderDiscount(order)) {
-    throw posConflict(
-      ErrorCodes.POS_DISCOUNT_BLOCKS_SPLIT,
-      'Đơn hàng đang áp dụng giảm giá, vui lòng gỡ giảm giá trước khi tách tạm tính',
-    );
-  }
-
-  const activeItems = (order.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
-  const activeItemMap = new Map(activeItems.map((item) => [item.id, item]));
-  const selectedQtyByItemId = new Map<number, number>();
-  for (const sel of parsed.items) {
-    const current = selectedQtyByItemId.get(sel.orderItemId) ?? 0;
-    selectedQtyByItemId.set(sel.orderItemId, current + sel.quantity);
-  }
-
-  let splitTotal = new Prisma.Decimal(0);
-  const billItems: Array<{
-    name: string;
-    quantity: number;
-    unitPrice: number;
-    lineTotal: number;
-    modifiers: string[];
-    pricedModifiers: string[];
-    note: string | null;
-    isTakeaway?: boolean;
-  }> = [];
-
-  for (const [itemId, selectedQty] of selectedQtyByItemId.entries()) {
-    const item = activeItemMap.get(itemId);
-    if (!item) {
-      throw new BadRequestException({ message: `Món #${itemId} không tồn tại trong đơn hoặc đã huỷ` });
+    })) as OrderRow | null;
+    if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+    if (order.status !== 'SERVING') {
+      throw posConflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể in tạm tính tách đơn cho đơn đang phục vụ');
     }
-    if (selectedQty <= 0 || selectedQty > item.quantity) {
-      throw new BadRequestException({
-        message: `Số lượng tách của món "${item.product.name}" không hợp lệ (tối đa ${item.quantity})`,
+    if (hasOrderDiscount(order)) {
+      throw posConflict(
+        ErrorCodes.POS_DISCOUNT_BLOCKS_SPLIT,
+        'Đơn hàng đang áp dụng giảm giá, vui lòng gỡ giảm giá trước khi tách tạm tính',
+      );
+    }
+
+    const split = resolveSplitSelection(order, parsed.items);
+    const transferAmount = parsed.transferAmount === undefined ? split.total : new Prisma.Decimal(parsed.transferAmount);
+    if (!transferAmount.isInteger() || transferAmount.gt(split.total) || (transferAmount.isZero() && !split.total.isZero())) {
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Số tiền trên mã VietQR phải là số nguyên đồng và không vượt tổng tiền tách đơn. Chỉ phiếu 0đ mới có thể để số tiền VietQR bằng 0.',
       });
     }
-    const lineTotal = item.unitPrice.mul(selectedQty);
-    splitTotal = splitTotal.add(lineTotal);
-    billItems.push({
-      name: item.product.name,
-      quantity: selectedQty,
-      unitPrice: item.unitPrice.toNumber(),
-      lineTotal: lineTotal.toNumber(),
-      modifiers: modifierNames(item.modifiersSnapshot),
-      pricedModifiers: pricedModifierNames(item.modifiersSnapshot),
-      note: item.itemNote,
-      ...(item.isTakeaway ? { isTakeaway: true } : {}),
-    });
-  }
-  splitTotal = splitTotal.toDecimalPlaces(2);
+    const issued = await issueSplitPaymentQuote(tx, qrService, order.id, split, transferAmount);
+    return { order, split, transferAmount, ...issued };
+  });
 
-  const qrService = deps.getQrService();
-  const qrSelection = await qrService.selectForAmount(deps.prisma, splitTotal);
-  await recordQrSelectionAudit(deps, qrSelection, `${order.orderCode} (Tách đơn)`, splitTotal.toNumber(), userId);
+  const splitTotal = split.total;
+  if (isNew) await recordQrSelectionAudit(deps, qrSelection, `${order.orderCode} (Tách đơn)`, transferAmount.toNumber(), userId);
   deps.gateway.emitQrOrderNotice?.(order.id, {
     orderId: order.id,
     tableId: order.tableId,
@@ -561,7 +556,7 @@ export async function getSplitProvisionalBillHelper(
   const tableCode = orderTableCode(order);
   const vietQrPayload = qrService.buildVietQrUrl(
     qrSelection.account,
-    splitTotal,
+    transferAmount,
     order.orderCode,
     tableCode,
   );
@@ -574,7 +569,16 @@ export async function getSplitProvisionalBillHelper(
     tableId: order.tableId,
     takeawayNumber: order.takeawayNumber,
     takeawayLabelFormat: normalizeTakeawayLabelFormat(order.takeawayLabelFormat),
-    items: billItems,
+    items: split.selections.map(({ item, quantity, lineTotal }) => ({
+      name: item.product.name,
+      quantity,
+      unitPrice: item.unitPrice.toNumber(),
+      lineTotal: lineTotal.toNumber(),
+      modifiers: modifierNames(item.modifiersSnapshot),
+      pricedModifiers: pricedModifierNames(item.modifiersSnapshot),
+      note: item.itemNote,
+      ...(item.isTakeaway ? { isTakeaway: true } : {}),
+    })),
     subtotalAmount: splitTotal.toNumber(),
     discountAmount: 0,
     discountSnapshot: null,
@@ -582,13 +586,14 @@ export async function getSplitProvisionalBillHelper(
     totalAmount: splitTotal.toNumber(),
     status: 'SERVING',
     vietQrPayload,
+    ...(parsed.transferAmount !== undefined ? { splitQuoteId: quote.id, vietQrAmount: transferAmount.toNumber() } : {}),
     paymentAccount: qrSelection.brief,
     qrRotated: qrSelection.rotated,
     qrOverLimit: qrSelection.overLimit,
   });
 }
 
-export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: CheckoutOrderRequest, cashierId: number) {
+export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: CheckoutOrderRequest, cashierId: number, sessionId?: string) {
   const parsed = parseRequest(CheckoutOrderRequestSchema, input);
   const qrService = deps.getQrService();
   const result = await deps.prisma.$transaction(async (tx) => {
@@ -657,11 +662,10 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
         cashierId,
       },
     });
-    if (order.tableId !== null) {
-      await tx.diningTable.update({ where: { id: order.tableId }, data: { status: 'AVAILABLE', activeOrderId: null } });
-    }
+    const cashDrawerGranted = await grantCheckoutDrawer(tx, id, parsed.cashDrawer, sessionId, cashCents, paidAt);
+    if (order.tableId !== null) await releaseActiveOrderTable(tx, order.tableId, order.id);
     const tableLabel = order.table?.name ?? (order.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat) : null);
-    return { order: updated as OrderRow, paidAt, tableId: order.tableId, tableLabel };
+    return { order: updated as OrderRow, paidAt, tableId: order.tableId, tableLabel, cashDrawerGranted };
   });
 
   const payload = { orderId: id, status: 'PAID', paidAt: result.paidAt.toISOString() };
@@ -683,22 +687,22 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
       totalAmount: result.order.totalAmount.toNumber(),
     },
   });
-  return payload;
+  return { ...payload, ...(result.cashDrawerGranted ? { cashDrawerGranted: true } : {}) };
 }
 
-export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, input: SplitCheckoutOrderRequest, cashierId: number) {
+export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, input: SplitCheckoutOrderRequest, cashierId: number, sessionId?: string) {
   const parsed = parseRequest(SplitCheckoutOrderRequestSchema, input);
   const qrService = deps.getQrService();
 
   const result = await deps.prisma.$transaction(async (tx) => {
+    // Read the current table only after any concurrent transfer has released the order lock.
+    await lockOrders(tx, [id]);
     const snapshot = await tx.order.findUnique({
       where: { id },
       select: { id: true, tableId: true },
     });
     if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
 
-    // Invariant 5: Lock orders first, then dining_tables
-    await lockOrders(tx, [id]);
     if (snapshot.tableId !== null) await lockTables(tx, [snapshot.tableId]);
 
     const order = await tx.order.findUnique({
@@ -722,32 +726,8 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
       );
     }
 
-    const activeItems = (order.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
-    if (activeItems.length === 0) {
-      throw new BadRequestException({ message: 'Đơn hàng không còn món hợp lệ để thanh toán' });
-    }
-
-    const activeItemMap = new Map(activeItems.map((item) => [item.id, item]));
-    const selectedQtyByItemId = new Map<number, number>();
-    for (const sel of parsed.items) {
-      const current = selectedQtyByItemId.get(sel.orderItemId) ?? 0;
-      selectedQtyByItemId.set(sel.orderItemId, current + sel.quantity);
-    }
-
-    let splitTotal = new Prisma.Decimal(0);
-    for (const [itemId, selectedQty] of selectedQtyByItemId.entries()) {
-      const item = activeItemMap.get(itemId);
-      if (!item) {
-        throw new BadRequestException({ message: `Món #${itemId} không tồn tại trong đơn hoặc đã huỷ` });
-      }
-      if (selectedQty <= 0 || selectedQty > item.quantity) {
-        throw new BadRequestException({
-          message: `Số lượng tách của món "${item.product.name}" không hợp lệ (tối đa ${item.quantity})`,
-        });
-      }
-      splitTotal = splitTotal.add(item.unitPrice.mul(selectedQty));
-    }
-    splitTotal = splitTotal.toDecimalPlaces(2);
+    const split = resolveSplitSelection(order, parsed.items);
+    const { total: splitTotal, isFullSelection } = split;
 
     const splitTotalCents = toCents(splitTotal);
     let cashCents = 0;
@@ -755,6 +735,9 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
     if (parsed.paymentMethod === 'CASH') {
       cashCents = splitTotalCents;
     } else if (parsed.paymentMethod === 'TRANSFER') {
+      if (parsed.transferAmount > 0 && toCents(parsed.transferAmount) !== splitTotalCents) {
+        throw posConflict(ErrorCodes.POS_SPLIT_QUOTE_CHANGED, 'Số tiền chuyển khoản đã thay đổi. Hãy đối chiếu khoản thu trước khi thanh toán.');
+      }
       transferCents = splitTotalCents;
     } else {
       cashCents = toCents(parsed.cashAmount);
@@ -767,27 +750,14 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
       }
     }
 
-    const isFullSelection = activeItems.every(
-      (item) => (selectedQtyByItemId.get(item.id) ?? 0) === item.quantity,
-    );
-
     const paidAt = new Date();
-    let resolvedPaymentAccountId: number | null = null;
-    if (parsed.paymentMethod === 'TRANSFER' || parsed.paymentMethod === 'SPLIT') {
-      if (parsed.paymentAccountId !== undefined) {
-        const specified = await tx.paymentAccount.findUnique({ where: { id: parsed.paymentAccountId } });
-        if (specified) {
-          resolvedPaymentAccountId = specified.id;
-        }
-      }
-      if (resolvedPaymentAccountId === null) {
-        if (isFullSelection && order.paymentAccountId) {
-          resolvedPaymentAccountId = order.paymentAccountId;
-        } else {
-          const qrSelection = await qrService.selectForAmount(tx, fromCents(transferCents), paidAt);
-          resolvedPaymentAccountId = qrSelection.account.id;
-        }
-      }
+    const transferAmount = fromCents(transferCents);
+    const quote = await consumeSplitPaymentQuote(tx, id, split, parsed, transferAmount, paidAt);
+    let resolvedPaymentAccountId = quote?.paymentAccountId ?? null;
+    if (resolvedPaymentAccountId === null && parsed.paymentMethod !== 'CASH') {
+      resolvedPaymentAccountId = isFullSelection && order.paymentAccountId
+        ? order.paymentAccountId
+        : (await qrService.selectForAmount(tx, transferAmount, paidAt)).account.id;
     }
 
     if (isFullSelection) {
@@ -803,12 +773,8 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
           cashierId,
         },
       });
-      if (order.tableId !== null) {
-        await tx.diningTable.update({
-          where: { id: order.tableId },
-          data: { status: 'AVAILABLE', activeOrderId: null },
-        });
-      }
+      const cashDrawerGranted = await grantCheckoutDrawer(tx, order.id, parsed.cashDrawer, sessionId, cashCents, paidAt);
+      if (order.tableId !== null) await releaseActiveOrderTable(tx, order.tableId, order.id);
       return {
         isFullCheckout: true,
         paidOrderId: order.id,
@@ -817,8 +783,11 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
         remainingTotalAmount: 0,
         paidTotalAmount: splitTotal.toNumber(),
         paidAt,
+        splitQuoteId: quote?.id,
+        paymentAccountId: resolvedPaymentAccountId,
         tableId: order.tableId,
         status: 'PAID' as const,
+        cashDrawerGranted,
       };
     }
 
@@ -856,8 +825,7 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
       },
     });
 
-    for (const [itemId, selectedQty] of selectedQtyByItemId.entries()) {
-      const item = activeItemMap.get(itemId)!;
+    for (const { item, quantity: selectedQty } of split.selections) {
       if (selectedQty === item.quantity) {
         await tx.orderItem.update({
           where: { id: item.id },
@@ -898,6 +866,7 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
         totalAmount: remainingTotal,
       },
     });
+    const cashDrawerGranted = await grantCheckoutDrawer(tx, paidOrder.id, parsed.cashDrawer, sessionId, cashCents, paidAt);
 
     return {
       isFullCheckout: false,
@@ -907,8 +876,11 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
       remainingTotalAmount: remainingTotal.toNumber(),
       paidTotalAmount: splitTotal.toNumber(),
       paidAt,
+      splitQuoteId: quote?.id,
+      paymentAccountId: resolvedPaymentAccountId,
       tableId: order.tableId,
       status: 'SERVING' as const,
+      cashDrawerGranted,
     };
   });
 
@@ -943,6 +915,8 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
       orderCode: result.paidOrderCode,
       paymentMethodLabel: splitMethodLabel,
       totalAmount: result.paidTotalAmount,
+      ...(result.splitQuoteId ? { splitQuoteId: result.splitQuoteId } : {}),
+      ...(result.paymentAccountId !== null ? { paymentAccountId: result.paymentAccountId } : {}),
     },
   });
 
@@ -955,5 +929,6 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
     paidTotalAmount: result.paidTotalAmount,
     paidAt: result.paidAt.toISOString(),
     status: result.status,
+    ...(result.cashDrawerGranted ? { cashDrawerGranted: true } : {}),
   };
 }

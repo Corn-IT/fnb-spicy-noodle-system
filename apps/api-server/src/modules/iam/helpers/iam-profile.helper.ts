@@ -1,10 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import {
   ChangePasswordSchema,
   ErrorCodes,
@@ -19,12 +17,17 @@ import {
   type UploadAvatarInput,
 } from '@fnb/shared';
 import { type ClientMeta } from '../../../common/security/client-info.util';
+import { verifyPassword } from '../../../common/security/password-hash';
+import { assertActiveSessionMatches, buildRevokedSessionException, newStaffSessionId } from '../../../common/security/session-validation.util';
+import { hashNewPassword } from '../../../common/security/staff-password-policy';
 import {
   decodeValidatedImageBase64,
-  detectImageMimeFromMagicBytes,
+  IMAGE_ENCODING_VERSION,
+  readStoredImageBase64,
   type SupportedImageMime,
 } from '../../../common/utils/image-binary.util';
 import { generateShortName } from '../../../common/utils/short-name.util';
+import { requiresMfa } from '../../../config/env.config';
 import {
   MAX_AVATAR_BYTES,
   SYSTEM_CONFIG_CATEGORY,
@@ -100,7 +103,7 @@ export async function uploadMyAvatarHelper(
     buffer,
     mime: detectedMime,
     canonicalBase64,
-  } = decodeValidatedImageBase64(parsedInput.base64, MAX_AVATAR_BYTES, 'Ảnh đại diện');
+  } = await decodeValidatedImageBase64(parsedInput.base64, MAX_AVATAR_BYTES, 'Ảnh đại diện');
 
   const updatedAt = new Date().toISOString();
   const key = buildAvatarKey(user.employeeId);
@@ -118,6 +121,7 @@ export async function uploadMyAvatarHelper(
         mime: detectedMime,
         base64: canonicalBase64,
         byteSize: buffer.byteLength,
+        encodingVersion: IMAGE_ENCODING_VERSION,
         updatedAt,
       } as Prisma.InputJsonObject,
       isActive: true,
@@ -130,6 +134,7 @@ export async function uploadMyAvatarHelper(
         mime: detectedMime,
         base64: canonicalBase64,
         byteSize: buffer.byteLength,
+        encodingVersion: IMAGE_ENCODING_VERSION,
         updatedAt,
       } as Prisma.InputJsonObject,
       isActive: true,
@@ -211,13 +216,7 @@ export async function getPublicAvatarBinaryHelper(
     throw new NotFoundException('Không tìm thấy ảnh đại diện');
   }
 
-  const buffer = Buffer.from(rawBase64, 'base64');
-  const detectedMime = detectImageMimeFromMagicBytes(buffer);
-  if (!detectedMime) {
-    throw new NotFoundException('Dữ liệu ảnh đại diện không hợp lệ');
-  }
-
-  return { buffer, mime: detectedMime };
+  return readStoredImageBase64(rawBase64, MAX_AVATAR_BYTES, 'Ảnh đại diện', meta.encodingVersion);
 }
 
 export async function changePasswordHelper(
@@ -241,7 +240,10 @@ export async function changePasswordHelper(
     include: { employee: { include: { position: true, specialty: true } } },
   });
   if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
-  if (!(await bcrypt.compare(parsed.data.currentPassword, user.passwordHash))) {
+  const enforceMfa = requiresMfa();
+  if (enforceMfa) assertActiveSessionMatches(user, actorSessionId ?? null);
+  const passwordOnly = enforceMfa && user.activeSessionMfaVerified !== true;
+  if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
     throw new UnprocessableEntityException({
       code: ErrorCodes.VALIDATION_FAILED,
       message: 'Mật khẩu hiện tại không chính xác',
@@ -253,14 +255,16 @@ export async function changePasswordHelper(
     });
   }
 
-  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
+  const passwordHash = await hashNewPassword(deps.prisma, parsed.data.newPassword, 'newPassword', [user.username, user.employee?.fullName ?? '']);
   const meta = resolveClientMeta(clientMeta);
   const now = new Date();
+  if (enforceMfa) assertActiveSessionMatches(user, actorSessionId ?? null, now.getTime());
+  const startedAt = user.activeSessionAt ?? now;
   const previousSessionId =
     typeof user.activeSessionId === 'string' && user.activeSessionId.trim().length > 0
       ? user.activeSessionId.trim()
       : null;
-  const newSessionId = randomUUID();
+  const newSessionId = newStaffSessionId(passwordOnly);
   const isRevokingOtherSession = Boolean(
     previousSessionId && actorSessionId && previousSessionId !== actorSessionId,
   );
@@ -271,20 +275,35 @@ export async function changePasswordHelper(
       }
     : null;
 
-  await deps.prisma.user.update({
-    where: { id: userId },
-    data: {
-      passwordHash,
-      activeSessionId: newSessionId,
-      activeSessionIp: meta.ipAddress,
-      activeSessionDevice: meta.deviceLabel,
-      activeSessionAgent: meta.userAgent,
-      activeSessionAt: now,
-      lastRevokedNotice: (notice ?? Prisma.DbNull) as Prisma.InputJsonValue,
-    },
-  });
-  if (previousSessionId && notice) {
-    deps.posSocketGateway?.emitSessionRevoked(previousSessionId, notice);
+  const data = {
+    passwordHash,
+    activeSessionId: newSessionId,
+    activeSessionIp: meta.ipAddress,
+    activeSessionDevice: meta.deviceLabel,
+    activeSessionAgent: meta.userAgent,
+    ...(user.activeSessionAt ? {} : { activeSessionAt: startedAt }),
+    activeSessionActivityAt: now,
+    activeSessionMfaVerified: enforceMfa && !passwordOnly,
+    lastRevokedNotice: (notice ?? Prisma.DbNull) as Prisma.InputJsonValue,
+  };
+  if (enforceMfa) {
+    const result = await deps.prisma.user.updateMany({
+      where: { id: userId, isActive: true, passwordHash: user.passwordHash,
+        activeSessionId: actorSessionId, activeSessionMfaVerified: !passwordOnly,
+        ...(passwordOnly ? { isSuperAdmin: false, mfaSecretEncrypted: null } : {}) },
+      data,
+    });
+    if (result.count !== 1) throw buildRevokedSessionException();
+  } else {
+    await deps.prisma.user.update({ where: { id: userId }, data });
+  }
+  if (previousSessionId) {
+    if (notice) {
+      deps.posSocketGateway?.emitSessionRevoked(previousSessionId, notice, userId);
+    } else {
+      // The initiating browser receives replacement credentials in this response.
+      deps.posSocketGateway?.disconnectRotatedSession(previousSessionId);
+    }
   }
   await deps.auditLogService?.record({
     module: 'RBAC',
@@ -305,7 +324,8 @@ export async function changePasswordHelper(
       activeSessionIp: meta.ipAddress,
       activeSessionDevice: meta.deviceLabel,
       activeSessionAgent: meta.userAgent,
-      activeSessionAt: now,
+      activeSessionAt: startedAt,
+      activeSessionActivityAt: now,
     };
     const tokens = await issueTokens(deps, updatedUser, newSessionId);
     return {

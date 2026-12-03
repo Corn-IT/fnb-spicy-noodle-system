@@ -11,6 +11,7 @@ import {
 import * as React from 'react';
 import { env } from '@/config/env';
 import { apiClient } from '@/lib/api-client';
+import { resolvePublicAssetUrl } from '@/utils/asset-url';
 
 export const STORE_SETTINGS_CACHE_KEY = 'store_settings_cache' as const;
 export const STORE_SETTINGS_QUERY_KEY = ['store-settings'] as const;
@@ -43,9 +44,8 @@ export function buildStoreAssetUrl(
   apiBaseUrl: string = env.VITE_API_BASE_URL,
 ): string | null {
   if (!version) return null;
-  const trimmedBase = apiBaseUrl.trim().replace(/\/+$/, '');
   const path = `/api/v1/public/store-assets/${kind}?v=${encodeURIComponent(version)}`;
-  return trimmedBase ? `${trimmedBase}${path}` : path;
+  return resolvePublicAssetUrl(path, apiBaseUrl);
 }
 
 export async function fetchPublicStoreSettings(): Promise<PublicStoreSettingsResponse> {

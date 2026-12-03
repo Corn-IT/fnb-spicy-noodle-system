@@ -1,10 +1,7 @@
 import { waitForThermalContainerFonts } from './thermal-font.util';
 import * as React from 'react';
 
-import {
-  buildCashDrawerKickPayload,
-  encodeThermalContainerToEscPos,
-} from './escpos-encoder.util';
+import { encodeThermalContainerToEscPos } from './escpos-encoder.util';
 import {
   KitchenCancelItemSlip,
   type KitchenCancelItemSlipProps,
@@ -12,6 +9,7 @@ import {
 import { KitchenSplitSlip, type KitchenSplitSlipProps } from './kitchen-split-slip';
 import { OfficialReceiptSlip, type OfficialReceiptSlipProps } from './official-receipt-slip';
 import {
+  dispatchAuthorizedCashDrawer,
   dispatchLanEscPosPrint,
   dispatchRawbtUsbPrint,
   type PhysicalPrintDispatchResult,
@@ -71,6 +69,7 @@ export interface ThermalPrinterContextValue {
   printOfficialReceipt: (payload: OfficialReceiptSlipProps) => void;
   printTableQr: (payload: TableQrSlipProps) => void;
   kickCashDrawerNow: () => Promise<PhysicalPrintDispatchResult | null>;
+  kickCheckoutCashDrawer: (paidOrderId: number) => Promise<PhysicalPrintDispatchResult | null>;
   clearPrintQueue: () => void;
 }
 
@@ -89,6 +88,7 @@ const defaultPrinterContext: ThermalPrinterContextValue = {
   printOfficialReceipt: noop,
   printTableQr: noop,
   kickCashDrawerNow: asyncNullNoop,
+  kickCheckoutCashDrawer: asyncNullNoop,
   clearPrintQueue: noop,
 };
 
@@ -119,8 +119,6 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
 
   const activePrintJob = printQueue[0] ?? null;
   const currentRenderJob = activePrintJob ?? lastJob;
-  const currentRenderJobRef = React.useRef<ThermalPrintJob | null>(null);
-  currentRenderJobRef.current = currentRenderJob;
 
   const activePrintJobIdRef = React.useRef<string | null>(null);
   activePrintJobIdRef.current = activePrintJob?.id ?? null;
@@ -132,7 +130,6 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
     const containerEl = containerRef.current;
     if (!containerEl) return;
     const printerConfig = useThermalPrinterConfigStore.getState().config;
-    const job = currentRenderJobRef.current;
     // Snapshot each job before awaiting fonts so replacement jobs cannot change its raster.
     const snapshot = containerEl.cloneNode(true) as HTMLElement;
     pendingPrintJobs.current.add(jobId);
@@ -154,7 +151,6 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
         } else {
           const escPosBytes = await encodeThermalContainerToEscPos(snapshot, {
             paperWidthDots: printerConfig.paperWidthDots,
-            kickCashDrawer: Boolean(printerConfig.cashDrawerKick && job?.type === 'OFFICIAL_RECEIPT' && job.payload.paymentMethod !== 'TRANSFER'),
             leftMarginMm: printerConfig.leftMarginMm,
             rightMarginMm: printerConfig.rightMarginMm,
             feedLinesBeforeCut: printerConfig.feedLinesBeforeCut,
@@ -190,22 +186,12 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
     };
   }, [activeJobId, executeBrowserPrintAndDequeue]);
 
-  const kickCashDrawerNow = React.useCallback(async (): Promise<PhysicalPrintDispatchResult | null> => {
+  const openCashDrawer = React.useCallback(async (paidOrderId?: number): Promise<PhysicalPrintDispatchResult | null> => {
     const printerConfig = useThermalPrinterConfigStore.getState().config;
-    const kickBytes = buildCashDrawerKickPayload();
     setLastPhysicalPrintError(null);
 
     try {
-      if (printerConfig.driver === 'LAN_ESCPOS') {
-        const res = await dispatchLanEscPosPrint(kickBytes, printerConfig);
-        setLastPhysicalPrintResult(res);
-        return res;
-      }
-      // For RAWBT_USB (or even if called while testing drawer from Android POS)
-      const res = await dispatchRawbtUsbPrint(kickBytes, {
-        wsUrl: printerConfig.rawbtWsUrl,
-        fallbackToIntent: printerConfig.rawbtFallbackToIntent,
-      });
+      const res = await dispatchAuthorizedCashDrawer(printerConfig, paidOrderId);
       setLastPhysicalPrintResult(res);
       return res;
     } catch (err) {
@@ -293,7 +279,8 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
           payload,
         });
       },
-      kickCashDrawerNow,
+      kickCashDrawerNow: openCashDrawer,
+      kickCheckoutCashDrawer: openCashDrawer,
       clearPrintQueue,
     }),
     [
@@ -302,7 +289,7 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
       lastPhysicalPrintResult,
       lastPhysicalPrintError,
       enqueueReplacementOrAppend,
-      kickCashDrawerNow,
+      openCashDrawer,
       clearPrintQueue,
     ],
   );

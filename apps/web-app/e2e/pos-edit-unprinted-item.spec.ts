@@ -357,9 +357,6 @@ test.describe('Direct Click-to-Edit Order Item (Desktop + Touch + 409 Race + RBA
         pos: { view: true, create: false, update: false, delete: false },
       },
     };
-    await page.addInitScript((user) => {
-      window.localStorage.setItem('fnb-auth', JSON.stringify({ state: { user }, version: 0 }));
-    }, readonlyUser);
     await page.route('**/api/v1/auth/*', (route) =>
       route.fulfill({
         status: 200,

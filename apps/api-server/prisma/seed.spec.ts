@@ -1,41 +1,65 @@
-import { compare, getRounds } from 'bcryptjs';
-import { describe, expect, it, vi } from 'vitest';
+import { hashPassword, verifyPassword } from '../src/common/security/password-hash';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { seedDatabase } from './seed';
 import { productSeed } from './seed-data';
 
 type SeedRow = Record<string, unknown> & { id: number };
 
 describe('seedDatabase', () => {
-  it('requires a private initial password before production seeding', async () => {
-    const previousNodeEnv = process.env.NODE_ENV;
-    const previousSeedPassword = process.env.FNB_SEED_INITIAL_PASSWORD;
-    process.env.NODE_ENV = 'production';
-    delete process.env.FNB_SEED_INITIAL_PASSWORD;
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('seeds production defaults without creating users, demo assets, or replacing existing settings', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('FNB_SEED_INITIAL_PASSWORD', undefined);
+    const tx = {
+      $queryRaw: vi.fn(),
+      masterData: {
+        upsert: vi.fn(async (args: { create: Record<string, unknown>; update: Record<string, unknown> }) => ({
+          ...args.create, id: 1,
+        })),
+      },
+    };
+    const prisma = { $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<void>) => callback(tx)) } as never;
+    await seedDatabase(prisma);
+    await seedDatabase(prisma);
+    const calls = tx.masterData.upsert.mock.calls.map(([args]) => args);
+    expect(new Set(calls.map((args) => args.create.category))).toEqual(new Set(['KITCHEN_STATION', 'POSITION', 'SPECIALTY', 'UNIT', 'SYSTEM_CONFIG']));
+    expect(calls.every((args) => Object.keys(args.update).length === 0)).toBe(true);
+    expect(calls.find((args) => args.create.normalizedName === '__internal_cashflow_default_opening_budget__')?.create.metadata)
+      .toEqual({ opening_budget: '0.00' });
+  });
+
+  it('rejects demo mode and any destructive reset in production before starting a transaction', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('FNB_DEMO_SEED_ISOLATED', '1');
     const transaction = vi.fn();
     const prisma = { $transaction: transaction } as never;
+    await expect(seedDatabase(prisma, { demo: true, reset: 'all' })).rejects.toThrow('Demo seed requires a non-production environment');
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-    try {
-      await expect(seedDatabase(prisma)).rejects.toThrow('FNB_SEED_INITIAL_PASSWORD is required in production');
-      expect(transaction).not.toHaveBeenCalled();
-    } finally {
-      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = previousNodeEnv;
-      if (previousSeedPassword === undefined) delete process.env.FNB_SEED_INITIAL_PASSWORD;
-      else process.env.FNB_SEED_INITIAL_PASSWORD = previousSeedPassword;
-    }
+  it('requires explicit isolation for demo data', async () => {
+    vi.stubEnv('FNB_DEMO_SEED_ISOLATED', undefined);
+    const transaction = vi.fn();
+    await expect(seedDatabase({ $transaction: transaction } as never, { demo: true })).rejects.toThrow('FNB_DEMO_SEED_ISOLATED=1');
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('should stop before creating accounts when required master data is missing', async () => {
+    vi.stubEnv('FNB_DEMO_SEED_ISOLATED', '1');
     const prisma = {
-      $transaction: vi.fn(async (callback: (transaction: { masterData: { upsert: () => Promise<{ id: number }> } }) => Promise<void>) =>
-        callback({ masterData: { upsert: async () => ({ id: 0 }) } }),
-      ),
+      $transaction: vi.fn(async (callback) => callback({
+        $queryRaw: vi.fn(),
+        masterData: { upsert: async () => ({ id: 0 }) },
+      })),
     } as never;
 
-    await expect(seedDatabase(prisma)).rejects.toThrow('Missing master data for Nguyễn Minh Quân');
+    await expect(seedDatabase(prisma, { demo: true })).rejects.toThrow('Missing master data for Nguyễn Minh Quân');
   });
 
   it('should seed linked staff accounts, physical tables, combo items, and modifiers idempotently', async () => {
+    vi.stubEnv('FNB_DEMO_SEED_ISOLATED', '1');
+    vi.stubEnv('FNB_SEED_INITIAL_PASSWORD', undefined);
     let nextId = 0;
     const masterData = new Map<string, SeedRow>();
     const employees = new Map<string, SeedRow>();
@@ -49,6 +73,7 @@ describe('seedDatabase', () => {
     const modifierGroups = new Map<string, SeedRow>();
     const modifiers = new Map<string, SeedRow>();
     const tx = {
+      $queryRaw: vi.fn(),
       masterData: {
         upsert: vi.fn(async (args: {
           where: { category_normalizedName: { category: string; normalizedName: string } };
@@ -76,16 +101,10 @@ describe('seedDatabase', () => {
         }),
       },
       user: {
-        upsert: vi.fn(async (args: {
-          where: { username: string };
-          create: Record<string, unknown>;
-          update: Record<string, unknown>;
-        }) => {
-          const row = users.get(args.where.username)
-            ? { ...users.get(args.where.username)!, ...args.update }
-            : { ...args.create, id: ++nextId };
-          users.set(args.where.username, row as SeedRow);
-          return row as SeedRow;
+        createMany: vi.fn(async ({ data }: { data: { username: string; employeeId: number } }) => {
+          if (users.has(data.username) || [...users.values()].some((row) => row.employeeId === data.employeeId)) return { count: 0 };
+          users.set(data.username, { ...data, id: ++nextId });
+          return { count: 1 };
         }),
       },
       diningTable: {
@@ -173,10 +192,22 @@ describe('seedDatabase', () => {
     const transaction = vi.fn(async (callback: (transaction: typeof tx) => Promise<void>) => callback(tx));
     const prisma = { $transaction: transaction } as never;
 
-    await seedDatabase(prisma);
-    await seedDatabase(prisma);
+    await seedDatabase(prisma, { demo: true });
+    expect(new Set([...users.values()].map((row) => row.passwordHash)).size).toBe(4);
+    const existingAdmin = users.get('admin')!;
+    Object.assign(existingAdmin, {
+      isActive: false,
+      permissions: { pos: { view: false } },
+      passwordHash: await hashPassword('cobalt hills at midday'),
+    });
+    const storedAdmin = { ...existingAdmin };
+    const employee = [...employees.values()].find((row) => row.id === existingAdmin.employeeId)!;
+    employee.isDeleted = true;
+    await seedDatabase(prisma, { demo: true });
 
     expect(transaction).toHaveBeenCalledTimes(2);
+    expect(users.get('admin')).toEqual(storedAdmin);
+    expect(employee.isDeleted).toBe(true);
     expect(masterData.size).toBeGreaterThan(0);
     expect(new Set([...masterData.values()].map((row) => row.category))).toEqual(
       new Set(['KITCHEN_STATION', 'POSITION', 'SPECIALTY', 'INGREDIENT', 'UNIT', 'SUPPLIER', 'MENU_CATEGORY', 'SYSTEM_CONFIG']),
@@ -199,19 +230,18 @@ describe('seedDatabase', () => {
     expect(adminViewPerms.mdm?.view).toBe(true);
     expect(adminViewPerms.mdm?.update).toBe(false);
     for (const user of users.values()) {
-      expect(await compare('Password@123', String(user.passwordHash))).toBe(true);
-      expect(getRounds(String(user.passwordHash))).toBe(10);
+      expect(await verifyPassword(user === existingAdmin ? 'cobalt hills at midday' : 'Password@123', String(user.passwordHash))).toBe(true);
+      expect(user.passwordHash).toMatch(/^\$scrypt\$v1\$/);
     }
 
     expect(tables.size).toBe(30);
     expect(tables.has('Bàn 01')).toBe(true);
     expect(tables.has('Bàn 30')).toBe(true);
     expect(tables.has('Mang về')).toBe(false);
-    expect([...paymentAccounts.keys()]).toEqual(['BIDV:8878564012', 'VCB:0351000647045']);
-    expect(paymentAccounts.get('BIDV:8878564012')?.accountName).toBe('TRAN VAN HUNG');
-    expect(paymentAccounts.get('VCB:0351000647045')?.accountName).toBe('TRAN VAN HUNG');
+    expect([...paymentAccounts.keys()]).toEqual(['BIDV:0000000000', 'VCB:0000000000000']);
+    expect([...paymentAccounts.values()].every((row) => row.accountName === 'TAI KHOAN MAU LAB')).toBe(true);
     const qrTokens = [...tables.values()].map((table) => String(table.qrToken));
-    expect(qrTokens.every((token) => /^ban\d{2}-[23456789abcdefghjkmnpqrstuvwxyz]{4}$/.test(token))).toBe(true);
+    expect(qrTokens.every((token) => /^[a-f0-9]{64}$/.test(token))).toBe(true);
     expect(new Set(qrTokens).size).toBe(30);
 
     const expectedComboCount = productSeed.reduce((sum, p) => sum + p.comboItems.length, 0);

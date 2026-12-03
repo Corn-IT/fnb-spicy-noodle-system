@@ -11,13 +11,18 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 
 ## 1. Authentication (JWT) & Single-Session Policy
 
-- **Login:** `POST /api/v1/auth/login` (`{ username, password, force? }`) → `{ accessToken, user }` + httpOnly cookie `refreshToken`.
+- **Login:** `POST /api/v1/auth/login` (`{ username, password, totpCode?, force? }`) → `{ accessToken, user }` và cookie làm mới HttpOnly. Trong production, chỉ cấp phiên theo chính sách MFA của tài khoản.
+- **MFA:** Cấp lại tại console quản trị sau khi xác minh danh tính ngoài ứng dụng. Lưu seed mã hóa bằng khóa riêng, cấm ghi seed và mã TOTP vào log. Mã đã dùng, thiếu MFA hoặc chưa thiết lập trả `401`. Phiên cũ không có xác nhận MFA không được truy cập, refresh hoặc kết nối Socket.io khi bật chính sách MFA.
 - **Single-Session (`active_session_id`):**
   - Nếu tài khoản đang có kết nối socket online (`isSessionOnline(activeSessionId)`) và `force !== true` → trả `409 Conflict` (`AUTH_SESSION_CONFLICT_ONLINE`).
   - Khi đăng nhập thành công (`force: true` hoặc phiên cũ offline): sinh `active_session_id` mới, lưu IP/thiết bị/User-Agent, phát `session:revoked` tới room `user_session_{oldSid}` để đá phiên cũ tức thì và ghi `AuditLog`.
 - **`accessToken`:** TTL `15m`, Header `Authorization: Bearer <token>`, claims `{ sub, tokenType: 'access', sid }`.
-- **`refreshToken`:** TTL `7d`, httpOnly cookie (`refresh-cookie.util.ts`), đối khớp `active_session_id` qua `POST /api/v1/auth/refresh`.
-- **Mật khẩu:** `bcryptjs` cost = `10`, độ dài `6–128` ký tự, chống timing attack bằng `DUMMY_PASSWORD_HASH`.
+- **Ranh giới token:** JWT dùng HS256, issuer riêng từng môi trường và audience riêng theo tác vụ. Access và refresh dùng hai khóa dẫn xuất HKDF khác nhau. QR mang về dùng khóa MAC khác với IAM. Chuyển sang cơ chế khóa mới hoặc xoay khóa không có khoảng chấp nhận khóa cũ.
+- **Cookie làm mới:** TTL JWT `7d`, đối khớp `active_session_id` qua `POST /api/v1/auth/refresh`. Production dùng `__Host-refreshToken`, `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` và không đặt `Domain`. Phiên chỉ có cookie tên cũ cần đăng nhập lại. HTTP phát triển dùng cookie riêng `refreshToken` theo đường dẫn auth.
+- **Trạng thái staff trong trình duyệt:** Access token, danh tính và quyền chỉ ở bộ nhớ. Khi nạp trang staff, phục hồi bằng API refresh trước khi hiển thị route có RBAC. Tín hiệu giữa các tab chứa trạng thái đăng nhập hoặc đăng xuất và giá trị ngẫu nhiên. Tab nhận dọn cache phiên cũ và chỉ nhận danh tính mới từ API. Đăng xuất cục bộ cũng chặn lần tự khôi phục sau tải lại khi mất mạng.
+- **Origin của thao tác phiên:** Login, refresh và logout do trình duyệt gửi phải có `Origin` hợp lệ theo cấu hình CORS. API trả `403 AUTH_ORIGIN_NOT_ALLOWED` trước khi cấp, gia hạn hoặc kết thúc phiên nếu origin không được duyệt. Client tự động không gửi cookie hoặc Fetch Metadata vẫn dùng được refresh token trong body hoặc access token qua Bearer để logout.
+- **Thời hạn phiên:** Nhân viên đăng nhập lại sau 30 phút không hoạt động hoặc tối đa 12 giờ. Super Admin áp dụng 15 phút và 8 giờ. API, refresh, Socket.io và Web Push dùng cùng thời hạn phía máy chủ. `POST /api/v1/auth/session/activity` cần access token của phiên hiện hành và chỉ kéo dài giới hạn không hoạt động. Refresh, polling và đổi mật khẩu không đặt lại mốc bắt đầu của phiên.
+- **Mật khẩu:** Cấp tài khoản, tạo nhân sự kèm tài khoản, đặt lại và tự đổi dùng chung chính sách mật khẩu mới từ 15 đến 128 ký tự Unicode. Kiểm danh sách phổ biến và từ khóa theo tài khoản/cửa hàng ở backend. Mật khẩu mới dùng scrypt có phiên bản và salt ngẫu nhiên. Hash bcrypt hiện có vẫn dùng được khi đăng nhập. Tài khoản không tồn tại hoặc đã khóa chạy một phép băm đối chứng.
 - **Rate Limiting:** `RateLimitGuard` (global `APP_GUARD`) tách riêng bucket cho `/auth/refresh` và `/auth/login` để tránh `429` khi nhiều thiết bị dùng chung Wi-Fi quán.
 
 ---
@@ -56,8 +61,10 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 - `GET/POST/PUT/DELETE /api/v1/mdm` → `mdm:view|create|update|delete`.
 - `GET /api/v1/users` → `rbac:view` (ẩn IP/thiết bị phiên đối với non-SuperAdmin).
 - `POST /api/v1/users`, `PUT /api/v1/users/:id`, `PUT /api/v1/users/:id/permissions`, `POST /api/v1/users/:id/reset-password`, `GET /api/v1/users/:id/session-history`, `POST /api/v1/users/:id/revoke-session` → **`@SuperAdminOnly()`**.
+- Khi MFA bật, đổi tên đăng nhập, đổi nhân sự liên kết và đặt lại mật khẩu qua `/users` cần mã TOTP chưa dùng của Super Admin đang thao tác. Xác minh phiên, tiêu thụ mã và ghi thay đổi trong cùng giao dịch. Phiên hợp lệ thiếu mã hoặc mã sai nhận `403`. Phiên hết hiệu lực nhận `401`.
 - `GET /api/v1/audit-logs/:module` → `JwtAuthGuard` + quyền `view` của module tương ứng (riêng `RBAC` chỉ Super Admin; IP/thiết bị chỉ trả cho Super Admin).
 - `GET/PUT/PATCH/DELETE /api/v1/profile/*` & `GET /api/v1/store-messages` → `AuthenticatedOnly`.
+- `GET /api/v1/profile` trả thông tin phiên hiện tại của chính tài khoản, không trả SID. `POST /api/v1/profile/session/revoke` chỉ thu hồi phiên được xác thực của chính người dùng. Yêu cầu mật khẩu hiện tại và mã TOTP chưa dùng nếu phiên thuộc chính sách MFA. Thu hồi thành công vô hiệu REST, refresh, Socket.io và thông báo của phiên cũ, đồng thời giữ `ui_preferences`.
 
 ---
 
@@ -84,6 +91,8 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 
 ### 5.1. Liên kết Employee ↔ User (Strict 1-1) & Short Name
 - `users.employee_id` là `UNIQUE FK → employees.id`. Danh sách `/employees` hiển thị ánh xạ tài khoản liên kết; hồ sơ `/profile` đọc/ghi đồng bộ về `employees`.
+- `GET /employees` trả dữ liệu tóm tắt, gồm năm sinh và trạng thái. `GET /employees/:id` yêu cầu `employees:view` và trả hồ sơ đầy đủ khi có thêm `employees:update` hoặc là Super Admin. Người chỉ có quyền xem nhận bản tóm tắt và phần lịch sử nhân sự không chứa chi tiết thay đổi.
+- `GET /employees/export` yêu cầu cả `employees:view` và `employees:export`. Backend chọn các trường cho Excel và dùng cùng bộ lọc với bảng nhân sự.
 - Thuật toán `generateShortName`: `"Nguyễn Văn Anh"` → `"V.Anh"`; khi trùng → `"N.V.Anh (#12)"`.
 - Hỗ trợ tạm ngưng/khôi phục (`PATCH /api/v1/employees/:id/status`) và xoá vĩnh viễn (`DELETE /api/v1/employees/:id/permanent` khi chưa có phát sinh).
 

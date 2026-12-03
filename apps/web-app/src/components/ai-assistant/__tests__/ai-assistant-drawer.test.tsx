@@ -27,11 +27,6 @@ import {
   useUiPreferencesStore,
 } from '@/stores/ui-preferences.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 function makePublicSettings(
   aiOverrides: Partial<typeof DEFAULT_AI_ASSISTANT_SETTINGS> = {},
 ): PublicStoreSettingsResponse {
@@ -140,7 +135,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <TopNavbar queryClient={queryClient} onOpenCommandPalette={() => {}} />
           <AiAssistantDrawer />
         </MemoryRouter>
@@ -207,7 +202,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <TopNavbar queryClient={queryClient} onOpenCommandPalette={() => {}} />
           <AiAssistantDrawer />
         </MemoryRouter>
@@ -272,7 +267,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <AiAssistantDrawer />
         </MemoryRouter>
       </QueryProvider>,
@@ -340,7 +335,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <AiAssistantDrawer />
         </MemoryRouter>
       </QueryProvider>,
@@ -392,7 +387,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/cashflow']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/cashflow']}>
           <AiAssistantDrawer />
         </MemoryRouter>
       </QueryProvider>,
@@ -452,7 +447,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <TopNavbar queryClient={queryClient} onOpenCommandPalette={() => {}} />
           <AiAssistantDrawer />
         </MemoryRouter>
@@ -581,7 +576,7 @@ describe('AiAssistantDrawer & TopNavbar integration', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <AiAssistantDrawer />
         </MemoryRouter>
       </QueryProvider>,

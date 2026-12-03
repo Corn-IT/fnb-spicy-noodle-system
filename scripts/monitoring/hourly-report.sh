@@ -53,17 +53,20 @@ PY
 )"
 
 # 2. Fetch internal loopback metrics (resets 1h counters only on scheduled hourly runs unless --no-reset)
-metrics_url="http://127.0.0.1:3000/internal/metrics"
-if (( RESET_WINDOW == 1 )); then
-  metrics_url="${metrics_url}?reset=1"
+metrics_status=""
+if ! metrics_json="$(bash "${SCRIPT_DIR}/read-api-metrics.sh" "${RESET_WINDOW}" 2>/dev/null)"; then
+  metrics_status="• Không lấy được thống kê API"
+  metrics_json='{}'
 fi
-metrics_json="$(docker compose exec -T api-server wget -qO- "${metrics_url}" 2>/dev/null || echo '{}')"
 parsed_metrics="$(python3 - "${metrics_json}" <<'PY'
 import json, sys
 try:
     d = json.loads(sys.argv[1])
 except Exception:
     d = {}
+if not d:
+    print("—|—|—|—|—|—")
+    sys.exit()
 uptime_sec = int(d.get("uptimeSeconds", 0) or 0)
 if uptime_sec >= 86400:
     up_str = f"{uptime_sec // 86400} ngày {(uptime_sec % 86400) // 3600} giờ"
@@ -243,6 +246,7 @@ ${health_summary}
 ${docker_stats_text}
 
 <b>4. Tiến trình API</b>
+${metrics_status}
 • RSS thực tế: ${api_rss_mb} MB
 • V8 Heap: ${api_heap_mb} MB
 • Uptime API: ${api_uptime_str}

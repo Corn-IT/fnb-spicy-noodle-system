@@ -17,6 +17,7 @@ export class SecurityHeadersMiddleware implements NestMiddleware {
       requestPath.startsWith('/api/v1/public/store-assets/') ||
       requestPath.startsWith('/api/v1/public/tts');
 
+    response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Frame-Options', 'DENY');
     response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');

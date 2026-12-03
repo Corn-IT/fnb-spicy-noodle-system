@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InvoicesService } from '../invoices.service';
 
+const reviewVersion = '11111111-1111-4111-8111-111111111111';
+
 function createHarness() {
   const queries: string[] = [];
   const tx = {
@@ -33,6 +35,29 @@ function createHarness() {
 
 describe('InvoicesService', () => {
   afterEach(() => vi.useRealTimers());
+
+  it.each([
+    { status: 'VOIDED', submittedVersion: reviewVersion, code: 'POS_ORDER_NOT_ACTIVE' },
+    { status: 'PAID', submittedVersion: '22222222-2222-4222-8222-222222222222', code: 'INVOICE_PAYMENT_EDIT_STALE' },
+  ])('keeps $status payment history intact when review conflicts with $code', async ({ status, submittedVersion, code }) => {
+    const { prisma, tx } = createHarness();
+    const auditLog = { record: vi.fn() };
+    const service = new InvoicesService(prisma as never, auditLog as never);
+    tx.order.findUnique.mockResolvedValue({
+      id: 71, status, paymentMethod: 'CASH',
+      pendingPaymentEdit: {
+        reviewVersion, paymentMethod: 'TRANSFER', cashAmount: 0, transferAmount: 100000,
+        reason: 'Đổi phương thức', requestedBy: 2, requestedByName: 'Thu ngân',
+        requestedByUsername: 'cashier', requestedAt: '2026-11-27T05:05:00.000Z',
+      },
+    });
+
+    await expect(service.reviewPaymentMethodEdit(71, { decision: 'APPROVE', reviewVersion: submittedVersion }, { id: 1 } as never))
+      .rejects.toMatchObject({ status: 409, response: { code } });
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.order.findUnique);
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(auditLog.record).not.toHaveBeenCalled();
+  });
 
   it('should default invoice filtering to the current business day and paginate on the server', async () => {
     vi.useFakeTimers();
@@ -140,7 +165,7 @@ describe('InvoicesService', () => {
     expect(harness.queries[0]).toContain('FROM orders');
     expect(harness.tx.order.update).toHaveBeenCalledWith({
       where: { id: 42 },
-      data: { status: 'VOIDED', voidReason: 'Khách phản ánh tính sai' },
+      data: { status: 'VOIDED', voidReason: 'Khách phản ánh tính sai', pendingPaymentEdit: Prisma.DbNull },
       select: { id: true, orderCode: true, status: true, voidReason: true },
     });
   });
@@ -228,7 +253,7 @@ describe('InvoicesService', () => {
 
     const approveResult = await service.reviewPaymentMethodEdit(
       501,
-      { decision: 'APPROVE', reviewNote: 'Đã kiểm tra sao kê QR' },
+      { decision: 'APPROVE', reviewVersion: employeeResult.pendingPaymentEdit!.reviewVersion, reviewNote: 'Đã kiểm tra sao kê QR' },
       { id: 1, permissions: { invoices: { approve: true } }, isSuperAdmin: true, username: 'superadmin' } as never,
     );
 
@@ -506,20 +531,21 @@ describe('InvoicesService', () => {
       shiftName: 'Ca Sáng (08:00 - 15:00)',
       openingBudget: new Prisma.Decimal('1000000.00'),
       totalCashImports: new Prisma.Decimal('120000.00'),
-      actualCountedCash: new Prisma.Decimal('980000.00'),
+      actualCountedCash: new Prisma.Decimal('990000.00'),
+      note: null,
     };
     const txWithCashflow = {
       ...harness.tx,
       $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
         const sql = strings.raw.join('');
         harness.queries.push(sql);
+        if (sql.includes('FROM cash_drawer_settlements') && sql.includes('FOR UPDATE')) return [settledShift];
         if (sql.includes('FROM orders') && sql.includes("status = 'PAID'")) {
           return [{ totalCashSales: new Prisma.Decimal('100000.00'), totalTransferSales: new Prisma.Decimal('50000.00') }];
         }
         return [];
       }),
       cashDrawerSettlement: {
-        findMany: vi.fn().mockResolvedValue([settledShift]),
         update: vi.fn().mockResolvedValue({ ...settledShift, id: 88 }),
       },
     };
@@ -545,14 +571,19 @@ describe('InvoicesService', () => {
 
     const res = await service.voidInvoice(701, { voidReason: 'Khách phản ánh tính nhầm tiền' }, 1);
     expect(res.syncedSettlementIds).toEqual([88]);
+    const lockIndex = harness.queries.findIndex((sql) => sql.includes('FROM cash_drawer_settlements'));
+    const totalIndex = harness.queries.findIndex((sql) => sql.includes('SUM(CASE'));
+    expect(lockIndex).toBeGreaterThanOrEqual(0);
+    expect(lockIndex).toBeLessThan(totalIndex);
     expect(txWithCashflow.cashDrawerSettlement.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 88 },
         data: expect.objectContaining({
           totalCashSales: new Prisma.Decimal('100000.00'),
           expectedCashInDrawer: new Prisma.Decimal('980000.00'),
-          discrepancyAmount: new Prisma.Decimal('0.00'),
-          status: 'MATCHED',
+          discrepancyAmount: new Prisma.Decimal('10000.00'),
+          status: 'SURPLUS',
+          note: expect.stringContaining('hóa đơn'),
         }),
       }),
     );
@@ -596,7 +627,7 @@ describe('InvoicesService', () => {
     await expect(
       service.reviewPaymentMethodEdit(
         801,
-        { decision: 'REJECT' },
+        { decision: 'REJECT', reviewVersion },
         { id: 1, isSuperAdmin: true, permissions: {} } as never,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -608,6 +639,7 @@ describe('InvoicesService', () => {
       paymentMethod: 'CASH',
       paidAt: new Date('2026-11-27T05:00:00.000Z'),
       pendingPaymentEdit: {
+        reviewVersion,
         paymentMethod: 'TRANSFER',
         cashAmount: 0,
         transferAmount: 100000,
@@ -621,7 +653,7 @@ describe('InvoicesService', () => {
     harness.tx.order.update.mockResolvedValueOnce({});
     const rejected = await service.reviewPaymentMethodEdit(
       802,
-      { decision: 'REJECT', reviewNote: 'Chưa nhận tiền CK' },
+      { decision: 'REJECT', reviewVersion, reviewNote: 'Chưa nhận tiền CK' },
       { id: 1, isSuperAdmin: true, permissions: {} } as never,
     );
     expect(rejected).toEqual({ orderId: 802, orderCode: 'HD-802', status: 'REJECTED' });
@@ -652,6 +684,7 @@ describe('InvoicesService', () => {
       paymentAccountId: null,
       paidAt: new Date('2026-11-27T05:00:00.000Z'),
       pendingPaymentEdit: {
+        reviewVersion,
         paymentMethod: 'TRANSFER',
         cashAmount: 0,
         transferAmount: 100000,
@@ -666,7 +699,7 @@ describe('InvoicesService', () => {
     harness.tx.order.update.mockResolvedValueOnce({});
     const approved = await svc.reviewPaymentMethodEdit(
       805,
-      { decision: 'APPROVE' },
+      { decision: 'APPROVE', reviewVersion },
       { id: 1, isSuperAdmin: true, permissions: {} } as never,
     );
     expect(approved.status).toBe('APPROVED');
@@ -850,14 +883,15 @@ describe('InvoicesService', () => {
     ).rejects.toMatchObject({ status: 422 });
     harness.tx.order.findUnique.mockResolvedValueOnce(null);
     await expect(
-      svc.reviewPaymentMethodEdit(999, { decision: 'REJECT', reviewNote: 'Sai' }, { id: 1 } as never),
+      svc.reviewPaymentMethodEdit(999, { decision: 'REJECT', reviewVersion, reviewNote: 'Sai' }, { id: 1 } as never),
     ).rejects.toMatchObject({ status: 404 });
-    harness.tx.order.findUnique.mockResolvedValueOnce({ id: 911, pendingPaymentEdit: null });
+    harness.tx.order.findUnique.mockResolvedValueOnce({ id: 911, status: 'PAID', pendingPaymentEdit: null });
     await expect(
-      svc.reviewPaymentMethodEdit(911, { decision: 'APPROVE' }, { id: 1 } as never),
+      svc.reviewPaymentMethodEdit(911, { decision: 'APPROVE', reviewVersion }, { id: 1 } as never),
     ).rejects.toMatchObject({ status: 409 });
 
     const validPending = {
+      reviewVersion,
       paymentMethod: 'TRANSFER',
       cashAmount: 0,
       transferAmount: 100000,
@@ -877,7 +911,7 @@ describe('InvoicesService', () => {
       pendingPaymentEdit: validPending,
     });
     await expect(
-      svc.reviewPaymentMethodEdit(911, { decision: 'REJECT', reviewNote: 'Chưa nhận được tiền' }, { id: 1 } as never),
+      svc.reviewPaymentMethodEdit(911, { decision: 'REJECT', reviewVersion, reviewNote: 'Chưa nhận được tiền' }, { id: 1 } as never),
     ).resolves.toMatchObject({ orderId: 911, status: 'REJECTED' });
 
     harness.tx.order.findUnique.mockResolvedValueOnce({
@@ -890,7 +924,7 @@ describe('InvoicesService', () => {
       pendingPaymentEdit: validPending,
     });
     await expect(
-      svc.reviewPaymentMethodEdit(911, { decision: 'APPROVE' }, { id: 1 } as never),
+      svc.reviewPaymentMethodEdit(911, { decision: 'APPROVE', reviewVersion }, { id: 1 } as never),
     ).resolves.toMatchObject({ orderId: 911, status: 'APPROVED', paymentMethod: 'TRANSFER' });
   });
 });

@@ -21,7 +21,6 @@ import {
   UpdatePaymentAccountRequestSchema,
   UpdateProfileSchema,
   UserPermissionsSchema,
-  buildTableQrSlugPrefix,
   calculateOrderDiscount,
   clampQrAutoCancelMinutes,
   clampQrMaxReminders,
@@ -36,7 +35,7 @@ import {
   getVietQrBankShortName,
   interpolateMessageTemplate,
   isChunkLoadErrorMessage,
-  isLegacyLongQrToken,
+  requiresQrTokenUpgrade,
   isValidMessageKey,
   maskQrTokenForAudit,
   mergeStoreSettingsWithDefaults,
@@ -343,14 +342,12 @@ describe('qr-voice-config & shared edge coverage', () => {
     expect(QrTokenSchema.safeParse('mangve-x4p2').success).toBe(true);
     expect(QrTokenSchema.safeParse('ban01-0oil').success).toBe(false);
     expect(QrTokenSchema.safeParse('short').success).toBe(false);
-    expect(buildTableQrSlugPrefix('Bàn 01')).toBe('ban01');
-    expect(buildTableQrSlugPrefix('Đặt Bàn Đặc Biệt!')).toBe('datbandacbiet');
-    expect(buildTableQrSlugPrefix('---')).toBe('ban');
     expect(normalizeQrToken('  Ban01-K7M9 ')).toBe('ban01-k7m9');
     expect(normalizeQrToken(' custom_raw ')).toBe('custom_raw');
-    expect(isLegacyLongQrToken('a'.repeat(64))).toBe(true);
-    expect(isLegacyLongQrToken('ban01-k7m9')).toBe(false);
-    expect(isLegacyLongQrToken(null)).toBe(false);
+    expect(requiresQrTokenUpgrade('a'.repeat(64))).toBe(false);
+    expect(requiresQrTokenUpgrade('ban01-k7m9')).toBe(true);
+    expect(requiresQrTokenUpgrade(null)).toBe(false);
+    expect(maskQrTokenForAudit('a'.repeat(64))).toBe('***');
     expect(maskQrTokenForAudit('1-k7m9')).toBe('1-****');
     expect(maskQrTokenForAudit('Ban08-K7M9')).toBe('ban08-****');
     expect(maskQrTokenForAudit('abcdef1234567890')).toBe('abcdef...');

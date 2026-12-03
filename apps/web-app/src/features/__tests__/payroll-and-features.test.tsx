@@ -75,7 +75,7 @@ describe('Payroll, Schedule Full-ca Mode, and Invoices Footer Summary UI', () =>
     });
 
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <QueryProvider>
           <InvoicesPage />
         </QueryProvider>
@@ -158,7 +158,7 @@ describe('Payroll, Schedule Full-ca Mode, and Invoices Footer Summary UI', () =>
     });
 
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <QueryProvider>
           <PayrollPage />
         </QueryProvider>

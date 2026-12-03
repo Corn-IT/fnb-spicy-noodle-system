@@ -84,6 +84,7 @@ describe('Dashboard HTTP endpoint integration', () => {
             permissions: adminPermissions,
             isActive: true,
             activeSessionId: 'sid-1',
+            activeSessionAt: new Date(),
             lastRevokedNotice: null,
           };
         }
@@ -96,6 +97,7 @@ describe('Dashboard HTTP endpoint integration', () => {
             permissions: cashierPermissions,
             isActive: true,
             activeSessionId: 'sid-2',
+            activeSessionAt: new Date(),
             lastRevokedNotice: null,
           };
         }
@@ -107,6 +109,7 @@ describe('Dashboard HTTP endpoint integration', () => {
           permissions: noDashboardPermissions,
           isActive: true,
           activeSessionId: 'sid-3',
+          activeSessionAt: new Date(),
           lastRevokedNotice: null,
         };
       }),

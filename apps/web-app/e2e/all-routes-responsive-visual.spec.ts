@@ -35,7 +35,11 @@ test.describe('All routes responsive & visual audit (Mobile through large deskto
     test(`all routes at ${vp.name} (${vp.width}x${vp.height})`, async ({ page }, testInfo) => {
       test.setTimeout(180_000);
       await setupMockApi(page);
-      await page.addInitScript(() => { if (location.pathname === '/login') localStorage.removeItem('fnb-auth'); });
+      await page.route('**/api/v1/auth/refresh', (route) =>
+        new URL(route.request().frame().url()).pathname === '/login'
+          ? route.fulfill({ status: 401, json: { code: 'AUTH_TOKEN_MISSING' } })
+          : route.fallback(),
+      );
       await page.setViewportSize({ width: vp.width, height: vp.height });
       const pageErrors: string[] = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));

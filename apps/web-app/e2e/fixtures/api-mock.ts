@@ -33,21 +33,15 @@ export const MOCK_SUPER_ADMIN = {
 };
 
 export interface MockApiOptions {
+  authenticated?: boolean;
   storeSettingsOverride?: Record<string, unknown>;
 }
 
 /**
- * Seeds authenticated Super Admin into localStorage and intercepts /api/v1/**
+ * Serves a synthetic Super Admin from the refresh endpoint and intercepts /api/v1/**
  * with realistic + stress-test data matching @fnb/shared Zod contracts.
  */
 export async function setupMockApi(page: Page, options: MockApiOptions = {}): Promise<void> {
-  await page.addInitScript((user) => {
-    window.localStorage.setItem(
-      'fnb-auth',
-      JSON.stringify({ state: { user }, version: 0 }),
-    );
-  }, MOCK_SUPER_ADMIN);
-
   await page.routeWebSocket('**/socket.io/**', (socket) => socket.close({ code: 1000, reason: 'Mock API: realtime disabled' }));
   await page.route('**/socket.io/**', (route) => route.abort());
 
@@ -70,6 +64,7 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
       });
 
     if (pathname.endsWith('/auth/refresh') || pathname.endsWith('/auth/me')) {
+      if (options.authenticated === false) return json({ code: 'AUTH_TOKEN_MISSING' }, 401);
       return json({ accessToken: 'mock-e2e-token', user: MOCK_SUPER_ADMIN });
     }
 

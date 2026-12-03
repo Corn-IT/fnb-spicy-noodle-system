@@ -286,7 +286,7 @@ describe('Story 18 — POS Discount UI, Split/Merge Guards & Invoices Discount F
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <InvoicesPage />
         </MemoryRouter>
       </QueryProvider>,

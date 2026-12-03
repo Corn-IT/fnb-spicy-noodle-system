@@ -2,27 +2,38 @@ import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
+  HttpStatus,
   NotFoundException,
   UnauthorizedException,
+  type HttpException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import {
   ErrorCodes,
   UserSessionHistoryResponseSchema,
   type AuthPrincipal,
   type LoginRequest,
   type RevokedSessionNotice,
+  type RevokeOwnSessionInput,
   type UserSessionHistoryResponse,
 } from '@fnb/shared';
 import { type ClientMeta } from '../../../common/security/client-info.util';
+import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../../common/security/password-hash';
+import { STAFF_REFRESH_AUDIENCE } from '../../../common/security/token-keys';
 import {
+  allowsTemporaryPasswordOnly,
   assertActiveSessionMatches,
+  buildRevokedSessionException,
   extractTokenSessionId,
+  newStaffSessionId,
+  staffSessionDeadline,
+  satisfiesStaffSessionMfa,
 } from '../../../common/security/session-validation.util';
+import { requiresMfa } from '../../../config/env.config';
+import { verifyMfaForSession } from './iam-mfa-session.helper';
+import { recordSessionAudit, sessionAuditFailure, sessionAuditMetadata } from '../../../common/audit/session-audit.util';
 import {
   ALL_SESSION_HISTORY_ACTIONS,
-  DUMMY_PASSWORD_HASH,
   SELF_SESSION_HISTORY_ACTIONS,
   asObject,
   buildSessionStatus,
@@ -36,65 +47,50 @@ import {
   type IamRuntimeDeps,
   type LoginResult,
   type RefreshClaims,
+  type UserWithEmployee,
 } from './iam-shared.helper';
 
-export async function loginHelper(
+type StartSessionResult =
+  | { user: UserWithEmployee; previousSessionId: string | null; sessionId: string; now: Date }
+  | { exception: HttpException; failedCode?: true };
+
+async function startSession(
   deps: IamRuntimeDeps,
+  tx: Prisma.TransactionClient,
+  user: UserWithEmployee,
   input: LoginRequest,
-  clientMeta?: ClientMeta,
-): Promise<LoginResult> {
-  const user = await deps.prisma.user.findUnique({
-    where: { username: input.username },
-    include: { employee: { include: { position: true, specialty: true } } },
-  });
-  if (!user || user.employee.isDeleted) {
-    await bcrypt.compare(input.password, DUMMY_PASSWORD_HASH);
-    throw invalidCredentials();
+  meta: ClientMeta,
+  enforceMfa: boolean,
+): Promise<StartSessionResult> {
+  const now = new Date();
+  const passwordOnly = enforceMfa && allowsTemporaryPasswordOnly(user);
+  const sessionId = newStaffSessionId(passwordOnly);
+  let verifiedStep: number | null = null;
+  if (enforceMfa && !passwordOnly) {
+    const verification = await verifyMfaForSession(tx, user, input, deps.config.get('mfaEncryptionKey'), now);
+    if ('exception' in verification) return verification;
+    verifiedStep = verification.step;
   }
 
-  const meta = resolveClientMeta(clientMeta);
-  if (!user.isActive) {
-    await bcrypt.compare(input.password, DUMMY_PASSWORD_HASH);
-    await recordFailedLoginAttempt(deps, user, meta, 'ACCOUNT_DISABLED');
-    throw invalidCredentials();
-  }
-
-  const passwordMatches = await bcrypt.compare(input.password, user.passwordHash);
-  if (!passwordMatches) {
-    await recordFailedLoginAttempt(deps, user, meta, 'INVALID_PASSWORD');
-    throw invalidCredentials();
-  }
-  const previousSessionId =
-    typeof user.activeSessionId === 'string' && user.activeSessionId.trim().length > 0
-      ? user.activeSessionId.trim()
-      : null;
-  const isPreviousOnline = Boolean(
-    previousSessionId && deps.posSocketGateway?.isSessionOnline(previousSessionId),
-  );
-
-  if (previousSessionId && isPreviousOnline && !input.force) {
-    throw new ConflictException({
+  const previousSessionId = extractTokenSessionId({ sid: user.activeSessionId });
+  if (previousSessionId && satisfiesStaffSessionMfa(user)
+      && (staffSessionDeadline(user) ?? 0) > now.getTime()
+      && deps.posSocketGateway?.isSessionOnline(previousSessionId) && !input.force) {
+    return { exception: new ConflictException({
       code: ErrorCodes.AUTH_SESSION_CONFLICT_ONLINE,
       message: `Tài khoản @${user.username} hiện đang hoạt động trên một trình duyệt hoặc thiết bị khác. Vui lòng xác nhận nếu bạn muốn đăng xuất phiên kia để tiếp tục.`,
       details: {
         username: user.username,
         startedAt: user.activeSessionAt ? user.activeSessionAt.toISOString() : null,
       },
-    });
+    }) };
   }
 
-  const sessionId = randomUUID();
-  const now = new Date();
-
-  if (typeof deps.prisma.user?.update === 'function') {
+  if (enforceMfa || typeof tx.user?.update === 'function') {
     const revokedNotice: RevokedSessionNotice | null = previousSessionId
-      ? {
-          reason: 'NEW_LOGIN',
-          at: now.toISOString(),
-        }
+      ? { reason: 'NEW_LOGIN', at: now.toISOString() }
       : null;
-
-    await deps.prisma.user.update({
+    await tx.user.update({
       where: { id: user.id },
       data: {
         activeSessionId: sessionId,
@@ -102,10 +98,66 @@ export async function loginHelper(
         activeSessionDevice: meta.deviceLabel,
         activeSessionAgent: meta.userAgent,
         activeSessionAt: now,
+        activeSessionActivityAt: now,
+        activeSessionMfaVerified: verifiedStep !== null,
+        ...(verifiedStep !== null ? {
+          mfaLastUsedStep: verifiedStep,
+          mfaFailedAttempts: 0,
+          mfaAttemptWindowAt: null,
+        } : {}),
         lastRevokedNotice: (revokedNotice ?? Prisma.DbNull) as Prisma.InputJsonValue,
       },
     });
   }
+
+  return { user, previousSessionId, sessionId, now };
+}
+
+export async function loginHelper(
+  deps: IamRuntimeDeps,
+  input: LoginRequest,
+  clientMeta?: ClientMeta,
+): Promise<LoginResult> {
+  const meta = resolveClientMeta(clientMeta);
+  const candidate = await deps.prisma.user.findUnique({
+    where: { username: input.username },
+    include: { employee: { include: { position: true, specialty: true } } },
+  });
+  if (!candidate || candidate.employee.isDeleted) {
+    await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+    await recordSessionAudit(deps.auditLogService, 'LOGIN', 'DENIED', 'ACCOUNT_UNAVAILABLE', { client: meta });
+    throw invalidCredentials();
+  }
+
+  if (!candidate.isActive) {
+    await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+    await recordFailedLoginAttempt(deps, candidate, meta, 'ACCOUNT_DISABLED');
+    throw invalidCredentials();
+  }
+
+  const passwordMatches = await verifyPassword(input.password, candidate.passwordHash);
+  if (!passwordMatches) {
+    await recordFailedLoginAttempt(deps, candidate, meta, 'INVALID_PASSWORD');
+    throw invalidCredentials();
+  }
+  const attempt = requiresMfa()
+    ? await deps.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${candidate.id} FOR UPDATE`;
+        const latest = await findUserWithEmployee(tx, candidate.id);
+        if (!latest?.isActive || latest.employee.isDeleted || latest.passwordHash !== candidate.passwordHash) {
+          return { exception: invalidCredentials() };
+        }
+        return startSession(deps, tx, latest, input, meta, true);
+      })
+    : await startSession(deps, deps.prisma, candidate, input, meta, false);
+  if ('exception' in attempt) {
+    const reason = attempt.failedCode ? 'INVALID_MFA_CODE' : sessionAuditFailure(attempt.exception).reason;
+    await recordFailedLoginAttempt(deps, candidate, meta, reason);
+    throw attempt.exception;
+  }
+  const { user, previousSessionId, sessionId, now } = attempt;
+  const publicUser = toAuthUser(user);
+  const tokens = await issueTokens(deps, user, sessionId);
 
   if (previousSessionId) {
     const noticePayload: RevokedSessionNotice = {
@@ -128,8 +180,7 @@ export async function loginHelper(
       metadata: {
         targetUserId: user.id,
         targetUsername: user.username,
-        newSessionId: sessionId,
-        previousSessionId,
+        ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'SESSION_REPLACED', sessionId, previousSessionId),
         previousIp: user.activeSessionIp ?? null,
         previousDevice: user.activeSessionDevice ?? null,
         changes: [
@@ -153,23 +204,20 @@ export async function loginHelper(
       metadata: {
         targetUserId: user.id,
         targetUsername: user.username,
-        sessionId,
+        ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'AUTHENTICATED', sessionId),
       },
     });
   }
 
-  const publicUser = toAuthUser(user);
-  const tokens = await issueTokens(deps, user, sessionId);
   return { ...tokens, user: publicUser };
 }
 
-export async function refreshAccessTokenHelper(
+async function verifyRefreshClaims(
   deps: IamRuntimeDeps,
   refreshToken: string,
-): Promise<LoginResult> {
-  let claims: RefreshClaims;
+): Promise<RefreshClaims> {
   try {
-    claims = await deps.jwtService.verifyAsync<RefreshClaims>(refreshToken);
+    return await deps.jwtService.verifyAsync<RefreshClaims>(refreshToken, { audience: STAFF_REFRESH_AUDIENCE });
   } catch (error) {
     const expired = error instanceof Error && error.name === 'TokenExpiredError';
     throw new UnauthorizedException({
@@ -177,25 +225,70 @@ export async function refreshAccessTokenHelper(
       message: expired ? 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại' : 'Refresh token không hợp lệ',
     });
   }
+}
 
-  const userId = typeof claims.sub === 'number' ? claims.sub : Number(claims.sub);
-  if (claims.tokenType !== 'refresh' || !Number.isSafeInteger(userId) || userId < 1) {
-    throw new UnauthorizedException({ code: ErrorCodes.AUTH_TOKEN_INVALID, message: 'Refresh token không hợp lệ' });
+export async function refreshAccessTokenHelper(
+  deps: IamRuntimeDeps,
+  refreshToken: string,
+): Promise<LoginResult> {
+  let actor: { id: number; username: string; fullName: string } | undefined;
+  let tokenSid: string | null = null;
+  try {
+    const claims = await verifyRefreshClaims(deps, refreshToken);
+    const userId = typeof claims.sub === 'number' ? claims.sub : Number(claims.sub);
+    if (claims.tokenType !== 'refresh' || !Number.isSafeInteger(userId) || userId < 1) {
+      throw new UnauthorizedException({ code: ErrorCodes.AUTH_TOKEN_INVALID, message: 'Refresh token không hợp lệ' });
+    }
+    const user = await findUserWithEmployee(deps.prisma, userId);
+    if (!user?.isActive || user.employee.isDeleted) {
+      throw new UnauthorizedException({ code: ErrorCodes.AUTH_TOKEN_INVALID, message: 'Tài khoản không hoạt động' });
+    }
+    actor = { id: user.id, username: user.username, fullName: user.employee.fullName };
+    tokenSid = extractTokenSessionId(claims);
+    assertActiveSessionMatches(user, tokenSid);
+    const activeSid = tokenSid ?? (user.activeSessionId?.trim() || randomUUID());
+
+    const result = { ...(await issueTokens(deps, user, activeSid)), user: toAuthUser(user) };
+    await recordSessionAudit(deps.auditLogService, 'REFRESH', 'SUCCEEDED', 'SESSION_RENEWED', { actor, sessionId: activeSid });
+    return result;
+  } catch (error) {
+    const failure = sessionAuditFailure(error);
+    await recordSessionAudit(deps.auditLogService, 'REFRESH', failure.outcome, failure.reason, { actor, sessionId: tokenSid });
+    throw error;
   }
-  const user = await findUserWithEmployee(deps.prisma, userId);
-  if (!user?.isActive || user.employee.isDeleted) {
-    throw new UnauthorizedException({ code: ErrorCodes.AUTH_TOKEN_INVALID, message: 'Tài khoản không hoạt động' });
-  }
+}
 
-  const tokenSid = extractTokenSessionId(claims);
-  assertActiveSessionMatches(user, tokenSid);
-  const activeSid =
-    tokenSid ??
-    (typeof user.activeSessionId === 'string' && user.activeSessionId.trim().length > 0
-      ? user.activeSessionId.trim()
-      : randomUUID());
-
-  return { ...(await issueTokens(deps, user, activeSid)), user: toAuthUser(user) };
+export async function recordStaffSessionActivity(
+  deps: IamRuntimeDeps,
+  actor: AuthPrincipal,
+): Promise<void> {
+  const sessionId = actor.sessionId;
+  if (!sessionId) throw buildRevokedSessionException();
+  const deadline = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR UPDATE`;
+    const user = await tx.user.findUnique({
+      where: { id: actor.id },
+      select: {
+        id: true,
+        isActive: true,
+        isSuperAdmin: true,
+        mfaSecretEncrypted: true,
+        activeSessionId: true,
+        activeSessionAt: true,
+        activeSessionActivityAt: true,
+        activeSessionMfaVerified: true,
+        lastRevokedNotice: true,
+      },
+    });
+    if (!user?.isActive) throw buildRevokedSessionException(user?.lastRevokedNotice);
+    const now = new Date();
+    const current = assertActiveSessionMatches(user, sessionId, now.getTime());
+    const previousActivity = user.activeSessionActivityAt ?? user.activeSessionAt;
+    if (previousActivity && now.getTime() - previousActivity.getTime() < 30_000) return current;
+    await tx.user.update({ where: { id: actor.id }, data: { activeSessionActivityAt: now } });
+    return staffSessionDeadline({ ...user, activeSessionActivityAt: now });
+  });
+  if (deadline !== null) deps.posSocketGateway?.updateStaffSessionDeadline?.(sessionId, actor.id, deadline);
 }
 
 export async function logoutHelper(
@@ -224,34 +317,87 @@ export async function logoutHelper(
   });
 
   if (result.count > 0) {
-    await deps.prisma.pushSubscription
-      ?.deleteMany?.({
-        where: {
-          userId: session.userId,
-          ...(session.sessionId ? { sessionId: session.sessionId } : {}),
-        },
-      })
-      .catch(() => undefined);
-    if (session.sessionId) {
-      deps.posSocketGateway?.emitSessionRevoked(session.sessionId, {
-        reason: 'LOGGED_OUT',
-        at: now,
-      });
-    }
-    await deps.auditLogService?.record({
-      module: 'RBAC',
-      action: 'Đăng xuất',
-      detail: `Tài khoản #${session.userId}`,
-      message: `đăng xuất khỏi hệ thống trên ${meta.deviceLabel} (IP: ${meta.ipAddress})`,
-      actor: session.userId,
-      ipAddress: meta.ipAddress,
-      deviceLabel: meta.deviceLabel,
-      metadata: {
-        targetUserId: session.userId,
-        ...(session.sessionId ? { sessionId: session.sessionId } : {}),
-      },
+    await completeLogout(deps, session.userId, session.sessionId, now, meta, 'LOGGED_OUT');
+  } else {
+    await recordSessionAudit(deps.auditLogService, 'LOGOUT', 'NOOP', 'SESSION_NOT_CURRENT', {
+      actor: { id: session.userId },
+      client: meta,
+      sessionId: session.sessionId,
     });
   }
+}
+
+async function completeLogout(
+  deps: IamRuntimeDeps,
+  userId: number,
+  sessionId: string | null | undefined,
+  at: string,
+  meta: ClientMeta,
+  auditReason: 'LOGGED_OUT' | 'SELF_REAUTH_REVOKE',
+): Promise<void> {
+  await deps.prisma.pushSubscription
+    ?.deleteMany?.({ where: { userId, ...(sessionId ? { sessionId } : {}) } })
+    .catch(() => undefined);
+  if (sessionId) deps.posSocketGateway?.emitSessionRevoked(sessionId, { reason: 'LOGGED_OUT', at }, userId);
+  await deps.auditLogService?.record({
+    module: 'RBAC',
+    action: 'Đăng xuất',
+    detail: `Tài khoản #${userId}`,
+    message: `đăng xuất khỏi hệ thống trên ${meta.deviceLabel} (IP: ${meta.ipAddress})`,
+    actor: userId,
+    ipAddress: meta.ipAddress,
+    deviceLabel: meta.deviceLabel,
+    metadata: { targetUserId: userId, ...sessionAuditMetadata('LOGOUT', 'SUCCEEDED', auditReason, sessionId) },
+  });
+}
+
+export async function revokeOwnSessionHelper(
+  deps: IamRuntimeDeps,
+  actor: AuthPrincipal,
+  input: RevokeOwnSessionInput,
+): Promise<void> {
+  const sessionId = actor.sessionId;
+  if (!sessionId) throw buildRevokedSessionException();
+  const meta = resolveClientMeta();
+  const candidate = await deps.prisma.user.findUnique({ where: { id: actor.id }, select: { passwordHash: true } });
+  if (!candidate) throw buildRevokedSessionException();
+  if (!await verifyPassword(input.currentPassword, candidate.passwordHash)) {
+    await recordSessionAudit(deps.auditLogService, 'LOGOUT', 'DENIED', 'AUTH_CREDENTIALS_INVALID', { actor, sessionId, client: meta });
+    throw new ForbiddenException({ code: ErrorCodes.AUTH_CREDENTIALS_INVALID, message: 'Mật khẩu hiện tại không chính xác.' });
+  }
+  const result = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR UPDATE`;
+    const user = await findUserWithEmployee(tx, actor.id);
+    if (!user?.isActive || user.employee.isDeleted || user.passwordHash !== candidate.passwordHash) {
+      throw buildRevokedSessionException(user?.lastRevokedNotice);
+    }
+    const now = new Date();
+    assertActiveSessionMatches(user, sessionId, now.getTime());
+
+    let mfaStep: number | undefined;
+    if (requiresMfa() && !allowsTemporaryPasswordOnly(user)) {
+      const verification = await verifyMfaForSession(tx, user, input, deps.config.get('mfaEncryptionKey'), now);
+      if ('exception' in verification) {
+        const exception = verification.exception;
+        return { exception: exception.getStatus() === HttpStatus.UNAUTHORIZED
+          ? new ForbiddenException(exception.getResponse()) : exception };
+      }
+      mfaStep = verification.step;
+    }
+    const at = now.toISOString();
+    await tx.user.update({ where: { id: user.id }, data: {
+      activeSessionId: null,
+      lastRevokedNotice: { reason: 'LOGGED_OUT', at },
+      ...(mfaStep === undefined ? {} : { mfaLastUsedStep: mfaStep, mfaFailedAttempts: 0, mfaAttemptWindowAt: null }),
+    } });
+    return { at };
+  });
+  if (result.exception) {
+    const failure = sessionAuditFailure(result.exception);
+    await recordSessionAudit(deps.auditLogService, 'LOGOUT', failure.outcome, failure.reason, { actor, sessionId, client: meta });
+    throw result.exception;
+  }
+  await completeLogout(deps, actor.id, sessionId, result.at, meta, 'SELF_REAUTH_REVOKE');
 }
 
 export async function revokeUserSessionHelper(
@@ -273,9 +419,15 @@ export async function revokeUserSessionHelper(
     },
   });
   if (!existing) {
+    await recordSessionAudit(deps.auditLogService, 'ADMIN_REVOKE', 'DENIED', 'ACCOUNT_UNAVAILABLE', {
+      actor, client: clientMeta, targetUserId,
+    });
     throw new NotFoundException('Không tìm thấy tài khoản');
   }
   if (existing.isSuperAdmin && existing.id !== actor.id) {
+    await recordSessionAudit(deps.auditLogService, 'ADMIN_REVOKE', 'DENIED', 'RBAC_SUPER_ADMIN_REQUIRED', {
+      actor, client: clientMeta, targetUserId,
+    });
     throw new ForbiddenException({
       code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
       message: 'Không thể thu hồi phiên của tài khoản Super Admin khác',
@@ -289,41 +441,39 @@ export async function revokeUserSessionHelper(
     at: now,
   };
 
-  await deps.prisma.user.update({
-    where: { id: targetUserId },
-    data: {
-      activeSessionId: null,
-      lastRevokedNotice: notice as Prisma.InputJsonValue,
-    },
-  });
+  const sessionId = existing.activeSessionId;
+  const revoked = sessionId !== null && (await deps.prisma.user.updateMany({
+    where: { id: targetUserId, activeSessionId: sessionId },
+    data: { activeSessionId: null, lastRevokedNotice: notice as Prisma.InputJsonValue },
+  })).count === 1;
 
-  await deps.prisma.pushSubscription
-    ?.deleteMany?.({ where: { userId: targetUserId } })
-    .catch(() => undefined);
-
-  if (existing.activeSessionId) {
-    deps.posSocketGateway?.emitSessionRevoked(existing.activeSessionId, notice);
+  if (revoked && sessionId) {
+    await deps.prisma.pushSubscription
+      ?.deleteMany?.({ where: { userId: targetUserId, sessionId } })
+      .catch(() => undefined);
+    deps.posSocketGateway?.emitSessionRevoked(sessionId, notice);
   }
 
   await deps.auditLogService?.record({
     module: 'RBAC',
-    action: 'Thu hồi phiên',
+    action: revoked ? 'Thu hồi phiên' : 'Yêu cầu thu hồi phiên',
     detail: `${existing.employee.fullName} (${existing.username})`,
-    message: `thu hồi phiên đăng nhập từ xa đối với ${existing.employee.fullName} (${existing.username})`,
+    message: `${revoked ? 'thu hồi' : 'yêu cầu thu hồi'} phiên đăng nhập từ xa đối với ${existing.employee.fullName} (${existing.username})`,
     actor: actor.id,
     ipAddress: meta.ipAddress,
     deviceLabel: meta.deviceLabel,
     metadata: {
       targetUserId,
       targetUsername: existing.username,
-      revokedSessionId: existing.activeSessionId ?? null,
+      ...sessionAuditMetadata('ADMIN_REVOKE', revoked ? 'SUCCEEDED' : 'NOOP',
+        revoked ? 'ADMIN_REVOKED' : sessionId ? 'SESSION_NOT_CURRENT' : 'NO_ACTIVE_SESSION', sessionId),
       revokedIp: existing.activeSessionIp ?? null,
       revokedDevice: existing.activeSessionDevice ?? null,
     },
   });
 
   return {
-    revoked: Boolean(existing.activeSessionId),
+    revoked,
     userId: targetUserId,
   };
 }

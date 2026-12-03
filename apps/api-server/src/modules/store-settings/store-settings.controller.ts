@@ -25,6 +25,7 @@ import { RequirePermission } from '../../common/decorators/permissions.decorator
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/guards/rbac.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { PUBLIC_IMAGE_CACHE_CONTROL } from '../../common/utils/image-binary.util';
 import { StoreSettingsService } from './store-settings.service';
 
 @Controller('api/v1')
@@ -46,7 +47,7 @@ export class StoreSettingsController {
   ): Promise<StreamableFile> {
     const asset = await this.storeSettingsService.getAssetBinary(kind);
     response.setHeader('Content-Type', asset.mime);
-    response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    response.setHeader('Cache-Control', PUBLIC_IMAGE_CACHE_CONTROL);
     response.setHeader('X-Content-Type-Options', 'nosniff');
     return new StreamableFile(asset.buffer);
   }
@@ -60,7 +61,6 @@ export class StoreSettingsController {
 
   @Get('store-messages')
   @UseGuards(JwtAuthGuard)
-  @Header('Cache-Control', 'no-cache')
   getStoreMessages() {
     return this.storeSettingsService.getMessages();
   }

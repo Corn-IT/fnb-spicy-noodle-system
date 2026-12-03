@@ -88,7 +88,8 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
       printProvisionalVietQr: vi.fn(),
       printOfficialReceipt: printReceiptMock,
       printTableQr: vi.fn(),
-      kickCashDrawerNow: kickMock,
+      kickCashDrawerNow: vi.fn(),
+      kickCheckoutCashDrawer: kickMock,
       clearPrintQueue: vi.fn(),
     });
 
@@ -120,7 +121,8 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
       if (url === '/api/v1/pos/orders/501') return ORDER_DETAIL;
       return [];
     });
-    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string, body?: unknown) => {
+      const cashDrawerGranted = Boolean((body as { cashDrawer?: unknown } | undefined)?.cashDrawer);
       if (url.endsWith('/split-checkout')) {
         return {
           paidOrderId: 502,
@@ -128,12 +130,14 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
           paidAt: '2026-11-24T10:35:00.000Z',
           isFullCheckout: false,
           remainingTotalAmount: 50000,
+          cashDrawerGranted,
         };
       }
       return {
         orderId: 501,
         status: 'PAID',
         paidAt: '2026-11-24T10:30:00.000Z',
+        cashDrawerGranted,
       };
     });
   });
@@ -203,7 +207,7 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
     expect(kickMock).not.toHaveBeenCalled();
   });
 
-  it('does NOT double-kick on CASH checkout with printReceipt=true (receipt print handles the kick)', async () => {
+  it('opens only through the checkout grant when printing a cash receipt', async () => {
     const { result } = await mountAndSelectOrder();
 
     await act(async () => {
@@ -216,7 +220,7 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
     });
 
     expect(printReceiptMock).toHaveBeenCalledTimes(1);
-    expect(kickMock).not.toHaveBeenCalled();
+    expect(kickMock).toHaveBeenCalledExactlyOnceWith(501);
   });
 
   it('auto-kicks cash drawer on split-bill SPLIT checkout with printReceipt=false even without pos.openCashDrawer', async () => {
@@ -247,7 +251,7 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
     });
 
     expect(printReceiptMock).not.toHaveBeenCalled();
-    expect(kickMock).toHaveBeenCalledTimes(1);
+    expect(kickMock).toHaveBeenCalledExactlyOnceWith(502);
   });
 
   it('does NOT kick cash drawer on split-bill TRANSFER checkout with printReceipt=false', async () => {

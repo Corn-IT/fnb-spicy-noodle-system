@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { normalizeQrToken, QrTokenSchema } from '@fnb/shared';
-import { generateShortQrToken } from '../utils/qr-token.util';
+import { generateQrToken } from '../utils/qr-token.util';
+import { deriveTokenKey, resolveTokenIssuer, TAKEAWAY_SESSION_PURPOSE } from './token-keys';
 
 const SYSTEM_CONFIG_CATEGORY = 'SYSTEM_CONFIG';
 const TAKEAWAY_QR_NORMALIZED_NAME = 'takeaway_qr_config';
@@ -21,8 +22,10 @@ type MasterDataLookupClient = {
   };
 };
 
-function resolveGuestSessionSecret(): string {
-  return process.env.FNB_JWT_SECRET ?? process.env.JWT_SECRET ?? EPHEMERAL_FALLBACK_SECRET;
+function resolveGuestSessionKey(): Buffer {
+  const root = process.env.FNB_QR_SESSION_SECRET || (process.env.FNB_JWT_SECRET ?? process.env.JWT_SECRET);
+  if (!root && process.env.NODE_ENV === 'production') throw new Error('Missing QR session root');
+  return deriveTokenKey(root ?? EPHEMERAL_FALLBACK_SECRET, resolveTokenIssuer(process.env), TAKEAWAY_SESSION_PURPOSE);
 }
 
 function extractTokenFromMetadata(metadata: unknown): string | null {
@@ -86,7 +89,7 @@ export async function getOrCreateTakeawayQrToken(
     return undefined;
   }
 
-  const candidateToken = generateShortQrToken('Mang về', { fallbackPrefix: 'mangve' });
+  const candidateToken = generateQrToken();
   const metadata: Prisma.InputJsonObject = {
     qrToken: candidateToken,
     updatedAt: new Date().toISOString(),
@@ -107,12 +110,9 @@ export async function getOrCreateTakeawayQrToken(
 
 export async function rotateTakeawayQrToken(
   prisma: MasterDataLookupClient,
+  previousQrToken: string | null,
 ): Promise<{ previousQrToken: string | null; qrToken: string }> {
-  const previousQrToken = await getTakeawayQrToken(prisma);
-  const nextQrToken = generateShortQrToken('Mang về', {
-    fallbackPrefix: 'mangve',
-    previousToken: previousQrToken,
-  });
+  const nextQrToken = generateQrToken(previousQrToken);
   const metadata: Prisma.InputJsonObject = {
     qrToken: nextQrToken,
     updatedAt: new Date().toISOString(),
@@ -159,7 +159,7 @@ export async function isTakeawayQrToken(
 }
 
 export function signTakeawayGuestSessionToken(orderId: number, orderCode: string): string {
-  return createHmac('sha256', resolveGuestSessionSecret())
+  return createHmac('sha256', resolveGuestSessionKey())
     .update(`takeaway-guest:${orderId}:${orderCode}`)
     .digest('hex');
 }

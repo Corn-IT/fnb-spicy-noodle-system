@@ -1,15 +1,19 @@
-import { Body, Controller, Delete, Get, Inject, Optional, Param, ParseIntPipe, Put, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, Inject, NotFoundException, Optional, Param, ParseIntPipe, Put, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   CreateProductSchema,
   ImportMenuExcelRequestSchema,
   MdmCategory,
+  PublicMenuQuerySchema,
+  QR_GUEST_SESSION_HEADER,
+  QrTokenSchema,
   UpdateMdmSchema,
   UpdateProductSchema,
   UpsertMdmSchema,
   type AuthPrincipal,
   type CreateProductInput,
   type ImportMenuExcelRequest,
+  type PublicMenuQuery,
   type UpdateMdmInput,
   type UpdateProductInput,
   type UpsertMdmInput,
@@ -33,39 +37,31 @@ export class MenuController {
   ) {}
 
   @Get('public/menu')
+  @Header('Cache-Control', 'no-store')
   async publicMenu(
-    @Query('token') token: string | undefined,
-    @Query('lat') lat?: string,
-    @Query('lng') lng?: string,
-    @Query('activeOrderId') activeOrderIdRaw?: string,
-    @Query('guestSessionToken') guestSessionToken?: string,
-    @Req() req?: Request,
+    @Query(new ZodValidationPipe(PublicMenuQuerySchema)) query: PublicMenuQuery,
+    @Req() req: Request,
+    @Headers(QR_GUEST_SESSION_HEADER) guestSessionHeader?: string,
   ) {
-    if (this.qrSecurityService) {
-      const parsedLat = lat !== undefined && lat !== '' ? Number(lat) : undefined;
-      const parsedLng = lng !== undefined && lng !== '' ? Number(lng) : undefined;
-      await this.qrSecurityService.verifyGuestQrAccess({
-        clientIp: req ? extractClientIp(req) : undefined,
-        latitude: Number.isFinite(parsedLat) ? parsedLat : undefined,
-        longitude: Number.isFinite(parsedLng) ? parsedLng : undefined,
-        qrToken: token,
+    const qrToken = QrTokenSchema.safeParse(query.token);
+    if (!qrToken.success) throw new NotFoundException({ message: 'Mã QR bàn không hợp lệ' });
+    await this.qrSecurityService?.verifyGuestQrAccess({
+      clientIp: extractClientIp(req),
+      latitude: query.lat,
+      longitude: query.lng,
+      qrToken: qrToken.data,
+    });
+
+    const { activeOrderId, guestSessionToken: legacyGuestSessionToken } = query;
+    const rawGuestSession = guestSessionHeader ?? legacyGuestSessionToken;
+    const guestSessionToken = typeof rawGuestSession === 'string' ? rawGuestSession.trim() : undefined;
+    if (activeOrderId || guestSessionToken) {
+      return this.menuService.getPublicMenu(qrToken.data, {
+        ...(activeOrderId ? { activeOrderId } : {}),
+        ...(guestSessionToken ? { guestSessionToken } : {}),
       });
     }
-    const parsedOrderId = activeOrderIdRaw !== undefined && activeOrderIdRaw !== ''
-      ? Number(activeOrderIdRaw)
-      : undefined;
-    const hasGuestContext =
-      (parsedOrderId !== undefined && Number.isSafeInteger(parsedOrderId) && parsedOrderId > 0) ||
-      Boolean(guestSessionToken?.trim());
-    if (hasGuestContext) {
-      return this.menuService.getPublicMenu(token ?? '', {
-        ...(parsedOrderId && Number.isSafeInteger(parsedOrderId) && parsedOrderId > 0
-          ? { activeOrderId: parsedOrderId }
-          : {}),
-        ...(guestSessionToken?.trim() ? { guestSessionToken: guestSessionToken.trim() } : {}),
-      });
-    }
-    return this.menuService.getPublicMenu(token ?? '');
+    return this.menuService.getPublicMenu(qrToken.data);
   }
 
   @Get('menu/products')
@@ -139,7 +135,7 @@ export class MenuController {
     @Body(new ZodValidationPipe(UpdateMdmSchema)) body: UpdateMdmInput,
     @CurrentUser() user: AuthPrincipal,
   ) {
-    const res = await this.mdmService!.update(id, body, user);
+    const res = await this.mdmService!.update(id, body, user, MdmCategory.KITCHEN_STATION);
     this.menuService.invalidatePublicMenuCache();
     return res;
   }
@@ -148,7 +144,7 @@ export class MenuController {
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('menu', 'manageStations')
   async deleteStation(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthPrincipal) {
-    const res = await this.mdmService!.softDisable(id, user);
+    const res = await this.mdmService!.softDisable(id, user, MdmCategory.KITCHEN_STATION);
     this.menuService.invalidatePublicMenuCache();
     return res;
   }
@@ -173,7 +169,7 @@ export class MenuController {
     @Body(new ZodValidationPipe(UpdateMdmSchema)) body: UpdateMdmInput,
     @CurrentUser() user: AuthPrincipal,
   ) {
-    const res = await this.mdmService!.update(id, body, user);
+    const res = await this.mdmService!.update(id, body, user, MdmCategory.MENU_CATEGORY);
     this.menuService.invalidatePublicMenuCache();
     return res;
   }
@@ -182,7 +178,7 @@ export class MenuController {
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('menu', 'manageCategories')
   async deleteCategory(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthPrincipal) {
-    const res = await this.mdmService!.softDisable(id, user);
+    const res = await this.mdmService!.softDisable(id, user, MdmCategory.MENU_CATEGORY);
     this.menuService.invalidatePublicMenuCache();
     return res;
   }

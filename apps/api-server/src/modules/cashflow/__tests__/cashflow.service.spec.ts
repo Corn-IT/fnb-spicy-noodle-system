@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ErrorCodes, type CreateSettlementRequest } from '@fnb/shared';
+import { ErrorCodes, SettlementResponseSchema, type CreateSettlementRequest } from '@fnb/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CashflowService } from '../cashflow.service';
 
@@ -70,11 +70,13 @@ describe('CashflowService', () => {
     const result = await service.settleShift(request(), 9);
 
     expect(harness.prisma.$transaction).toHaveBeenCalledOnce();
-    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain("WHEN payment_method = 'CASH' THEN total_amount");
-    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain("WHEN payment_method = 'SPLIT' THEN cash_amount");
-    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain("WHEN payment_method = 'TRANSFER' THEN total_amount");
-    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain("WHEN payment_method = 'SPLIT' THEN transfer_amount");
-    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain("WHERE status = 'PAID'");
+    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain('pg_advisory_xact_lock');
+    expect(harness.tx.$queryRaw).toHaveBeenCalledBefore(harness.tx.cashDrawerSettlement.findMany);
+    expect(harness.tx.$queryRaw.mock.calls[1]?.[0].raw.join('')).toContain("WHEN payment_method = 'CASH' THEN total_amount");
+    expect(harness.tx.$queryRaw.mock.calls[1]?.[0].raw.join('')).toContain("WHEN payment_method = 'SPLIT' THEN cash_amount");
+    expect(harness.tx.$queryRaw.mock.calls[1]?.[0].raw.join('')).toContain("WHEN payment_method = 'TRANSFER' THEN total_amount");
+    expect(harness.tx.$queryRaw.mock.calls[1]?.[0].raw.join('')).toContain("WHEN payment_method = 'SPLIT' THEN transfer_amount");
+    expect(harness.tx.$queryRaw.mock.calls[1]?.[0].raw.join('')).toContain("WHERE status = 'PAID'");
     expect(harness.tx.inventoryImport.aggregate).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ paymentSource: 'CASH_DRAWER', isDeleted: false }),
     }));
@@ -184,7 +186,7 @@ describe('CashflowService', () => {
     const harness = createHarness();
     const service = new CashflowService(harness.prisma as never);
 
-    const result = await service.preview();
+    const result = await service.preview(new Date(), { isSuperAdmin: true });
 
     expect(result).toMatchObject({
       openingBudget: 1_000_000,
@@ -242,9 +244,11 @@ describe('CashflowService', () => {
     expect(result.items[0]).toMatchObject({ cashRetainedInDrawer: 1_000_000, cashToHandOver: 335_000 });
   });
 
-  it('should reject a second settlement for the same date and shift', async () => {
+  it('rejects a second settlement for the same interval under a different shift name', async () => {
     const harness = createHarness();
-    harness.tx.cashDrawerSettlement.findUnique.mockResolvedValue({ id: 1 });
+    harness.tx.cashDrawerSettlement.findMany.mockResolvedValue([{
+      settlementDate: new Date('2026-11-08T00:00:00.000Z'), shiftName: 'Ca tùy chỉnh 15:00–22:00',
+    }]);
     const service = new CashflowService(harness.prisma as never);
 
     await expect(service.settleShift(request(), 9)).rejects.toBeInstanceOf(ConflictException);
@@ -253,6 +257,7 @@ describe('CashflowService', () => {
 
   it('should compensate a non-zero discrepancy settlement to MATCHED and reject 0-discrepancy records', async () => {
     const harness = createHarness();
+    const originalCounts = { ...denominations, '500000': 3, '100000': 0, '50000': 1, '20000': 0, '10000': 0, '5000': 0 };
     const txWithUpdate = {
       ...harness.tx,
       user: {
@@ -285,7 +290,7 @@ describe('CashflowService', () => {
       actualCountedCash: new Prisma.Decimal('1750000.00'),
       discrepancyAmount: new Prisma.Decimal('-50000.00'),
       status: 'SHORTAGE',
-      denominationsDetail: denominations,
+      denominationsDetail: originalCounts,
       note: 'Thiếu 50k',
       closedBy: 2,
       createdAt: new Date('2026-11-08T15:00:00.000Z'),
@@ -302,7 +307,7 @@ describe('CashflowService', () => {
       actualCountedCash: new Prisma.Decimal('1800000.00'),
       discrepancyAmount: new Prisma.Decimal('0.00'),
       status: 'MATCHED',
-      denominationsDetail: denominations,
+      denominationsDetail: originalCounts,
       note: 'Thiếu 50k\n[Đã bù chênh lệch -50.000đ bởi Nguyễn Thu Ngân (cashier01): Nộp bù 50k tiền mặt]',
       closedBy: 2,
       closer: { username: 'cashier01', employee: { fullName: 'Nguyễn Thu Ngân' } },
@@ -310,22 +315,29 @@ describe('CashflowService', () => {
     });
 
     const compensated = await service.compensateSettlement(10, { note: 'Nộp bù 50k tiền mặt' }, 2);
+    expect(harness.tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toMatch(/FROM cash_drawer_settlements[\s\S]+FOR UPDATE/);
+    expect(harness.tx.$queryRaw).toHaveBeenCalledBefore(txWithUpdate.cashDrawerSettlement.findUnique);
     expect(compensated).toMatchObject({
       id: 10,
       actualCountedCash: 1800000,
+      originalCountedCash: 1750000,
+      cashAdjustmentAmount: 50000,
+      denominationsDetail: originalCounts,
       discrepancyAmount: 0,
       status: 'MATCHED',
       cashToHandOver: 800000,
       closedByName: 'Nguyễn Thu Ngân',
       closedByUsername: 'cashier01',
     });
+    expect(SettlementResponseSchema.safeParse(compensated).success).toBe(true);
     expect(auditLogService.record).toHaveBeenCalledWith(expect.objectContaining({
       module: 'CASHFLOW',
       action: 'Bù chênh lệch kết ca',
       metadata: expect.objectContaining({
+        cashDelta: 50000,
         changes: expect.arrayContaining([
           expect.objectContaining({ field: 'Chênh lệch' }),
-          expect.objectContaining({ field: 'Tiền thực đếm' }),
+          expect.objectContaining({ field: 'Tiền sau điều chỉnh' }),
         ]),
       }),
     }));
@@ -481,7 +493,7 @@ describe('CashflowService', () => {
         metadata: expect.objectContaining({
           changes: expect.arrayContaining([
             {
-              field: 'Tiền thực đếm',
+              field: 'Tiền sau điều chỉnh',
               from: `${(1500000).toLocaleString('vi-VN')}đ`,
               to: `${(1400000).toLocaleString('vi-VN')}đ`,
             },
@@ -511,7 +523,7 @@ describe('CashflowService', () => {
     await expect(service.getDefaultOpeningBudget()).resolves.toBe(1200000);
 
     harness.prisma.masterData.findUnique.mockResolvedValueOnce({ metadata: { opening_budget: '1200000.00' } });
-    const blindPreview = await service.preview(new Date('2026-11-27T10:00:00.000Z'), false);
+    const blindPreview = await service.preview(new Date('2026-11-27T10:00:00.000Z'), { isSuperAdmin: false });
     expect(blindPreview).toMatchObject({ blindMode: true, openingBudget: 1200000, totalCashSales: null });
 
     await expect(service.listSettlements({ page: -1, limit: 20 } as never)).rejects.toBeInstanceOf(UnprocessableEntityException);
@@ -550,6 +562,7 @@ describe('CashflowService', () => {
     );
 
     const txComp = {
+      $queryRaw: vi.fn().mockResolvedValue([{ id: 1 }]),
       cashDrawerSettlement: {
         findUnique: vi.fn(),
         update: vi.fn(),

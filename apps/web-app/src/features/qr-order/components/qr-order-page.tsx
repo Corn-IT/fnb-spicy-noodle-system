@@ -15,17 +15,12 @@ import { useDisplayScale } from '@/hooks/use-display-scale';
 import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings';
 import { ApiClientError } from '@/lib/api-client';
 import { useMenuSyncListener } from '@/lib/menu-sync';
+import { qrCartLineKey, readStoredDraftCart, writeStoredDraftCart, type CartLineItem } from '@/lib/qr-draft-storage';
 import { usePublicMenuQuery, useSubmitQrOrderMutation } from '../api/qr-order.api';
 import { useQrOrderMenuFilters } from '../hooks/use-qr-order-menu-filters';
 import { useQrOrderSecurity } from '../hooks/use-qr-order-security';
 import { useQrSessionSocket } from '../hooks/use-qr-session-socket';
-import {
-  buildTakeawayKitchenProgress,
-  readStoredDraftCart,
-  reconcileCartItems,
-  writeStoredDraftCart,
-  type CartLineItem,
-} from '../utils/qr-cart-storage';
+import { buildTakeawayKitchenProgress, reconcileCartItems } from '../utils/qr-cart-storage';
 import {
   ModifierSelectorSheet,
   type ModifierSelectorConfirmPayload,
@@ -38,11 +33,15 @@ import { QrPlacedOrdersSheet, QrTakeawayTicketCard } from './qr-placed-orders-sh
 
 /** Public QR self-ordering experience supporting dine-in table batches and takeaway guests. */
 export function QrOrderPage() {
+  const { token: rawToken = '' } = useParams<{ token: string }>();
+  const token = normalizeQrToken(rawToken);
+  return <QrOrderSession key={token} token={token} />;
+}
+
+function QrOrderSession({ token }: { token: string }) {
   useMenuSyncListener();
   useDisplayScale('/q');
 
-  const { token: rawToken = '' } = useParams<{ token: string }>();
-  const token = React.useMemo(() => normalizeQrToken(rawToken), [rawToken]);
   const queryClient = useQueryClient();
 
   const { settings } = useStoreSettings();
@@ -119,14 +118,13 @@ export function QrOrderPage() {
     });
   }, [syncTableSnapshot, isPlaceholderData, menuData, queriedOrderId]);
 
-  const initialDraft = React.useMemo(() => readStoredDraftCart(token), [token]);
-  const [cart, setCart] = React.useState<CartLineItem[]>(() => initialDraft.items);
-  const [takeawayNote, setTakeawayNote] = React.useState(() => initialDraft.takeawayNote);
+  const [cart, setCart] = React.useState<CartLineItem[]>(() => readStoredDraftCart(token));
+  const [takeawayNote, setTakeawayNote] = React.useState('');
   const [addonIsTakeawayBatch, setAddonIsTakeawayBatch] = React.useState(false);
 
   React.useEffect(() => {
-    writeStoredDraftCart(token, { items: cart, takeawayNote });
-  }, [token, cart, takeawayNote]);
+    writeStoredDraftCart(token, cart);
+  }, [token, cart]);
 
   const [cartSheetOpen, setCartSheetOpen] = React.useState(false);
   const [placedOrdersSheetOpen, setPlacedOrdersSheetOpen] = React.useState(false);
@@ -246,11 +244,7 @@ export function QrOrderPage() {
   };
 
   const handleConfirmModifier = (payload: ModifierSelectorConfirmPayload) => {
-    const modKey = payload.modifiers
-      .map((m) => `${m.groupId}:${m.modifierId}:${m.action ?? 'SELECTED'}:${m.substituteName ?? ''}`)
-      .sort()
-      .join('|');
-    const key = `${payload.product.id}-${modKey}-${payload.itemNote ?? ''}`;
+    const key = qrCartLineKey(payload.product.id, payload.modifiers, payload.itemNote);
 
     setCart((prev) => {
       const existing = prev.find((item) => item.key === key);
@@ -319,7 +313,7 @@ export function QrOrderPage() {
       setCart([]);
       setTakeawayNote('');
       setAddonIsTakeawayBatch(false);
-      writeStoredDraftCart(token, { items: [], takeawayNote: '' });
+      writeStoredDraftCart(token, []);
       void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
       notify('qr.order.submitSuccess', {
         variant: 'success',

@@ -1,11 +1,26 @@
 import type { ArgumentsHost, CallHandler, ExecutionContext } from '@nestjs/common';
-import { ForbiddenException, HttpException, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ForbiddenException, HttpException, Logger, Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlobalExceptionFilter } from '../../filters/global-exception.filter';
 import { LoggingInterceptor } from '../../interceptors/logging.interceptor';
 import { InternalBizController } from '../internal-biz.controller';
+import { startBusinessReportSocket } from '../internal-biz-socket';
 import { InternalMetricsController } from '../internal-metrics.controller';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CashflowService } from '../../../modules/cashflow/cashflow.service';
+import { DashboardService } from '../../../modules/dashboard/dashboard.service';
+import { PayrollService } from '../../../modules/hr-schedule/payroll.service';
+import { SchedulesService } from '../../../modules/hr-schedule/schedules.service';
+
+class BusinessReportTestModule {}
+Module({})(BusinessReportTestModule);
 import {
   computeCpuPercentFromSamples,
   escapeTelegramHtml,
@@ -351,6 +366,7 @@ describe('MonitoringModule & TelegramAlertService', () => {
       url: '/api/v1/pos/orders/10/split-kitchen',
       originalUrl: '/api/v1/pos/orders/10/split-kitchen',
       headers: { 'cf-connecting-ip': '203.0.113.10' },
+      ip: '203.0.113.10',
     };
 
     class SamplePosController {
@@ -382,7 +398,7 @@ describe('MonitoringModule & TelegramAlertService', () => {
     const host = {
       switchToHttp: () => ({
         getRequest: () => request,
-        getResponse: () => ({ status }),
+        getResponse: () => ({ status, setHeader: vi.fn() }),
       }),
     } as unknown as ArgumentsHost;
 
@@ -404,7 +420,7 @@ describe('MonitoringModule & TelegramAlertService', () => {
     expect(loggerLogSpy).toHaveBeenCalled();
   });
 
-  it('excludes /internal/biz/* from windowRequests while enforcing loopback and exposing owner fields in InternalBizController', async () => {
+  it('excludes /internal/biz/* from windowRequests and limits business reports by socket, identity and fields', async () => {
     const alertService = new TelegramAlertService();
     alertService.recordRequestMetric({
       method: 'GET',
@@ -522,40 +538,99 @@ describe('MonitoringModule & TelegramAlertService', () => {
 
     const getOverview = vi.fn().mockResolvedValue(mockOverview);
     const getDailyItemSales = vi.fn().mockResolvedValue({ summary: { totalOrders: 3 } });
-    const getPayrollSummary = vi.fn().mockResolvedValue({ summary: { totalSalary: 15000000 } });
-    const getScheduleWeek = vi.fn().mockResolvedValue({ weekStartDate: '2026-11-23', cells: [] });
-    const preview = vi.fn().mockResolvedValue({ expectedCashInDrawer: 500000 });
-    const listSettlements = vi.fn().mockResolvedValue({ total: 1, items: [] });
+    const getPayrollSummary = vi.fn().mockResolvedValue({
+      summary: { totalSalary: 15000000 }, items: [{ employeeId: 7, shortName: 'QA', totalSalary: 15000000, note: 'private-fixture' }],
+      config: { baseSalary: 12000000 },
+    });
+    const getScheduleWeek = vi.fn().mockResolvedValue({ weekStartDate: '2026-11-23', cells: [], availableEmployees: [{ id: 7 }] });
+    const previewForBusinessReport = vi.fn().mockResolvedValue({ expectedCashInDrawer: 500000 });
+    const listSettlements = vi.fn().mockResolvedValue({ total: 1, items: [{ status: 'BALANCED', closedByName: 'QA', note: 'private-fixture' }] });
+    const queryVoidAlerts = vi.fn().mockResolvedValue([{ id: 7, order_code: 'QA-VOID', est_amount: '200000' }]);
+    const app = await NestFactory.create({
+      module: BusinessReportTestModule,
+      controllers: [InternalBizController],
+      providers: [
+        { provide: DashboardService, useValue: { getOverview, getDailyItemSales } },
+        { provide: CashflowService, useValue: { previewForBusinessReport, listSettlements } },
+        { provide: PayrollService, useValue: { getPayrollSummary } },
+        { provide: SchedulesService, useValue: { getScheduleWeek } },
+        { provide: PrismaService, useValue: { $queryRaw: queryVoidAlerts } },
+      ],
+    }, { logger: ['log'] });
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const directory = await mkdtemp(join(tmpdir(), 'fnb-report-'));
+    const socketPath = join(directory, 'api.sock');
+    const secrets = { bot: '1'.repeat(64), daily: '2'.repeat(64), weekly: '3'.repeat(64), alert: '4'.repeat(64) };
+    for (const [client, secret] of Object.entries(secrets)) {
+      process.env[`FNB_BIZ_API_${client.toUpperCase()}_SHA256`] = createHash('sha256').update(secret).digest('hex');
+    }
+    const get = (path: string, client?: keyof typeof secrets, secret?: string) =>
+      new Promise<{ status: number | undefined; headers: Record<string, unknown>; body: unknown }>((resolve, reject) => {
+        const req = request({
+          socketPath, path,
+          headers: client ? { Authorization: `Bearer ${client}.${secret ?? secrets[client]}` } : {},
+        }, (response) => {
+          let body = '';
+          response.setEncoding('utf8').on('data', (chunk: string) => { body += chunk; });
+          response.on('end', () => resolve({
+            status: response.statusCode, headers: response.headers, body: body ? JSON.parse(body) : {},
+          }));
+        });
+        req.on('error', reject).end();
+      });
+    const overview = '/internal/biz/overview';
+    const payroll = '/internal/biz/payroll?fromDate=2026-11-01&toDate=2026-11-28';
+    const schedule = '/internal/biz/schedule?weekStartDate=2026-11-23';
+    const settlements = '/internal/biz/cashflow/settlements?page=1&limit=10';
+    let reportServer: Awaited<ReturnType<typeof startBusinessReportSocket>> | undefined;
+    try {
+      await app.listen(0, '127.0.0.1');
+      reportServer = await startBusinessReportSocket(socketPath, app.getHttpAdapter().getInstance());
 
-    const controller = new InternalBizController(
-      { getOverview, getDailyItemSales } as never,
-      { preview, listSettlements } as never,
-      { getPayrollSummary } as never,
-      { getScheduleWeek } as never,
-    );
+      const tcp = await fetch(`${await app.getUrl()}${overview}`, { headers: { Authorization: `Bearer bot.${secrets.bot}` } });
+      expect(tcp.status).toBe(403);
+      expect((await get('/api/v1/health', 'bot')).status).toBe(404);
+      expect((await get(overview)).status).toBe(401);
+      expect((await get(overview, 'weekly', secrets.bot)).status).toBe(401);
+      expect((await get(payroll, 'weekly')).status).toBe(403);
+      expect((await get(schedule, 'daily')).status).toBe(403);
+      expect((await get(settlements, 'alert')).status).toBe(403);
+      expect((await get('/internal/biz/void-alerts', 'bot')).status).toBe(403);
+      expect(getOverview).not.toHaveBeenCalled();
+      expect(getPayrollSummary).not.toHaveBeenCalled();
+      expect(queryVoidAlerts).not.toHaveBeenCalled();
 
-    const loopbackReq = { socket: { remoteAddress: '127.0.0.1' }, headers: {} } as never;
-    const remoteReq = { socket: { remoteAddress: '103.252.136.192' }, headers: { 'x-forwarded-for': '127.0.0.1' } } as never;
+      const bot = await get(overview, 'bot');
+      expect(bot.status).toBe(200);
+      expect(bot.headers['cache-control']).toBe('no-store');
+      expect(getOverview).toHaveBeenCalledWith({}, expect.objectContaining({ isSuperAdmin: false }));
+      expect(bot.body).toHaveProperty('paymentQrAccounts.0.accountNo', '••••1012');
+      expect(bot.body).not.toHaveProperty('liveTables.tables.0.qrToken');
+      expect(bot.body).not.toHaveProperty('recentAuditLogs');
+      expect((await get(overview, 'daily')).body).not.toHaveProperty('kpis.profit');
+      expect((await get(overview, 'weekly')).body).toHaveProperty('kpis', { revenue: null, inventory: null });
+      expect((await get(overview, 'alert')).body).not.toHaveProperty('kpis');
+      expect((await get('/internal/biz/void-alerts', 'alert')).body).toHaveProperty('items', [{ id: 7, order_code: 'QA-VOID', est_amount: '200000' }]);
+      expect(queryVoidAlerts).toHaveBeenCalledTimes(1);
 
-    const overviewRes = await controller.getOverview(loopbackReq, { preset: 'today' });
-    expect(getOverview).toHaveBeenCalledWith({ preset: 'today' }, expect.objectContaining({ isSuperAdmin: true }));
-    expect(overviewRes.alerts.nearLimitQrAccounts[0]?.accountNo).toBe('0987654321012');
-    expect(overviewRes.paymentQrAccounts[0]?.accountNo).toBe('0987654321012');
-    expect(overviewRes.recentAuditLogs[0]?.ipAddress).toBe('14.224.1.1');
-    expect(overviewRes.recentAuditLogs[0]?.deviceLabel).toBe('Chrome');
+      expect((await get('/internal/biz/daily-items', 'bot')).body).toHaveProperty('summary', { totalOrders: 3 });
+      expect((await get(payroll, 'bot')).body).toHaveProperty('items', [{ employeeId: 7, shortName: 'QA', totalSalary: 15000000 }]);
+      expect((await get(schedule, 'bot')).body).toEqual({ weekStartDate: '2026-11-23', cells: [] });
+      expect((await get('/internal/biz/cashflow/preview', 'bot')).body).toEqual({ expectedCashInDrawer: 500000 });
+      expect((await get(settlements, 'daily')).body).toHaveProperty('items', [{ status: 'BALANCED' }]);
+      expect((await get(settlements, 'bot')).body).toHaveProperty('items', [{ status: 'BALANCED', closedByName: 'QA' }]);
 
-    await expect(controller.getDailyItems(loopbackReq, { preset: 'today' })).resolves.toMatchObject({ summary: { totalOrders: 3 } });
-    await expect(controller.getPayroll(loopbackReq, { fromDate: '2026-11-01', toDate: '2026-11-28' })).resolves.toMatchObject({ summary: { totalSalary: 15000000 } });
-    await expect(controller.getSchedule(loopbackReq, { weekStartDate: '2026-11-23' })).resolves.toMatchObject({ weekStartDate: '2026-11-23' });
-    await expect(controller.getCashflowPreview(loopbackReq)).resolves.toMatchObject({ expectedCashInDrawer: 500000 });
-    await expect(controller.getCashflowSettlements(loopbackReq, { page: 1, limit: 10 })).resolves.toMatchObject({ total: 1 });
-
-    expect(() => controller.getOverview(remoteReq, { preset: 'today' })).toThrow(ForbiddenException);
-    expect(() => controller.getDailyItems(remoteReq, { preset: 'today' })).toThrow(ForbiddenException);
-    expect(() => controller.getPayroll(remoteReq, { fromDate: '2026-11-01', toDate: '2026-11-28' })).toThrow(ForbiddenException);
-    expect(() => controller.getSchedule(remoteReq, { weekStartDate: '2026-11-23' })).toThrow(ForbiddenException);
-    expect(() => controller.getCashflowPreview(remoteReq)).toThrow(ForbiddenException);
-    expect(() => controller.getCashflowSettlements(remoteReq, { page: 1, limit: 10 })).toThrow(ForbiddenException);
+      const messages = JSON.stringify(log.mock.calls);
+      expect(messages).toContain('scope-denied');
+      expect(messages).toContain('authentication-denied');
+      expect(messages).toContain('weekly');
+      expect(messages).not.toContain(secrets.bot);
+    } finally {
+      reportServer?.close();
+      reportServer?.closeAllConnections();
+      await app.close();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('never sends Telegram slow-request or 5xx alerts for /api/v1/ai-assistant endpoints', () => {

@@ -80,7 +80,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <SchedulesMatrixPage />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -100,22 +100,43 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
 
   it('preserves edited cells when reconnect replaces server schedule data', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const ui = <QueryClientProvider client={qc}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>;
+    const ui = <QueryClientProvider client={qc}><MemoryRouter><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>;
     const view = render(ui);
     fireEvent.click(screen.getAllByTestId('schedule-cell-trigger')[1]!);
     fireEvent.click(screen.getByTestId('schedule-option-1'));
     const original = scheduleDataMock.current;
     try {
       scheduleDataMock.current = { ...original, cells: [...original.cells, { ...original.cells[0]!, dayOfWeek: 2 }] };
-      await act(async () => { view.rerender(<QueryClientProvider client={qc}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>); });
+      await act(async () => { view.rerender(<QueryClientProvider client={qc}><MemoryRouter><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>); });
       fireEvent.click(screen.getByTestId('save-schedule-btn'));
       await waitFor(() => expect(bulkSaveMock).toHaveBeenCalledWith(expect.objectContaining({ cells: expect.arrayContaining([expect.objectContaining({ dayOfWeek: 1, timeSlot: 'Full-time', employeeIds: [1] })]) })));
     } finally { scheduleDataMock.current = original; }
   });
 
+  it('keeps legacy shifts outside the visible grid when saving the week', async () => {
+    const original = scheduleDataMock.current;
+    const legacy = { ...original.cells[0]!, timeSlot: 'Ca Sáng' };
+    scheduleDataMock.current = { ...original, cells: [...original.cells, legacy] };
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={qc}><MemoryRouter><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>);
+      fireEvent.click(screen.getAllByTestId('schedule-cell-trigger')[1]!);
+      fireEvent.click(screen.getByTestId('schedule-option-1'));
+      fireEvent.click(screen.getByTestId('save-schedule-btn'));
+      await waitFor(() => expect(bulkSaveMock).toHaveBeenCalledOnce());
+      const cells = bulkSaveMock.mock.calls[0]![0].cells;
+      expect(cells).toContainEqual({
+        dayOfWeek: legacy.dayOfWeek, timeSlot: legacy.timeSlot,
+        employeeIds: legacy.employeeIds, attendances: legacy.attendances,
+      });
+    } finally {
+      scheduleDataMock.current = original;
+    }
+  });
+
   it.each([true, false])('hydrates a dirty matrix only after a successful explicit week copy (success=%s)', async (success) => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const view = render(<QueryClientProvider client={qc}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>);
+    const view = render(<QueryClientProvider client={qc}><MemoryRouter><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>);
     fireEvent.click(screen.getAllByTestId('schedule-cell-trigger')[1]!);
     fireEvent.click(screen.getByTestId('schedule-option-1'));
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -129,7 +150,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
     });
     try {
       await act(async () => { fireEvent.click(screen.getByTestId('copy-prev-week-btn')); });
-      view.rerender(<QueryClientProvider client={qc}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>);
+      view.rerender(<QueryClientProvider client={qc}><MemoryRouter><SchedulesMatrixPage /></MemoryRouter></QueryClientProvider>);
       if (success) {
         expect(refetchMock).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('save-schedule-btn')).toBeDisabled();
@@ -164,7 +185,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <SchedulesMatrixPage />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -203,7 +224,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
     const reset = vi.fn();
     const proceed = vi.fn();
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <UnsavedChangesDialog
           blocker={{ state: 'blocked', reset, proceed, location: undefined } as never}
         />
@@ -232,7 +253,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       mobileView = render(
         <QueryClientProvider client={qc}>
-          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MemoryRouter>
             <SchedulesMatrixPage />
           </MemoryRouter>
         </QueryClientProvider>,
@@ -256,7 +277,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
     const qcErr = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const errToastView = render(
       <QueryClientProvider client={qcErr}>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <SchedulesMatrixPage />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -276,7 +297,7 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
         <QueryClientProvider client={qc}>
-          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MemoryRouter>
             <SchedulesMatrixPage />
           </MemoryRouter>
         </QueryClientProvider>,

@@ -12,9 +12,17 @@ export function resolvePublicAssetUrl(
     return trimmed;
   }
 
+  let path = trimmed;
+  if (/^\/api\/v1\/public\/(?:avatars\/\d+|store-assets\/(?:logo|favicon|qr-logo))(?:[?#]|$)/.test(trimmed)) {
+    const fragmentAt = trimmed.indexOf('#');
+    const address = fragmentAt === -1 ? trimmed : trimmed.slice(0, fragmentAt);
+    const fragment = fragmentAt === -1 ? '' : trimmed.slice(fragmentAt);
+    path = `${address}${address.includes('?') ? '&' : '?'}scan=1${fragment}`;
+  }
+
   let base = apiBaseUrl.trim().replace(/\/+$/, '');
   if (base.endsWith('/api/v1')) {
     base = base.slice(0, -'/api/v1'.length);
   }
-  return base ? `${base}${trimmed}` : trimmed;
+  return base ? `${base}${path}` : path;
 }

@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import {
   DiscountSnapshotSchema,
   KitchenStation,
-  PendingPaymentEditSchema,
+  StoredPendingPaymentEditSchema,
   type DashboardScope,
   type KitchenStation as KitchenStationType,
   type OrderSource,
@@ -106,7 +106,7 @@ export function buildAlerts(
 
   const pendingPaymentEdits = (scope.canInvoices || scope.canViewProfit)
     ? pendingEditOrders.flatMap((order) => {
-        const parsed = PendingPaymentEditSchema.safeParse(order.pendingPaymentEdit);
+        const parsed = StoredPendingPaymentEditSchema.safeParse(order.pendingPaymentEdit);
         if (!parsed.success) return [];
         const label = formatTableOrTakeawayLabel(
           order.orderType,

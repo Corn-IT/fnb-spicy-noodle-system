@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { assertDemoSeedAllowed } from './seed-mode';
 
 type DiscountSeedClient = Pick<Prisma.TransactionClient, 'user' | 'discount'>;
 
@@ -74,7 +75,8 @@ export async function seedSampleDiscounts(prisma: DiscountSeedClient): Promise<v
 }
 
 async function runStandalone(): Promise<void> {
-  const prisma = new PrismaClient();
+  assertDemoSeedAllowed();
+  const prisma = new PrismaClient({ datasourceUrl: process.env.FNB_DATABASE_URL ?? process.env.DATABASE_URL });
   try {
     await seedSampleDiscounts(prisma);
     const total = await prisma.discount.count();

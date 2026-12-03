@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import subprocess
 import sys
@@ -52,7 +53,7 @@ class TestCoreAndGuardrails(unittest.TestCase):
         valid_sqls = [
             "SELECT id, order_code FROM orders WHERE status = 'PAID' LIMIT 10;",
             "WITH x AS (SELECT 1 AS a) SELECT * FROM x",
-            "SELECT * FROM v_bot_master_data WHERE category = 'SYSTEM_CONFIG'",
+            "SELECT ai_cfg FROM v_bot_ai_settings",
         ]
         for s in valid_sqls:
             ok, cleaned = sql_guard.validate_readonly_sql(s)
@@ -75,17 +76,52 @@ class TestCoreAndGuardrails(unittest.TestCase):
         self.assertEqual(sql_guard.sql_quote("a'b"), "'a''b'")
         self.assertEqual(sql_guard.vn_bounds_sql("2026-11-28", "2026-11-28"), ("'2026-11-28 00:00:00+07'", "'2026-11-29 00:00:00+07'"))
 
-        fake_proc = subprocess.CompletedProcess(["docker"], 0, stdout='[{"cnt": 4}]', stderr="")
-        with mock.patch.object(internal_api.subprocess, "run", return_value=fake_proc):
-            rows = internal_api.run_readonly_sql_json("SELECT count(*) AS cnt FROM orders", cfg={"project_dir": "/tmp", "ro_db_user": "fnb_bot_ro"})
+        fake_proc = subprocess.CompletedProcess(["psql"], 0, stdout='[{"cnt": 4}]', stderr="")
+        bot_cfg = {"report_client": "bot", "ro_db_password": "1" * 64}
+        with (
+            mock.patch.dict("os.environ", {"PGSSLROOTCERT": "/tmp/bot-fixture-ca.crt"}),
+            mock.patch.object(internal_api.subprocess, "run", return_value=fake_proc) as launch,
+        ):
+            rows = internal_api.run_readonly_sql_json("SELECT count(*) AS cnt FROM orders", cfg=bot_cfg)
+            self.assertEqual(launch.call_args.args[0][:3], ["/usr/bin/psql", "-h", "postgres"])
+            self.assertEqual(launch.call_args.kwargs["env"]["PGPASSWORD"], bot_cfg["ro_db_password"])
+            self.assertEqual(launch.call_args.kwargs["env"]["PGSSLMODE"], "verify-full")
+            self.assertEqual(launch.call_args.kwargs["env"]["PGSSLROOTCERT"], "/tmp/bot-fixture-ca.crt")
+            self.assertNotIn(bot_cfg["ro_db_password"], launch.call_args.args[0])
+            with self.assertRaisesRegex(RuntimeError, "credential"):
+                internal_api.run_readonly_sql_json("SELECT count(*) FROM orders", cfg={**bot_cfg, "report_client": "alert"})
+            launch.assert_called_once()
         self.assertEqual(rows, [{"cnt": 4}])
 
         with self.assertRaises(ValueError):
             internal_api.call_internal_biz("/api/v1/users", cfg={"project_dir": "/tmp"})
-        with mock.patch.object(internal_api, "run_cmd", return_value=(0, '{"ok": true}')):
-            self.assertEqual(internal_api.call_internal_biz("/internal/biz/overview", {"preset": "today"}, cfg={"project_dir": "/tmp"}), {"ok": True})
         staff = internal_api.get_staff_telegram_map({"staff_tg_map_raw": json.dumps({"Nguyễn Loan": "loan"})})
         self.assertEqual(staff.get("nguyen loan"), "@loan")
+
+    def test_internal_report_client_sends_only_scoped_credentials_over_private_socket(self) -> None:
+        secret = "1" * 64
+        cfg = {"report_client": "daily", "report_secret": secret, "report_socket": "/tmp/fake-report.sock"}
+        with mock.patch.object(internal_api, "_ReportConnection") as connection:
+            response = mock.MagicMock(spec=io.BytesIO)
+            response.__enter__.return_value = response
+            response.read.return_value = b'{"ok":true}'
+            response.status = 200
+            conn = connection.return_value
+            conn.getresponse.return_value = response
+            self.assertEqual(internal_api.call_internal_biz("/internal/biz/overview", {"preset": "today"}, cfg), {"ok": True})
+            connection.assert_called_once_with("/tmp/fake-report.sock")
+            conn.request.assert_called_once_with(
+                "GET", "/internal/biz/overview?preset=today", headers={"Authorization": f"Bearer daily.{secret}"},
+            )
+            conn.close.assert_called_once()
+
+            conn.request.reset_mock()
+            response.status = 308
+            with self.assertRaisesRegex(RuntimeError, "HTTP 308"):
+                internal_api.call_internal_biz("/internal/biz/overview", cfg=cfg)
+            conn.request.assert_called_once()
+            with self.assertRaisesRegex(RuntimeError, "credential"):
+                internal_api.call_internal_biz("/internal/biz/overview", cfg={**cfg, "report_secret": ""})
 
     def test_config_pool_and_runtime_sync_toggles(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -98,11 +134,11 @@ class TestCoreAndGuardrails(unittest.TestCase):
         self.assertEqual([s["model"] for s in specs], list(config.DEFAULT_GEMINI_MODEL_POOL))
         self.assertEqual(config.resolve_gemini_model_pool({"gemini_model_pool": "gemini-flash-lite-latest,gemini-3.1-flash-lite"})[1], "gemini-3.1-flash-lite")
 
-        # Test runtime sync from v_bot_master_data (syncToTelegramBot=True vs False)
+        # Check the runtime toggles exposed by the scoped settings view.
         config.reset_toggle_cache()
         row_sync = [{"ai_cfg": {"enabled": True, "localEnabled": True, "geminiEnabled": False, "syncToTelegramBot": True}}]
         with mock.patch.object(internal_api, "run_readonly_sql_json", return_value=row_sync):
-            toggles = config.resolve_ai_engine_toggles({"ro_db_url": "pg://", "ai_local_enabled": "true", "ai_gemini_enabled": "true"}, force_refresh=True, now_mono=10.0)
+            toggles = config.resolve_ai_engine_toggles({"ro_db_password": "fixture", "ai_local_enabled": "true", "ai_gemini_enabled": "true"}, force_refresh=True, now_mono=10.0)
         self.assertEqual(toggles, {"enabled": True, "local_enabled": True, "gemini_enabled": False, "synced_from_web": True})
         # Cached hit within 30s
         self.assertFalse(config.resolve_ai_engine_toggles(now_mono=20.0)["gemini_enabled"])

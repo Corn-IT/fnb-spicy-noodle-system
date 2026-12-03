@@ -9,14 +9,9 @@ import { ProfilePage, type JoinedUserProfile } from '@/features/profile';
 import { LoginPage } from '@/features/profile/components/login-page';
 import { CreateUserDialog } from '@/features/rbac/components/create-user-dialog';
 import { AccountDetailsDrawer } from '@/features/rbac/components/account-details-drawer';
-import { apiClient } from '@/lib/api-client';
+import { ApiClientError, apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
-
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
 
 const makeProfile = (overrides: Partial<JoinedUserProfile> = {}): JoinedUserProfile => ({
   id: 2,
@@ -56,11 +51,52 @@ describe('Profile Enhancements: Password Eye Toggle, Avatar Crop/Upload, Session
     useAuthStore.getState().clearAuth();
   });
 
+  it('keeps the session after denied self-revocation and clears it after confirmed revocation', async () => {
+    const profile = makeProfile();
+    profile.session = { ...profile.session!, requiresTotpToRevoke: true };
+    useAuthStore.getState().setAuth({ accessToken: 'fixture-session', user: {
+      id: profile.id, employeeId: profile.employee.id, username: profile.username,
+      isSuperAdmin: false, permissions: profile.permissions,
+    } });
+    const uiPreference = '{"state":{"theme":"dark"},"version":0}';
+    localStorage.setItem('fnb-ui-preferences', uiPreference);
+    vi.spyOn(apiClient, 'get').mockResolvedValue(profile);
+    const post = vi.spyOn(apiClient, 'post')
+      .mockRejectedValueOnce(new ApiClientError({ statusCode: 403, error: 'Forbidden', message: 'Mã đã dùng' }))
+      .mockResolvedValueOnce(undefined);
+    const client = new QueryClient();
+    client.setQueryData(['fixture-private-cache'], { rows: 1 });
+    render(<QueryProvider client={client}><MemoryRouter><ProfilePage /></MemoryRouter></QueryProvider>);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Thu hồi phiên của tôi' }));
+    const password = screen.getByLabelText('Mật khẩu hiện tại để thu hồi phiên');
+    const totp = screen.getByLabelText('Mã xác thực để thu hồi phiên');
+    const submit = screen.getByRole('button', { name: 'Xác nhận thu hồi phiên' });
+    fireEvent.change(password, { target: { value: 'fixture current password' } });
+    fireEvent.change(totp, { target: { value: '563490' } });
+    fireEvent.click(submit);
+    await screen.findByText('Mã đã dùng');
+    expect(useAuthStore.getState().accessToken).toBe('fixture-session');
+    expect(client.getQueryData(['fixture-private-cache'])).toEqual({ rows: 1 });
+    expect(password).toHaveValue('');
+    expect(totp).toHaveValue('');
+
+    fireEvent.change(password, { target: { value: 'fixture current password' } });
+    fireEvent.change(totp, { target: { value: '647291' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(useAuthStore.getState().accessToken).toBeNull());
+    expect(post).toHaveBeenLastCalledWith('/api/v1/profile/session/revoke', {
+      currentPassword: 'fixture current password', totpCode: '647291',
+    }, { sessionLockHeld: true });
+    expect(client.getQueryData(['fixture-private-cache'])).toBeUndefined();
+    expect(localStorage.getItem('fnb-ui-preferences')).toBe(uiPreference);
+  });
+
   it('toggles password visibility across ProfilePage, LoginPage, CreateUserDialog, and PermissionsDrawer without submitting forms', async () => {
     // 1) LoginPage password eye toggle
     const { unmount: unmountLogin } = render(
       <QueryProvider client={new QueryClient()}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <LoginPage />
         </MemoryRouter>
       </QueryProvider>,
@@ -174,7 +210,7 @@ describe('Profile Enhancements: Password Eye Toggle, Avatar Crop/Upload, Session
 
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <ProfilePage />
         </MemoryRouter>
       </QueryProvider>,
@@ -200,16 +236,16 @@ describe('Profile Enhancements: Password Eye Toggle, Avatar Crop/Upload, Session
     expect(cfmPwd.type).toBe('text');
 
     fireEvent.change(curPwd, { target: { value: 'OldPass@123' } });
-    fireEvent.change(newPwd, { target: { value: 'NewPass@123' } });
-    fireEvent.change(cfmPwd, { target: { value: 'NewPass@123' } });
+    fireEvent.change(newPwd, { target: { value: 'cobalt hills at midday' } });
+    fireEvent.change(cfmPwd, { target: { value: 'cobalt hills at midday' } });
     fireEvent.click(screen.getByTestId('change-password-submit'));
 
     await waitFor(() =>
       expect(patchSpy).toHaveBeenCalledWith('/api/v1/profile/password', {
         currentPassword: 'OldPass@123',
-        newPassword: 'NewPass@123',
-        confirmPassword: 'NewPass@123',
-      }),
+        newPassword: 'cobalt hills at midday',
+        confirmPassword: 'cobalt hills at midday',
+      }, { sessionLockHeld: true }),
     );
     await waitFor(() =>
       expect(useAuthStore.getState().accessToken).toBe('rotated-session-token'),
@@ -270,7 +306,7 @@ describe('Profile Enhancements: Password Eye Toggle, Avatar Crop/Upload, Session
     try {
       render(
         <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <ProfilePage />
           </MemoryRouter>
         </QueryProvider>,
@@ -367,7 +403,7 @@ describe('Profile Enhancements: Password Eye Toggle, Avatar Crop/Upload, Session
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <ProfilePage />
         </MemoryRouter>
       </QueryProvider>,

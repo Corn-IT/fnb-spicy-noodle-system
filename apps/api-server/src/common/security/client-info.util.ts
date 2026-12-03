@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type { Request } from 'express';
 
 export interface ClientMeta {
@@ -8,21 +9,11 @@ export interface ClientMeta {
 
 export function normalizeIpAddress(raw?: string | null): string {
   if (typeof raw !== 'string') return 'unknown';
-  let value = raw.trim();
+  let value = raw.trim().toLowerCase();
   if (!value) return 'unknown';
 
-  if (value.includes(',')) {
-    value = value.split(',')[0]?.trim() ?? '';
-  }
-
-  if (!value) return 'unknown';
-
-  if (value.startsWith('::ffff:')) {
+  if (value.startsWith('::ffff:') && value.includes('.')) {
     value = value.slice('::ffff:'.length);
-  }
-
-  if (value === '::1') {
-    return '127.0.0.1';
   }
 
   // Strip port suffix from IPv4:port format (leave IPv6 colons untouched)
@@ -31,37 +22,15 @@ export function normalizeIpAddress(raw?: string | null): string {
     value = ipv4PortMatch[1];
   }
 
-  return value.slice(0, 64) || 'unknown';
-}
-
-export function extractClientIpFromHeaders(
-  headers?: Record<string, unknown>,
-  fallbackIp?: string | null,
-): string {
-  const cfConnectingIp = headers?.['cf-connecting-ip'];
-  if (typeof cfConnectingIp === 'string' && cfConnectingIp.trim()) {
-    return normalizeIpAddress(cfConnectingIp);
-  }
-
-  const xForwardedFor = headers?.['x-forwarded-for'];
-  if (typeof xForwardedFor === 'string' && xForwardedFor.trim()) {
-    const firstHop = xForwardedFor.split(',')[0]?.trim();
-    if (firstHop) return normalizeIpAddress(firstHop);
-  }
-
-  const xRealIp = headers?.['x-real-ip'];
-  if (typeof xRealIp === 'string' && xRealIp.trim()) {
-    return normalizeIpAddress(xRealIp);
-  }
-
-  return normalizeIpAddress(fallbackIp);
+  const version = isIP(value);
+  if (version === 4) return value;
+  if (version !== 6 || value.includes('%')) return 'unknown';
+  const ipv6 = new URL(`http://[${value}]`).hostname.slice(1, -1);
+  return ipv6 === '::1' ? '127.0.0.1' : ipv6;
 }
 
 export function extractClientIp(request: Request): string {
-  return extractClientIpFromHeaders(
-    request.headers as Record<string, unknown>,
-    request.ip || request.socket?.remoteAddress || 'unknown',
-  );
+  return normalizeIpAddress(request.ip ?? request.socket?.remoteAddress);
 }
 
 function detectOsLabel(ua: string): string {
@@ -99,21 +68,12 @@ export function parseDeviceLabel(rawUserAgent?: string | null): string {
   return `${os} · ${browser}`.slice(0, 128);
 }
 
-export function extractClientMetaFromHeaders(
-  headers?: Record<string, unknown>,
-  fallbackIp?: string | null,
-): ClientMeta {
-  const rawUa = typeof headers?.['user-agent'] === 'string' ? headers['user-agent'].trim() : '';
+export function extractClientMeta(request: Request): ClientMeta {
+  const userAgent = request.headers?.['user-agent'];
+  const rawUa = typeof userAgent === 'string' ? userAgent.trim() : '';
   return {
-    ipAddress: extractClientIpFromHeaders(headers, fallbackIp),
+    ipAddress: extractClientIp(request),
     deviceLabel: parseDeviceLabel(rawUa),
     userAgent: rawUa ? rawUa.slice(0, 512) : null,
   };
-}
-
-export function extractClientMeta(request: Request): ClientMeta {
-  return extractClientMetaFromHeaders(
-    request.headers as Record<string, unknown>,
-    request.ip || request.socket?.remoteAddress || 'unknown',
-  );
 }

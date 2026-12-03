@@ -15,11 +15,6 @@ import * as qrVoiceAnnouncer from '@/lib/qr-voice-announcer';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-};
-
 type SocketHandler = (payload: unknown) => void;
 class FakeShellSocket {
   public connected = true;
@@ -124,7 +119,7 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/invoices']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/invoices']}>
           <Routes>
             <Route element={<AppShell />}>
               <Route path="/invoices" element={<div data-testid="mock-invoices-view">Invoices</div>} />
@@ -153,21 +148,24 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
     expect(screen.queryByTestId('global-overdue-qr-banner')).not.toBeInTheDocument();
   });
 
-  it('plays voice alert & shows toast immediately at t=0 across route transitions (/pos -> /invoices -> /menu) and on Service Worker POS_PUSH_SUPPRESSED_FOREGROUND fallback', async () => {
+  it('plays socket alerts across routes and reads current QR data from the API after a worker signal', async () => {
     activeMockSocket = new FakeShellSocket();
     const enqueueSpy = vi
       .spyOn(qrVoiceAnnouncer, 'enqueueQrVoiceAlert')
       .mockResolvedValue(undefined);
 
-    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
-      if (url === '/api/v1/pos/tables') return { tables: [], takeaways: [] };
+    let grid: PosTableGridResponse = { tables: [], takeaways: [] };
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/pos/tables') return grid;
       throw new Error(`Unexpected GET ${url}`);
     });
 
     const swListeners = new Set<(event: MessageEvent) => void>();
+    const controller = { postMessage: vi.fn() };
     Object.defineProperty(window.navigator, 'serviceWorker', {
       configurable: true,
       value: {
+        controller,
         getRegistration: vi.fn(async () => null),
         addEventListener: vi.fn((type: string, fn: (event: MessageEvent) => void) => {
           if (type === 'message') swListeners.add(fn);
@@ -192,6 +190,9 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
           <button type="button" data-testid="go-pos" onClick={() => nav('/pos')}>
             POS
           </button>
+          <button type="button" data-testid="go-guest" onClick={() => nav('/q/fixture')}>
+            Guest
+          </button>
         </div>
       );
     }
@@ -202,13 +203,14 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/pos']}>
           <Routes>
             <Route element={<AppShell />}>
               <Route path="/pos" element={<NavProbe label="POS" />} />
               <Route path="/invoices" element={<NavProbe label="INVOICES" />} />
               <Route path="/menu" element={<NavProbe label="MENU" />} />
             </Route>
+            <Route path="/q/:token" element={<NavProbe label="GUEST" />} />
           </Routes>
         </MemoryRouter>
       </QueryProvider>,
@@ -253,49 +255,91 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
       batchNo: 2,
     });
 
-    // 3. Simulate mobile Service Worker delivering POS_PUSH_SUPPRESSED_FOREGROUND when Socket.io missed Bàn 08 at t=0
-    act(() => {
+    const setPending = (id: number, label: string, createdAt: string) => {
+      grid = {
+        tables: [{ id, name: label, status: 'PENDING', activeOrderId: id, activeOrder: {
+          orderId: id, orderCode: `HD-${id}`, orderType: 'DINE_IN', tableId: id, tableLabel: label,
+          takeawayNumber: null, status: 'PENDING', totalAmount: 5_000, createdAt,
+          pendingQrSince: createdAt, pendingQrKind: 'NEW',
+        } }],
+        takeaways: [],
+      };
+    };
+    const reply = { postMessage: vi.fn(), close: vi.fn() };
+    const sendSignal = (source: object = controller) => {
       for (const listener of swListeners) {
-        listener({
-          data: {
-            type: 'POS_PUSH_SUPPRESSED_FOREGROUND',
-            payload: {
-              kind: 'QR_NEW',
-              orderId: 808,
-              tableLabel: 'Bàn 08',
-              timestamp: new Date().toISOString(),
-            },
-          },
-        } as unknown as MessageEvent);
+        listener({ source, ports: [reply], data: { type: 'POS_PUSH_REFRESH' } } as unknown as MessageEvent);
       }
-    });
+    };
+    expect(controller.postMessage).toHaveBeenCalledWith({ type: 'POS_ALERTS_REGISTER', token: 'cashier-tok' });
+    setPending(808, 'Bàn 08', new Date().toISOString());
+    const callsBeforeSignal = getSpy.mock.calls.length;
+    await act(async () => { sendSignal({}); });
+    expect(getSpy).toHaveBeenCalledTimes(callsBeforeSignal);
+    await act(async () => { sendSignal(); });
 
-    expect(enqueueSpy).toHaveBeenCalledWith({
+    await waitFor(() => expect(enqueueSpy).toHaveBeenCalledWith(expect.objectContaining({
       tableLabel: 'Bàn 08',
       kind: 'NEW',
-    });
+    })));
+    expect(reply.postMessage).not.toHaveBeenCalled();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(qrVoiceAnnouncer, 'isQrVoiceAlertEnabled').mockReturnValue(true);
+    vi.spyOn(qrVoiceAnnouncer, 'getQrAudioUnlockState').mockReturnValue('unlocked');
+    act(() => enqueueSpy.mock.lastCall?.[0].onAudioStarted?.());
+    expect(reply.postMessage).toHaveBeenCalledWith({ handledByAudio: true });
 
-    // 4. STALE queued push (frozen tab resumed minutes later) must stay silent
     enqueueSpy.mockClear();
-    act(() => {
-      for (const listener of swListeners) {
-        listener({
-          data: {
-            type: 'POS_PUSH_SUPPRESSED_FOREGROUND',
-            payload: {
-              kind: 'QR_NEW',
-              orderId: 909,
-              tableLabel: 'Bàn 09',
-              timestamp: new Date(Date.now() - 5 * 60_000).toISOString(),
-            },
-          },
-        } as unknown as MessageEvent);
-      }
-    });
+    setPending(909, 'Bàn 09', new Date(Date.now() - 60_000).toISOString());
+    await act(async () => { sendSignal(); });
+    await waitFor(() => expect(reply.postMessage).toHaveBeenCalledTimes(2));
     expect(enqueueSpy).not.toHaveBeenCalled();
     expect(
       useToastStore.getState().toasts.some((t) => /Bàn 08/i.test(`${t.title} ${t.description ?? ''}`)),
     ).toBe(true);
+
+    // The earliest pending QR time still drives reminders. A new QR batch on the same
+    // order has its own current alert, even while the earlier batch is unprinted.
+    const addonOrder = { ...grid.tables[0]!.activeOrder!, status: 'SERVING' as const,
+      pendingQrKind: 'ADDON' as const, latestQrAddon: { batchNo: 4, since: new Date().toISOString() } };
+    grid.tables = [{ ...grid.tables[0]!, status: 'OCCUPIED', activeOrder: addonOrder }];
+    await act(async () => { sendSignal(); });
+    expect(enqueueSpy).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ADDON', batchNo: 4 }));
+    grid.tables = [{ ...grid.tables[0]!, activeOrder: {
+      ...addonOrder, latestQrAddon: { batchNo: 5, since: new Date().toISOString() },
+    } }];
+    await act(async () => { sendSignal(); });
+    expect(enqueueSpy).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ADDON', batchNo: 5 }));
+    enqueueSpy.mockClear();
+
+    let completeGuestRead!: (value: PosTableGridResponse) => void;
+    const readBeforeGuest = getSpy.mock.calls.length;
+    getSpy.mockImplementationOnce(() => new Promise((resolve) => { completeGuestRead = resolve; }));
+    await act(async () => { sendSignal(); });
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(readBeforeGuest + 1));
+    fireEvent.click(screen.getByTestId('go-guest'));
+    expect(await screen.findByTestId('active-route-label')).toHaveTextContent('GUEST');
+    expect(useAuthStore.getState().accessToken).toBe('cashier-tok');
+    setPending(911, 'Bàn 11', new Date().toISOString());
+    await act(async () => { completeGuestRead(grid); });
+    expect(enqueueSpy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('go-menu'));
+    expect(await screen.findByTestId('active-route-label')).toHaveTextContent('MENU');
+
+    const readBeforeLogout = getSpy.mock.calls.length;
+    let completeGridRead!: (value: PosTableGridResponse) => void;
+    getSpy.mockImplementationOnce(() => new Promise((resolve) => { completeGridRead = resolve; }));
+    await act(async () => { sendSignal(); });
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(readBeforeLogout + 1));
+    act(() => useAuthStore.getState().clearAuth());
+    expect(controller.postMessage).toHaveBeenCalledWith({ type: 'POS_ALERTS_UNREGISTER' });
+    setPending(910, 'Bàn 10', new Date().toISOString());
+    await act(async () => { completeGridRead(grid); });
+    await waitFor(() => expect(reply.postMessage).toHaveBeenLastCalledWith({ handledByAudio: false }));
+    expect(enqueueSpy).not.toHaveBeenCalled();
+    const afterLogout = getSpy.mock.calls.length;
+    await act(async () => { sendSignal(); });
+    expect(getSpy).toHaveBeenCalledTimes(afterLogout);
   });
 
   it('on wake-up after >=20s hidden: stays silent if all orders were handled, reads single order for 1 pending, reads ONE grouped announcement for >=2 pending (including overdue), and stays silent if hidden <20s', async () => {
@@ -329,7 +373,7 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
 
     render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/pos']}>
           <Routes>
             <Route element={<AppShell />}>
               <Route path="/pos" element={<div data-testid="mock-pos-view">POS</div>} />
@@ -348,7 +392,9 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
     currentGrid = { tables: [], takeaways: [] };
     setVisibility('visible');
     await waitFor(() => {
-      expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pos/tables');
+      expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pos/tables', {
+        headers: { 'x-pos-push-alert-state': '1' },
+      });
     });
     expect(enqueueSpy).not.toHaveBeenCalled();
 
@@ -472,7 +518,7 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
 
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/dashboard']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/dashboard']}>
           <Routes>
             <Route element={<AppShell />}>
               <Route path="/dashboard" element={<div data-testid="dash-body">Dashboard</div>} />
@@ -505,7 +551,7 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
 
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/invoices']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/invoices']}>
           <Routes>
             <Route element={<AppShell />}>
               <Route path="/invoices" element={<div data-testid="mock-inv">Invoices</div>} />

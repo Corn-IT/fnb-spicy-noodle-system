@@ -1,4 +1,4 @@
-import { Module, type INestApplication } from '@nestjs/common';
+import { Module, RequestMethod, type INestApplication, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/guards/rbac.guard';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { SecurityHeadersMiddleware } from '../../../common/security/security-headers.middleware';
 import { UserPermissionsSchema } from '@fnb/shared';
 import { IamController } from '../iam.controller';
 import { IamService } from '../iam.service';
@@ -124,7 +125,11 @@ describe('IAM and MDM HTTP integration', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    class IntegrationModule {}
+    class IntegrationModule implements NestModule {
+      configure(consumer: MiddlewareConsumer): void {
+        consumer.apply(SecurityHeadersMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });
+      }
+    }
     Module({
       controllers: [IamController, UsersController, ProfileController, MdmController],
       providers: [
@@ -161,6 +166,7 @@ describe('IAM and MDM HTTP integration', () => {
         headers: testCase.authorization ? { authorization: testCase.authorization } : {},
       });
       expect(response.status).toBe(401);
+      expect(response.headers.get('cache-control')).toBe('no-store');
       await expect(response.json()).resolves.toMatchObject({ code: testCase.code });
     }
   });
@@ -219,15 +225,17 @@ describe('IAM and MDM HTTP integration', () => {
       body: JSON.stringify({ username: 'cashier01', password: 'Password@123' }),
     });
     expect(loginResponse.status).toBe(200);
+    expect(loginResponse.headers.get('cache-control')).toBe('no-store');
     await expect(loginResponse.json()).resolves.toEqual({ accessToken: 'access', user: authUser });
     expect(loginResponse.headers.get('set-cookie')).toContain('refreshToken=refresh-cookie');
     expect(loginResponse.headers.get('set-cookie')?.toLowerCase()).toContain('httponly');
 
     const refreshResponse = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
       method: 'POST',
-      headers: { cookie: 'refreshToken=refresh-cookie' },
+      headers: { cookie: 'refreshToken=refresh-cookie', origin: baseUrl },
     });
     expect(refreshResponse.status).toBe(200);
+    expect(refreshResponse.headers.get('cache-control')).toBe('no-store');
     await expect(refreshResponse.json()).resolves.toEqual({ accessToken: 'access', user: authUser });
     expect(iamService.refreshAccessToken).toHaveBeenCalledWith('refresh-cookie');
 
@@ -240,6 +248,7 @@ describe('IAM and MDM HTTP integration', () => {
     const headers = { authorization: 'Bearer cashier', 'content-type': 'application/json' };
     const getResponse = await fetch(`${baseUrl}/api/v1/profile`, { headers });
     expect(getResponse.status).toBe(200);
+    expect(getResponse.headers.get('cache-control')).toBe('no-store');
     await expect(getResponse.json()).resolves.toEqual(profile);
 
     const updateResponse = await fetch(`${baseUrl}/api/v1/profile`, {
@@ -264,16 +273,16 @@ describe('IAM and MDM HTTP integration', () => {
       headers,
       body: JSON.stringify({
         currentPassword: 'current-pass',
-        newPassword: 'new-pass-123',
-        confirmPassword: 'new-pass-123',
+        newPassword: 'cobalt hills at midday',
+        confirmPassword: 'cobalt hills at midday',
       }),
     });
     expect(passwordResponse.status).toBe(200);
     await expect(passwordResponse.json()).resolves.toEqual({ message: 'Đổi mật khẩu thành công' });
     expect(iamService.changePassword).toHaveBeenCalledWith(4, {
       currentPassword: 'current-pass',
-      newPassword: 'new-pass-123',
-      confirmPassword: 'new-pass-123',
+      newPassword: 'cobalt hills at midday',
+      confirmPassword: 'cobalt hills at midday',
     });
   });
 
@@ -306,7 +315,7 @@ describe('IAM and MDM HTTP integration', () => {
     const createResponse = await fetch(`${baseUrl}/api/v1/users`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ employeeId: 14, username: 'newcashier', password: 'Password@123' }),
+      body: JSON.stringify({ employeeId: 14, username: 'newcashier', password: 'lantern maple studio' }),
     });
     expect(createResponse.status).toBe(201);
     await expect(createResponse.json()).resolves.toEqual(adminUser);

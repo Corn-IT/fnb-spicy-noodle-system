@@ -16,6 +16,7 @@ function createMockHttpContext(overrides: {
   method?: string;
   url?: string;
   headers?: Record<string, string>;
+  cookies?: Record<string, string>;
   body?: Record<string, unknown>;
   ip?: string;
 }): {
@@ -28,6 +29,7 @@ function createMockHttpContext(overrides: {
     originalUrl: overrides.url ?? '/api/v1/health',
     url: overrides.url ?? '/api/v1/health',
     headers: overrides.headers ?? {},
+    cookies: overrides.cookies ?? {},
     body: overrides.body ?? {},
     ip: overrides.ip ?? '203.0.113.10',
     socket: { remoteAddress: overrides.ip ?? '203.0.113.10' },
@@ -80,6 +82,24 @@ describe('Security Hardening Utilities & Guards', () => {
       expect(redacted).toBe('/api/v1/public/menu?table=1&token=[REDACTED]&qrToken=[REDACTED]');
       expect(redacted).not.toContain('514c58bf6700c34968bf7df8880488dd');
       expect(redacted).not.toContain('secret123');
+    });
+
+    it('redacts legacy guest-session query keys, including encoded names', () => {
+      expect(redactSensitiveUrl('/api/v1/public/menu?activeOrderId=2&guest%53essionToken=fixture'))
+        .toBe('/api/v1/public/menu?activeOrderId=2&guest%53essionToken=[REDACTED]');
+    });
+
+    it('redacts credential fields rejected for using bracketed query keys', () => {
+      expect(redactSensitiveUrl('/api/v1/public/menu?token%5B%5D=fixture&guestSessionToken[0]=fixture&lat=10'))
+        .toBe('/api/v1/public/menu?token%5B%5D=[REDACTED]&guestSessionToken[0]=[REDACTED]&lat=10');
+    });
+
+    it('redacts the guest QR route in both relative URLs and links embedded in log messages', () => {
+      const path = '/q/table-credential?guestSessionToken=guest-credential';
+      expect(redactSensitiveUrl(path)).toBe('/q/[REDACTED]?guestSessionToken=[REDACTED]');
+      expect(redactSensitiveUrl('Request: "https://fixture.test/QR/takeaway-credential" ended'))
+        .toBe('Request: "https://fixture.test/QR/[REDACTED]" ended');
+      expect(redactSensitiveUrl('/api/v1/public/orders/qr')).toBe('/api/v1/public/orders/qr');
     });
 
     it('recursively strips sensitive fields from audit metadata', () => {
@@ -160,23 +180,16 @@ describe('Security Hardening Utilities & Guards', () => {
       guard.setForceEnabled(true);
     });
 
-    it('extracts real client IP prioritizing CF-Connecting-IP and X-Forwarded-For', () => {
-      const reqWithCf = {
+    it('uses the Express client address for all rate limits independently of raw headers', () => {
+      const request = {
         headers: {
           'cf-connecting-ip': '198.51.100.77',
           'x-forwarded-for': '198.51.100.88, 10.0.0.1',
+          'x-real-ip': '198.51.100.99',
         },
-        ip: '127.0.0.1',
+        ip: '203.0.113.10',
       } as unknown as Request;
-      expect(extractClientIp(reqWithCf)).toBe('198.51.100.77');
-
-      const reqWithXff = {
-        headers: {
-          'x-forwarded-for': '198.51.100.88, 10.0.0.1',
-        },
-        ip: '127.0.0.1',
-      } as unknown as Request;
-      expect(extractClientIp(reqWithXff)).toBe('198.51.100.88');
+      expect(extractClientIp(request)).toBe('203.0.113.10');
     });
 
     it('blocks automated scraper/scanner User-Agents on /api/v1/public/* with 403 Forbidden', () => {
@@ -229,12 +242,12 @@ describe('Security Hardening Utilities & Guards', () => {
     });
 
     it('isolates /auth/refresh buckets per session cookie so multiple terminals on the same IP do not hit login lockout', () => {
-      for (let i = 0; i < 12; i += 1) {
+      for (let i = 0; i < 40; i += 1) {
         const { context } = createMockHttpContext({
           method: 'POST',
           url: '/api/v1/auth/refresh',
           ip: '203.0.113.70',
-          headers: { cookie: `refreshToken=session-alpha-${i % 2 === 0 ? 'token-a-12345678' : 'token-b-87654321'}` },
+          cookies: { refreshToken: i % 2 === 0 ? 'token-a-12345678' : 'token-b-87654321' },
         });
         expect(guard.canActivate(context)).toBe(true);
       }

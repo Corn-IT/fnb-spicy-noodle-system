@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import {
   Catch,
@@ -9,11 +10,14 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
-import type { ApiErrorResponse } from '@fnb/shared';
-import type { Request } from 'express';
+import { ErrorCodes, type ApiErrorResponse, type AuthPrincipal } from '@fnb/shared';
+import type { Request, Response } from 'express';
+import { AuditLogService } from '../audit/audit-log.service';
+import { getHttpSessionAuditEvent, recordSessionAudit, sessionAuditFailure } from '../audit/session-audit.util';
+import { getRequestContext, runWithRequestContext } from '../context/request-context';
 import type { RequestWithId } from '../middleware/request-id.middleware';
 import { TelegramAlertService } from '../monitoring/telegram-alert.service';
-import { extractClientIp } from '../security/client-info.util';
+import { extractClientIp, extractClientMeta } from '../security/client-info.util';
 import { redactSensitiveUrl } from '../security/redact.util';
 
 type ErrorPayload = {
@@ -24,6 +28,7 @@ type ErrorPayload = {
 
 type MonitoredRequestWithId = RequestWithId & {
   __routeHandler?: string;
+  user?: AuthPrincipal;
 };
 
 @Catch()
@@ -32,12 +37,13 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
   constructor(
     @Optional() @Inject(TelegramAlertService) private readonly telegramAlert?: TelegramAlertService,
+    @Optional() @Inject(AuditLogService) private readonly auditLog?: AuditLogService,
   ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const request = http.getRequest<MonitoredRequestWithId>();
-    const response = http.getResponse<{ status: (statusCode: number) => { json: (body: ApiErrorResponse) => void } }>();
+    const response = http.getResponse<Response>();
     const httpError = exception as { statusCode?: unknown; status?: unknown; type?: unknown } | undefined;
     const rawHttpStatus =
       typeof httpError?.statusCode === 'number'
@@ -69,7 +75,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           : typeof exceptionResponse === 'string'
             ? exceptionResponse
             : exceptionMessage;
-    const requestId = request.requestId;
+    const requestPath = request.originalUrl ?? request.url ?? '';
+    const sessionEvent = getHttpSessionAuditEvent(request.method, requestPath);
+    // A body parser may fail before the request ID middleware is reached.
+    const requestId = request.requestId || (sessionEvent ? randomUUID() : undefined);
+    if (requestId && !request.requestId) response.setHeader('X-Request-Id', requestId);
+    const code = payload?.code;
     const errorResponse: ApiErrorResponse = {
       statusCode,
       error: STATUS_CODES[statusCode] ?? 'Error',
@@ -79,9 +90,30 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       ...(requestId && /^[0-9a-f-]{36}$/i.test(requestId) ? { requestId } : {}),
     };
 
-    const stack = exception instanceof Error ? exception.stack : undefined;
-    const safePath = redactSensitiveUrl(request.url);
+    const stack = !sessionEvent && exception instanceof Error && exception.stack ? redactSensitiveUrl(exception.stack) : undefined;
+    const safePath = sessionEvent ? requestPath.split('?')[0] : redactSensitiveUrl(request.url);
     this.logger.error(`Request failed: requestId=${requestId ?? 'unknown'} path=${safePath} method=${request.method}`, stack);
+
+    // The IAM helpers record service outcomes. This covers denials before they run.
+    if (sessionEvent && this.auditLog && (
+      code === ErrorCodes.AUTH_ORIGIN_NOT_ALLOWED ||
+      code === ErrorCodes.AUTH_TOKEN_MISSING && sessionEvent === 'REFRESH' ||
+      code === ErrorCodes.VALIDATION_FAILED ||
+      !request.__routeHandler && (statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE) ||
+      !request.__routeHandler && statusCode === HttpStatus.TOO_MANY_REQUESTS ||
+      statusCode >= HttpStatus.INTERNAL_SERVER_ERROR && sessionEvent !== 'REFRESH' ||
+      !request.__routeHandler && sessionEvent === 'ADMIN_REVOKE' && (statusCode === 401 || statusCode === 403)
+    )) {
+      const failure = statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE
+        ? { outcome: 'DENIED' as const, reason: 'INVALID_REQUEST_BODY' }
+        : sessionAuditFailure(exception);
+      const record = () => recordSessionAudit(this.auditLog, sessionEvent, failure.outcome, failure.reason, {
+        actor: request.user ? { id: request.user.id, username: request.user.username } : undefined,
+      });
+      void (requestId && !getRequestContext()
+        ? runWithRequestContext({ ...extractClientMeta(request), requestId }, record)
+        : record());
+    }
 
     if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
       const errorSummary =
@@ -91,14 +123,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       this.telegramAlert?.reportServerError({
         statusCode,
         method: request.method ?? 'GET',
-        url: (request as { originalUrl?: string }).originalUrl ?? request.url ?? '',
+        url: safePath,
         handler: request.__routeHandler ?? 'ExceptionFilter',
-        errorSummary,
+        errorSummary: sessionEvent ? 'IAM request failed' : redactSensitiveUrl(errorSummary),
         clientIp: extractClientIp(request as Request),
         requestId,
       });
     }
 
+    response.setHeader('Cache-Control', 'no-store');
     response.status(statusCode).json(errorResponse);
   }
 }

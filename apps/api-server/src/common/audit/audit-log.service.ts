@@ -51,6 +51,7 @@ export class AuditLogService {
 
     if (typeof db.auditLog?.create !== 'function') return;
 
+    const reqCtx = getRequestContext();
     try {
       const actorInfo = await this.resolveActor(params.actor);
       const moduleLabel = AUDIT_MODULE_CONFIG[params.module]?.moduleLabel ?? params.module;
@@ -58,7 +59,6 @@ export class AuditLogService {
       const actionPhrase = (params.message?.trim() || `${params.action.trim()} ${params.detail.trim()}`.trim());
       const summary = `Nhân viên ${actorInfo.fullName} (${actorInfo.username}) đã thực hiện thao tác ${actionPhrase} tại ${moduleLabel}`;
 
-      const reqCtx = getRequestContext();
       const resolvedIp = (params.ipAddress ?? reqCtx?.ipAddress)?.slice(0, 64) ?? null;
       const resolvedDevice = (params.deviceLabel ?? reqCtx?.deviceLabel)?.slice(0, 128) ?? null;
 
@@ -72,19 +72,23 @@ export class AuditLogService {
           summary,
           ipAddress: resolvedIp,
           deviceLabel: resolvedDevice,
-          metadata: sanitizeAuditMetadata(params.metadata ?? {}) as Prisma.InputJsonValue,
+          metadata: sanitizeAuditMetadata({
+            ...params.metadata,
+            ...(reqCtx ? { requestId: reqCtx.requestId } : {}),
+          }) as Prisma.InputJsonValue,
         },
       });
-    } catch (error) {
-      this.logger.warn(`Failed to write audit log: ${error instanceof Error ? error.message : String(error)}`);
+    } catch {
+      this.logger.warn(`Audit write failed: module=${params.module} requestId=${reqCtx?.requestId ?? 'unknown'}`);
     }
   }
 
   async list(
     query: AuditLogFilterQuery,
-    options?: { includeClientInfo?: boolean },
+    options?: { includeClientInfo?: boolean; includeMetadata?: boolean },
   ) {
     const includeClientInfo = options?.includeClientInfo ?? false;
+    const includeMetadata = options?.includeMetadata ?? true;
     const where: Prisma.AuditLogWhereInput = {
       module: query.module,
     };
@@ -159,7 +163,7 @@ export class AuditLogService {
         summary: row.summary,
         ipAddress: includeClientInfo ? (row.ipAddress ?? null) : null,
         deviceLabel: includeClientInfo ? (row.deviceLabel ?? null) : null,
-        metadata: (row.metadata ?? {}) as Record<string, unknown>,
+        metadata: includeMetadata ? sanitizeAuditMetadata(row.metadata) : {},
         createdAt: row.createdAt.toISOString(),
       })),
       total,

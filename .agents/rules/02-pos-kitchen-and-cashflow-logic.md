@@ -51,10 +51,11 @@ description: Core business logic for POS order creation, takeaway numbering, del
 
 ## 3. Tách bạch Tạm tính (Xoay vòng VietQR) vs Thanh toán / Tách Thanh toán (Hard Invariant 4)
 
-### In tạm tính (`GET/POST /api/v1/pos/orders/:id/provisional-bill` & `POST /api/v1/pos/orders/:id/split-provisional-bill`):
+### Xem và in tạm tính (`GET/HEAD/POST /api/v1/pos/orders/:id/provisional-bill` & `POST /api/v1/pos/orders/:id/split-provisional-bill`)
 - **MUST** giữ `order.status = 'SERVING'` và bàn `'OCCUPIED'`.
 - `PaymentQrService.selectActivePaymentAccountForBill`: duyệt `payment_accounts` (`is_active = TRUE`, `priority ASC, id ASC`), tính doanh thu `PAID` theo Ngày/Tháng/Năm múi giờ `+07:00`, chọn mã đầu tiên thoả `used + billAmount <= limit`. Nếu tất cả vượt hạn mức → fallback về mã ưu tiên cao nhất kèm `qrOverLimit = true` + `AuditLog` (không chặn bán hàng). Không có mã nào bật → `409 PAYMENT_QR_NOT_CONFIGURED`.
-- Lưu `orders.payment_account_id` và sinh URL VietQR Napas247 chuẩn số tiền sau giảm giá.
+- GET và HEAD chỉ xem tạm tính. GET trả thông tin VietQR nếu đã có tài khoản được gắn. Chỉ POST phát phiếu và gắn `orders.payment_account_id` khi in toàn đơn lần đầu. In lại giữ tài khoản nhận hiện tại để đối soát khoản đã thu.
+- Tạm tính tách đơn lưu lựa chọn tại `split_payment_quotes` theo đơn, nhóm món và số lượng. Mã VietQR dùng phần chuyển khoản đã nhập, mặc định là toàn bộ tiền của nhóm món. In lại cùng lựa chọn giữ tài khoản nhận đã phát nếu thông tin ngân hàng và số tài khoản còn khớp.
 
 ### Thanh toán (`POST /api/v1/pos/orders/:id/checkout` & `POST /api/v1/pos/orders/:id/split-checkout`):
 - Dialog xác nhận 2 bước; bọc `$transaction` khoá `orders` → `dining_tables` → `discounts` (`ORDER BY id ASC FOR UPDATE`).
@@ -64,6 +65,7 @@ description: Core business logic for POS order creation, takeaway numbering, del
   - `SPLIT`: `cash_amount > 0`, `transfer_amount > 0`, `cash_amount + transfer_amount = total_amount`, gắn `payment_account_id` nếu chưa có.
 - `checkout` toàn đơn: chuyển `PAID`, `paid_at = NOW()`, giải phóng bàn (`AVAILABLE`, `active_order_id = NULL`), emit `order:status_updated` + `table:grid_sync`.
 - `split-checkout`: tách nhóm món đã chọn thành hoá đơn con `PAID`, giữ đơn gốc `SERVING` và tính lại tổng còn lại.
+- Nếu có phiếu tạm tính cho lựa chọn, `split-checkout` kiểm phiếu còn hiệu lực và đối chiếu giá, số lượng, phần chuyển khoản và tài khoản nhận trong cùng transaction với thanh toán. Một phiếu chỉ dùng một lần. Khi các thông tin thay đổi, đối chiếu khoản đã thu trước khi in lại.
 
 ---
 
@@ -76,6 +78,8 @@ description: Core business logic for POS order creation, takeaway numbering, del
 - **`MERGE`:** Bàn đích phải `OCCUPIED` (nếu không → `409 POS_TABLE_NOT_OCCUPIED`). Hỗ trợ cả `DINE_IN → DINE_IN` và `TAKEAWAY → DINE_IN`; món chuyển từ TAKEAWAY đặt `is_takeaway = FALSE`. Giữ nguyên `kitchen_status` của mọi món; gỡ giảm giá đơn nguồn, tính lại tổng đơn đích; đơn nguồn chuyển `MERGED`.
 - **`SWAP`:** Chỉ cho 2 đơn `DINE_IN` đang mở (cấm `SWAP` với `TAKEAWAY` → `409 POS_TAKEAWAY_CANNOT_MERGE`).
 - **`TO_TAKEAWAY`:** Chuyển đơn `DINE_IN` sang `TAKEAWAY` (giải phóng bàn về `AVAILABLE`, cấp `takeaway_number` mới trong ngày, reset `is_takeaway = FALSE`).
+- Phiên QR sau chuyển đổi dùng ID bàn và phiên bản mã QR ghi cùng transaction. Tên bàn trong lịch sử chỉ để hiển thị. Quyền chuyển tiếp hết khi đơn đích đóng hoặc phiên bản mã nguồn thay đổi. Lịch sử cũ thiếu liên kết theo ID chỉ dùng để đối chiếu nghiệp vụ.
+- Mã QR mới cho bàn và Mang về dùng 32 byte ngẫu nhiên từ CSPRNG, lưu dạng 64 ký tự hex. Nhãn bàn chỉ để hiển thị. Khi thay mã đã in, yêu cầu người quản lý xác nhận, thu hồi kết nối dùng mã cũ sau commit và giữ các đơn đang mở.
 - Nếu có món đã `PRINTED` → `requireKitchenNoticePrint = true` + `kitchenTransferSlip`. Món TAKEAWAY đã chuyển bàn bỏ nhãn `[MANG VỀ]`; lượt tách bếp sau đó vẫn in ghi chú tuyến chuyển từ `table_transfer_logs`. Emit `order:session_redirected` + `qr:order_notice` tới khách và `table:grid_sync` tới POS.
 
 ---
@@ -99,6 +103,7 @@ status                  = MATCHED (=0) | SURPLUS (>0) | SHORTAGE (<0)
 - **FORBIDDEN** cộng `TRANSFER`, `SPLIT.transfer_amount`, `VOIDED`, hoặc trừ phiếu nhập `EXTERNAL` / `is_deleted = TRUE`.
 - **Blind Mode (`GET /api/v1/cashflow/preview`):** Với mọi user không phải `isSuperAdmin`, trả `blindMode = true` và ẩn các trường tổng tiền lý thuyết (`null`) để thu ngân đếm thực tế khách quan qua bảng 9 mệnh giá (`500k`..`1k`).
 - Khi `discrepancy_amount !== 0`: bắt buộc có `note` giải trình (`chk_settlement_note_required`).
+- Mỗi két chỉ chốt một lần cho cùng cặp thời điểm bắt đầu và kết thúc do server xác định. Trong transaction, khoá khoảng giờ trước khi đối chiếu các bản ghi cũ, rồi trả `409 CASHFLOW_ALREADY_SETTLED` nếu đã chốt. Các khoảng giờ khác nhau vẫn được chốt riêng.
 - **Bù chênh lệch (`POST /api/v1/cashflow/settlements/:id/compensate`):** Yêu cầu quyền `cashflow:compensate` + ghi chú tối thiểu 3 ký tự, ghi `AuditLog`.
 - **Ngân sách đầu ca (`PUT /api/v1/cashflow/default-budget`):** Yêu cầu quyền `cashflow:config`.
 
@@ -121,7 +126,7 @@ status                  = MATCHED (=0) | SURPLUS (>0) | SHORTAGE (<0)
 | `order:session_redirected` | Server → Khách | `order_session_{id}` | Thu ngân `MOVE`/`MERGE`/`SWAP`/`TO_TAKEAWAY` |
 | `order:status_updated` | Server → Khách | `order_session_{id}` | Duyệt đơn, tách bếp (`SERVING`), thanh toán (`PAID`), huỷ (`VOIDED`) |
 | `qr:order_notice` | Server → Khách | `table_session_{id}`, `order_session_{id}` | Thông báo tức thời POS → khách (sửa/huỷ món, giảm giá, tạm tính...) |
-| `table:qr_rotated` | Server → Khách | `table_session_{id}`, `order_session_{id}` | Thu ngân xoay mã QR bàn → khoá phiên QR cũ |
+| `table:qr_rotated` | Server → Khách | Kết nối xác thực bằng mã QR cũ của bàn | Sau khi đổi mã, server thông báo rồi ngắt các kết nối dùng mã đã hết hiệu lực |
 | `table:grid_sync` | Server → POS | `pos_cashier_room` | Đồng bộ sơ đồ bàn & danh sách đơn realtime |
 | `pos:drafts_updated` | Server → POS staff | `pos_cashier_room` | Lưu, xoá hoặc gửi giỏ tạm; chỉ invalidates danh sách draft của POS, không phát vào room khách QR |
 | `menu:updated` | Server → Broadcast | Toàn namespace `/pos` | Cập nhật món/giá/tạm hết/trạm/danh mục |

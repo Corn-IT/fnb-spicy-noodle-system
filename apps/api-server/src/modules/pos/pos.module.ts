@@ -7,6 +7,7 @@ import { configuredJwtModule } from '../../common/utils/jwt-module-options';
 import { PaymentQrModule } from '../payment-qr/payment-qr.module';
 // Cross-module: DiscountsModule needed for validating and listing dynamic discounts at POS
 import { DiscountsModule } from '../discounts/discounts.module';
+import { CashDrawerService } from './cash-drawer.service';
 import { InvoicesController } from './invoices.controller';
 import { InvoicesService } from './invoices.service';
 import { PosController } from './pos.controller';
@@ -21,7 +22,7 @@ import { WebPushService } from './web-push.service';
 @Module({
   imports: [configuredJwtModule(), PaymentQrModule, DiscountsModule],
   controllers: [PosController, PosPushController, InvoicesController],
-  providers: [PosService, KitchenSplitService, TableTransferService, InvoicesService, QrAutoCancelService, QrSecurityService, ThermalLanPrintService, WebPushService, JwtAuthGuard, RbacGuard],
+  providers: [PosService, KitchenSplitService, TableTransferService, InvoicesService, QrAutoCancelService, QrSecurityService, ThermalLanPrintService, CashDrawerService, WebPushService, JwtAuthGuard, RbacGuard],
   exports: [PosService, InvoicesService, QrSecurityService, QrAutoCancelService, ThermalLanPrintService, WebPushService],
 })
 export class PosModule {}

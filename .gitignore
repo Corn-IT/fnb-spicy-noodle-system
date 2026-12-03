@@ -21,6 +21,7 @@ apps/api-server/prisma/*.db
 # Logs
 logs
 *.log
+/certs/
 *.lcov
 *.tsbuildinfo
 npm-debug.log*

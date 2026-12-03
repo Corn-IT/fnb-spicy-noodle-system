@@ -12,6 +12,7 @@ import { GlobalExceptionFilter } from '../filters/global-exception.filter';
 import { HealthController } from '../../health/health.controller';
 import { LoggingInterceptor } from '../interceptors/logging.interceptor';
 import { RequestIdMiddleware } from '../middleware/request-id.middleware';
+import { requirePostgresTls } from '../prisma/postgres-tls';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZodValidationPipe } from '../pipes/zod-validation.pipe';
 import { normalizeVietnameseString, toTitleCase } from '../utils/normalized-string.util';
@@ -67,8 +68,32 @@ describe('core infrastructure', () => {
       expect(config.jwtRefreshExpiresIn).toBe('7d');
     });
 
+    it('trusts only a single explicitly configured proxy address', () => {
+      expect(parseEnvConfig(validEnvironment).trustedProxyIp).toBeUndefined();
+      expect(parseEnvConfig({ ...validEnvironment, FNB_TRUSTED_PROXY_IP: '172.31.247.2' }).trustedProxyIp).toBe('172.31.247.2');
+      expect(() => parseEnvConfig({ ...validEnvironment, FNB_TRUSTED_PROXY_IP: '172.31.247.0/29' })).toThrow();
+      expect(() => parseEnvConfig({ ...validEnvironment, FNB_TRUSTED_PROXY_IP: '172.31.247.2,172.31.247.3' })).toThrow();
+    });
+
     it('should reject an invalid database URL and weak JWT secret', () => {
       expect(() => parseEnvConfig({ ...validEnvironment, DATABASE_URL: 'not-a-url', JWT_SECRET: 'short' })).toThrow();
+    });
+
+    it('validates the deployment issuer and the optional independent QR session root', () => {
+      expect(parseEnvConfig(validEnvironment).tokenIssuer).toBe('http://localhost:5173');
+      const environment = { ...validEnvironment, FNB_TOKEN_ISSUER: 'https://qa.example.test' };
+      expect(parseEnvConfig(environment).tokenIssuer).toBe('https://qa.example.test');
+      expect(() => parseEnvConfig({ ...environment, FNB_TOKEN_ISSUER: 'file:///tmp/issuer' })).toThrow();
+      expect(() => parseEnvConfig({ ...environment, FNB_QR_SESSION_SECRET: validEnvironment.JWT_SECRET })).toThrow();
+      expect(() => parseEnvConfig({ ...environment, FNB_QR_SESSION_SECRET: 'short' })).toThrow();
+      expect(parseEnvConfig({ ...environment, FNB_QR_SESSION_SECRET: 'q'.repeat(64) }).qrSessionSecret).toBeDefined();
+    });
+
+    it('requires a correctly sized MFA encryption key in production', () => {
+      const production = { ...validEnvironment, NODE_ENV: 'production' };
+      expect(() => parseEnvConfig(production)).toThrow('FNB_MFA_ENCRYPTION_KEY');
+      expect(() => parseEnvConfig({ ...production, FNB_MFA_ENCRYPTION_KEY: 'invalid' })).toThrow('FNB_MFA_ENCRYPTION_KEY');
+      expect(parseEnvConfig({ ...production, FNB_MFA_ENCRYPTION_KEY: '12'.repeat(32) }).nodeEnv).toBe('production');
     });
   });
 
@@ -100,14 +125,15 @@ describe('core infrastructure', () => {
     const createHost = (requestId?: string) => {
       const json = vi.fn();
       const status = vi.fn(() => ({ json }));
+      const setHeader = vi.fn();
       const host = {
         switchToHttp: () => ({
           getRequest: () => ({ requestId, url: '/api/v1/example', method: 'GET' }),
-          getResponse: () => ({ status }),
+          getResponse: () => ({ status, setHeader }),
         }),
       } as unknown as ArgumentsHost;
 
-      return { host, json, status };
+      return { host, json, status, setHeader };
     };
 
     it('should map Nest HTTP exceptions to the shared error response shape', () => {
@@ -156,7 +182,7 @@ describe('core infrastructure', () => {
     it('should preserve Express body-parser 413 status codes instead of converting them to 500', () => {
       const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       const filter = new GlobalExceptionFilter();
-      const { host, json, status } = createHost(randomUUID());
+      const { host, json, status, setHeader } = createHost(randomUUID());
 
       try {
         const bodyParserTooLargeError = Object.assign(new Error('request entity too large'), {
@@ -166,6 +192,7 @@ describe('core infrastructure', () => {
         });
         filter.catch(bodyParserTooLargeError, host);
 
+        expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
         expect(status).toHaveBeenCalledWith(413);
         expect(json).toHaveBeenCalledWith(expect.objectContaining({
           statusCode: 413,
@@ -194,6 +221,22 @@ describe('core infrastructure', () => {
   });
 
   describe('PrismaService', () => {
+    it('accepts a production DSN with forced certificate validation', () => {
+      const dsn = 'postgresql://postgres/fnb_pos?sslmode=require&sslaccept=strict';
+      expect(requirePostgresTls(dsn)).toBe(dsn);
+    });
+
+    it.each([
+      '',
+      '?sslmode=prefer&sslaccept=strict',
+      '?sslmode=require&sslaccept=accept_invalid_certs',
+      '?sslmode=require&sslaccept=strict&sslmode=disable',
+      '?sslmode=require&sslaccept=strict&sslaccept=accept_invalid_certs',
+    ])('rejects production DSNs without a single strict TLS policy (%s)', (query) => {
+      expect(() => requirePostgresTls(`postgresql://postgres/fnb_pos${query}`))
+        .toThrow('requires sslmode=require and sslaccept=strict');
+    });
+
     it('should connect and disconnect with the Nest module lifecycle', async () => {
       const prisma = new PrismaService();
       const connect = vi.spyOn(prisma, '$connect').mockResolvedValue(undefined);

@@ -1,11 +1,12 @@
 import {
   ConflictException,
   ForbiddenException,
+  type HttpException,
+  HttpStatus,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import {
   ErrorCodes,
   UserListQuerySchema,
@@ -21,16 +22,69 @@ import {
   type UserListQuery,
   type UserListResponse,
 } from '@fnb/shared';
+import { sessionAuditFailure } from '../../../common/audit/session-audit.util';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { assertActiveSessionMatches, buildRevokedSessionException } from '../../../common/security/session-validation.util';
+import { hashNewPassword } from '../../../common/security/staff-password-policy';
 import { compareUsersForDisplay } from '../../../common/utils/display-order.util';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../../common/utils/search-normalize.util';
+import { requiresMfa } from '../../../config/env.config';
+import { verifyMfaForSession } from './iam-mfa-session.helper';
 import {
+  findUserWithEmployee,
   isUniqueConstraintError,
   toUserAdmin,
   usernameTaken,
   type IamRuntimeDeps,
-  type UserWithEmployee,
 } from './iam-shared.helper';
+
+async function confirmAdminMfa(
+  deps: IamRuntimeDeps,
+  tx: Prisma.TransactionClient,
+  actor: AuthPrincipal | undefined,
+  totpCode: string | undefined,
+) {
+  if (!actor?.sessionId) throw buildRevokedSessionException();
+  const user = await findUserWithEmployee(tx, actor.id);
+  if (!user?.isActive || user.employee.isDeleted) throw buildRevokedSessionException(user?.lastRevokedNotice);
+  assertActiveSessionMatches(user, actor.sessionId);
+  if (!user.isSuperAdmin) {
+    throw new ForbiddenException({
+      code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
+      message: 'Chỉ Super Admin mới được thực hiện thao tác này',
+    });
+  }
+
+  const result = await verifyMfaForSession(tx, user, { totpCode }, deps.config.get('mfaEncryptionKey'), new Date());
+  if ('exception' in result) {
+    return result.exception.getStatus() === HttpStatus.UNAUTHORIZED
+      ? new ForbiddenException(result.exception.getResponse())
+      : result.exception;
+  }
+  await tx.user.update({ where: { id: user.id }, data: {
+    mfaLastUsedStep: result.step,
+    mfaFailedAttempts: 0,
+    mfaAttemptWindowAt: null,
+  } });
+  return null;
+}
+
+async function rejectAdminMfa(
+  deps: IamRuntimeDeps,
+  actor: AuthPrincipal | undefined,
+  targetUserId: number,
+  action: 'CHANGE_IDENTITY' | 'RESET_PASSWORD',
+  exception: HttpException,
+): Promise<never> {
+  await deps.auditLogService?.record({
+    module: 'RBAC',
+    action: 'Xác thực lại thất bại',
+    detail: 'Từ chối thay đổi tài khoản',
+    actor: actor?.id,
+    metadata: { targetUserId, action, reason: sessionAuditFailure(exception).reason },
+  });
+  throw exception;
+}
 
 export async function listUsersHelper(deps: IamRuntimeDeps, input: UserListQuery): Promise<UserListResponse> {
   const parsed = UserListQuerySchema.safeParse(input);
@@ -89,7 +143,7 @@ export async function createUserHelper(
 ): Promise<UserAdminRecord> {
   const employee = await deps.prisma.employee.findUnique({
     where: { id: input.employeeId },
-    select: { id: true, isDeleted: true, user: { select: { id: true } } },
+    select: { id: true, isDeleted: true, fullName: true, user: { select: { id: true } } },
   });
   if (!employee || employee.isDeleted) {
     throw new NotFoundException({ code: ErrorCodes.HR_EMPLOYEE_DELETED, message: 'Không tìm thấy nhân viên đang hoạt động' });
@@ -101,7 +155,7 @@ export async function createUserHelper(
     throw usernameTaken();
   }
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  const passwordHash = await hashNewPassword(deps.prisma, input.password, 'password', [input.username, employee.fullName]);
   const normalizedRoleLabel = input.roleLabel?.trim() || null;
   try {
     const user = await deps.prisma.user.create({
@@ -141,7 +195,12 @@ export async function updateUserAccountHelper(
   input: UpdateUserAccountInput,
   actor?: AuthPrincipal,
 ): Promise<UserAdminRecord> {
+  const confirmIdentityChange = requiresMfa() && (input.username !== undefined || input.employeeId !== undefined);
   const runTx = async (tx: Prisma.TransactionClient | PrismaService) => {
+    if (confirmIdentityChange) {
+      if (!actor?.sessionId) throw buildRevokedSessionException();
+      await tx.$queryRaw`SELECT id FROM users WHERE id IN (${actor.id}, ${id}) ORDER BY id FOR UPDATE`;
+    }
     const existing = await tx.user.findUnique({
       where: { id },
       include: { employee: { include: { position: true, specialty: true } } },
@@ -195,6 +254,11 @@ export async function updateUserAccountHelper(
       (data.employeeId !== undefined && data.employeeId !== existing.employeeId) ||
       (data.username !== undefined && data.username !== existing.username);
 
+    if (confirmIdentityChange && identityChanged) {
+      const exception = await confirmAdminMfa(deps, tx, actor, input.totpCode);
+      if (exception) return { exception };
+    }
+
     let revokedNotice: RevokedSessionNotice | null = null;
     if (input.isActive !== undefined) {
       data.isActive = input.isActive;
@@ -223,14 +287,10 @@ export async function updateUserAccountHelper(
       include: { employee: { include: { position: true, specialty: true } } },
     });
 
-    return { existing, updated, revokedNotice };
+    return { existing, updated, revokedNotice, reauthenticated: confirmIdentityChange && identityChanged };
   };
 
-  let result: {
-    existing: UserWithEmployee;
-    updated: UserWithEmployee;
-    revokedNotice: RevokedSessionNotice | null;
-  };
+  let result: Awaited<ReturnType<typeof runTx>>;
   try {
     result =
       typeof deps.prisma.$transaction === 'function'
@@ -248,7 +308,8 @@ export async function updateUserAccountHelper(
     throw error;
   }
 
-  const { existing, updated, revokedNotice } = result;
+  if (result.exception) return rejectAdminMfa(deps, actor, id, 'CHANGE_IDENTITY', result.exception);
+  const { existing, updated, revokedNotice, reauthenticated } = result;
   if (revokedNotice && existing.activeSessionId) {
     deps.posSocketGateway?.emitSessionRevoked(existing.activeSessionId, revokedNotice);
     await deps.prisma.pushSubscription
@@ -316,6 +377,7 @@ export async function updateUserAccountHelper(
       metadata: {
         targetUserId: id,
         targetUsername: updated.username,
+        ...(reauthenticated ? { reauthenticated: true } : {}),
         isActive: updated.isActive,
         ...(revokedNotice && existing.activeSessionId
           ? {
@@ -388,15 +450,12 @@ export async function updateUserPermissionsHelper(
       .catch(() => undefined);
   } else if (parsedPermissions && user.isActive && existing.activeSessionId) {
     const nextPerms = UserPermissionsSchema.parse(user.permissions);
+    deps.posSocketGateway?.emitPermissionsUpdated(user.id, nextPerms);
     if (!user.isSuperAdmin && !nextPerms.pos?.view) {
       await deps.prisma.pushSubscription
         ?.deleteMany?.({ where: { userId: user.id } })
         .catch(() => undefined);
     }
-    deps.posSocketGateway?.emitPermissionsUpdated(
-      user.id,
-      nextPerms,
-    );
   }
   if (actor) {
     const moduleLabels: Record<string, string> = {
@@ -502,39 +561,49 @@ export async function resetUserPasswordHelper(
   input: ResetUserPasswordInput,
   actor?: AuthPrincipal,
 ): Promise<{ message: string }> {
-  const existing = await deps.prisma.user.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      isSuperAdmin: true,
-      username: true,
-      activeSessionId: true,
-      activeSessionIp: true,
-      activeSessionDevice: true,
-      employee: { select: { fullName: true } },
-    },
-  });
-  if (!existing) throw new NotFoundException('Không tìm thấy tài khoản');
-  if (existing.isSuperAdmin && actor && existing.id !== actor.id) {
-    throw new ForbiddenException({
-      code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
-      message: 'Không thể đặt lại mật khẩu cho tài khoản Super Admin khác',
+  const reauthenticate = requiresMfa();
+  const runTx = async (tx: Prisma.TransactionClient) => {
+    if (reauthenticate) {
+      if (!actor?.sessionId) throw buildRevokedSessionException();
+      await tx.$queryRaw`SELECT id FROM users WHERE id IN (${actor.id}, ${id}) ORDER BY id FOR UPDATE`;
+    }
+    const existing = await tx.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        isSuperAdmin: true,
+        username: true,
+        activeSessionId: true,
+        activeSessionIp: true,
+        activeSessionDevice: true,
+        employee: { select: { fullName: true } },
+      },
     });
-  }
-
-  const passwordHash = await bcrypt.hash(input.newPassword, 10);
-  const notice: RevokedSessionNotice = {
-    reason: 'PASSWORD_CHANGED',
-    at: new Date().toISOString(),
-  };
-  await deps.prisma.user.update({
-    where: { id },
-    data: {
+    if (!existing) throw new NotFoundException('Không tìm thấy tài khoản');
+    if (existing.isSuperAdmin && actor && existing.id !== actor.id) {
+      throw new ForbiddenException({
+        code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
+        message: 'Không thể đặt lại mật khẩu cho tài khoản Super Admin khác',
+      });
+    }
+    if (reauthenticate) {
+      const exception = await confirmAdminMfa(deps, tx, actor, input.totpCode);
+      if (exception) return { exception };
+    }
+    const passwordHash = await hashNewPassword(tx, input.newPassword, 'newPassword', [existing.username, existing.employee.fullName]);
+    const notice: RevokedSessionNotice = { reason: 'PASSWORD_CHANGED', at: new Date().toISOString() };
+    await tx.user.update({ where: { id }, data: {
       passwordHash,
       activeSessionId: null,
       lastRevokedNotice: notice as Prisma.InputJsonValue,
-    },
-  });
+    } });
+    return { existing, notice };
+  };
+  const result = typeof deps.prisma.$transaction === 'function'
+    ? await deps.prisma.$transaction(runTx)
+    : await runTx(deps.prisma);
+  if (result.exception) return rejectAdminMfa(deps, actor, id, 'RESET_PASSWORD', result.exception);
+  const { existing, notice } = result;
   await deps.prisma.pushSubscription
     ?.deleteMany?.({ where: { userId: id } })
     .catch(() => undefined);
@@ -551,6 +620,7 @@ export async function resetUserPasswordHelper(
       metadata: {
         targetUserId: id,
         targetUsername: existing.username,
+        ...(reauthenticate ? { reauthenticated: true } : {}),
         ...(existing.activeSessionId
           ? {
               revokedIp: existing.activeSessionIp ?? null,

@@ -11,5 +11,5 @@ export {
   useSetEmployeeActiveMutation,
   useMdmLookupForEmployeesQuery,
   type EmployeeRecord,
-  type EmployeeListResponse,
 } from './api/employees.api';
+export type { EmployeeListResponse } from '@fnb/shared';

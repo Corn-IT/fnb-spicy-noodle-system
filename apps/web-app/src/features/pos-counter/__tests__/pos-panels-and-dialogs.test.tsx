@@ -27,11 +27,6 @@ import { PosMenuPanel } from '../components/pos-menu-panel';
 import { QrSecurityConfigDialog } from '../components/qr-security-config-dialog';
 import { TableManageDialog } from '../components/table-manage-dialog';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const sampleProducts: Product[] = [
   {
     id: 11,
@@ -129,7 +124,7 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryProvider client={client}>
-        <MemoryRouter initialEntries={['/pos']} future={routerFutureFlags}>
+        <MemoryRouter initialEntries={['/pos']}>
           <Routes>
             <Route
               path="/pos"
@@ -341,7 +336,7 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
       <QueryProvider client={client}>
         <SocketProvider>
           <ThermalPrintProvider>
-            <MemoryRouter initialEntries={['/pos?orderId=42']} future={routerFutureFlags}>
+            <MemoryRouter initialEntries={['/pos?orderId=42']}>
               <PosUnifiedPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -511,7 +506,7 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
     render(
       <QueryProvider client={client}>
         <ThermalPrintProvider>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <TableManageDialog
               open={true}
               onOpenChange={() => {}}
@@ -573,9 +568,11 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
     await user.click(screen.getByTestId('confirm-delete-table-btn'));
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('/api/v1/pos/tables/1'));
 
-    // Shorten legacy QR tokens + rotate takeaway QR
+    // Confirm replacement of legacy codes and rotation of the takeaway code
     await user.click(screen.getByTestId('shorten-legacy-qr-btn'));
-    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/tables/shorten-qr', {}));
+    expect(postSpy).not.toHaveBeenCalledWith('/api/v1/pos/tables/shorten-qr', expect.anything());
+    await user.click(await screen.findByTestId('confirm-rotate-table-qr-btn'));
+    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/tables/shorten-qr', { replacePrintedCodes: true }));
 
     await user.click(screen.getByTestId('rotate-takeaway-qr-btn'));
     await screen.findByTestId('table-rotate-qr-confirm-dialog');

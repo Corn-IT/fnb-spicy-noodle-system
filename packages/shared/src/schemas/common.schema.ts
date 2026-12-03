@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 export const IdSchema = z.number().int().positive();
 
-export const SHORT_QR_TOKEN_SUFFIX_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
 export const SHORT_QR_TOKEN_REGEX = /^[a-z0-9]{1,24}-[23456789abcdefghjkmnpqrstuvwxyz]{4,8}$/i;
+const HEX_QR_TOKEN_REGEX = /^[a-f0-9]{64}$/;
 
 export const QrTokenSchema = z.string().trim().pipe(
   z.union([
@@ -13,17 +13,6 @@ export const QrTokenSchema = z.string().trim().pipe(
   ]),
 );
 
-export function buildTableQrSlugPrefix(label: string, fallback = 'ban'): string {
-  const normalized = label
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '')
-    .slice(0, 16);
-  return normalized || fallback;
-}
-
 export function normalizeQrToken(rawToken: string): string {
   const trimmed = rawToken.trim();
   if (/^[a-z0-9-]+$/i.test(trimmed)) {
@@ -32,13 +21,14 @@ export function normalizeQrToken(rawToken: string): string {
   return trimmed;
 }
 
-export function isLegacyLongQrToken(token: string | undefined | null): boolean {
-  return Boolean(token && token.trim().length >= 24);
+export function requiresQrTokenUpgrade(token: string | undefined | null): boolean {
+  return Boolean(token && !HEX_QR_TOKEN_REGEX.test(normalizeQrToken(token)));
 }
 
 export function maskQrTokenForAudit(token: string | undefined | null): string {
   if (!token) return '***';
   const normalized = normalizeQrToken(token);
+  if (HEX_QR_TOKEN_REGEX.test(normalized)) return '***';
   if (SHORT_QR_TOKEN_REGEX.test(normalized)) {
     const dashIdx = normalized.indexOf('-');
     return `${normalized.slice(0, dashIdx)}-****`;

@@ -1,0 +1,11 @@
+FROM alpine:3.24
+RUN apk add --no-cache python3 postgresql-client ca-certificates tzdata
+WORKDIR /opt/fnb-pos
+COPY scripts/monitoring/lona_bot/ scripts/monitoring/lona_bot/
+COPY scripts/monitoring/telegram-biz-bot.py scripts/monitoring/daily-biz-report.py scripts/monitoring/biz-alert-probe.py scripts/monitoring/
+COPY packages/shared/src/ai/semantic-intents.json packages/shared/src/ai/semantic-intents.json
+COPY AGENTS.md .
+COPY docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md docs/
+COPY docs/bmad/02-RBAC-And-MDM-Matrix.md docs/bmad/03-Edge-Cases-And-Invariants.md docs/bmad/
+USER 1000:1000
+ENTRYPOINT ["/usr/bin/python3"]

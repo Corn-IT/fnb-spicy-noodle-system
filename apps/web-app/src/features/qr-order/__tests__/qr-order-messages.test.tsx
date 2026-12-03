@@ -75,7 +75,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-5-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -105,7 +104,7 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
       <QueryClientProvider client={client}>
         <StoreSettingsContext.Provider value={{ settings: current }}>
           <ThemeProvider>
-            <MemoryRouter initialEntries={['/qr/table-5-token']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter initialEntries={['/qr/table-5-token']}>
               <Routes><Route path="/qr/:token" element={<QrOrderPage />} /></Routes>
             </MemoryRouter>
           </ThemeProvider>
@@ -186,7 +185,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-5-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -234,7 +232,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-6-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -332,7 +329,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-9-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -453,7 +449,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={[`/qr/${'a'.repeat(64)}`]}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -515,11 +510,12 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
     vi.spyOn(socketClient, 'disconnectPosSocket').mockImplementation(() => undefined);
 
     const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (_url, opts) => {
-      const params = (opts as { params?: { activeOrderId?: number; guestSessionToken?: string } })?.params;
+      const config = opts as { params?: { activeOrderId?: number }; headers?: Record<string, string> };
+      const params = config?.params;
       if (
         serverOrderStage !== 'PAID' &&
         params?.activeOrderId === 801 &&
-        params?.guestSessionToken === guestSessionToken
+        config?.headers?.['x-qr-guest-session'] === guestSessionToken
       ) {
         const isPending = serverOrderStage === 'PENDING';
         const isKitchenPrinted = serverOrderStage === 'KITCHEN_PRINTED';
@@ -627,7 +623,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={[`/qr/${takeawayToken}`]}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -651,11 +646,12 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
       target: { value: 'Ít cay, để riêng nước dùng' },
     });
 
-    // Draft cart is persisted in localStorage before submit
+    // Persist cart items, keeping the note on the current page only.
     await waitFor(() => {
       const draftRaw = localStorage.getItem(`fnb_qr_draft_cart_${takeawayToken}`);
       expect(draftRaw).toBeTruthy();
-      expect(draftRaw).toContain('Ít cay, để riêng nước dùng');
+      expect(draftRaw).not.toContain('Ít cay, để riêng nước dùng');
+      expect(JSON.parse(draftRaw ?? '{}').items).toHaveLength(1);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận gửi đơn đặt món/i }));
@@ -738,7 +734,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={[`/qr/${takeawayToken}`]}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -854,7 +849,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-1-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -942,7 +936,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-1-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -1047,7 +1040,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/table-2-token']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -1188,7 +1180,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/ban01-tok']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -1232,7 +1223,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/ban02-tok']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -1308,7 +1298,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/ban01-tok']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />
@@ -1412,7 +1401,6 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         >
           <MemoryRouter
             initialEntries={['/qr/ban01-tok']}
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
             <Routes>
               <Route path="/qr/:token" element={<QrOrderPage />} />

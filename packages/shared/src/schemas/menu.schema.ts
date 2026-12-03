@@ -200,9 +200,14 @@ export const PublicMenuResponseSchema = z.object({
 }).strict();
 export type PublicMenuResponse = z.infer<typeof PublicMenuResponseSchema>;
 
+const DecimalQueryStringSchema = z.string().trim().regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i)
+  .transform(Number);
+
 export const PublicMenuQuerySchema = z.object({
-  token: QrTokenSchema,
-  activeOrderId: z.coerce.number().int().positive().optional(),
+  token: z.string().trim().optional(),
+  lat: DecimalQueryStringSchema.pipe(z.number().min(-90).max(90)).optional(),
+  lng: DecimalQueryStringSchema.pipe(z.number().min(-180).max(180)).optional(),
+  activeOrderId: z.string().trim().regex(/^\d+$/).transform(Number).pipe(IdSchema.max(2_147_483_647)).optional(),
   guestSessionToken: z.string().trim().min(16).max(256).optional(),
 }).strict();
 export type PublicMenuQuery = z.infer<typeof PublicMenuQuerySchema>;

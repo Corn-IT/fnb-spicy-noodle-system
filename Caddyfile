@@ -1,3 +1,30 @@
+{
+    servers {
+        trusted_proxies static {$FNB_CADDY_TRUSTED_EDGE_CIDRS:}
+        trusted_proxies_strict
+        client_ip_headers CF-Connecting-IP
+    }
+
+    log default {
+        format filter {
+            wrap json
+            request>uri delete
+            request>headers delete
+        }
+    }
+}
+
+http://{$DOMAIN:localhost} {
+    @https_only path /api /api/* /socket.io /socket.io/* /internal /internal/*
+    handle @https_only {
+        header Cache-Control "no-store"
+        respond 404
+    }
+    handle {
+        redir https://{$DOMAIN:localhost}{uri} 308
+    }
+}
+
 {$DOMAIN:localhost} {
     encode gzip zstd
 
@@ -15,12 +42,26 @@
         X-Robots-Tag "noindex, nofollow, noarchive"
     }
 
-    handle /api/* {
-        reverse_proxy api-server:3000
+    @api path /api /api/* /socket.io /socket.io/*
+    handle @api {
+        reverse_proxy https://api-server:3000 {
+            transport http {
+                tls_trust_pool file /etc/fnb-tls/ca.crt
+            }
+            header_up X-Forwarded-For {client_ip}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {hostport}
+            header_up -Forwarded
+            header_up -CF-Connecting-IP
+            header_up -CF-Connecting-IPv6
+            header_up -True-Client-IP
+            header_up -X-Real-IP
+        }
     }
 
-    handle /socket.io/* {
-        reverse_proxy api-server:3000
+    @internal path /internal /internal/*
+    handle @internal {
+        respond 404
     }
 
     # Static assets (JS/CSS hash & Vietnamese MP3 voice clips): cache dài hạn
@@ -38,6 +79,7 @@
         root * /srv/web-app
         try_files {path} /index.html
         header Cache-Control "no-cache"
+        header {$FNB_WEB_CSP_HEADER:Content-Security-Policy} "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' data: blob:; connect-src 'self' wss://{hostport} ws://127.0.0.1:40213 ws://localhost:40213 {env.FNB_WEB_CSP_CONNECT_SOURCES}; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
         file_server
     }
 }

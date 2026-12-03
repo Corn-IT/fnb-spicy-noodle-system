@@ -21,11 +21,6 @@ import { SocketProvider } from '@/providers/socket-provider';
 import { useAuthStore } from '@/stores/auth.store';
 import { PosTouchPage } from '../pos-touch-page';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 type EventHandler = (payload: unknown) => void;
 
 class MockSocket {
@@ -210,7 +205,7 @@ function renderTouchPage() {
     <QueryProvider client={queryClient}>
       <SocketProvider>
         <ThermalPrintProvider>
-          <MemoryRouter initialEntries={['/pos/touch']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/pos/touch']}>
             <Routes>
               <Route path="/pos/touch" element={<PosTouchPage />} />
               <Route path="/pos/touch/hub" element={<div data-testid="touch-hub-route" />} />

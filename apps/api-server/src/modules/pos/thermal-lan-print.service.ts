@@ -1,42 +1,72 @@
 import * as net from 'node:net';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
+  ErrorCodes,
   isAllowedLanPrinterHost,
   type LanEscPosPrintRequest,
   type LanEscPosPrintResponse,
 } from '@fnb/shared';
+import { decodeEscPosPayload } from './escpos-receipt';
 
-const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+const approvedLanPrinterEndpoints = () => Array.from(new Set(
+  (process.env.FNB_LAN_PRINTER_ENDPOINTS ?? '').split(',').map((item) => item.trim()).filter(Boolean),
+));
+
+export function configuredLanDrawerEndpoint(): string | null {
+  const approved = approvedLanPrinterEndpoints();
+  const configured = process.env.FNB_LAN_CASH_DRAWER_ENDPOINT?.trim();
+  if (configured) return approved.includes(configured) ? configured : null;
+  return approved.length === 1 ? approved[0] : null;
+}
+
+const drawerPayload = Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x32, 0xfa]).toString('base64');
 
 @Injectable()
 export class ThermalLanPrintService {
+  async openCashDrawer(endpoint: string | null): Promise<LanEscPosPrintResponse> {
+    if (!endpoint || endpoint !== configuredLanDrawerEndpoint()) {
+      throw new ServiceUnavailableException({ message: 'Két LAN chưa có thiết bị được cấp phép hoặc thiết bị đã thay đổi.' });
+    }
+    const [host, port] = endpoint.split(':');
+    return this.sendEscPosPayload({ host, port: Number(port), payloadBase64: drawerPayload, timeoutMs: 4000 });
+  }
+
   async sendEscPosPayload(input: LanEscPosPrintRequest): Promise<LanEscPosPrintResponse> {
     const host = input.host.trim();
     const port = input.port ?? 9100;
     const timeoutMs = input.timeoutMs ?? 4000;
 
-    if (!isAllowedLanPrinterHost(host)) {
+    if (
+      !net.isIPv4(host) ||
+      !isAllowedLanPrinterHost(host) ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535
+    ) {
       throw new BadRequestException({
-        message:
-          'Địa chỉ IP máy in phải nằm trong dải mạng nội bộ LAN (192.168.x.x, 10.x.x.x, 172.16-31.x.x hoặc 127.0.0.1)',
+        message: 'Máy in LAN cần địa chỉ IPv4 nội bộ và cổng hợp lệ.',
       });
     }
 
-    const cleanBase64 = input.payloadBase64.replace(/\s+/g, '');
-    if (!cleanBase64 || cleanBase64.length % 4 !== 0 || !BASE64_REGEX.test(cleanBase64)) {
+    if (
+      (host === '127.0.0.1' && process.env.NODE_ENV === 'production') ||
+      !approvedLanPrinterEndpoints().includes(`${host}:${port}`)
+    ) {
+      throw new ForbiddenException({
+        code: ErrorCodes.RBAC_PERMISSION_DENIED,
+        message: 'Địa chỉ và cổng máy in LAN chưa được quản trị viên cấp phép trên máy chủ.',
+      });
+    }
+
+    const buffer = decodeEscPosPayload(input.payloadBase64);
+    if (!buffer) {
       throw new BadRequestException({
         message: 'Dữ liệu lệnh in ESC/POS (Base64) không hợp lệ',
-      });
-    }
-
-    const buffer = Buffer.from(cleanBase64, 'base64');
-    if (buffer.byteLength === 0) {
-      throw new BadRequestException({
-        message: 'Dữ liệu lệnh in ESC/POS không được rỗng',
       });
     }
 

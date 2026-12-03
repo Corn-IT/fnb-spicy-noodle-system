@@ -22,6 +22,21 @@ const denominationTotal = (counts: DenominationsDetail): number =>
 
 const toCents = (amount: number): number => Math.round(amount * 100);
 
+export function getSettlementCashBreakdown(recordedDenominations: unknown, cashAfterAdjustments: number) {
+  const counts = DenominationsDetailSchema.safeParse(recordedDenominations);
+  if (counts.success) {
+    const originalCountedCash = denominationTotal(counts.data);
+    if (MoneyAmountSchema.safeParse(originalCountedCash).success) {
+      return {
+        denominationsDetail: counts.data,
+        originalCountedCash,
+        cashAdjustmentAmount: (toCents(cashAfterAdjustments) - toCents(originalCountedCash)) / 100,
+      };
+    }
+  }
+  return { denominationsDetail: null, originalCountedCash: null, cashAdjustmentAmount: null };
+}
+
 export const CreateSettlementRequestSchema = z.object({
   settlementDate: IsoDateSchema,
   shiftName: z.string().trim().min(1).max(80).default('CA_NGAY'),
@@ -78,12 +93,15 @@ export const SettlementResponseSchema = z.object({
   totalTransferSales: MoneyAmountSchema,
   totalCashImports: MoneyAmountSchema,
   expectedCashInDrawer: MoneyAmountSchema,
+  // Historical API field for the cash balance after any adjustments.
   actualCountedCash: MoneyAmountSchema,
+  originalCountedCash: MoneyAmountSchema.nullable().optional(),
+  cashAdjustmentAmount: SignedMoneyAmountSchema.nullable().optional(),
   discrepancyAmount: SignedMoneyAmountSchema,
   cashRetainedInDrawer: MoneyAmountSchema,
   cashToHandOver: MoneyAmountSchema,
   status: SettlementStatusSchema,
-  denominationsDetail: DenominationsDetailSchema,
+  denominationsDetail: DenominationsDetailSchema.nullable(),
   note: z.string().nullable(),
   closedBy: IdSchema,
   closedByName: z.string().optional(),
@@ -111,8 +129,17 @@ export const SettlementResponseSchema = z.object({
     message: 'Cần ghi chú giải trình khi có chênh lệch',
     path: ['note'],
   })
-  .refine((settlement) => denominationTotal(settlement.denominationsDetail) === settlement.actualCountedCash, {
-    message: 'Tổng tiền theo mệnh giá phải bằng số tiền thực đếm',
+  .refine(({ denominationsDetail, originalCountedCash, actualCountedCash }) => denominationsDetail === null
+    ? originalCountedCash === null
+    : denominationTotal(denominationsDetail) === (originalCountedCash === undefined ? actualCountedCash : originalCountedCash), {
+    message: 'Bảng mệnh giá phải khớp tiền thực đếm lúc chốt ca',
     path: ['denominationsDetail'],
+  })
+  .refine(({ originalCountedCash, cashAdjustmentAmount, actualCountedCash }) => originalCountedCash == null
+    ? cashAdjustmentAmount === originalCountedCash
+    : typeof cashAdjustmentAmount === 'number'
+      && toCents(actualCountedCash) === toCents(originalCountedCash) + toCents(cashAdjustmentAmount), {
+    message: 'Tiền sau điều chỉnh phải bằng tiền thực đếm lúc chốt ca cộng số tiền điều chỉnh',
+    path: ['cashAdjustmentAmount'],
   });
 export type SettlementResponse = z.infer<typeof SettlementResponseSchema>;

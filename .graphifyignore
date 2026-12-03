@@ -5,6 +5,12 @@ skills-lock.json
 _bmad/
 _bmad-output/
 docs/test-reports/
+docs/qa/**/evidence/*.txt
+docs/qa/**/*.log
+docs/qa/**/live-*.json
+docs/qa/**/coverage-summary.json
+docs/qa/**/production-static.json
+docs/qa/**/virtual-soak-counters.json
 qa-evidence/
 apps/web-app/public/audio/
 apps/web-app/public/images/

@@ -2,6 +2,29 @@
 
 const PENDING_CHECK_TIMEOUT_MS = 1200;
 const FOREGROUND_AUDIO_ACK_TIMEOUT_MS = 350;
+const alertClients = new Map();
+
+function isSameOriginWindow(client) {
+  try {
+    return client?.type === 'window' && new URL(client.url).origin === self.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function isStaffAlertWindow(client) {
+  if (!isSameOriginWindow(client)) return false;
+  try {
+    const [, route] = decodeURIComponent(new URL(client.url).pathname).toLowerCase().split('/');
+    return !['login', 'q', 'qr'].includes(route);
+  } catch {
+    return false;
+  }
+}
+
+function isValidOrderId(value) {
+  return Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -30,7 +53,7 @@ function parsePushPayload(event) {
       body: typeof parsed.body === 'string' && parsed.body.trim() ? parsed.body : fallback.body,
       tag: typeof parsed.tag === 'string' && parsed.tag.trim() ? parsed.tag : fallback.tag,
       url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : fallback.url,
-      orderId: typeof parsed.orderId === 'number' ? parsed.orderId : undefined,
+      orderId: isValidOrderId(parsed.orderId) ? parsed.orderId : undefined,
       tableLabel: typeof parsed.tableLabel === 'string' ? parsed.tableLabel : undefined,
       batchNo: typeof parsed.batchNo === 'number' ? parsed.batchNo : undefined,
       timestamp: typeof parsed.timestamp === 'string' ? parsed.timestamp : new Date().toISOString(),
@@ -48,8 +71,22 @@ function parsePushPayload(event) {
   }
 }
 
+function posNotificationTarget(value) {
+  if (typeof value !== 'string') return '/pos';
+  try {
+    const url = new URL(value, self.location.origin);
+    if (url.origin !== self.location.origin || !['/pos', '/pos/touch'].includes(url.pathname)) return '/pos';
+    const [orderId, ...extraIds] = url.searchParams.getAll('orderId');
+    return extraIds.length === 0 && /^[1-9]\d*$/.test(orderId ?? '') && isValidOrderId(Number(orderId))
+      ? `${url.pathname}?orderId=${orderId}`
+      : url.pathname;
+  } catch {
+    return '/pos';
+  }
+}
+
 async function closeOrderNotifications(orderId) {
-  if (typeof orderId !== 'number' || !self.registration || typeof self.registration.getNotifications !== 'function') {
+  if (!isValidOrderId(orderId) || !self.registration || typeof self.registration.getNotifications !== 'function') {
     return;
   }
   try {
@@ -109,68 +146,60 @@ async function isOrderStillPending(payload) {
 }
 
 /**
- * Asks a visible/focused window client whether its Web Audio announcer is unlocked and able
- * to play the order alert aloud right now. Also delivers the push payload to the page so the
- * page can immediately trigger voice + toast even if Socket.io is reconnecting.
- * If no client replies `{ handledByAudio: true }` within 350ms (e.g. phone screen is on
- * but AudioContext is locked/suspended/interrupted), falls back to showing the OS Push banner.
+ * POS clients refresh the authorized grid themselves. Keep the push payload inside the worker.
  */
-async function notifyAndCheckForegroundAudioHandled(windowClients, payload) {
-  if (!Array.isArray(windowClients) || windowClients.length === 0) {
+async function canReceiveAlertSignal(client) {
+  if (!isStaffAlertWindow(client)) return false;
+  const token = alertClients.get(client.id);
+  if (!token) return false;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), PENDING_CHECK_TIMEOUT_MS) : null;
+  try {
+    const response = await fetch(`${self.location.origin}/api/v1/pos/push/subscriptions/status`, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (alertClients.get(client.id) !== token) return false;
+    if (response.status === 401 || response.status === 403) alertClients.delete(client.id);
+    return response.ok;
+  } catch {
     return false;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
+}
 
-  for (const client of windowClients) {
-    try {
-      client.postMessage({
-        type: 'POS_PUSH_SUPPRESSED_FOREGROUND',
-        payload,
-      });
-    } catch {
-      // Ignore postMessage failure
-    }
-  }
-
-  const focusedVisibleClients = windowClients.filter(
-    (client) => client && client.visibilityState === 'visible' && client.focused === true,
-  );
-  if (focusedVisibleClients.length === 0) {
-    return false;
-  }
-
-  if (typeof MessageChannel !== 'function') {
-    return true;
-  }
-
+async function notifyAndCheckForegroundAudioHandled(windowClients) {
   const results = await Promise.all(
-    focusedVisibleClients.map(
-      (client) =>
-        new Promise((resolve) => {
-          let settled = false;
-          const finish = (handled) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            resolve(Boolean(handled));
-          };
-          const timer = setTimeout(() => finish(false), FOREGROUND_AUDIO_ACK_TIMEOUT_MS);
-          try {
-            const channel = new MessageChannel();
-            channel.port1.onmessage = (msgEvent) => {
-              finish(Boolean(msgEvent && msgEvent.data && msgEvent.data.handledByAudio === true));
-            };
-            client.postMessage(
-              {
-                type: 'POS_PUSH_FOREGROUND_CHECK',
-                payload,
-              },
-              [channel.port2],
-            );
-          } catch {
-            finish(false);
-          }
-        }),
-    ),
+    windowClients.map(async (client) => {
+      if (!(await canReceiveAlertSignal(client))) return false;
+      const signal = { type: 'POS_PUSH_REFRESH' };
+      if (client.visibilityState !== 'visible' || !client.focused || typeof MessageChannel !== 'function') {
+        try { client.postMessage(signal); } catch { /* Window closed. */ }
+        return false;
+      }
+      return new Promise((resolve) => {
+        let settled = false;
+        const channel = new MessageChannel();
+        const finish = (handled) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          channel.port1.close();
+          resolve(Boolean(handled));
+        };
+        const timer = setTimeout(() => finish(false), FOREGROUND_AUDIO_ACK_TIMEOUT_MS);
+        try {
+          channel.port1.onmessage = (msgEvent) => finish(msgEvent.data?.handledByAudio === true);
+          client.postMessage(signal, [channel.port2]);
+        } catch {
+          finish(false);
+        }
+      });
+    }),
   );
 
   return results.some(Boolean);
@@ -184,8 +213,9 @@ self.addEventListener('push', (event) => {
       const isTestPing = payload.kind === 'TEST_PING';
       const windowClients = await self.clients.matchAll({
         type: 'window',
-        includeUncontrolled: true,
       });
+      const liveIds = new Set(windowClients.map((client) => client.id));
+      for (const id of alertClients.keys()) if (!liveIds.has(id)) alertClients.delete(id);
 
       // Anti-stale-alert: if FCM/APNs delivered a QR order push after the cashier already
       // approved / printed / paid it, silently skip and close any older banner for that order.
@@ -197,15 +227,10 @@ self.addEventListener('push', (event) => {
         }
       }
 
-      // Always forward push payload to any open window client (so if Socket.io is lagging,
-      // the foreground/background tab still plays Web Audio + shows toast immediately!),
-      // and only suppress the OS push banner if a focused visible client confirms its
-      // Web Audio announcer is unlocked and actively handling the alert.
-      if (!isTestPing && windowClients.length > 0) {
-        const handledByForegroundAudio = await notifyAndCheckForegroundAudioHandled(
-          windowClients,
-          payload,
-        );
+      // A foreground refresh can replace the native banner only for a fresh order/add-on
+      // alert. Keep overdue reminders visible as a separate safety net.
+      if (!isTestPing && ['QR_NEW', 'QR_ADDON'].includes(payload.kind) && windowClients.length > 0) {
+        const handledByForegroundAudio = await notifyAndCheckForegroundAudioHandled(windowClients);
         if (handledByForegroundAudio) {
           return;
         }
@@ -220,10 +245,8 @@ self.addEventListener('push', (event) => {
         requireInteraction: true,
         renotify: true,
         data: {
-          url: payload.url,
-          orderId: payload.orderId,
-          kind: payload.kind,
-          tableLabel: payload.tableLabel,
+          url: posNotificationTarget(payload.url),
+          posShownAt: Date.now(),
         },
       });
     })(),
@@ -232,42 +255,38 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (data && data.type === 'POS_CLOSE_ORDER_NOTIFICATIONS' && typeof data.orderId === 'number') {
-    event.waitUntil(closeOrderNotifications(data.orderId));
+  const source = event.source;
+  if (!isSameOriginWindow(source) || !source.id) return;
+  if (data?.type === 'POS_ALERTS_UNREGISTER') {
+    alertClients.delete(source.id);
+    return;
+  }
+  if (!isStaffAlertWindow(source)) return;
+  if (data?.type === 'POS_ALERTS_REGISTER' && typeof data.token === 'string'
+      && /^[A-Za-z0-9_.-]{1,8192}$/.test(data.token)) {
+    alertClients.set(source.id, data.token);
+  }
+  if (data?.type === 'POS_CLOSE_ORDER_NOTIFICATIONS' && isValidOrderId(data.orderId)) {
+    event.waitUntil((async () => {
+      if (!(await canReceiveAlertSignal(source))) return;
+      await closeOrderNotifications(data.orderId);
+    })());
   }
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const data = event.notification.data || {};
-  const targetUrl = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/pos';
-
-  event.waitUntil(
-    (async () => {
-      const windowClients = await self.clients.matchAll({
-        type: 'window',
-        includeUncontrolled: true,
-      });
-
-      for (const client of windowClients) {
-        if (client.url && client.url.startsWith(self.location.origin)) {
-          try {
-            await client.focus();
-            client.postMessage({
-              type: 'POS_NOTIFICATION_CLICK',
-              url: targetUrl,
-              orderId: data.orderId,
-            });
-            return;
-          } catch {
-            // Fallback to opening a new window
-          }
-        }
-      }
-
-      if (typeof self.clients.openWindow === 'function') {
-        await self.clients.openWindow(targetUrl);
-      }
-    })(),
-  );
+  event.waitUntil((async () => {
+    let target = posNotificationTarget(event.notification.data?.url);
+    const clients = await self.clients.matchAll({ type: 'window' });
+    const touch = clients.find((client) => {
+      if (!isSameOriginWindow(client) || !alertClients.has(client.id)) return false;
+      const pathname = new URL(client.url).pathname;
+      return pathname === '/pos/touch' || pathname.startsWith('/pos/touch/');
+    });
+    if (touch && target !== '/pos/touch' && !target.startsWith('/pos/touch?') && await canReceiveAlertSignal(touch)) {
+      target = target.replace(/^\/pos/, '/pos/touch');
+    }
+    await self.clients.openWindow(target);
+  })());
 });

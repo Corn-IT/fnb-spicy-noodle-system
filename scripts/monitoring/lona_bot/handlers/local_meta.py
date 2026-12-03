@@ -123,7 +123,7 @@ def _resolve_meta_faq(
             "text": "\n".join([
                 header_line,
                 "────────────────",
-                "• <b>Tra số liệu &amp; DB 20 bảng (0 token · &lt;0,3s):</b> Doanh thu, két tiền, đơn hàng/Bàn, món bán chạy/chậm, bếp, nhập kho, QR, khuyến mãi, nhân sự, lịch trực, lương, phiên IP &amp; audit.",
+                "• <b>Tra số liệu (0 token):</b> Doanh thu, két tiền, đơn hàng, bàn, món, bếp, nhập kho, QR, khuyến mãi, nhân sự, lịch trực, lương, phiên IP &amp; audit.",
                 "• <b>Giải đáp phần mềm POS:</b> Hướng dẫn 16 phân hệ, máy in 80mm/RawBT/iMin, Single-Session, 10 Hard Invariants.",
                 f"• <b>Cách gọi {self_p}:</b> Gọi <code>Lona</code> / <code>Bot</code> / <code>Trợ lý</code>, tag <code>@LonaAVT_Bot</code>, Reply tin nhắn của {self_p} hoặc gõ <code>/help</code> (đủ 20 lệnh nhanh).",
             ]),
@@ -135,8 +135,8 @@ def _resolve_meta_faq(
             "text": "\n".join([
                 f"✅ <b>[{proj}] KẾT NỐI DATABASE PRODUCTION</b>",
                 "────────────────",
-                "• Bot kết nối trực tiếp PostgreSQL production (<code>fnb_pos</code>) qua role chỉ đọc <code>fnb_bot_ro</code> + API nội bộ loopback.",
-                "• Phạm vi Chủ quán &amp; Quản lý cấp cao: mở đọc toàn bộ <b>20 bảng/view nghiệp vụ &amp; HR</b>, chỉ khóa 3 bí mật mật mã kỹ thuật (hash mật khẩu, khóa riêng VAPID, khóa mã hóa push).",
+                "• Bot dùng tài khoản chỉ đọc <code>fnb_bot_ro</code> cho truy vấn đã định sẵn và gọi API báo cáo bằng danh tính riêng.",
+                "• PostgreSQL cấp các trường cần cho từng báo cáo. Báo cáo ngày, tuần và cảnh báo lấy dữ liệu qua API nội bộ.",
             ]),
             "slots": {"intent": "meta_db"},
         }

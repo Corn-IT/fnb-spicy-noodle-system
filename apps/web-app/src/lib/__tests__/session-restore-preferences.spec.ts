@@ -2,7 +2,7 @@ import { UserPermissionsSchema } from '@fnb/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { bootstrapAuthSession } from '@/lib/api-client';
-import { useAuthStore } from '@/stores/auth.store';
+import { publishAuthSessionEvent, useAuthStore } from '@/stores/auth.store';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
 const refreshResponse = (uiPreferences?: Record<string, unknown>) => ({
@@ -26,18 +26,7 @@ describe('restoring a session with the refresh cookie', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
-    // After a page reload the user is remembered but the access token is gone.
-    useAuthStore.getState().setAuth({
-      accessToken: 'stale',
-      user: {
-        id: 4,
-        employeeId: 2,
-        username: 'cashier01',
-        isSuperAdmin: false,
-        permissions: UserPermissionsSchema.parse({}),
-      },
-    });
-    useAuthStore.setState({ accessToken: null });
+    useAuthStore.getState().clearAuth();
     useUiPreferencesStore.setState({
       accountSyncPending: false,
       userDisplayScale: { perPath: {} },
@@ -65,6 +54,7 @@ describe('restoring a session with the refresh cookie', () => {
     const token = await bootstrapAuthSession();
 
     expect(token).toBe('fresh-token');
+    expect(useAuthStore.getState().user?.username).toBe('cashier01');
     const prefs = useUiPreferencesStore.getState();
     expect(prefs.sidebarCollapsed).toBe(true);
     expect(prefs.userDisplayScale).toEqual({ globalPercent: 120, perPath: { '/pos': 110 } });
@@ -88,5 +78,23 @@ describe('restoring a session with the refresh cookie', () => {
     await bootstrapAuthSession();
 
     expect(useUiPreferencesStore.getState().userNavOrder).toEqual(['/menu']);
+  });
+
+  it('keeps an explicitly signed-out browser from restoring a leftover refresh cookie', async () => {
+    publishAuthSessionEvent('signed-out');
+    const fetch = vi.fn().mockResolvedValue(refreshResponse());
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await bootstrapAuthSession()).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).toBeNull();
+  });
+
+  it('requires both the token and the principal when recovering from an empty store', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"accessToken":"orphan"}')));
+
+    expect(await bootstrapAuthSession()).toBeNull();
+    expect(useAuthStore.getState().accessToken).toBeNull();
+    expect(useAuthStore.getState().user).toBeNull();
   });
 });

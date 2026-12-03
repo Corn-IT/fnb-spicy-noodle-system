@@ -31,7 +31,6 @@ function renderWithQueryAndRouter(ui: React.ReactNode, initialEntries: string[] 
     <QueryProvider>
       <MemoryRouter
         initialEntries={initialEntries}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         {ui}
       </MemoryRouter>
@@ -291,13 +290,12 @@ describe('System Error Display & Recovery Suite', () => {
       ],
       {
         initialEntries: ['/duong-dan-sai-404'],
-        future: { v7_relativeSplatPath: true },
       },
     );
 
     render(
       <QueryProvider>
-        <RouterProvider router={router} future={{ v7_startTransition: true }} />
+        <RouterProvider router={router} />
       </QueryProvider>,
     );
 
@@ -328,7 +326,6 @@ describe('System Error Display & Recovery Suite', () => {
               state: { authNotice: 'SESSION_EXPIRED', from: { pathname: '/invoices' } },
             },
           ]}
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <LoginPage />
         </MemoryRouter>
@@ -445,7 +442,7 @@ describe('System Error Display & Recovery Suite', () => {
     for (const key of ['401', '408', '504', '429', 'NETWORK_ERROR', '502', '503', 'CHUNK_LOAD_ERROR'] as const) {
       rerender(
         <QueryProvider>
-          <MemoryRouter initialEntries={['/pos']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MemoryRouter initialEntries={['/pos']}>
             <SystemErrorView statusKeyOverride={key} previewMode />
           </MemoryRouter>
         </QueryProvider>,
@@ -470,7 +467,7 @@ describe('System Error Display & Recovery Suite', () => {
     try {
       rerender(
         <QueryProvider>
-          <MemoryRouter initialEntries={['/pos']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MemoryRouter initialEntries={['/pos']}>
             <SystemErrorView statusKeyOverride="503" onBack={onBack} onGoHome={onGoHome} />
           </MemoryRouter>
         </QueryProvider>,
@@ -554,13 +551,13 @@ describe('System Error Display & Recovery Suite', () => {
     }
     const guestRouter = createMemoryRouter(
       [{ path: '/qr/:token', errorElement: <RootRouteErrorElement />, element: <CrashComponent /> }],
-      { initialEntries: ['/qr/secret-tok'], future: { v7_relativeSplatPath: true } },
+      { initialEntries: ['/qr/secret-tok'] },
     );
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const guestView = render(
         <QueryProvider>
-          <RouterProvider router={guestRouter} future={{ v7_startTransition: true }} />
+          <RouterProvider router={guestRouter} />
         </QueryProvider>,
       );
       expect(await within(guestView.container).findByTestId('route-error-root')).toHaveAttribute('data-error-key', 'RUNTIME_CRASH');

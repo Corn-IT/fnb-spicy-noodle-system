@@ -5,6 +5,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { MdmService } from '../mdm.service';
 
 describe('MdmService', () => {
+  it('keeps menu writes inside their assigned MDM category', async () => {
+    const masterData = { findUnique: vi.fn().mockResolvedValue(null), update: vi.fn(), delete: vi.fn() };
+    const service = new MdmService({ masterData } as never);
+    await expect(service.update(12, { name: 'Fixture' }, undefined, MdmCategory.MENU_CATEGORY))
+      .rejects.toMatchObject({ status: 404 });
+    await expect(service.softDisable(12, undefined, MdmCategory.MENU_CATEGORY))
+      .rejects.toMatchObject({ status: 404 });
+    expect(masterData.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 12, category: MdmCategory.MENU_CATEGORY },
+    }));
+    expect(masterData.update).not.toHaveBeenCalled();
+    expect(masterData.delete).not.toHaveBeenCalled();
+  });
+
   it('should prevent Master Data writes from creating or editing the internal cashflow budget record', async () => {
     const service = new MdmService({
       masterData: {
@@ -141,7 +155,7 @@ describe('MdmService', () => {
     await service.update(3, { name: '  đá bi  ', metadata: { last_price: 1000 } });
 
     expect(prisma.masterData.update).toHaveBeenCalledWith({
-      where: { id: 3 },
+      where: { id: 3, category: MdmCategory.UNIT },
       data: { name: 'Đá Bi', normalizedName: 'da bi', metadata: { default: true, last_price: 1000 } },
     });
   });
@@ -325,7 +339,7 @@ describe('MdmService', () => {
     await service.update(1, { metadata: { source: 'admin' } });
 
     expect(prisma.masterData.update).toHaveBeenCalledWith({
-      where: { id: 1 },
+      where: { id: 1, category: MdmCategory.UNIT },
       data: { metadata: { default: true, source: 'admin' } },
     });
   });
@@ -376,7 +390,7 @@ describe('MdmService', () => {
     };
     const legacyService = new MdmService(prismaLegacy as never);
     await expect(legacyService.softDisable(5)).resolves.toMatchObject({ id: 5, isActive: false });
-    expect(prismaLegacy.masterData.update).toHaveBeenCalledWith({ where: { id: 5 }, data: { isActive: false } });
+    expect(prismaLegacy.masterData.update).toHaveBeenCalledWith({ where: { id: 5, category: MdmCategory.UNIT }, data: { isActive: false } });
 
     const prismaFull = {
       masterData: {
@@ -387,7 +401,7 @@ describe('MdmService', () => {
     };
     const fullService = new MdmService(prismaFull as never);
     await expect(fullService.softDisable(6)).resolves.toMatchObject({ id: 6 });
-    expect(prismaFull.masterData.delete).toHaveBeenCalledWith({ where: { id: 6 } });
+    expect(prismaFull.masterData.delete).toHaveBeenCalledWith({ where: { id: 6, category: MdmCategory.SUPPLIER } });
   });
 
   it('should allow updating normalizedName manually and reject duplicate or invalid normalizedName', async () => {
@@ -417,7 +431,7 @@ describe('MdmService', () => {
     await service.update(10, { normalizedName: 'Thu-Ngân-Ca', metadata: { description: 'Quầy chính' } });
 
     expect(prisma.masterData.update).toHaveBeenCalledWith({
-      where: { id: 10 },
+      where: { id: 10, category: MdmCategory.POSITION },
       data: { normalizedName: 'thu-ngan-ca', metadata: { description: 'Quầy chính' } },
     });
   });

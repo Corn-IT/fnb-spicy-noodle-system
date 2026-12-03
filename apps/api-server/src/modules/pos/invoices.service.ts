@@ -1,15 +1,18 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  ErrorCodes,
   InvoiceFilterQuerySchema,
   OrderDetailResponseSchema,
-  PendingPaymentEditSchema,
   ReviewInvoicePaymentEditSchema,
+  StoredPendingPaymentEditSchema,
   UpdateInvoicePaymentMethodSchema,
   VoidInvoiceRequestSchema,
   parseTakeawayLabelNumber,
   type AuthPrincipal,
   type InvoiceFilterQuery,
+  type PendingPaymentEdit,
   type ReviewInvoicePaymentEditInput,
   type UpdateInvoicePaymentMethodInput,
   type VoidInvoiceRequest,
@@ -24,6 +27,16 @@ import {
 } from '../../common/utils/takeaway-format.util';
 import { PaymentQrService } from '../payment-qr/payment-qr.service';
 import { extractDiscountSnapshot } from './order-totals.helper';
+
+function readPendingPaymentEdit(orderId: number, raw: unknown): PendingPaymentEdit | null {
+  const parsed = StoredPendingPaymentEditSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const pending = parsed.data;
+  // Existing proposals predate stored versions. Hash the validated fields in schema order.
+  const reviewVersion = pending.reviewVersion
+    ?? `legacy-${createHash('sha256').update(JSON.stringify([orderId, pending])).digest('hex')}`;
+  return { ...pending, reviewVersion };
+}
 
 @Injectable()
 export class InvoicesService {
@@ -173,7 +186,6 @@ export class InvoicesService {
         const takeawayLabelFormat = order.orderType === 'TAKEAWAY'
           ? (normalizeTakeawayLabelFormat(rec.takeawayLabelFormat) ?? 'NUMBER')
           : null;
-        const parsedPending = rec.pendingPaymentEdit ? PendingPaymentEditSchema.safeParse(rec.pendingPaymentEdit) : null;
         return {
           orderId: order.id,
           orderCode: order.orderCode,
@@ -196,7 +208,7 @@ export class InvoicesService {
           createdAt: order.createdAt.toISOString(),
           paidAt: order.paidAt?.toISOString() ?? null,
           note: order.note,
-          pendingPaymentEdit: parsedPending?.success ? parsedPending.data : null,
+          pendingPaymentEdit: order.status === 'PAID' ? readPendingPaymentEdit(order.id, rec.pendingPaymentEdit) : null,
         };
       }),
     };
@@ -249,11 +261,7 @@ export class InvoicesService {
       createdAt: order.createdAt.toISOString(),
       openedAt: (order.openedAt ?? order.createdAt).toISOString(),
       paidAt: order.paidAt?.toISOString() ?? null,
-      pendingPaymentEdit: (() => {
-        const raw = (order as { pendingPaymentEdit?: unknown }).pendingPaymentEdit;
-        const parsed = raw ? PendingPaymentEditSchema.safeParse(raw) : null;
-        return parsed?.success ? parsed.data : null;
-      })(),
+      pendingPaymentEdit: order.status === 'PAID' ? readPendingPaymentEdit(order.id, order.pendingPaymentEdit) : null,
       tableTransferLogs: Array.isArray(order.tableTransferLogs) ? order.tableTransferLogs : [],
       items: order.items.map((item) => ({
         id: item.id,
@@ -324,7 +332,7 @@ export class InvoicesService {
       }
       const voided = await tx.order.update({
         where: { id },
-        data: { status: 'VOIDED', voidReason: parsed.data.voidReason },
+        data: { status: 'VOIDED', voidReason: parsed.data.voidReason, pendingPaymentEdit: Prisma.DbNull },
         select: { id: true, orderCode: true, status: true, voidReason: true },
       });
       const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
@@ -466,7 +474,7 @@ export class InvoicesService {
           })
         : null;
 
-      const pendingEdit = PendingPaymentEditSchema.parse({
+      const pendingEdit = StoredPendingPaymentEditSchema.parse({
         paymentMethod: parsed.data.paymentMethod,
         cashAmount: cashAmountDec.toNumber(),
         transferAmount: transferAmountDec.toNumber(),
@@ -475,6 +483,7 @@ export class InvoicesService {
         requestedByName: userInfo?.employee?.fullName ?? actor.username,
         requestedByUsername: userInfo?.username ?? actor.username,
         requestedAt: new Date().toISOString(),
+        reviewVersion: randomUUID(),
       });
 
       await tx.order.update({
@@ -493,6 +502,7 @@ export class InvoicesService {
         metadata: {
           orderId: id,
           orderCode: existing.orderCode,
+          reviewVersion: pendingEdit.reviewVersion,
           fromPaymentMethodLabel: fromLabel,
           toPaymentMethodLabel: toLabel,
           reason: parsed.data.reason,
@@ -537,13 +547,20 @@ export class InvoicesService {
         },
       });
       if (!existing) throw new NotFoundException({ message: 'Không tìm thấy hoá đơn' });
-      const pendingParsed = existing.pendingPaymentEdit
-        ? PendingPaymentEditSchema.safeParse(existing.pendingPaymentEdit)
-        : null;
-      if (!pendingParsed?.success) {
+      if (existing.status !== 'PAID') {
+        throw new ConflictException({ code: ErrorCodes.POS_ORDER_NOT_ACTIVE, message: 'Chỉ có thể duyệt chỉnh sửa trên hoá đơn đã thanh toán' });
+      }
+      const pending = readPendingPaymentEdit(id, existing.pendingPaymentEdit);
+      if (!pending) {
         throw new ConflictException({
           code: 'INVOICE_NO_PENDING_EDIT',
           message: 'Hoá đơn này không có yêu cầu chỉnh sửa PTTT nào đang chờ duyệt',
+        });
+      }
+      if (pending.reviewVersion !== parsed.data.reviewVersion) {
+        throw new ConflictException({
+          code: ErrorCodes.INVOICE_PAYMENT_EDIT_STALE,
+          message: 'Đề xuất điều chỉnh đã thay đổi. Vui lòng mở lại để xem đề xuất mới.',
         });
       }
 
@@ -561,6 +578,7 @@ export class InvoicesService {
           metadata: {
             orderId: id,
             orderCode: existing.orderCode,
+            reviewVersion: pending.reviewVersion,
             decisionLabel: 'Từ chối',
             ...(parsed.data.reviewNote ? { reason: parsed.data.reviewNote } : {}),
           },
@@ -569,7 +587,6 @@ export class InvoicesService {
         return { orderId: id, orderCode: existing.orderCode, status: 'REJECTED' as const };
       }
 
-      const pending = pendingParsed.data;
       const transferDec = new Prisma.Decimal(pending.transferAmount);
       const nextPaymentAccountId = await this.resolvePaymentAccountIdForEdit(
         tx,
@@ -601,6 +618,7 @@ export class InvoicesService {
         metadata: {
           orderId: id,
           orderCode: existing.orderCode,
+          reviewVersion: pending.reviewVersion,
           decisionLabel: 'Đã duyệt',
           fromPaymentMethodLabel: fromLabel,
           toPaymentMethodLabel: toLabel,

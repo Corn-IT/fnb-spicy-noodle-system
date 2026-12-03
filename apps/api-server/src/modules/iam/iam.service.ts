@@ -13,6 +13,7 @@ import {
   type LoginRequest,
   type ProfileResponse,
   type ResetUserPasswordInput,
+  type RevokeOwnSessionInput,
   type UiPreferences,
   type UpdatePermissionsInput,
   type UpdateProfileInput,
@@ -43,7 +44,9 @@ import {
   getUserSessionHistoryHelper,
   loginHelper,
   logoutHelper,
+  recordStaffSessionActivity,
   refreshAccessTokenHelper,
+  revokeOwnSessionHelper,
   revokeUserSessionHelper,
 } from './helpers/iam-session.helper';
 import type { IamRuntimeDeps, LoginResult } from './helpers/iam-shared.helper';
@@ -83,6 +86,10 @@ export class IamService {
     return refreshAccessTokenHelper(this.deps, refreshToken);
   }
 
+  async recordSessionActivity(actor: AuthPrincipal): Promise<void> {
+    await recordStaffSessionActivity(this.deps, actor);
+  }
+
   async logout(
     session: { userId?: number; sessionId?: string | null } | null,
     clientMeta?: ClientMeta,
@@ -96,6 +103,10 @@ export class IamService {
     clientMeta?: ClientMeta,
   ): Promise<{ revoked: boolean; userId: number }> {
     return revokeUserSessionHelper(this.deps, targetUserId, actor, clientMeta);
+  }
+
+  async revokeOwnSession(actor: AuthPrincipal, input: RevokeOwnSessionInput): Promise<void> {
+    return revokeOwnSessionHelper(this.deps, actor, input);
   }
 
   async getUserSessionHistory(targetUserId: number, limit = 5): Promise<UserSessionHistoryResponse> {

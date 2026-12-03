@@ -141,7 +141,7 @@ describe('Story 18 — Discounts Management Page (/discounts)', () => {
     });
     return render(
       <QueryProvider client={queryClient}>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <DiscountsPage />
         </MemoryRouter>
       </QueryProvider>,
@@ -314,7 +314,6 @@ describe('Story 18 — Discounts Management Page (/discounts)', () => {
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <DiscountsPage />
         </MemoryRouter>

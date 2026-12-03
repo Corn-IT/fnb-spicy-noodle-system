@@ -2,7 +2,9 @@ import * as React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import { SystemErrorView } from '@/components/error-display';
+import { DelayedPageFallback } from '@/components/loading';
 import { type PermissionModuleKey } from '@/lib/app-navigation';
+import { AuthRecoveryContext } from '@/lib/auth-recovery-context';
 import { useAuthStore } from '@/stores/auth.store';
 
 export interface RbacRouteGuardProps {
@@ -16,26 +18,12 @@ export function RbacRouteGuard({
   requireSuperAdmin = false,
   children,
 }: RbacRouteGuardProps) {
-  const accessToken = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const authNotice = useAuthStore((state) => state.authNotice);
   const location = useLocation();
 
-  // HARD INVARIANT 8:
-  // Chưa đăng nhập (thiếu user session) -> chuyển hướng về /login (401).
-  // Lưu ý: accessToken chỉ lưu trên RAM (không lưu localStorage để chống XSS);
-  // khi F5 còn user trong store, apiClient sẽ tự động làm mới accessToken qua HttpOnly Cookie.
-  if (!user && !accessToken) {
-    const resolvedNotice =
-      authNotice ?? (location.pathname !== '/' ? 'UNAUTHENTICATED' : undefined);
-    return (
-      <Navigate
-        to="/login"
-        state={{ from: location, ...(resolvedNotice ? { authNotice: resolvedNotice } : {}) }}
-        replace
-      />
-    );
-  }
+  const recoveringSession = React.useContext(AuthRecoveryContext);
+  if (!user && recoveringSession) return <DelayedPageFallback label="Đang khôi phục phiên đăng nhập..." />;
   if (!user) {
     const resolvedNotice =
       authNotice ?? (location.pathname !== '/' ? 'UNAUTHENTICATED' : undefined);

@@ -39,7 +39,8 @@ import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   decodeValidatedImageBase64,
-  detectImageMimeFromMagicBytes,
+  IMAGE_ENCODING_VERSION,
+  readStoredImageBase64,
   type SupportedImageMime,
 } from '../../common/utils/image-binary.util';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
@@ -323,13 +324,14 @@ export class StoreSettingsService {
       buffer,
       mime: detectedMime,
       canonicalBase64,
-    } = decodeValidatedImageBase64(parsedInput.base64, config.maxBytes, config.label);
+    } = await decodeValidatedImageBase64(parsedInput.base64, config.maxBytes, config.label);
 
     const nextUpdatedAt = new Date().toISOString();
     const metadataPayload: Prisma.InputJsonObject = {
       mime: detectedMime,
       base64: canonicalBase64,
       byteSize: buffer.byteLength,
+      encodingVersion: IMAGE_ENCODING_VERSION,
       updatedAt: nextUpdatedAt,
     };
 
@@ -437,15 +439,9 @@ export class StoreSettingsService {
       throw new NotFoundException('Không tìm thấy ảnh cấu hình cửa hàng');
     }
 
-    const buffer = Buffer.from(rawBase64, 'base64');
-    const detectedMime = detectImageMimeFromMagicBytes(buffer);
-    if (!detectedMime) {
-      throw new NotFoundException('Dữ liệu ảnh cấu hình không hợp lệ');
-    }
-
+    const image = await readStoredImageBase64(rawBase64, config.maxBytes, config.label, row.metadata.encodingVersion);
     return {
-      buffer,
-      mime: detectedMime,
+      ...image,
       updatedAt,
     };
   }

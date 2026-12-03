@@ -36,7 +36,7 @@ describe('UpdateUserAccountSchema & resolveUserRoleDisplay', () => {
     const created = CreateUserSchema.parse({
       employeeId: 5,
       username: 'staff01',
-      password: 'Password@123',
+      password: 'lantern maple studio',
       roleLabel: '   ',
     });
     expect(created.roleLabel).toBeNull();

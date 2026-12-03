@@ -58,7 +58,7 @@ Hiện thực hoá 2 giao diện nghiệp vụ tiền tuyến quan trọng nhấ
 - Khi mutation `splitKitchenMutation.isPending === true` hoặc khi trong đơn không có món nào ở trạng thái `kitchen_status === 'NEW'`, nút `[Tách đơn]` **MUST** chuyển sang `disabled` (hiển thị icon Spinner khi đang gửi request).
 
 ### 3.3. Tách bạch Tuyệt đối `[In tạm tính (QR)]` và `[Thanh toán]` (Hard Invariant 4)
-- Bấm **`[In tạm tính (QR)]`**: Gọi `GET /api/v1/pos/orders/:id/provisional-bill`, đẩy dữ liệu sang hệ thống in nhiệt (Story 10) để in Phiếu tạm tính có mã VietQR động; đơn hàng trên màn hình POS **vẫn giữ nguyên trạng thái `SERVING`** và bàn vẫn màu **Đỏ (`OCCUPIED`)**.
+- Bấm **`[In tạm tính (QR)]`** để gọi `POST /api/v1/pos/orders/:id/provisional-bill` và gửi phiếu VietQR sang hệ thống in nhiệt (Story 10). Đơn vẫn `SERVING` và bàn vẫn `OCCUPIED`.
 - Bấm **`[Thanh toán]`**: Bắt buộc mở `CheckoutConfirmDialog` (2 bước). Chỉ khi thu ngân bấm `[Xác nhận & In hoá đơn]` hoặc `[Xác nhận & Không in]` thì mới gọi `POST /api/v1/pos/orders/:id/checkout` để chuyển đơn sang `PAID` và giải phóng bàn về màu **Xanh lá (`AVAILABLE`)**.
 
 ---

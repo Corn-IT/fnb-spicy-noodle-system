@@ -26,11 +26,6 @@ import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore, type AuthenticatedUser } from '@/stores/auth.store';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-};
-
 function createUser(
   overrides: Omit<Partial<AuthenticatedUser>, 'permissions'> & {
     permissions?: Record<string, Record<string, boolean>>;
@@ -80,7 +75,7 @@ function MockOrderToggleBoard() {
 function renderTouchShell(initialPath: string, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialPath]} future={routerFutureFlags}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
           <Route path="/pos" element={<div data-testid="desktop-pos-page" />} />
           <Route path="/invoices" element={<div data-testid="desktop-invoices-page" />} />
@@ -324,6 +319,7 @@ describe('TouchCashDrawerButton', () => {
       printOfficialReceipt: vi.fn(),
       printTableQr: vi.fn(),
       kickCashDrawerNow: kickMock,
+      kickCheckoutCashDrawer: vi.fn(),
       clearPrintQueue: vi.fn(),
     });
     return kickMock;

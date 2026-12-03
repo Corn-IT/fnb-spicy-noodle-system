@@ -1,4 +1,5 @@
-import { Module, type INestApplication } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Module, RequestMethod, type INestApplication, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -8,15 +9,15 @@ import {
   UserPermissionsSchema,
 } from '@fnb/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
 import { GlobalExceptionFilter } from '../../../common/filters/global-exception.filter';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../../common/guards/rbac.guard';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { createScopedJsonBodyParserOptions } from '../../../common/security/body-parser.middleware';
+import { SecurityHeadersMiddleware } from '../../../common/security/security-headers.middleware';
 import { StoreSettingsController } from '../store-settings.controller';
 import { StoreSettingsService } from '../store-settings.service';
-
-const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 
 describe('StoreSettingsController HTTP integration', () => {
   const rows = new Map<string, { category: string; normalizedName: string; name: string; metadata: unknown; isActive: boolean }>();
@@ -83,7 +84,11 @@ describe('StoreSettingsController HTTP integration', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    class IntegrationModule {}
+    class IntegrationModule implements NestModule {
+      configure(consumer: MiddlewareConsumer): void {
+        consumer.apply(SecurityHeadersMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });
+      }
+    }
     Module({
       controllers: [StoreSettingsController],
       providers: [
@@ -122,6 +127,7 @@ describe('StoreSettingsController HTTP integration', () => {
 
     const missingAsset = await fetch(`${baseUrl}/api/v1/public/store-assets/logo`);
     expect(missingAsset.status).toBe(404);
+    expect(missingAsset.headers.get('cache-control')).toBe('no-store');
   });
 
   it('enforces 401/403 RBAC including legacy rbac.update fallback (AC-14.5)', async () => {
@@ -132,12 +138,14 @@ describe('StoreSettingsController HTTP integration', () => {
       headers: { authorization: 'Bearer cashier' },
     });
     expect(cashierGet.status).toBe(403);
+    expect(cashierGet.headers.get('cache-control')).toBe('no-store');
     await expect(cashierGet.json()).resolves.toMatchObject({ code: ErrorCodes.RBAC_PERMISSION_DENIED });
 
     const viewerGet = await fetch(`${baseUrl}/api/v1/settings`, {
       headers: { authorization: 'Bearer viewer' },
     });
     expect(viewerGet.status).toBe(200);
+    expect(viewerGet.headers.get('cache-control')).toBe('no-store');
 
     const viewerPut = await fetch(`${baseUrl}/api/v1/settings`, {
       method: 'PUT',
@@ -156,7 +164,7 @@ describe('StoreSettingsController HTTP integration', () => {
     await expect(legacyPut.json()).resolves.toMatchObject({ storeName: 'Mì Cay Legacy' });
   });
 
-  it('accepts ~650KB JSON payload on PUT /assets/:kind while keeping 100kb cap on regular routes and streams immutable binary asset (AC-14.3, AC-14.4)', async () => {
+  it('accepts ~650KB asset JSON, caps ordinary JSON at 100kb, and serves a revalidatable image (AC-14.3, AC-14.4)', async () => {
     // Normal route > 100kb -> 413 from scoped body parser
     const bigSettingsRes = await fetch(`${baseUrl}/api/v1/settings`, {
       method: 'PUT',
@@ -166,7 +174,11 @@ describe('StoreSettingsController HTTP integration', () => {
     expect(bigSettingsRes.status).toBe(413);
 
     // Asset route with 450KB binary (~600KB JSON base64) -> allowed through 1mb parser and saved
-    const largeValidPng = Buffer.concat([PNG_HEADER, Buffer.alloc(450 * 1024)]);
+    const raw = { width: 400, height: 400, channels: 3 } as const;
+    const pixels = randomBytes(raw.width * raw.height * raw.channels);
+    const largeValidPng = await sharp(pixels, { raw }).png().toBuffer();
+    expect(largeValidPng.byteLength).toBeGreaterThan(450 * 1024);
+    expect(largeValidPng.byteLength).toBeLessThan(512 * 1024);
     const uploadRes = await fetch(`${baseUrl}/api/v1/settings/assets/logo`, {
       method: 'PUT',
       headers: { authorization: 'Bearer superadmin', 'content-type': 'application/json' },
@@ -176,14 +188,14 @@ describe('StoreSettingsController HTTP integration', () => {
     const body = await uploadRes.json() as { assets: { logo: string | null } };
     expect(body.assets.logo).toBeTruthy();
 
-    // Fetch public binary asset with immutable cache headers & nosniff
+    // The normalized asset preserves the uploaded pixels.
     const binRes = await fetch(`${baseUrl}/api/v1/public/store-assets/logo?v=${encodeURIComponent(body.assets.logo ?? '')}`);
     expect(binRes.status).toBe(200);
     expect(binRes.headers.get('content-type')).toBe('image/png');
-    expect(binRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(binRes.headers.get('cache-control')).toBe('public, max-age=300, must-revalidate');
     expect(binRes.headers.get('x-content-type-options')).toBe('nosniff');
     const fetchedBuf = Buffer.from(await binRes.arrayBuffer());
-    expect(fetchedBuf.byteLength).toBe(largeValidPng.byteLength);
+    expect(await sharp(fetchedBuf).raw().toBuffer()).toEqual(pixels);
   });
 
   it('allows any authenticated user on GET /api/v1/store-messages while returning 401 when unauthenticated, and rejects invalid placeholders with 400 (AC-17.1, AC-17.5, Invariant 8)', async () => {
@@ -233,7 +245,7 @@ describe('StoreSettingsController HTTP integration', () => {
       headers: { authorization: 'Bearer cashier' },
     });
     expect(cashierMsgRes.status).toBe(200);
-    expect(cashierMsgRes.headers.get('cache-control')).toBe('no-cache');
+    expect(cashierMsgRes.headers.get('cache-control')).toBe('no-store');
     await expect(cashierMsgRes.json()).resolves.toMatchObject({
       messages: {
         'qr.banner.tableMoveNotice': { title: 'Khách đổi bàn vui lòng báo nhân viên' },

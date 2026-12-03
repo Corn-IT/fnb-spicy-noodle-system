@@ -115,7 +115,7 @@ sequenceDiagram
   - Toàn màn hình kiosk (`data-pos-touch="true"`, Screen Wake Lock), 4 tab (**Tất cả**, **Phòng bàn**, **Mang về**, **Lưu tạm**). Ô `Giỏ chưa gán bàn` mở một giỏ mới và xuất hiện một lần trong các tab Tất cả, Mang về, Lưu tạm; tab Tất cả còn có ô `+ Đơn mang về mới`, đơn mang về đang phục vụ và các bàn.
   - **Thanh điều hướng đáy 4 nút** (`Bán hàng · Hoá đơn · Kết ca · Quản lý`) tự ẩn khi đang ở màn gọi món/tính tiền (`TouchOrderScreen`).
   - **Trung tâm Quản lý Hub (`/pos/touch/hub`):** Truy cập nhanh 10 màn vận hành quầy ngay trong Touch Shell (`/pos/touch/dashboard`, `/pos/touch/invoices`, `/pos/touch/cashflow`, `/pos/touch/inventory`, `/pos/touch/menu`, `/pos/touch/stock-status`, `/pos/touch/discounts`, `/pos/touch/payment-qr`, `/pos/touch/printer`, `/pos/touch/settings`, `/pos/touch/profile`).
-- **Quản lý Bàn & Mã QR:** Thêm/sửa/xoá bàn vật lý (`POST/PUT/DELETE /api/v1/pos/tables`), xoay mã QR từng bàn (`POST /api/v1/pos/tables/:id/rotate-qr`), xoay mã QR Mang về (`POST /api/v1/pos/takeaway-qr/rotate`), rút gọn mã QR cũ (`POST /api/v1/pos/tables/shorten-qr`), xuất/in thẻ QR theo thiết kế động (`qrCard`).
+- **Quản lý Bàn & Mã QR:** Thêm/sửa/xoá bàn vật lý (`POST/PUT/DELETE /api/v1/pos/tables`), xoay mã QR từng bàn (`POST /api/v1/pos/tables/:id/rotate-qr`), xoay mã QR Mang về (`POST /api/v1/pos/takeaway-qr/rotate`), thay mã QR cũ theo lô (`POST /api/v1/pos/tables/shorten-qr` với `replacePrintedCodes: true`), xuất/in thẻ QR theo thiết kế động (`qrCard`).
 - **Nghiệp vụ Đơn hàng đầy đủ:**
   - 3 nguồn tạo đơn (QR tại bàn / QR mang về → `PENDING`; POS tại bàn / POS mang về → `SERVING`), đánh dấu từng món gói mang về (`order_items.is_takeaway`).
   - Duyệt/từ chối đơn QR (`approve`, `cancel`), chỉnh sửa món (`PATCH /pos/orders/:id/items`), Delta Split 3+ bếp (`split-kitchen`), in lại phiếu bếp (`reprint-kitchen`), thao tác bàn 4 chế độ (`MOVE`, `MERGE`, `SWAP`, `TO_TAKEAWAY`), áp/gỡ giảm giá, in tạm tính / tạm tính tách đơn, thanh toán / tách thanh toán (`checkout`, `split-checkout`).
@@ -157,7 +157,7 @@ sequenceDiagram
   $$\text{discrepancy\_amount} = \text{actual\_counted\_cash} - \text{expected\_cash\_in\_drawer}$$
   - **CẤM** cộng doanh thu chuyển khoản (`TRANSFER` hoặc `transfer_amount` của `SPLIT`), đơn `VOIDED`, hoặc trừ phiếu nhập `EXTERNAL`.
 - **Blind Mode (`GET /api/v1/cashflow/preview`):** Thu ngân đếm tiền theo bảng 9 mệnh giá (`500k`..`1k`) mà không thấy trước số tiền lý thuyết để chống gian lận; Super Admin thấy đầy đủ.
-- **Chốt ca (`POST /api/v1/cashflow/settle`):** Khoá duy nhất theo `(settlement_date, shift_name)`, bắt buộc ghi chú khi `discrepancy_amount ≠ 0`, tính rõ tiền giữ lại két (`cashRetainedInDrawer`) và tiền nộp chủ (`cashToHandOver`).
+- **Chốt ca (`POST /api/v1/cashflow/settle`):** Mỗi két chốt một lần cho cùng thời điểm bắt đầu và kết thúc, kể cả khi tên ca thay đổi. Các khoảng giờ khác nhau vẫn được chốt riêng. Bắt buộc ghi chú khi `discrepancy_amount ≠ 0` và tính rõ tiền giữ lại két (`cashRetainedInDrawer`) và tiền nộp chủ (`cashToHandOver`).
 - **Bù chênh lệch kết ca (`POST /api/v1/cashflow/settlements/:id/compensate`):** Dành cho quyền `cashflow:compensate` để ghi nhận bù tiền thiếu và lưu vết kiểm toán.
 - **Cấu hình ngân sách đầu ca (`PUT /api/v1/cashflow/default-budget`):** Chỉ quyền `cashflow:config`. Hỗ trợ xuất Excel lịch sử kết ca (`cashflow:export`).
 

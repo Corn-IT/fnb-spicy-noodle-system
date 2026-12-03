@@ -16,11 +16,6 @@ import { QueryProvider } from '@/providers/query-provider';
 import { SocketProvider } from '@/providers/socket-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const mockAccounts: PaymentAccount[] = [
   {
     id: 1,
@@ -155,7 +150,7 @@ describe('Story 13 — Payment QR Management & Automatic Rotation UI (/payment-q
     render(
       <QueryProvider client={queryClient}>
         <SocketProvider>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <PaymentQrPage />
           </MemoryRouter>
         </SocketProvider>
@@ -302,7 +297,7 @@ describe('Story 13 — Payment QR Management & Automatic Rotation UI (/payment-q
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SocketProvider>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <PaymentQrPage />
           </MemoryRouter>
         </SocketProvider>
@@ -364,7 +359,7 @@ describe('Story 13 — Payment QR Management & Automatic Rotation UI (/payment-q
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SocketProvider>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <PaymentQrPage />
           </MemoryRouter>
         </SocketProvider>
@@ -430,7 +425,7 @@ describe('Story 13 — Payment QR Management & Automatic Rotation UI (/payment-q
     render(
       <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SocketProvider>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <PaymentQrPage />
           </MemoryRouter>
         </SocketProvider>

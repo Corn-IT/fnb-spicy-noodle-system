@@ -201,6 +201,7 @@ describe('WebPushService', () => {
           isSuperAdmin: false,
           permissions: makePermissions(true),
           activeSessionId: 'sid-cashier-live',
+          activeSessionAt: new Date(),
         },
       },
       // 2. Eligible superadmin whose endpoint is expired -> PRUNED (410 Gone)
@@ -217,6 +218,7 @@ describe('WebPushService', () => {
           isSuperAdmin: true,
           permissions: makePermissions(false),
           activeSessionId: 'sid-admin-live',
+          activeSessionAt: new Date(),
         },
       },
       // 3. Stale session (replaced by NEW_LOGIN on another phone) -> SKIPPED & PRUNED
@@ -233,6 +235,7 @@ describe('WebPushService', () => {
           isSuperAdmin: false,
           permissions: makePermissions(true),
           activeSessionId: 'sid-new-phone',
+          activeSessionAt: new Date(),
         },
       },
       // 4. Logged out user (activeSessionId = null) -> SKIPPED & PRUNED
@@ -265,6 +268,23 @@ describe('WebPushService', () => {
           isSuperAdmin: false,
           permissions: makePermissions(false),
           activeSessionId: 'sid-warehouse',
+          activeSessionAt: new Date(),
+        },
+      },
+      {
+        id: 6,
+        userId: 14,
+        sessionId: 'sid-idle',
+        endpoint: 'https://fcm.googleapis.com/fcm/send/idle-device',
+        p256dh,
+        auth,
+        user: {
+          id: 14,
+          isActive: true,
+          isSuperAdmin: false,
+          permissions: makePermissions(true),
+          activeSessionId: 'sid-idle',
+          activeSessionAt: new Date(Date.now() - 31 * 60_000),
         },
       },
     ];
@@ -311,10 +331,10 @@ describe('WebPushService', () => {
     expect(summary).toEqual({
       attempted: 2,
       delivered: 1,
-      pruned: 4, // 3 stale/unauthorized + 1 expired 410
+      pruned: 5, // 4 stale/unauthorized + 1 expired 410
       failed: 0,
     });
-    expect(deletedIdBatches).toEqual([[3, 4, 5], [2]]);
+    expect(deletedIdBatches).toEqual([[3, 4, 5, 6], [2]]);
     expect(updatedNotifiedIds).toEqual([1]);
 
     const liveReq = deliveredRequests.find((req) => req.url.includes('live-device'));
@@ -484,6 +504,7 @@ describe('PosPushController HTTP integration (RBAC 401/403 & Zod validation)', (
       permissions: unknown;
       isActive: boolean;
       activeSessionId: string | null;
+      activeSessionAt: Date;
       lastRevokedNotice: unknown;
     }
   >([
@@ -497,6 +518,7 @@ describe('PosPushController HTTP integration (RBAC 401/403 & Zod validation)', (
         permissions: makePermissions(true),
         isActive: true,
         activeSessionId: 'sid-c1',
+        activeSessionAt: new Date(),
         lastRevokedNotice: null,
       },
     ],
@@ -510,6 +532,7 @@ describe('PosPushController HTTP integration (RBAC 401/403 & Zod validation)', (
         permissions: makePermissions(false),
         isActive: true,
         activeSessionId: 'sid-w1',
+        activeSessionAt: new Date(),
         lastRevokedNotice: null,
       },
     ],
@@ -593,7 +616,7 @@ describe('PosPushController HTTP integration (RBAC 401/403 & Zod validation)', (
       sub: 20,
       tokenType: 'access',
       sid: 'sid-w1',
-    });
+    }, { audience: 'fnb-pos:staff-access' });
     const forbiddenRes = await fetch(`${baseUrl}/api/v1/pos/push/vapid-public-key`, {
       headers: { Authorization: `Bearer ${warehouseToken}` },
     });
@@ -605,7 +628,7 @@ describe('PosPushController HTTP integration (RBAC 401/403 & Zod validation)', (
       sub: 10,
       tokenType: 'access',
       sid: 'sid-c1',
-    });
+    }, { audience: 'fnb-pos:staff-access' });
     const authHeaders = { Authorization: `Bearer ${cashierToken}` };
 
     const keyRes = await fetch(`${baseUrl}/api/v1/pos/push/vapid-public-key`, {
@@ -763,6 +786,7 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
           username: 'cashier01',
           isSuperAdmin: false,
           activeSessionId: 'sid-cashier-live',
+          activeSessionAt: new Date(),
           activeSessionIp: '10.0.0.5',
           activeSessionDevice: 'iPhone',
           employee: { fullName: 'Thu Ngân 01' },
@@ -798,7 +822,7 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
       permissions: makePermissions(true),
     });
     expect(deletePushCalls[1]).toEqual({
-      where: { userId: 10 },
+      where: { userId: 10, sessionId: 'sid-cashier-live' },
     });
   });
 
@@ -879,6 +903,7 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
         isSuperAdmin: true,
         permissions: makePermissions(true),
         activeSessionId: 'sid-live',
+        activeSessionAt: new Date(),
       },
     });
 
@@ -895,10 +920,10 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
         findMany: vi
           .fn()
           .mockResolvedValueOnce([
-            validSub(1, 'https://push.example/ok'),
-            validSub(2, 'https://push.example/gone'),
-            validSub(3, 'https://push.example/server-err'),
-            validSub(4, 'https://push.example/net-err'),
+            validSub(1, 'https://fcm.googleapis.com/fcm/send/ok'),
+            validSub(2, 'https://fcm.googleapis.com/fcm/send/gone'),
+            validSub(3, 'https://fcm.googleapis.com/fcm/send/server-err'),
+            validSub(4, 'https://fcm.googleapis.com/fcm/send/net-err'),
             {
               id: 5,
               userId: 11,
@@ -908,9 +933,10 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
               auth: 'y'.repeat(12),
               user: { id: 11, isActive: false, isSuperAdmin: false, permissions: makePermissions(true), activeSessionId: 'sid-other' },
             },
+            validSub(6, 'https://push.example/old-subscription'),
           ])
           .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([validSub(1, 'https://push.example/ok')]),
+          .mockResolvedValueOnce([validSub(1, 'https://fcm.googleapis.com/fcm/send/ok')]),
         count: vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
         deleteMany: vi.fn(async ({ where }: { where: { id: { in: number[] } } }) => {
           deletedBatches.push(where.id.in);
@@ -923,7 +949,8 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
       },
     };
 
-    const fetchFn = vi.fn(async (url: string) => {
+    const fetchFn = vi.fn(async (url: string, options?: RequestInit) => {
+      expect(options?.redirect).toBe('error');
       if (url.endsWith('/ok')) return new Response(null, { status: 201 });
       if (url.endsWith('/gone')) return new Response(null, { status: 410 });
       if (url.endsWith('/server-err')) return new Response(null, { status: 500 });
@@ -939,8 +966,9 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
       tableLabel: 'Bàn 05',
       batchNo: 3,
     });
-    expect(addonSummary).toEqual({ attempted: 4, delivered: 1, pruned: 2, failed: 2 });
-    expect(deletedBatches).toEqual([[5], [2]]);
+    expect(addonSummary).toEqual({ attempted: 4, delivered: 1, pruned: 3, failed: 2 });
+    expect(deletedBatches).toEqual([[5, 6], [2]]);
+    expect(fetchFn.mock.calls.every(([url]) => url.startsWith('https://fcm.googleapis.com/'))).toBe(true);
     expect(updatedDelivered).toEqual([[1]]);
 
     // Overdue reminders: empty, single (ADDON + NEW), and multi

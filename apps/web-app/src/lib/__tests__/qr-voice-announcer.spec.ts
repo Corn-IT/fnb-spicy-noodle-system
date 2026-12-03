@@ -256,6 +256,35 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
   });
 
   describe('TC-VOICE-07: Dynamic Speed (rate), Vietnamese Voice Profile & Custom Announcement Text', () => {
+    it('reports foreground audio only after voice playback starts when the chime is disabled', async () => {
+      const onAudioStarted = vi.fn();
+      const playClipFn = vi.fn(async (_src: string, _rate?: number, _volume?: number, _profile?: string,
+        onPlaybackStarted?: () => void) => {
+        onPlaybackStarted?.();
+      });
+      const playChimeFn = vi.fn(async () => undefined);
+      const announcer = new QrVoiceAnnouncer({
+        interItemDelayMs: 0,
+        playChimeFn,
+        playClipFn,
+      });
+
+      await announcer.enqueue({
+        tableLabel: 'Bàn 05',
+        kind: 'NEW',
+        forcePlay: true,
+        onAudioStarted,
+        configOverride: {
+          voiceProfile: 'offline-mp3',
+          chimeEnabled: false,
+        },
+      });
+
+      expect(playChimeFn).not.toHaveBeenCalled();
+      expect(playClipFn).toHaveBeenCalled();
+      expect(onAudioStarted).toHaveBeenCalledTimes(1);
+    });
+
     it('should parse and serialize QrVoiceEngineConfig and apply custom rate, volume, voiceProfile, and customText', async () => {
       const parsed = parseQrVoiceEngineConfig('offline-mp3|rate=1.25|volume=0.8|chime=0');
       expect(parsed).toEqual({

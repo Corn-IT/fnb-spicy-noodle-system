@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LoginPasswordSchema, NewPasswordSchema, TotpCodeSchema } from './password.schema';
 import { IdSchema, IsoDateTimeSchema } from './common.schema';
 import {
   ALLOWED_STORE_NAV_GROUP_KEYS,
@@ -127,23 +128,30 @@ export const ProfileSessionInfoSchema = z.object({
   ipAddress: z.string().nullable().default(null),
   deviceLabel: z.string().nullable().default(null),
   startedAt: IsoDateTimeSchema.nullable().default(null),
+  requiresTotpToRevoke: z.boolean().optional(),
 });
 export type ProfileSessionInfo = z.infer<typeof ProfileSessionInfoSchema>;
 
 export const ChangePasswordSchema = z.object({
-  currentPassword: z.string().min(6).max(128),
-  newPassword: z.string().min(6).max(128),
-  confirmPassword: z.string().min(6).max(128),
+  currentPassword: LoginPasswordSchema,
+  newPassword: NewPasswordSchema,
+  confirmPassword: NewPasswordSchema,
 }).strict()
-  .refine((input) => input.newPassword === input.confirmPassword, {
+  .refine((input) => input.newPassword.normalize('NFC') === input.confirmPassword.normalize('NFC'), {
     message: 'Mật khẩu xác nhận không khớp',
     path: ['confirmPassword'],
   })
-  .refine((input) => input.currentPassword !== input.newPassword, {
+  .refine((input) => input.currentPassword.normalize('NFC') !== input.newPassword.normalize('NFC'), {
     message: 'Mật khẩu mới phải khác mật khẩu hiện tại',
     path: ['newPassword'],
   });
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
+
+export const RevokeOwnSessionSchema = z.object({
+  currentPassword: LoginPasswordSchema,
+  totpCode: TotpCodeSchema.optional(),
+}).strict();
+export type RevokeOwnSessionInput = z.infer<typeof RevokeOwnSessionSchema>;
 
 const MasterDataReferenceSchema = z.object({ id: IdSchema, name: z.string().min(1) }).nullable();
 

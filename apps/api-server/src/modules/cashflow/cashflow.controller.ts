@@ -25,7 +25,7 @@ export class CashflowController {
   @Get('preview')
   @RequirePermission('cashflow', 'view')
   preview(@CurrentUser() user?: AuthPrincipal) {
-    return this.cashflowService.preview(new Date(), Boolean(user?.isSuperAdmin));
+    return this.cashflowService.preview(new Date(), user);
   }
 
   @Get('settlements')

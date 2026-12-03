@@ -1,6 +1,7 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runWithRequestContext } from '../../../common/context/request-context';
 import { TableTransferService } from '../table-transfer.service';
 
 const sourceTable = { id: 1, name: 'Bàn 01', status: 'OCCUPIED', activeOrderId: 42 };
@@ -51,7 +52,10 @@ function createHarness() {
 describe('TableTransferService', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('should move an open order and return the printed kitchen notice after ordered row locks', async () => {
+  it.each([
+    ['standard labels', 'Bàn 01', 'Bàn 07'],
+    ['labels with display separators', 'Bàn "01"\nKhu A\u0085Tầng 2', 'Bàn 07\r\nKhu B\u2028Trong nhà'],
+  ])('moves an open order, prints its notice and logs one event for %s', async (_case, fromLabel, toLabel) => {
     const harness = createHarness();
     harness.tx.order.findUnique
       .mockResolvedValueOnce({ id: 42, orderType: 'DINE_IN', tableId: 1 })
@@ -62,7 +66,7 @@ describe('TableTransferService', () => {
         tableId: 1,
         status: 'SERVING',
         tableTransferLogs: [],
-        table: { id: 1, name: 'Bàn 01' },
+        table: { id: 1, name: fromLabel },
         items: [{
           kitchenStatus: 'PRINTED',
           product: { station: 'COMBO', comboParents: [
@@ -72,12 +76,32 @@ describe('TableTransferService', () => {
         }],
       });
     harness.tx.diningTable.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => where.id === 7
-      ? { ...targetTable }
-      : { ...sourceTable });
+      ? { ...targetTable, name: toLabel }
+      : { ...sourceTable, name: fromLabel });
 
-    const result = await harness.service.executeTableAction(42, {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementationOnce(() => undefined);
+    const requestId = 'ad8ed048-2865-450a-9cae-ecd798715942';
+    const result = await runWithRequestContext({
+      requestId, ipAddress: '127.0.0.1', deviceLabel: 'POS lab', userAgent: null,
+    }, () => harness.service.executeTableAction(42, {
       action: 'MOVE', targetTableId: 7, reason: 'Khách đổi bàn',
-    }, 3);
+    }, 3));
+    const events = log.mock.calls.map(([message]) => message);
+    log.mockRestore();
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+    expect(JSON.parse(events[0])).toEqual({
+      event: 'pos.table_transfer',
+      requestId,
+      orderId: 42,
+      action: 'MOVE',
+      fromTableId: 1,
+      toTableId: 7,
+      fromTableLabel: fromLabel,
+      toTableLabel: toLabel,
+      userId: 3,
+    });
 
     expect(harness.lockSql[0]).toContain('FROM orders');
     expect(harness.lockSql[1]).toContain('FROM dining_tables');
@@ -86,14 +110,14 @@ describe('TableTransferService', () => {
       requireKitchenNoticePrint: true,
       kitchenTransferSlip: {
         orderCode: 'HD-20261107-0007',
-        fromLabel: 'Bàn 01',
-        toLabel: 'Bàn 07',
+        fromLabel,
+        toLabel,
         affectedStations: ['BEP_NAU', 'PHA_CHE'],
       },
     });
     expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenCalledWith(42, expect.objectContaining({
       newActiveOrderId: 42,
-      newTableLabel: 'Bàn 07',
+      newTableLabel: toLabel,
     }));
     expect(harness.gateway.emitTableOrderNotice).toHaveBeenCalledWith(
       7,

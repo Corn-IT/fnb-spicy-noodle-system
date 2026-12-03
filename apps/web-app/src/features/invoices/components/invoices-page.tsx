@@ -1,5 +1,5 @@
 import { type ColumnDef } from '@tanstack/react-table';
-import { formatTakeawayLabel, type OrderType, type PaymentMethod } from '@fnb/shared';
+import { ErrorCodes, formatTakeawayLabel, type OrderType, type PaymentMethod } from '@fnb/shared';
 import { Ban, CheckCircle2, Eye, FileSpreadsheet, Pencil, ShieldCheck, XCircle } from 'lucide-react';
 import * as React from 'react';
 
@@ -35,7 +35,7 @@ import {
   InvoiceDualFilterBar,
   type InvoiceSearchField,
 } from '@/features/invoices/components/invoice-dual-filter-bar';
-import { apiClient } from '@/lib/api-client';
+import { ApiClientError, apiClient } from '@/lib/api-client';
 import { exportToExcel, fetchAllPaginated } from '@/lib/excel-export';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
@@ -817,6 +817,7 @@ function ReviewPaymentEditDialog({
         orderId: invoice.orderId,
         body: {
           decision,
+          reviewVersion: pending.reviewVersion,
           reviewNote: reviewNote.trim() || undefined,
         },
       });
@@ -831,6 +832,11 @@ function ReviewPaymentEditDialog({
       );
       onOpenChange(false);
     } catch (error) {
+      if (error instanceof ApiClientError && (
+        error.code === ErrorCodes.INVOICE_PAYMENT_EDIT_STALE ||
+        error.code === ErrorCodes.POS_ORDER_NOT_ACTIVE ||
+        error.code === 'INVOICE_NO_PENDING_EDIT'
+      )) onOpenChange(false);
       const resolvedErr = resolveErrorMessage(
         'invoices.paymentReview.error',
         error,

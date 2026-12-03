@@ -111,7 +111,7 @@ function renderDesktopPos() {
     <QueryProvider client={queryClient}>
       <SocketProvider>
         <ThermalPrintProvider>
-          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MemoryRouter>
             <PosUnifiedPage />
           </MemoryRouter>
         </ThermalPrintProvider>

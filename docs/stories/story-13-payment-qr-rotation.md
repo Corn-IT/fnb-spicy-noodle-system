@@ -8,10 +8,10 @@ Thay thế mã VietQR cố định trên phiếu in tạm tính bằng module Qu
 4. Tự động xoay vòng sang mã QR ưu tiên tiếp theo ngay trước khi in phiếu tạm tính nếu `used + billAmount > limit`, và tự động quay lại mã ưu tiên cao hơn khi sang kỳ mới (00:00 đầu ngày/tháng/năm).
 
 ## 2. Các Quyết định Nghiệp vụ Đã Khóa (D1–D16)
-- **D1 & D2**: Mã QR chỉ in trên phiếu tạm tính (`POST /api/v1/pos/orders/:id/provisional-bill` và `POST /api/v1/pos/orders/:id/split-provisional-bill`), giữ nguyên `status = 'SERVING'` (Hard Invariant 4). Khi in tạm tính, ghi nhận `orders.payment_account_id`. Khi chốt thanh toán `TRANSFER`/`SPLIT` mà chưa in tạm tính (`payment_account_id IS NULL`), tự động gắn mã QR đang active tại thời điểm checkout; nếu chốt `CASH` thì đặt `payment_account_id = NULL`.
+- **D1 & D2** Quyết định tài khoản nhận khi gửi `POST` in phiếu tạm tính. Phiếu toàn đơn gắn `orders.payment_account_id` từ lần in đầu tiên. Phiếu tách giữ riêng lựa chọn trong `split_payment_quotes`. Cả hai giữ `status = 'SERVING'`. Nếu chốt chuyển khoản mà chưa có phiếu, chọn một tài khoản đang bật theo quy tắc hiện hành. Hóa đơn tiền mặt không gắn tài khoản nhận.
 - **D3 & D4**: Doanh thu từng mã QR tính động (on-the-fly) từ bảng `orders` (`status = 'PAID'`) theo mốc thời gian Việt Nam (`+07:00`). Hoá đơn `VOIDED` tự động bị loại trừ.
 - **D5 & D6**: Kiểm tra hạn mức trước khi in (`used + billAmount <= limit`). Nếu tất cả mã QR đang bật đều vượt hạn mức, fallback về mã có `priority` cao nhất kèm cảnh báo `qrOverLimit = true` và ghi `AuditLog` để không chặn bán hàng. Nếu không có mã nào đang bật (`is_active = true`), trả `409 Conflict` (`PAYMENT_QR_NOT_CONFIGURED`).
-- **D10**: Mã QR đã phát sinh hoá đơn (`hasOrders = true`) không được xoá cứng (`409 PAYMENT_QR_IN_USE`) và khoá chỉnh sửa `bankCode` + `accountNo` (`409 PAYMENT_QR_LOCKED_FIELD`).
+- **D10** Mã QR đã gắn với hóa đơn hoặc phiếu toàn đơn đang phục vụ được giữ lại để đối soát (`409 PAYMENT_QR_IN_USE` khi xóa). Cả phiếu toàn đơn và phiếu tách đang hiệu lực cũng khóa thay đổi `bankCode` và `accountNo` (`409 PAYMENT_QR_LOCKED_FIELD`).
 
 ## 3. Tiêu chí Nghiệm thu (Acceptance Criteria)
 - **AC-13.1**: Bảng vật lý `payment_accounts` sử dụng `NUMERIC(12, 2)` cho cả 3 cột hạn mức (Hard Invariant 10) và seed mặc định tài khoản `VPB - 186877721 - THAN THI LOAN`.

@@ -10,7 +10,8 @@ import {
 
 import { toast } from '@/components/ui/toast';
 import { env } from '@/config/env';
-import { type AuthNoticeMeta, type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
+import { withBrowserSessionLock } from '@/lib/browser-session-lock';
+import { getBrowserSessionMarker, isBrowserSignedOut, type AuthNoticeMeta, type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
 import { type ServerUiPreferences, useUiPreferencesStore } from '@/stores/ui-preferences.store';
 import {
   resolveCachedAppMessage,
@@ -38,12 +39,13 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   params?: Record<string, string | number | boolean | undefined | null>;
   skipAuthRefresh?: boolean;
   timeoutMs?: number;
+  sessionLockHeld?: true;
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 let refreshPromise: Promise<string | null> | null = null;
-let refreshOwner: { revision: number; token: string | null; userId: number | null } | null = null;
+let refreshOwner: { revision: number; token: string | null; userId: number | null; marker: string | null } | null = null;
 
 // Race the entire IO operation so even a stalled body (or a fetch ignoring abort) is bounded.
 async function boundedIo<T>(
@@ -84,9 +86,9 @@ async function boundedIo<T>(
 }
 
 // A caller may stop waiting for refresh without cancelling the shared refresh for others.
-async function waitForRefresh(signal?: AbortSignal | null): Promise<string | null> {
-  if (!signal) return attemptTokenRefresh();
-  if (signal.aborted) throw new DOMException('Request cancelled', 'AbortError');
+async function waitForRefresh(signal?: AbortSignal | null, sessionLockHeld?: true): Promise<string | null> {
+  if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
+  if (!signal || sessionLockHeld) return attemptTokenRefresh(sessionLockHeld, signal);
   let cancel: (() => void) | undefined;
   try {
     return await Promise.race([
@@ -124,33 +126,35 @@ function extractSessionRevokeFromError(payload: {
     noticeReason:
       payload.code === ErrorCodes.AUTH_SESSION_REPLACED
         ? 'SESSION_REPLACED'
-        : 'SESSION_REVOKED',
+        : meta?.reason === 'SESSION_TIMEOUT' ? 'SESSION_EXPIRED' : 'SESSION_REVOKED',
     meta,
   };
 }
 
-async function attemptTokenRefresh(): Promise<string | null> {
+async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal | null): Promise<string | null> {
   const state = useAuthStore.getState();
-  if (refreshPromise && refreshOwner?.revision === state.sessionRevision && refreshOwner.token === state.accessToken && refreshOwner.userId === (state.user?.id ?? null)) return refreshPromise;
-  const owner = { revision: state.sessionRevision, token: state.accessToken, userId: state.user?.id ?? null };
-  refreshOwner = owner;
-  const stillOwnsSession = () => useAuthStore.getState().sessionRevision === owner.revision && useAuthStore.getState().accessToken === owner.token && (useAuthStore.getState().user?.id ?? null) === owner.userId;
-  const pending = (async () => {
+  if (!state.user && isBrowserSignedOut()) return null;
+  const owner = { revision: state.sessionRevision, token: state.accessToken, userId: state.user?.id ?? null, marker: getBrowserSessionMarker() };
+  if (state.user && state.browserSessionMarker !== owner.marker) return null;
+  if (!sessionLockHeld && refreshPromise && refreshOwner?.revision === owner.revision && refreshOwner.token === owner.token && refreshOwner.userId === owner.userId && refreshOwner.marker === owner.marker) return refreshPromise;
+  const stillOwnsSession = () => {
+    const current = useAuthStore.getState();
+    return current.sessionRevision === owner.revision && current.accessToken === owner.token && (current.user?.id ?? null) === owner.userId && getBrowserSessionMarker() === owner.marker;
+  };
+  const runRefresh = async (signal: AbortSignal) => {
     const hadUserSession = state.user !== null;
+    if (!stillOwnsSession()) return null;
     try {
-      const { response, data: refreshData } = await boundedIo(async (signal) => {
-        const response = await fetch(buildUrl('/api/v1/auth/refresh'), {
-          signal,
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-        });
-        const data: unknown = await response.json().catch(() => null);
-        return { response, data };
+      const response = await fetch(buildUrl('/api/v1/auth/refresh'), {
+        signal,
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
       });
+      const refreshData: unknown = await response.json().catch(() => null);
       if (!stillOwnsSession()) return null;
 
       if (!response.ok) {
@@ -183,7 +187,6 @@ async function attemptTokenRefresh(): Promise<string | null> {
         };
       } | null;
       if (typeof data?.accessToken === 'string' && data.accessToken.length > 0) {
-        useAuthStore.getState().setAccessToken(data.accessToken);
         if (
           data.user &&
           typeof data.user === 'object' &&
@@ -193,7 +196,8 @@ async function attemptTokenRefresh(): Promise<string | null> {
           typeof data.user.isSuperAdmin === 'boolean' &&
           data.user.permissions
         ) {
-          useAuthStore.getState().updateUser({
+          if (owner.userId !== null && owner.userId !== data.user.id) return null;
+          const user = {
             id: data.user.id,
             employeeId: data.user.employeeId,
             username: data.user.username,
@@ -201,12 +205,20 @@ async function attemptTokenRefresh(): Promise<string | null> {
             avatarUrl: data.user.employee?.avatarUrl,
             isSuperAdmin: data.user.isSuperAdmin,
             permissions: data.user.permissions,
-          });
+          };
+          if (state.user) {
+            useAuthStore.setState({ accessToken: data.accessToken, user });
+          } else {
+            useAuthStore.getState().setAuth({ accessToken: data.accessToken, user });
+          }
           // Restoring a session (page reload, token refresh on another device) re-syncs the
           // account preferences; unsent local changes are protected inside hydrateFromServer.
           if (data.user.uiPreferences) {
             useUiPreferencesStore.getState().hydrateFromServer(data.user.uiPreferences);
           }
+        } else {
+          if (!state.user) return null;
+          useAuthStore.getState().setAccessToken(data.accessToken);
         }
         return data.accessToken;
       }
@@ -215,13 +227,19 @@ async function attemptTokenRefresh(): Promise<string | null> {
     } catch {
       // Lỗi đứt mạng tạm thời (Failed to fetch) -> tuyệt đối KHÔNG xoá phiên đăng nhập của thu ngân
       return null;
-    } finally {
+    }
+  };
+  // A transition can refresh its token while it holds the lock. A background refresh may be queued behind it.
+  if (sessionLockHeld) return boundedIo(runRefresh, signal).catch(() => null);
+  refreshOwner = owner;
+  const pending = boundedIo((signal) => withBrowserSessionLock(() => runRefresh(signal), signal))
+    .catch(() => null)
+    .finally(() => {
       if (refreshOwner === owner) {
         refreshPromise = null;
         refreshOwner = null;
       }
-    }
-  })();
+    });
   refreshPromise = pending;
   return pending;
 }
@@ -264,8 +282,7 @@ export function getJwtSessionId(token: string | null | undefined): string | null
 
 export async function bootstrapAuthSession(): Promise<string | null> {
   const state = useAuthStore.getState();
-  if (state.accessToken) return state.accessToken;
-  if (!state.user) return null;
+  if (state.accessToken && state.user) return state.accessToken;
   return attemptTokenRefresh();
 }
 
@@ -390,7 +407,7 @@ function parseSuccessResponseBody<T>(response: Response, bodyText: string): T {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, params, headers: customHeaders, skipAuthRefresh, timeoutMs, ...rest } = options;
+  const { body, params, headers: customHeaders, skipAuthRefresh, timeoutMs, sessionLockHeld, ...rest } = options;
   const url = buildUrl(path, params);
 
   const executeFetch = async (token: string | null): Promise<{ response: Response; bodyText: string }> => {
@@ -438,7 +455,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     !path.includes('/api/v1/auth/refresh')
   ) {
     didBootstrapRefresh = true;
-    currentToken = await waitForRefresh(rest.signal);
+    currentToken = await waitForRefresh(rest.signal, sessionLockHeld);
     if (!currentToken && !useAuthStore.getState().user) {
       throw new ApiClientError({
         statusCode: 401,
@@ -474,7 +491,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (directRevoke) {
       useAuthStore.getState().clearAuth(directRevoke.noticeReason, directRevoke.meta);
     } else {
-      const refreshedToken = await waitForRefresh(rest.signal);
+      const refreshedToken = await waitForRefresh(rest.signal, sessionLockHeld);
       if (!ownsRequest() && useAuthStore.getState().user) {
         throw new DOMException('Session changed', 'AbortError');
       }
@@ -518,6 +535,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiClientError(errorPayload);
   }
 
+  const finishesSessionChange = sessionLockHeld && (path === '/api/v1/auth/login' || (
+    path === '/api/v1/profile/session/revoke' && !useAuthStore.getState().user
+  ));
+  if (!ownsRequest() && !finishesSessionChange) {
+    throw new DOMException('Session changed', 'AbortError');
+  }
   return parseSuccessResponseBody<T>(response, bodyText);
 }
 

@@ -1,4 +1,4 @@
-import { type UserPermissions } from '@fnb/shared';
+import { MIN_NEW_PASSWORD_LENGTH, NewPasswordSchema, type UserPermissions } from '@fnb/shared';
 import * as React from 'react';
 
 import { Skeleton } from '@/components/loading';
@@ -105,8 +105,9 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
       setFormError('Tên đăng nhập phải có ít nhất 3 ký tự.');
       return;
     }
-    if (password.length < 6) {
-      setFormError('Mật khẩu phải có ít nhất 6 ký tự.');
+    const parsedPassword = NewPasswordSchema.safeParse(password);
+    if (!parsedPassword.success) {
+      setFormError(parsedPassword.error.issues[0]!.message);
       return;
     }
 
@@ -203,7 +204,7 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                   toggleTestId="toggle-create-user-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Tối thiểu 6 ký tự"
+                  placeholder={`Tối thiểu ${MIN_NEW_PASSWORD_LENGTH} ký tự`}
                   autoComplete="new-password"
                 />
               </div>

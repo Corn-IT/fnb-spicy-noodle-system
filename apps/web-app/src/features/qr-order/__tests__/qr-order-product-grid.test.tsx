@@ -111,7 +111,6 @@ function renderQrPage() {
       >
         <MemoryRouter
           initialEntries={['/q/ban01-grid-tok']}
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <Routes>
             <Route path="/q/:token" element={<QrOrderPage />} />

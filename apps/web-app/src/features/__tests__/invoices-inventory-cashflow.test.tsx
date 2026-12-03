@@ -13,11 +13,6 @@ import { apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const cashierUser = {
   id: 2,
   employeeId: 12,
@@ -189,7 +184,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
       render(
         <QueryProvider client={queryClient}>
           <ThermalPrintProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <InvoicesPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -294,6 +289,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
           {
             ...mockInvoiceListResponse.items[0],
             pendingPaymentEdit: {
+              reviewVersion: '11111111-1111-4111-8111-111111111111',
               paymentMethod: 'TRANSFER' as const,
               cashAmount: 0,
               transferAmount: 185000,
@@ -350,7 +346,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
       const view = render(
         <QueryProvider client={queryClient}>
           <ThermalPrintProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <InvoicesPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -408,7 +404,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
       view.rerender(
         <QueryProvider client={queryClient}>
           <ThermalPrintProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <InvoicesPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -427,6 +423,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
           '/api/v1/invoices/501/payment-method/review',
           expect.objectContaining({
             decision: 'APPROVE',
+            reviewVersion: listWithPending.items[0].pendingPaymentEdit?.reviewVersion,
           }),
         );
       });
@@ -453,7 +450,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
       render(
         <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <ThermalPrintProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <InvoicesPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -482,7 +479,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
       render(
         <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <ThermalPrintProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <InvoicesPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -524,7 +521,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
       render(
         <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <ThermalPrintProvider>
-            <MemoryRouter future={routerFutureFlags}>
+            <MemoryRouter>
               <InvoicesPage />
             </MemoryRouter>
           </ThermalPrintProvider>
@@ -665,7 +662,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <InventoryPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -801,7 +798,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <InventoryPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -924,7 +921,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <CashflowPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -1013,7 +1010,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <CashflowPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -1090,7 +1087,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <CashflowPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -1165,7 +1162,7 @@ describe('Story 11 — Invoices (Module 2), Inventory Imports (Module 3) & Cashf
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <CashflowPage />
           </MemoryRouter>
         </QueryProvider>,

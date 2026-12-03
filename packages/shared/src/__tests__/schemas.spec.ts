@@ -60,18 +60,28 @@ describe('@fnb/shared contracts', () => {
     }
   });
 
+  it('allows provider HTTPS endpoints for Web Push and limits endpoint authority', () => {
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com/fcm/send/fixture')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://web.push.apple.com/fixture')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://push.example/fixture')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com:8443/fcm/send/fixture')).toBe(false);
+  });
+
   it('defines stable error-code and socket room contracts', () => {
     expect(Object.values(contracts.ErrorCodes)).toEqual([
       'AUTH_TOKEN_MISSING', 'AUTH_TOKEN_EXPIRED', 'AUTH_TOKEN_INVALID', 'AUTH_CREDENTIALS_INVALID',
-      'AUTH_SESSION_REPLACED', 'AUTH_SESSION_REVOKED', 'AUTH_SESSION_CONFLICT_ONLINE',
+      'AUTH_MFA_REQUIRED', 'AUTH_MFA_INVALID', 'AUTH_MFA_SETUP_REQUIRED',
+      'AUTH_SESSION_REPLACED', 'AUTH_ORIGIN_NOT_ALLOWED', 'AUTH_SESSION_REVOKED', 'AUTH_SESSION_CONFLICT_ONLINE',
       'RBAC_PERMISSION_DENIED', 'RBAC_SUPER_ADMIN_REQUIRED', 'POS_TABLE_NOT_AVAILABLE', 'POS_TABLE_NOT_OCCUPIED',
       'POS_ORDER_NOT_ACTIVE', 'POS_NO_NEW_ITEMS_TO_SPLIT', 'POS_TAKEAWAY_CANNOT_MERGE', 'POS_CONCURRENT_MODIFICATION',
+      'POS_SPLIT_QUOTE_CHANGED',
       'CASHFLOW_ALREADY_SETTLED', 'CASHFLOW_BUDGET_NOT_SET', 'CASHFLOW_DISCREPANCY_NOTE_REQUIRED',
+      'INVOICE_PAYMENT_EDIT_STALE',
       'INVENTORY_ALREADY_DELETED', 'INVENTORY_PAST_SHIFT_FORBIDDEN', 'MDM_NAME_TAKEN',
       'HR_CITIZEN_ID_DUPLICATE', 'HR_USERNAME_TAKEN', 'HR_EMPLOYEE_DELETED', 'HR_EMPLOYEE_ACCOUNT_EXISTS', 'VALIDATION_FAILED',
       'QR_WIFI_REQUIRED', 'QR_GEO_REQUIRED', 'QR_GEO_OUT_OF_RANGE',
       'PAYMENT_QR_NOT_CONFIGURED', 'PAYMENT_QR_LOCKED_FIELD', 'PAYMENT_QR_IN_USE', 'PAYMENT_QR_CANNOT_DELETE_ACTIVE', 'PAYMENT_QR_LAST_ACTIVE', 'PAYMENT_QR_DUPLICATE_ACCOUNT',
-      'STORE_ASSET_INVALID_TYPE', 'STORE_ASSET_TOO_LARGE', 'STORE_SETTINGS_CONFLICT',
+      'STORE_ASSET_INVALID_TYPE', 'STORE_ASSET_TOO_LARGE', 'STORE_ASSET_SCAN_REJECTED', 'STORE_ASSET_SCAN_UNAVAILABLE', 'STORE_SETTINGS_CONFLICT',
       'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT',
       'POS_DRAFT_CONCURRENT_MODIFICATION', 'POS_DRAFT_ALREADY_SUBMITTED', 'POS_ITEM_ALREADY_PRINTED',
       'AI_ASSISTANT_DISABLED',
@@ -132,7 +142,7 @@ describe('@fnb/shared contracts', () => {
       },
     }).success).toBe(true);
     expect(contracts.RefreshRequestSchema.parse(undefined)).toEqual({});
-    expect(contracts.CreateUserSchema.safeParse({ employeeId: 1, username: 'cashier', password: 'Password1' }).success).toBe(true);
+    expect(contracts.CreateUserSchema.safeParse({ employeeId: 1, username: 'cashier', password: 'lantern maple studio' }).success).toBe(true);
     expect(contracts.UpdatePermissionsSchema.safeParse({ permissions: parsed }).success).toBe(true);
     expect(contracts.UpdatePermissionsSchema.safeParse({ isActive: false }).success).toBe(true);
     expect(contracts.UpdatePermissionsSchema.safeParse({}).success).toBe(false);
@@ -457,6 +467,17 @@ describe('@fnb/shared contracts', () => {
       cashRetainedInDrawer: 200000, cashToHandOver: 299000,
       createdAt: '2026-11-07T08:00:00.000Z',
     }).success).toBe(true);
+    const compensatedSettlement = {
+      id: 4, ...settlement, denominationsDetail: shortDenominations,
+      openingBudget: 200000, totalCashSales: 400000, totalTransferSales: 100000, totalCashImports: 100000,
+      expectedCashInDrawer: 500000, originalCountedCash: 499000, cashAdjustmentAmount: 1000,
+      discrepancyAmount: 0, status: 'MATCHED', note: 'Đã bù tiền thiếu', closedBy: 2,
+      cashRetainedInDrawer: 200000, cashToHandOver: 300000, createdAt: '2026-11-07T08:00:00.000Z',
+    };
+    expect(contracts.SettlementResponseSchema.safeParse(compensatedSettlement).success).toBe(true);
+    expect(contracts.SettlementResponseSchema.safeParse({ ...compensatedSettlement, cashAdjustmentAmount: 2000 }).success).toBe(false);
+    expect(contracts.SettlementResponseSchema.safeParse({ ...compensatedSettlement, originalCountedCash: 498000, cashAdjustmentAmount: 2000 }).success).toBe(false);
+    expect(contracts.SettlementResponseSchema.safeParse({ ...compensatedSettlement, denominationsDetail: null, originalCountedCash: null, cashAdjustmentAmount: null }).success).toBe(true);
     expect(contracts.SettlementResponseSchema.safeParse({
       id: 1, ...settlement, openingBudget: 200000, totalCashSales: 400000, totalTransferSales: 100000,
       expectedCashInDrawer: 500000,
@@ -477,7 +498,7 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.CreateEmployeeSchema.safeParse({ fullName: 'Nguyễn Văn Anh', positionId: 1, specialtyId: 2 }).success).toBe(true);
     expect(contracts.CreateEmployeeSchema.safeParse({
       fullName: 'Nguyễn Văn Anh', positionId: 1, specialtyId: 2,
-      account: { username: 'nhanvien', password: 'secret1' },
+      account: { username: 'nhanvien', password: 'lantern maple studio' },
     }).success).toBe(true);
     expect(contracts.CreateEmployeeSchema.safeParse({ fullName: ' ', positionId: 1 }).success).toBe(false);
     expect(contracts.UpdateEmployeeSchema.safeParse({ phone: '0900000000' }).success).toBe(true);
@@ -507,13 +528,13 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.UpdateProfileSchema.safeParse({}).success).toBe(false);
     expect(contracts.ChangePasswordSchema.safeParse({
       currentPassword: 'current-pass',
-      newPassword: 'new-pass-123',
-      confirmPassword: 'new-pass-123',
+      newPassword: 'cobalt hills at midday',
+      confirmPassword: 'cobalt hills at midday',
     }).success).toBe(true);
     expect(contracts.ChangePasswordSchema.safeParse({
       currentPassword: 'current-pass',
-      newPassword: 'new-pass-123',
-      confirmPassword: 'different-pass',
+      newPassword: 'cobalt hills at midday',
+      confirmPassword: 'different coral harbor',
     }).success).toBe(false);
     expect(contracts.ProfileResponseSchema.safeParse({
       id: 1, username: 'cashier01', isSuperAdmin: false,

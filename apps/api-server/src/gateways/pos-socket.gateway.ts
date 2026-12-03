@@ -1,8 +1,12 @@
+import { resolveTableQrOrderId } from '../common/security/table-qr-session.util';
+import { createHash } from 'node:crypto';
+import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   type AccountPreferencesUpdatedSocketPayload,
   AuthPrincipalSchema,
+  type AuthPrincipal,
   type PermissionsUpdatedSocketPayload,
   type QrAutoCancelledPayload,
   type QrOrderNoticePayload,
@@ -26,9 +30,10 @@ import {
   type OnGatewayDisconnect,
   type OnGatewayInit,
 } from '@nestjs/websockets';
-import type { Server, Socket } from 'socket.io';
+import type { Namespace, ServerOptions, Socket } from 'socket.io';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { isAllowedCorsOrigin, parseAllowedCorsOrigins } from '../common/security/cors-origin.util';
+import { STAFF_ACCESS_AUDIENCE } from '../common/security/token-keys';
 import {
   assertActiveSessionMatches,
   extractTokenSessionId,
@@ -47,23 +52,75 @@ type SocketAuth = {
 type PosSocket = Socket & {
   data: Socket['data'] & {
     authMode?: 'staff' | 'guest';
-    user?: { id: number };
+    user?: AuthPrincipal;
+    staffAuthorizationVersion?: number;
+    guestAuthorizationVersion?: number;
+    qrCredentialRoom?: string;
     sessionId?: string;
+    sessionDeadline?: number;
     orderId?: number;
     tableId?: number;
   };
 };
 
+const STAFF_BUSINESS_ROOMS = [
+  SocketRooms.POS_CASHIER,
+  SocketRooms.STAFF_SCHEDULES,
+  SocketRooms.STAFF_PAYROLL,
+] as const;
+const REVOKING_STAFF_ROOM = 'staff_revoking_room';
+
+function isConfiguredSocketOrigin(origin: string): boolean {
+  const parsed = URL.parse(origin);
+  if (!parsed || parsed.origin !== origin || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) {
+    return false;
+  }
+  const configuredOrigins = parseAllowedCorsOrigins(
+    process.env.FNB_CORS_ORIGIN ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  );
+  return isAllowedCorsOrigin(origin, configuredOrigins, process.env.NODE_ENV ?? 'development');
+}
+
+function isSocketRequestOriginAllowed(headers: IncomingHttpHeaders | undefined): boolean {
+  const origin = headers?.origin;
+  if (origin !== undefined) return isConfiguredSocketOrigin(origin);
+  const fetchSite = headers?.['sec-fetch-site'];
+  // Same-origin polling GET and native clients can omit Origin. Namespace auth is still required.
+  return fetchSite === 'same-origin' || fetchSite === undefined;
+}
+
+function qrCredentialRoom(tableId: number | 'takeaway', qrToken: string): string {
+  const digest = createHash('sha256').update(normalizeQrToken(qrToken)).digest('hex');
+  return `table_qr_${tableId}_${digest}`;
+}
+
+function staffBusinessRooms(permissions: UserPermissions, isSuperAdmin: boolean): string[] {
+  if (isSuperAdmin) return [...STAFF_BUSINESS_ROOMS];
+  return [
+    ...(permissions.pos.view ? [SocketRooms.POS_CASHIER] : []),
+    ...(permissions.schedules.view ? [SocketRooms.STAFF_SCHEDULES] : []),
+    ...(permissions.payroll.view ? [SocketRooms.STAFF_PAYROLL] : []),
+  ];
+}
+
 @Injectable()
-@WebSocketGateway({ namespace: SocketNamespace })
+@WebSocketGateway({
+  namespace: SocketNamespace,
+  cors: {
+    origin: (origin, callback) => callback(null, origin !== undefined && isConfiguredSocketOrigin(origin)),
+  },
+} satisfies Partial<ServerOptions> & { namespace: string })
 export class PosSocketGateway
-  implements OnGatewayInit<Server>, OnGatewayConnection<PosSocket>, OnGatewayDisconnect<PosSocket>
+  implements OnGatewayInit<Namespace>, OnGatewayConnection<PosSocket>, OnGatewayDisconnect<PosSocket>
 {
   @WebSocketServer()
-  private server!: Server;
+  private server!: Namespace;
 
   private readonly logger = new Logger(PosSocketGateway.name);
   private readonly sessionConnections = new Map<string, Set<string>>();
+  private readonly sessionDeadlines = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+  private staffAuthorizationVersion = 0;
+  private guestAuthorizationVersion = 0;
   private menuCatalogRevision = 0;
 
   constructor(
@@ -71,7 +128,11 @@ export class PosSocketGateway
     @Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
 
-  afterInit(server: Server): void {
+  afterInit(server: Namespace): void {
+    server.server.engine.use((request: IncomingMessage, _response: unknown, next: (error?: Error) => void) => {
+      // Runs before Engine.IO creates a transport and for later polling requests and upgrades.
+      next(isSocketRequestOriginAllowed(request.headers) ? undefined : new Error('Disallowed WebSocket origin'));
+    });
     server.use((client, next) => {
       void this.authenticate(client as PosSocket).then(
         () => next(),
@@ -84,32 +145,45 @@ export class PosSocketGateway
     try {
       if (!client.data.authMode) await this.authenticate(client);
       if (client.data.authMode === 'staff') {
-        await client.join(SocketRooms.POS_CASHIER);
-        if (client.data.user?.id) {
-          await client.join(SocketRooms.userAccount(client.data.user.id));
+        while (client.data.staffAuthorizationVersion !== this.staffAuthorizationVersion) {
+          await this.authenticate(client);
         }
+        const user = client.data.user;
+        if (!user) throw new Error('Missing staff principal');
+        const rooms = [SocketRooms.userAccount(user.id), ...staffBusinessRooms(user.permissions, user.isSuperAdmin)];
         if (client.data.sessionId) {
-          await client.join(SocketRooms.userSession(client.data.sessionId));
+          const sid = client.data.sessionId;
+          const deadline = Math.max(client.data.sessionDeadline ?? 0, this.sessionDeadlines.get(sid)?.at ?? 0);
+          if (deadline <= Date.now()) throw new Error('Staff session has expired');
+          rooms.push(SocketRooms.userSession(sid));
           if (typeof client.id === 'string' && client.id.length > 0) {
-            let sockets = this.sessionConnections.get(client.data.sessionId);
+            let sockets = this.sessionConnections.get(sid);
             if (!sockets) {
               sockets = new Set<string>();
-              this.sessionConnections.set(client.data.sessionId, sockets);
+              this.sessionConnections.set(sid, sockets);
             }
             sockets.add(client.id);
+            this.updateStaffSessionDeadline(sid, user.id, deadline);
           }
         }
+        await client.join(rooms);
         return;
       }
       if (client.data.authMode === 'guest') {
-        if (typeof client.data.tableId === 'number') {
-          await client.join(SocketRooms.tableSession(client.data.tableId));
+        while (client.data.guestAuthorizationVersion !== this.guestAuthorizationVersion) {
+          await this.authenticate(client);
         }
+        const rooms: string[] = [];
+        if (!client.data.orderId && typeof client.data.tableId === 'number') {
+          rooms.push(SocketRooms.tableSession(client.data.tableId));
+        }
+        if (client.data.qrCredentialRoom) rooms.push(client.data.qrCredentialRoom);
         if (client.data.orderId) {
-          await client.join(SocketRooms.orderSession(client.data.orderId));
+          rooms.push(SocketRooms.orderSession(client.data.orderId));
         } else if (typeof client.data.tableId !== 'number') {
-          await client.join(SocketRooms.PUBLIC_MENU);
+          rooms.push(SocketRooms.PUBLIC_MENU);
         }
+        await client.join(rooms);
         return;
       }
       throw new Error('Socket authentication state is missing');
@@ -127,7 +201,24 @@ export class PosSocketGateway
     sockets.delete(client.id);
     if (sockets.size === 0) {
       this.sessionConnections.delete(sessionId);
+      this.clearSessionDeadline(sessionId);
     }
+  }
+
+  private clearSessionDeadline(sessionId: string): void {
+    const deadline = this.sessionDeadlines.get(sessionId);
+    if (deadline) clearTimeout(deadline.timer);
+    this.sessionDeadlines.delete(sessionId);
+  }
+
+  updateStaffSessionDeadline(sessionId: string, userId: number, at: number): void {
+    if (!this.sessionConnections.has(sessionId) || (this.sessionDeadlines.get(sessionId)?.at ?? 0) >= at) return;
+    this.clearSessionDeadline(sessionId);
+    const timer = setTimeout(() => {
+      this.emitSessionRevoked(sessionId, { reason: 'SESSION_TIMEOUT', at: new Date(at).toISOString() }, userId);
+    }, Math.max(0, at - Date.now()));
+    timer.unref();
+    this.sessionDeadlines.set(sessionId, { at, timer });
   }
 
   isSessionOnline(sessionId?: string | null): boolean {
@@ -135,28 +226,55 @@ export class PosSocketGateway
     return (this.sessionConnections.get(sessionId)?.size ?? 0) > 0;
   }
 
-  emitSessionRevoked(sessionId: string, payload: RevokedSessionNotice): void {
+  private forgetStaffSession(sessionId: string): void {
+    this.staffAuthorizationVersion++;
+    this.sessionConnections.delete(sessionId);
+    this.clearSessionDeadline(sessionId);
+  }
+
+  disconnectRotatedSession(sessionId: string): void {
+    this.forgetStaffSession(sessionId);
+    if (typeof this.server?.in === 'function') {
+      this.server.in(SocketRooms.userSession(sessionId)).disconnectSockets(true);
+    }
+  }
+
+  emitSessionRevoked(sessionId: string, payload: RevokedSessionNotice, userId?: number): void {
     if (!sessionId) return;
+    this.forgetStaffSession(sessionId);
     this.server?.to(SocketRooms.userSession(sessionId)).emit(SocketEvents.SESSION_REVOKED, {
       ...payload,
       sessionId,
     });
-    this.sessionConnections.delete(sessionId);
     if (typeof this.server?.in === 'function') {
       const roomTarget = this.server.in(SocketRooms.userSession(sessionId));
+      roomTarget.socketsJoin(REVOKING_STAFF_ROOM);
+      roomTarget.socketsLeave(userId === undefined
+        ? [...STAFF_BUSINESS_ROOMS]
+        : [...STAFF_BUSINESS_ROOMS, SocketRooms.userAccount(userId)]);
       setTimeout(() => {
         roomTarget.disconnectSockets(true);
       }, 100);
     }
   }
 
-  emitPermissionsUpdated(userId: number, permissions: UserPermissions): void {
+  emitPermissionsUpdated(userId: number, permissions: UserPermissions, isSuperAdmin = false): void {
+    this.staffAuthorizationVersion++;
+    const accountRoom = SocketRooms.userAccount(userId);
+    const account = typeof this.server?.in === 'function'
+      ? this.server.in(accountRoom).except(REVOKING_STAFF_ROOM)
+      : undefined;
+    if (account) {
+      const allowed = staffBusinessRooms(permissions, isSuperAdmin);
+      account.socketsLeave(STAFF_BUSINESS_ROOMS.filter((room) => !allowed.includes(room)));
+      if (allowed.length > 0) account.socketsJoin(allowed);
+    }
     const payload: PermissionsUpdatedSocketPayload = {
       userId,
       permissions,
       updatedAt: new Date().toISOString(),
     };
-    this.server?.to(SocketRooms.userAccount(userId)).emit(SocketEvents.PERMISSIONS_UPDATED, payload);
+    (account ?? this.server?.to(accountRoom))?.emit(SocketEvents.PERMISSIONS_UPDATED, payload);
   }
 
   emitAccountPreferencesUpdated(userId: number, uiPreferences: UiPreferences): void {
@@ -187,14 +305,26 @@ export class PosSocketGateway
   emitQrAutoCancelled(orderId: number, payload: QrAutoCancelledPayload): void {
     this.server?.to(SocketRooms.POS_CASHIER).emit(SocketEvents.ORDER_QR_AUTO_CANCELLED, payload);
     this.server?.to(SocketRooms.orderSession(orderId)).emit(SocketEvents.ORDER_QR_AUTO_CANCELLED, payload);
+    if (payload.kind !== 'ADDON') this.closeGuestOrderRoom(orderId);
   }
 
   emitOrderStatusUpdated(orderId: number, payload: unknown): void {
     this.server.to(SocketRooms.orderSession(orderId)).emit(SocketEvents.ORDER_STATUS_UPDATED, payload);
+    const status = (payload as { status?: unknown } | null)?.status;
+    if (status === 'PAID' || status === 'VOIDED') this.closeGuestOrderRoom(orderId);
   }
 
   emitOrderSessionRedirected(previousOrderId: number, payload: unknown): void {
     this.server.to(SocketRooms.orderSession(previousOrderId)).emit(SocketEvents.ORDER_SESSION_REDIRECTED, payload);
+    const nextOrder = (payload as { newActiveOrderId?: unknown } | null)?.newActiveOrderId;
+    if (typeof nextOrder === 'number' && nextOrder !== previousOrderId) this.closeGuestOrderRoom(previousOrderId);
+  }
+
+  private closeGuestOrderRoom(orderId: number): void {
+    this.guestAuthorizationVersion++;
+    const room = SocketRooms.orderSession(orderId);
+    // Let a terminal status and any immediately following cancellation notice reach current listeners first.
+    queueMicrotask(() => this.server?.in?.(room).socketsLeave?.(room));
   }
 
   emitQrOrderNotice(orderId: number, payload: QrOrderNoticePayload): void {
@@ -215,15 +345,20 @@ export class PosSocketGateway
     this.server?.to(rooms).emit(SocketEvents.QR_ORDER_NOTICE, validated);
   }
 
-  emitTableQrRotated(tableId: number, activeOrderId?: number | null): void {
+  emitTableQrRotated(tableId: number, previousQrToken: string): void {
+    this.guestAuthorizationVersion++;
     const validated = QrTableRotatedPayloadSchema.parse({
       tableId,
       rotatedAt: new Date().toISOString(),
     });
-    const rooms = activeOrderId
-      ? [SocketRooms.tableSession(tableId), SocketRooms.orderSession(activeOrderId)]
-      : SocketRooms.tableSession(tableId);
-    this.server?.to(rooms).emit(SocketEvents.TABLE_QR_ROTATED, validated);
+    const expired = this.server?.in(qrCredentialRoom(tableId, previousQrToken));
+    expired?.emit(SocketEvents.TABLE_QR_ROTATED, validated);
+    expired?.disconnectSockets();
+  }
+
+  emitTakeawayQrRotated(previousQrToken: string): void {
+    this.guestAuthorizationVersion++;
+    this.server?.in(qrCredentialRoom('takeaway', previousQrToken)).disconnectSockets();
   }
 
   emitTableGridSync(payload: unknown): void {
@@ -240,11 +375,11 @@ export class PosSocketGateway
   }
 
   emitScheduleUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
-    this.server?.to(SocketRooms.POS_CASHIER).emit(SocketEvents.SCHEDULE_UPDATED, payload);
+    this.server?.to(SocketRooms.STAFF_SCHEDULES).emit(SocketEvents.SCHEDULE_UPDATED, payload);
   }
 
   emitPayrollUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
-    this.server?.to(SocketRooms.POS_CASHIER).emit(SocketEvents.PAYROLL_UPDATED, payload);
+    this.server?.to(SocketRooms.STAFF_PAYROLL).emit(SocketEvents.PAYROLL_UPDATED, payload);
   }
 
   emitStoreSettingsUpdated(payload: unknown = { version: new Date().toISOString() }): void {
@@ -252,26 +387,20 @@ export class PosSocketGateway
   }
 
   private async authenticate(client: PosSocket): Promise<void> {
-    const handshakeHeaders = (client.handshake as { headers?: Record<string, unknown> }).headers;
-    const rawOrigin = typeof handshakeHeaders?.origin === 'string' ? handshakeHeaders.origin : undefined;
-    if (rawOrigin) {
-      const configuredOrigins = parseAllowedCorsOrigins(
-        process.env.FNB_CORS_ORIGIN ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173',
-      );
-      if (!isAllowedCorsOrigin(rawOrigin, configuredOrigins, process.env.NODE_ENV ?? 'development')) {
-        throw new Error('Disallowed WebSocket origin');
-      }
+    if (!isSocketRequestOriginAllowed(client.handshake.headers)) {
+      throw new Error('Disallowed WebSocket origin');
     }
 
     const auth = (client.handshake.auth ?? {}) as SocketAuth;
 
     if (auth.token !== undefined) {
+      const authorizationVersion = this.staffAuthorizationVersion;
       if (typeof auth.token !== 'string' || auth.token.length === 0) throw new Error('Invalid staff token');
       const payload = await this.jwtService.verifyAsync<{
         sub?: unknown;
         tokenType?: unknown;
         sid?: unknown;
-      }>(auth.token);
+      }>(auth.token, { audience: STAFF_ACCESS_AUDIENCE });
       const userId = typeof payload.sub === 'number' ? payload.sub : Number(payload.sub);
       if (payload.tokenType !== 'access' || !Number.isSafeInteger(userId) || userId < 1) {
         throw new Error('Invalid staff token claims');
@@ -287,6 +416,10 @@ export class PosSocketGateway
           permissions: true,
           isActive: true,
           activeSessionId: true,
+          activeSessionAt: true,
+          activeSessionActivityAt: true,
+          activeSessionMfaVerified: true,
+          mfaSecretEncrypted: true,
           lastRevokedNotice: true,
         },
       });
@@ -294,7 +427,7 @@ export class PosSocketGateway
       if (!user?.isActive || !permissions.success) throw new Error('Inactive or invalid staff account');
 
       const tokenSid = extractTokenSessionId(payload);
-      assertActiveSessionMatches(user, tokenSid);
+      const deadline = assertActiveSessionMatches(user, tokenSid);
 
       const principal = AuthPrincipalSchema.parse({
         id: user.id,
@@ -305,8 +438,10 @@ export class PosSocketGateway
         ...(tokenSid ? { sessionId: tokenSid } : {}),
       });
       client.data.user = principal;
+      client.data.staffAuthorizationVersion = authorizationVersion;
       if (tokenSid) {
         client.data.sessionId = tokenSid;
+        if (deadline !== null) client.data.sessionDeadline = deadline;
       }
       client.data.authMode = 'staff';
       return;
@@ -317,68 +452,37 @@ export class PosSocketGateway
       throw new Error('Invalid QR guest credentials');
     }
 
+    const authorizationVersion = this.guestAuthorizationVersion;
     const qrToken = normalizeQrToken(parsedQrToken.data);
     const table = await this.prisma.diningTable.findUnique({
       where: { qrToken },
-      select: { id: true, name: true },
+      select: { id: true, activeOrderId: true, qrRevision: true },
     });
     const isTakeawayQr = table ? false : await isTakeawayQrToken(this.prisma, qrToken);
     if (!table && !isTakeawayQr) throw new Error('Unknown QR table token');
     client.data.authMode = 'guest';
-    if (table) {
-      client.data.tableId = table.id;
-    }
+    client.data.guestAuthorizationVersion = authorizationVersion;
+    client.data.tableId = table?.id;
+    client.data.qrCredentialRoom = qrCredentialRoom(table?.id ?? 'takeaway', qrToken);
+    client.data.orderId = undefined;
 
     const orderId = typeof auth.orderId === 'number' ? auth.orderId : Number(auth.orderId);
     if (Number.isSafeInteger(orderId) && orderId >= 1) {
-      const orderRepo = (this.prisma as unknown as {
-        order?: {
-          findUnique?: (args: unknown) => Promise<{
-            id: number;
-            orderCode?: string;
-            tableId: number | null;
-            orderType: string;
-            orderSource: string;
-            status: string;
-            tableTransferLogs?: unknown;
-          } | null>;
-        };
-      }).order;
-
-      if (typeof orderRepo?.findUnique === 'function') {
-        const order = await orderRepo.findUnique({
-          where: { id: orderId },
-          select: {
-            id: true,
-            orderCode: true,
-            tableId: true,
-            orderType: true,
-            orderSource: true,
-            status: true,
-            tableTransferLogs: true,
-          },
-        });
-        const isTransferredFromTable =
-          Boolean(table?.name) &&
-          Array.isArray(order?.tableTransferLogs) &&
-          order.tableTransferLogs.some(
-            (entry) =>
-              typeof entry === 'object' &&
-              entry !== null &&
-              (entry as { fromTable?: unknown }).fromTable === table?.name,
-          );
-        const validSessionOrder = isTakeawayQr
-          ? order !== null &&
-            order.orderSource === 'QR_CODE' &&
-            order.status !== 'VOIDED' &&
-            typeof order.orderCode === 'string' &&
-            verifyTakeawayGuestSessionToken(auth.guestSessionToken, order.id, order.orderCode)
-          : order !== null &&
-            order.status !== 'VOIDED' &&
-            (order.tableId === table?.id || isTransferredFromTable);
-        if (!validSessionOrder) {
-          throw new Error('Order does not belong to this QR table session');
-        }
+      if (table) {
+        const resolved = await resolveTableQrOrderId(this.prisma, table, orderId);
+        if (!resolved) throw new Error('Order does not belong to this QR table session');
+        client.data.orderId = resolved;
+        return;
+      }
+      const order = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { id: true, orderCode: true, orderType: true, orderSource: true, status: true },
+      });
+      if (
+        !order || order.orderType !== 'TAKEAWAY' || order.orderSource !== 'QR_CODE' || order.status === 'VOIDED'
+        || !verifyTakeawayGuestSessionToken(auth.guestSessionToken, order.id, order.orderCode)
+      ) {
+        throw new Error('Order does not belong to this QR table session');
       }
       client.data.orderId = orderId;
     }

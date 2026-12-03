@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { IamService } from '../iam.service';
 import { RbacGuard } from '../../../common/guards/rbac.guard';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { verifyPassword } from '../../../common/security/password-hash';
 import { IamController } from '../iam.controller';
 import { MdmController } from '../../mdm/mdm.controller';
 import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -531,9 +532,10 @@ describe('IamService', () => {
     expect(UpdateUiPreferencesSchema.safeParse({ displayScale: { globalPercent: 120, perPath: {} } }).success).toBe(true);
   });
 
-  it('should bcrypt-hash a new account password with cost 10 and link the existing employee', async () => {
+  it('should scrypt-hash a new account password and link the existing employee', async () => {
     const prisma = {
-      employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, isDeleted: false, user: null }) },
+      employee: { findUnique: vi.fn().mockResolvedValue({ id: 2, fullName: 'Cashier One', isDeleted: false, user: null }) },
+      masterData: { findUnique: vi.fn().mockResolvedValue(null) },
       user: {
         findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockImplementation(async ({ data }) => ({
@@ -548,12 +550,12 @@ describe('IamService', () => {
     };
     const service = new IamService(prisma as never, { signAsync: vi.fn() } as never, { get: vi.fn() } as never);
 
-    await service.createUser({ employeeId: 2, username: 'cashier02', password: 'Password@123', permissions });
+    await service.createUser({ employeeId: 2, username: 'cashier02', password: 'lantern maple studio', permissions });
 
     const createCall = prisma.user.create.mock.calls[0]?.[0] as { data: { employeeId: number; passwordHash: string } };
     expect(createCall.data.employeeId).toBe(2);
-    expect(bcrypt.getRounds(createCall.data.passwordHash)).toBe(10);
-    await expect(bcrypt.compare('Password@123', createCall.data.passwordHash)).resolves.toBe(true);
+    expect(createCall.data.passwordHash).toMatch(/^\$scrypt\$v1\$/);
+    await expect(verifyPassword('lantern maple studio', createCall.data.passwordHash)).resolves.toBe(true);
   });
 
   it('should prevent changing permissions or active state for a super-admin account', async () => {
@@ -597,8 +599,10 @@ describe('IamService', () => {
       refreshToken: 'refresh',
       user: { username: 'cashier01', employee: { fullName: 'Cashier One' }, uiPreferences: { theme: 'dark' } },
     });
-    expect(jwt.signAsync).toHaveBeenNthCalledWith(1, expect.objectContaining({ sub: 4, tokenType: 'access', sid: expect.any(String) }));
-    expect(jwt.signAsync).toHaveBeenNthCalledWith(2, expect.objectContaining({ sub: 4, tokenType: 'refresh', sid: expect.any(String) }), { expiresIn: '7d' });
+    expect(jwt.signAsync).toHaveBeenNthCalledWith(1, expect.objectContaining({ sub: 4, tokenType: 'access', sid: expect.any(String) }),
+      { audience: 'fnb-pos:staff-access' });
+    expect(jwt.signAsync).toHaveBeenNthCalledWith(2, expect.objectContaining({ sub: 4, tokenType: 'refresh', sid: expect.any(String) }),
+      { audience: 'fnb-pos:staff-refresh', expiresIn: '7d' });
   });
 
   it('should update editable employee profile fields without changing position or specialty', async () => {
@@ -741,15 +745,46 @@ describe('IAM and MDM controller access boundaries', () => {
       uiPreferences: { theme: 'system', sidebarWidth: 260, columnWidths: {} },
     };
     const iamService = { refreshAccessToken: vi.fn().mockResolvedValue({ accessToken: 'access-next', refreshToken: 'refresh-next', user }) };
-    const config = { get: vi.fn((key: string) => key === 'jwtRefreshExpiresIn' ? '7d' : 'production') };
+    const settings: Record<string, string> = { jwtRefreshExpiresIn: '7d', nodeEnv: 'production', corsOrigin: 'https://pos.example.test' };
+    const config = { get: vi.fn((key: string) => settings[key]) };
     const controller = new IamController(iamService as never, config as never);
     const response = { cookie: vi.fn(), clearCookie: vi.fn() };
 
-    await controller.refresh({ cookies: { refreshToken: 'cookie-token' } } as never, { refreshToken: 'body-token' }, response as never);
+    await controller.refresh({
+      headers: { origin: 'https://pos.example.test' },
+      cookies: { '__Host-refreshToken': 'cookie-token', refreshToken: 'legacy-token' },
+    } as never, { refreshToken: 'body-token' }, response as never);
 
     expect(iamService.refreshAccessToken).toHaveBeenCalledWith('cookie-token');
-    expect(response.cookie).toHaveBeenCalledWith('refreshToken', 'refresh-next', expect.objectContaining({ secure: true, httpOnly: true }));
+    expect(response.cookie).toHaveBeenCalledWith('__Host-refreshToken', 'refresh-next', {
+      secure: true, httpOnly: true, sameSite: 'strict', path: '/', maxAge: 604800000,
+    });
+    expect(response.clearCookie).toHaveBeenCalledWith('refreshToken', expect.objectContaining({ path: '/api/v1/auth' }));
+    await expect(controller.refresh({
+      headers: { origin: 'https://pos.example.test' },
+      cookies: { refreshToken: 'legacy-token' },
+    } as never, {}, response as never)).rejects.toMatchObject({ status: 401 });
   });
+
+  it.each([undefined, 'null', 'https://other.example.test', 'https://pos.example.test.evil.test', 'https://pos.example.test/'])(
+    'blocks untrusted session operations (%s) before changing a cookie or session',
+    async (origin) => {
+      const settings: Record<string, string> = { nodeEnv: 'production', corsOrigin: 'https://pos.example.test' };
+      const iamService = { login: vi.fn(), logout: vi.fn(), refreshAccessToken: vi.fn() };
+      const controller = new IamController(iamService as never, { get: (key: string) => settings[key] } as never);
+      const response = { cookie: vi.fn(), clearCookie: vi.fn() };
+      const request = { headers: { origin }, cookies: { '__Host-refreshToken': 'fixture' } };
+      await expect(controller.login({ username: 'cashier', password: 'fixture' }, response as never, request as never))
+        .rejects.toMatchObject({ status: 403 });
+      await expect(controller.refresh(request as never, {}, response as never)).rejects.toMatchObject({ status: 403 });
+      await expect(controller.logout(response as never, request as never)).rejects.toMatchObject({ status: 403 });
+      expect(iamService.login).not.toHaveBeenCalled();
+      expect(iamService.refreshAccessToken).not.toHaveBeenCalled();
+      expect(iamService.logout).not.toHaveBeenCalled();
+      expect(response.cookie).not.toHaveBeenCalled();
+      expect(response.clearCookie).not.toHaveBeenCalled();
+    },
+  );
 
   it('should accept the refresh token from the request body when no cookie is present', async () => {
     const iamService = { refreshAccessToken: vi.fn().mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh', user: {} }) };

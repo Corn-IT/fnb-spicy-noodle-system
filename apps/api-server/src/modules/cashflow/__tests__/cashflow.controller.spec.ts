@@ -66,9 +66,9 @@ describe('CashflowController authorization', () => {
 
   it('enforces HTTP 401/403 RBAC and delegates preview, settlements, compensate, and default-budget', async () => {
     const cashflowService = {
-      preview: vi.fn(async (_now: Date, isSuperAdmin: boolean) => ({
+      preview: vi.fn(async (_now: Date, principal: AuthPrincipal) => ({
         settlementDate: '2026-11-27',
-        blindMode: !isSuperAdmin,
+        blindMode: !principal.isSuperAdmin,
         openingBudget: 1000000,
       })),
       listSettlements: vi.fn(async () => ({ page: 1, limit: 20, total: 0, items: [] })),
@@ -131,13 +131,16 @@ describe('CashflowController authorization', () => {
         headers: { authorization: 'Bearer cashier' },
       });
       expect(cashierPreview.status).toBe(200);
-      expect(cashflowService.preview).toHaveBeenCalledWith(expect.any(Date), false);
+      expect(cashflowService.preview).toHaveBeenCalledWith(expect.any(Date), cashierUser);
 
       const adminPreview = await fetch(`${baseUrl}/api/v1/cashflow/preview`, {
         headers: { authorization: 'Bearer admin' },
       });
       expect(adminPreview.status).toBe(200);
-      expect(cashflowService.preview).toHaveBeenCalledWith(expect.any(Date), true);
+      expect(cashflowService.preview).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.objectContaining({ id: superAdminUser.id, isSuperAdmin: true }),
+      );
 
       const settlementsRes = await fetch(`${baseUrl}/api/v1/cashflow/settlements?page=1&limit=20`, {
         headers: { authorization: 'Bearer cashier' },

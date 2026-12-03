@@ -555,9 +555,5 @@ export const appRoutes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
-  return createBrowserRouter(appRoutes, {
-    future: {
-      v7_relativeSplatPath: true,
-    },
-  });
+  return createBrowserRouter(appRoutes);
 }

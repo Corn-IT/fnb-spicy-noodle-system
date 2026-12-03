@@ -27,7 +27,7 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
                                                              ├── Hợp lệ  ──► [RbacGuard]
                                                              └── Lỗi / Bị đá phiên / Hết hạn ──► 401 Unauthorized
 
-[Khi nhận mã 401]      ── 4. POST /api/v1/auth/refresh ────► [Cấp AccessToken mới nếu sid còn khớp]
+[Khi JWT truy cập hết hạn] ── 4. POST /api/v1/auth/refresh ────► [Cấp token mới khi SID còn hiệu lực và phiên còn hạn]
 ```
 
 - **AccessToken:**
@@ -36,10 +36,13 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
   - Claims chính: `sub` (`userId`), `tokenType: 'access'`, `sid` (`activeSessionId`).
 - **RefreshToken:**
   - TTL mặc định: `7d` (`FNB_JWT_REFRESH_EXPIRES_IN ?? JWT_REFRESH_EXPIRES_IN`).
-  - Vận chuyển trong Cookie `httpOnly` (`refresh-cookie.util.ts`), kiểm tra khớp `active_session_id`.
+  - Production cấp cookie `__Host-refreshToken` với `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` và không đặt `Domain`. Backend kiểm `active_session_id` và dọn cookie cũ theo đường dẫn auth khi xác thực thành công hoặc logout. Phiên chỉ còn cookie cũ phải xác thực lại.
+  - Login, refresh và logout do trình duyệt gửi chỉ chấp nhận origin được duyệt. Refresh bằng token trong body và logout bằng access token Bearer vẫn dùng được với client tự động không gửi cookie hay Fetch Metadata.
+- **Thời hạn phiên phía máy chủ:** Nhân viên có tối đa 12 giờ kể từ lần đăng nhập và 30 phút kể từ hoạt động gần nhất. Super Admin áp dụng 8 giờ và 15 phút vì có quyền quản trị tài khoản, cấu hình và dữ liệu nhạy cảm. Giới hạn của phiên phù hợp với ca nhân viên và thu hẹp thời gian máy quầy bỏ trống. Khi hết một trong hai mốc, đăng nhập lại theo chính sách xác thực của tài khoản. Các ngưỡng này chặt hơn khuyến nghị thời gian tái xác thực AAL2 của NIST SP 800-63B-4. Đối chiếu thời gian riêng với các yêu cầu còn lại về phương thức xác thực. [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#authentication-assurance-level-2)
+- **Hoạt động:** Input trực tiếp ở tab POS đang hiển thị gửi `POST /api/v1/auth/session/activity` với access token. API ghi `active_session_activity_at` tối đa một lần mỗi 30 giây cho phiên và không cho gia hạn sau khi hết hạn. Refresh, tải nền và tab QR khách không gia hạn. Phiên trước migration dùng `active_session_at` đến khi máy chủ ghi nhận hoạt động đầu tiên. Đổi mật khẩu giữ mốc xác thực ban đầu. Phiên hết hạn trả `401 AUTH_SESSION_REVOKED` với lý do `SESSION_TIMEOUT`, rời các room Socket.io của nhân viên và hết quyền nhận nội dung Web Push.
 - **Single-Session & Thu hồi Phiên:**
   - Lưu `active_session_id`, `active_session_ip`, `active_session_device`, `active_session_agent`, `active_session_at`, `last_revoked_notice` trong bảng `users`.
-  - Lý do thu hồi phiên (`SessionRevokeReason`): `NEW_LOGIN`, `ADMIN_REVOKED`, `PASSWORD_CHANGED`, `ACCOUNT_DISABLED`, `LOGGED_OUT`.
+  - Lý do thu hồi phiên (`SessionRevokeReason`): `NEW_LOGIN`, `ADMIN_REVOKED`, `PASSWORD_CHANGED`, `ACCOUNT_DISABLED`, `LOGGED_OUT`, `SESSION_TIMEOUT`.
   - Khi bị thu hồi hoặc đăng nhập đè, `PosSocketGateway` phát `session:revoked` vào room `user_session_{sessionId}` và ngắt kết nối socket phiên cũ sau 100ms.
 - **Mật khẩu:**
   - Mã hoá `bcryptjs` cost factor = `10`, độ dài `6–128` ký tự.
@@ -152,7 +155,9 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 | | `POST` | `/api/v1/pos/orders/:id/table-action` | `@RequirePermission('pos', 'tableAction')` |
 | | `POST/GET/DELETE` | `/api/v1/pos/orders/:id/checkout`, `/split-checkout`, `/applicable-discounts`, `/discount` | `@RequirePermission('pos', 'checkout')` (+ strict `pos:manualDiscount` nếu giảm tay) |
 | **POS — Push & Print** | `GET/POST/DELETE` | `/api/v1/pos/push/vapid-public-key`, `/subscriptions/status`, `/subscriptions`, `/test` | `@RequirePermission('pos', 'view')` |
-| | `POST` | `/api/v1/pos/print/lan-escpos` | `JwtAuthGuard` + một trong `pos:view`, `invoices:view`, `invoices:reprint`, `settings:view` (nếu payload chứa byte `ESC p` mở két tiền bắt buộc thêm `pos:openCashDrawer`, `pos:checkout`, hoặc `settings:update`) |
+| | `POST` | `/api/v1/pos/print/lan-escpos` | JWT và quyền in. Chỉ nhận các lệnh cấu thành phiếu, kể cả với Super Admin. |
+| | `POST` | `/api/v1/pos/print/cash-drawer` | JWT và `pos:openCashDrawer`, `settings:update` hoặc Super Admin. |
+| | `POST` | `/api/v1/pos/orders/:id/cash-drawer` | JWT và `pos:checkout`. Chỉ phiên thu tiền được dùng quyền một lần của hóa đơn CASH hoặc SPLIT có phần tiền mặt. |
 | **Menu** | `GET` | `/api/v1/menu/products` | `@RequireAnyPermission(menu:view, pos:view)` |
 | | `POST/PUT/DELETE` | `/api/v1/menu/products`, `/products/:id` | `menu:create`, `menu:update`, `menu:delete` |
 | | `POST` | `/api/v1/menu/products/import-excel` | `@RequirePermission('menu', 'import')` |
@@ -165,8 +170,10 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 | **Cashflow** | `GET/POST/PUT` | `/preview`, `/settlements` · `/settle` · `/settlements/:id/compensate` · `/default-budget` | `cashflow:view` · `cashflow:create` · `cashflow:compensate` · `cashflow:config` |
 | **Payment QR** | `GET/POST/PUT/DELETE` | `/api/v1/payment-qr`, `/:id/orders`, `/reorder`, `/:id` | `paymentQr:view|create|update|delete` |
 | **Employees** | `GET/POST/PUT/PATCH/DELETE` | `/api/v1/employees`, `/:id`, `/:id/status`, `/:id/permanent` | `employees:view|create|update|delete` |
+| **Employees Export** | `GET` | `/api/v1/employees/export` | `employees:view` và `employees:export` |
 | **Schedules** | `GET` | `/api/v1/schedules` | `@RequirePermission('schedules', 'view')` |
 | | `PUT/POST` | `/api/v1/schedules/bulk-save`, `/copy-previous-week` | `@RequireAnyPermission(schedules:create, update[, delete])` |
+| | Tác động khi ghi lịch | Thêm, đổi chấm công hoặc xóa từng phân ca trong tuần đích | Kiểm lần lượt `schedules:create`, `schedules:update`, `schedules:delete` trên thay đổi thực tế, cả khi sao chép tuần |
 | **Payroll** | `GET/PUT` | `/api/v1/payroll` · `/payroll/config` · `/payroll/employees/:employeeId` | `payroll:view` · `payroll:config` · `payroll:update` |
 | **Master Data** | `GET` | `/api/v1/mdm/lookup` | **`JwtAuthGuard` (`AuthenticatedOnly` — Invariant 8)** |
 | | `GET/POST/PUT/DELETE` | `/api/v1/mdm`, `/api/v1/mdm/:id` | `mdm:view|create|update|delete` |

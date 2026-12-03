@@ -18,8 +18,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 
 def load_monitor_env(env_path: str) -> dict[str, str]:
@@ -78,6 +80,25 @@ def parse_command(raw_text: str) -> tuple[str, list[str]] | None:
     if "@" in cmd_head:
         cmd_head = cmd_head.split("@", 1)[0]
     return cmd_head, parts[1:]
+
+
+def can_run_backup(message: dict[str, Any]) -> bool:
+    chat = message.get("chat")
+    sender = message.get("from")
+    if not isinstance(chat, dict) or not isinstance(sender, dict) or str(chat.get("id")) != ALLOWED_CHAT_ID:
+        return False
+    chat_type = chat.get("type")
+    sender_id = sender.get("id")
+    if chat_type not in ("private", "group", "supergroup") or type(sender_id) is not int or sender_id <= 0:
+        return False
+    if sender.get("is_bot") is not False or any(
+        message.get(field) is not None for field in ("sender_chat", "forward_origin", "via_bot", "sender_business_bot")
+    ):
+        return False
+    configured_users = ENV.get("FNB_TELEGRAM_BACKUP_USER_IDS", "").strip()
+    if configured_users:
+        return str(sender_id) in {entry.strip() for entry in configured_users.split(",")}
+    return chat_type == "private" and str(sender_id) == ALLOWED_CHAT_ID
 
 
 def run_cmd(args: list[str], cwd: str | None = None, timeout: int = 15) -> tuple[int, str]:
@@ -301,20 +322,21 @@ def handle_logs(args: list[str]) -> str:
 
 
 def handle_errors() -> str:
-    rc, raw_metrics = run_cmd(
-        ["docker", "compose", "exec", "-T", "api-server", "wget", "-qO-", "http://127.0.0.1:3000/internal/metrics"],
-        cwd=PROJECT_DIR,
-        timeout=8,
-    )
-    req_count = slow_count = err5xx_count = 0
-    if rc == 0:
-        try:
+    metrics_summary = "• Không lấy được thống kê cửa sổ hiện tại"
+    try:
+        rc, raw_metrics = run_cmd(
+            ["bash", str(SCRIPT_DIR / "read-api-metrics.sh")],
+            cwd=PROJECT_DIR,
+            timeout=8,
+        )
+        if rc == 0:
             m = json.loads(raw_metrics)
-            req_count = int(m.get("windowRequests", 0))
-            slow_count = int(m.get("windowSlowCount", 0))
-            err5xx_count = int(m.get("window5xxCount", 0))
-        except Exception:
-            pass
+            req_count = int(m["windowRequests"])
+            slow_count = int(m["windowSlowCount"])
+            err5xx_count = int(m["window5xxCount"])
+            metrics_summary = f"• Thống kê cửa sổ hiện tại: <b>{req_count} req</b> · Chậm: <b>{slow_count}</b> · 5xx: <b>{err5xx_count}</b>"
+    except (KeyError, TypeError, ValueError, subprocess.TimeoutExpired):
+        pass
 
     rc_log, log_out = run_cmd(["docker", "compose", "logs", "--since=60m", "--no-color", "api-server"], cwd=PROJECT_DIR, timeout=10)
     err_lines = []
@@ -330,7 +352,7 @@ def handle_errors() -> str:
     return "\n".join([
         f"🔎 <b>[{proj}] TỔNG HỢP LỖI (1H QUA)</b>",
         "────────────────",
-        f"• Thống kê cửa sổ hiện tại: <b>{req_count} req</b> · Chậm: <b>{slow_count}</b> · 5xx: <b>{err5xx_count}</b>",
+        metrics_summary,
         "",
         "<b>Log lỗi gần nhất:</b>",
         f"<pre>{html.escape(tail_errs)}</pre>",
@@ -361,56 +383,56 @@ def handle_prune() -> str:
 
 def handle_backup() -> str:
     backup_dir = Path(PROJECT_DIR) / "backups"
-    backup_dir.mkdir(parents=True, exist_ok=True)
     ts = dt.datetime.now(VN_TZ).strftime("%Y%m%d_%H%M%S")
-    dest = backup_dir / f"backup_manual_{ts}.sql.gz"
-
-    dump_proc = subprocess.Popen(
-        ["docker", "compose", "exec", "-T", "postgres", "pg_dump", "-U", "postgres", "-d", "fnb_pos", "--no-owner", "--no-privileges"],
-        cwd=PROJECT_DIR,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    gzip_stderr = ""
-    gzip_rc = 1
+    filename = f"backup_manual_{ts}_{uuid4().hex}.sql.gz"
+    partial = f".{filename}.partial"
     try:
-        with open(dest, "wb") as f_out:
-            gzip_proc = subprocess.run(
-                ["gzip", "-c"],
-                stdin=dump_proc.stdout,
-                stdout=f_out,
-                stderr=subprocess.PIPE,
-                timeout=60,
-            )
-        gzip_rc = gzip_proc.returncode
-        gzip_stderr = gzip_proc.stderr.decode("utf-8", "replace") if gzip_proc.stderr else ""
-    finally:
-        if dump_proc.stdout:
-            dump_proc.stdout.close()
-        if dump_proc.poll() is None:
+        backup_dir.mkdir(mode=0o700, exist_ok=True)
+        directory_fd = os.open(backup_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if os.fstat(directory_fd).st_uid != os.geteuid():
+                return "🔴 Thư mục sao lưu phải thuộc tài khoản chạy bot."
+            os.fchmod(directory_fd, 0o700)
+            file_fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=directory_fd)
             try:
-                dump_proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                dump_proc.kill()
-                dump_proc.wait(timeout=5)
-    dump_stderr = dump_proc.stderr.read().decode("utf-8", "replace") if dump_proc.stderr else ""
-    dump_rc = dump_proc.returncode or 0
+                with os.fdopen(file_fd, "w+b") as output:
+                    os.fchmod(output.fileno(), 0o600)
+                    dump = subprocess.run(
+                        ["docker", "compose", "exec", "-T", "-u", "postgres", "postgres", "pg_dump", "-U", "postgres", "-d", "fnb_pos",
+                         "--no-password", "--no-owner", "--no-privileges", "--compress=6"],
+                        cwd=PROJECT_DIR, stdout=output, stderr=subprocess.DEVNULL, timeout=60,
+                    )
+                    if dump.returncode != 0:
+                        return "🔴 PostgreSQL không tạo được bản sao cục bộ."
+                    size_bytes = os.fstat(output.fileno()).st_size
+                    output.seek(0)
+                    if not size_bytes or subprocess.run(
+                        ["gzip", "-t"], stdin=output, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+                    ).returncode != 0:
+                        return "🔴 Bản sao cục bộ không qua kiểm tra gzip."
+                    os.fsync(output.fileno())
+                os.replace(partial, filename, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+                try:
+                    os.fsync(directory_fd)
+                except OSError:
+                    os.unlink(filename, dir_fd=directory_fd)
+                    raise
+            finally:
+                with suppress(FileNotFoundError):
+                    os.unlink(partial, dir_fd=directory_fd)
+        finally:
+            os.close(directory_fd)
+    except subprocess.TimeoutExpired:
+        return "🔴 Sao lưu PostgreSQL cục bộ quá thời gian."
+    except OSError:
+        return "🔴 Không thể ghi bản sao cục bộ. Kiểm tra quyền thư mục và dung lượng trên máy chủ."
 
-    if dump_rc != 0 or gzip_rc != 0:
-        dest.unlink(missing_ok=True)
-        return f"🔴 Backup DB thất bại: <code>{html.escape((dump_stderr or gzip_stderr)[:250])}</code>"
-
-    rc_test, test_out = run_cmd(["gzip", "-t", str(dest)], timeout=15)
-    if rc_test != 0:
-        dest.unlink(missing_ok=True)
-        return f"🔴 File backup bị lỗi kiểm tra gzip: <code>{html.escape(test_out[:200])}</code>"
-
-    size_kb = dest.stat().st_size / 1024.0
+    size_kb = size_bytes / 1024.0
     proj = html.escape(PROJECT_NAME)
     return "\n".join([
-        f"💾 <b>[{proj}] SAO LƯU DATABASE THÀNH CÔNG</b>",
+        f"💾 <b>[{proj}] SAO LƯU CỤC BỘ THÀNH CÔNG</b>",
         "────────────────",
-        f"• File: <code>{html.escape(dest.name)}</code>",
+        f"• File: <code>{filename}</code>",
         f"• Dung lượng: <b>{size_kb:.1f} KB</b> (gzip hợp lệ ✅)",
         f"🕒 Lúc: {vn_now_str()}",
     ])
@@ -517,7 +539,8 @@ def main() -> int:
                 elif cmd == "/prune":
                     reply_tg(chat_id, handle_prune(), msg_id)
                 elif cmd == "/backup":
-                    reply_tg(chat_id, handle_backup(), msg_id)
+                    response = handle_backup() if can_run_backup(msg) else "🔴 Lệnh sao lưu chỉ dành cho tài khoản đã được cấp quyền."
+                    reply_tg(chat_id, response, msg_id)
                 elif cmd == "/restart_api":
                     sub = args[0].lower() if args else ""
                     if sub != "confirm":

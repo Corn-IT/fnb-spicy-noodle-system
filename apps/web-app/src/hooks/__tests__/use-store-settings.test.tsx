@@ -49,7 +49,7 @@ describe('useStoreSettings & StoreSettingsProvider', () => {
   it('builds asset URLs safely and persists store_settings_cache in localStorage', () => {
     expect(buildStoreAssetUrl(StoreAssetKind.LOGO, null)).toBeNull();
     expect(buildStoreAssetUrl(StoreAssetKind.LOGO, '2026-11-15T10:00:00.000Z', 'http://localhost:3000')).toBe(
-      'http://localhost:3000/api/v1/public/store-assets/logo?v=2026-11-15T10%3A00%3A00.000Z',
+      'http://localhost:3000/api/v1/public/store-assets/logo?v=2026-11-15T10%3A00%3A00.000Z&scan=1',
     );
 
     writeCachedStoreSettings(mockPublicSettings);

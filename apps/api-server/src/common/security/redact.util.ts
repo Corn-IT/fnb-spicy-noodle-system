@@ -1,5 +1,3 @@
-const SENSITIVE_QUERY_PARAM_PATTERN = /([?&](?:token|qrToken|refreshToken|accessToken|password|secret)=)([^&#\s]*)/gi;
-
 const SENSITIVE_METADATA_KEYS = new Set([
   'password',
   'passwordhash',
@@ -8,13 +6,35 @@ const SENSITIVE_METADATA_KEYS = new Set([
   'refreshtoken',
   'accesstoken',
   'qrtoken',
+  'token',
+  'guestsessiontoken',
+  'x-qr-guest-session',
+  'totpcode',
   'secret',
   'authorization',
+  'cookie',
+  'sessionid',
+  'newsessionid',
+  'previoussessionid',
+  'revokedsessionid',
+  'activesessionid',
+  'mfacode',
+  'mfasecret',
 ]);
 
 export function redactSensitiveUrl(rawUrl: string | undefined): string {
   if (!rawUrl) return '';
-  return rawUrl.replace(SENSITIVE_QUERY_PARAM_PATTERN, '$1[REDACTED]');
+  const safePath = rawUrl.replace(/(\/(?:q|qr)\/)[^?#\s"'<>]+/gi, '$1[REDACTED]');
+  return safePath.replace(/([?&])([^=?&#\s]+)=([^&#\s]*)/g, (match, separator, key) => {
+    try {
+      const [rootKey] = decodeURIComponent(key).toLowerCase().split('[', 1);
+      return SENSITIVE_METADATA_KEYS.has(rootKey)
+        ? `${separator}${key}=[REDACTED]`
+        : match;
+    } catch {
+      return `${separator}${key}=[REDACTED]`;
+    }
+  });
 }
 
 export function maskSensitiveIdentifier(raw: unknown): string {

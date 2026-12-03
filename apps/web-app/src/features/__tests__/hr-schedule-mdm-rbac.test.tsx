@@ -13,11 +13,6 @@ import { apiClient } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const superAdminUser = {
   id: 1,
   employeeId: 1,
@@ -85,6 +80,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
           fullName: 'Nguyễn Văn Anh',
           shortName: 'V.Anh',
           dob: '1998-03-15',
+          birthYear: 1998,
           phone: '0901234567',
           address: '123 Lê Lợi, Quận 1',
           citizenId: null,
@@ -109,6 +105,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
           fullName: 'Trần Thị Bảo',
           shortName: 'T.Bảo',
           dob: '2000-07-20',
+          birthYear: 2000,
           phone: '0907654321',
           address: null,
           citizenId: null,
@@ -162,7 +159,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <EmployeesPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -236,7 +233,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <EmployeesPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -280,7 +277,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <EmployeesPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -330,7 +327,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <EmployeesPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -381,7 +378,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <EmployeesPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -484,7 +481,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <EmployeesPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -591,7 +588,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
       }
 
       const { rerender, unmount } = render(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <TestGuard isDirty={false} />
         </MemoryRouter>,
       );
@@ -604,7 +601,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       // Set isDirty to true
       rerender(
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <TestGuard isDirty={true} />
         </MemoryRouter>,
       );
@@ -676,7 +673,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <MasterDataPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -716,7 +713,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <MasterDataPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -749,7 +746,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <MasterDataPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -825,7 +822,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <RbacUsersPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -894,7 +891,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <RbacUsersPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -990,7 +987,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter initialEntries={['/rbac?keyword=cashier01']} future={routerFutureFlags}>
+          <MemoryRouter initialEntries={['/rbac?keyword=cashier01']}>
             <RbacUsersPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -1023,6 +1020,9 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
       fireEvent.change(screen.getByTestId('account-username-input'), { target: { value: 'cashier02' } });
       fireEvent.change(screen.getByTestId('account-role-label-input'), { target: { value: 'Thu ngân ca tối' } });
       fireEvent.click(screen.getByTestId('user-active-checkbox'));
+      fireEvent.change(screen.getByLabelText('Mã xác thực của Super Admin để lưu thông tin'), {
+        target: { value: '314597' },
+      });
 
       fireEvent.click(screen.getByTestId('save-account-details-btn'));
 
@@ -1032,6 +1032,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
           username: 'cashier02',
           roleLabel: 'Thu ngân ca tối',
           isActive: true,
+          totpCode: '314597',
         });
       });
     });
@@ -1086,7 +1087,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
 
       render(
         <QueryProvider client={queryClient}>
-          <MemoryRouter future={routerFutureFlags}>
+          <MemoryRouter>
             <RbacUsersPage />
           </MemoryRouter>
         </QueryProvider>,
@@ -1107,7 +1108,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
         target: { value: 'thungan02' },
       });
       fireEvent.change(screen.getByTestId('create-user-password-input'), {
-        target: { value: 'Password@123' },
+        target: { value: 'lantern maple studio' },
       });
       fireEvent.click(screen.getByTestId('submit-create-user-btn'));
 
@@ -1117,7 +1118,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
           expect.objectContaining({
             employeeId: 30,
             username: 'thungan02',
-            password: 'Password@123',
+            password: 'lantern maple studio',
             permissions: expect.objectContaining({
               pos: expect.objectContaining({ view: true, create: true, checkout: true }),
             }),

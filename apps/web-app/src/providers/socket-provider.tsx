@@ -9,7 +9,7 @@ import * as React from 'react';
 import { type Socket } from 'socket.io-client';
 
 import { toast } from '@/components/ui/toast';
-import { getJwtExpirationMs, getJwtSessionId, refreshAccessToken } from '@/lib/api-client';
+import { apiClient, getJwtExpirationMs, getJwtSessionId, refreshAccessToken } from '@/lib/api-client';
 import { connectPosSocket, disconnectPosSocket, type SocketAuthMode } from '@/lib/socket-client';
 import { type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
@@ -30,6 +30,7 @@ const SocketContext = React.createContext<SocketContextValue>({
 
 const PROACTIVE_REFRESH_BUFFER_MS = 90_000;
 const MIN_REACTIVE_REFRESH_INTERVAL_MS = 3_000;
+const USER_ACTIVITY_INTERVAL_MS = 30_000;
 
 function notifyServiceWorkerOrderHandled(orderId: number): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -57,6 +58,25 @@ export function SocketProvider({ children }: SocketProviderProps) {
   const [socket, setSocket] = React.useState<Socket | null>(null);
   const [isConnected, setIsConnected] = React.useState<boolean>(false);
   const lastReactiveRefreshAtRef = React.useRef<number>(0);
+
+  React.useEffect(() => {
+    if (!hasStaffSession || !sessionSid) return;
+    let reportAfter = 0;
+    const recordActivity = (event: Event) => {
+      if (!event.isTrusted || document.visibilityState !== 'visible'
+        || /^\/(?:q|qr|login)(?:\/|$)/.test(window.location.pathname)) return;
+      const now = Date.now();
+      if (now < reportAfter || useAuthStore.getState().sessionRevision !== sessionRevision) return;
+      reportAfter = now + USER_ACTIVITY_INTERVAL_MS;
+      void apiClient.post<void>('/api/v1/auth/session/activity').catch(() => undefined);
+    };
+    window.addEventListener('pointerdown', recordActivity, { capture: true, passive: true });
+    window.addEventListener('keydown', recordActivity, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', recordActivity, true);
+      window.removeEventListener('keydown', recordActivity, true);
+    };
+  }, [hasStaffSession, sessionSid, sessionRevision]);
 
   // Establish ONE persistent staff socket per authenticated user session (sid).
   // Routine accessToken refreshes keep the same sid so the live socket stays open;
@@ -236,7 +256,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
       const reason: AuthNoticeReason =
         notice?.reason === 'NEW_LOGIN'
           ? 'SESSION_REPLACED'
-          : notice?.reason === 'LOGGED_OUT'
+          : notice?.reason === 'LOGGED_OUT' || notice?.reason === 'SESSION_TIMEOUT'
             ? 'SESSION_EXPIRED'
             : 'SESSION_REVOKED';
 

@@ -11,7 +11,7 @@ export function App() {
   return (
     <AppErrorBoundary>
       <AppProvider>
-        <RouterProvider router={router} future={{ v7_startTransition: true }} />
+        <RouterProvider router={router} />
       </AppProvider>
     </AppErrorBoundary>
   );

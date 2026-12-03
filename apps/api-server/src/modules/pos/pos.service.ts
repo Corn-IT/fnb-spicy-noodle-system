@@ -52,6 +52,7 @@ import { WebPushService } from './web-push.service';
 import {
   applyDiscountHelper,
   checkoutHelper,
+  createProvisionalBillHelper,
   getApplicableDiscountsHelper,
   getProvisionalBillHelper,
   getSplitProvisionalBillHelper,
@@ -83,6 +84,7 @@ import {
   orderDetail,
   parseRequest,
   posConflict,
+  releaseActiveOrderTable,
   resolveOrderItems,
   totalForItems,
   type OrderRow,
@@ -229,8 +231,8 @@ export class PosService {
     return checkQrOrderStillPendingHelper(this.deps, input);
   }
 
-  async getTableGrid() {
-    return getTableGridHelper(this.deps);
+  async getTableGrid(includePushAlertState = false) {
+    return getTableGridHelper(this.deps, includePushAlertState);
   }
 
   async rotateTakeawayQr(userId?: number) {
@@ -279,9 +281,9 @@ export class PosService {
   async cancelOrder(id: number, input: VoidInvoiceRequest, cashierId?: number) {
     const parsed = this.parseRequest(VoidInvoiceRequestSchema, input);
     const result = await this.prisma.$transaction(async (tx) => {
+      await this.lockOrders(tx, [id]);
       const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
       if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-      await this.lockOrders(tx, [id]);
       if (snapshot.tableId !== null) await this.lockTables(tx, [snapshot.tableId]);
       const current = await tx.order.findUnique({
         where: { id },
@@ -333,12 +335,7 @@ export class PosService {
         },
       });
 
-      if (current.tableId !== null) {
-        await tx.diningTable.update({
-          where: { id: current.tableId },
-          data: { status: 'AVAILABLE', activeOrderId: null },
-        });
-      }
+      if (current.tableId !== null) await releaseActiveOrderTable(tx, current.tableId, current.id);
       return { order: updated as OrderRow, tableId: current.tableId, tableLabel, kitchenCancellationSlips };
     });
 
@@ -400,9 +397,9 @@ export class PosService {
   async patchOrderItems(id: number, input: PatchOrderItemsInput, userId?: number) {
     const parsed = this.parseRequest(PatchOrderItemsSchema, input);
     const result = await this.prisma.$transaction(async (tx) => {
+      await this.lockOrders(tx, [id]);
       const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
       if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-      await this.lockOrders(tx, [id]);
       if (snapshot.tableId !== null) await this.lockTables(tx, [snapshot.tableId]);
       const order = await tx.order.findUnique({
         where: { id },
@@ -682,20 +679,24 @@ export class PosService {
     return removeDiscountHelper(this.deps, id, userId);
   }
 
-  async getProvisionalBill(id: number, userId?: number) {
-    return getProvisionalBillHelper(this.deps, id, userId);
+  async getProvisionalBill(id: number) {
+    return getProvisionalBillHelper(this.deps, id);
+  }
+
+  async createProvisionalBill(id: number, userId?: number) {
+    return createProvisionalBillHelper(this.deps, id, userId);
   }
 
   async getSplitProvisionalBill(id: number, input: SplitProvisionalBillRequest, userId?: number) {
     return getSplitProvisionalBillHelper(this.deps, id, input, userId);
   }
 
-  async checkout(id: number, input: CheckoutOrderRequest, cashierId: number) {
-    return checkoutHelper(this.deps, id, input, cashierId);
+  async checkout(id: number, input: CheckoutOrderRequest, cashierId: number, sessionId?: string) {
+    return checkoutHelper(this.deps, id, input, cashierId, sessionId);
   }
 
-  async splitCheckout(id: number, input: SplitCheckoutOrderRequest, cashierId: number) {
-    return splitCheckoutHelper(this.deps, id, input, cashierId);
+  async splitCheckout(id: number, input: SplitCheckoutOrderRequest, cashierId: number, sessionId?: string) {
+    return splitCheckoutHelper(this.deps, id, input, cashierId, sessionId);
   }
 
   async splitKitchen(id: number, userId?: number) {

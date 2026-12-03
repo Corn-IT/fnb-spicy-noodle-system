@@ -421,7 +421,7 @@ def _answer_menu_catalog(
             """
             SELECT COALESCE(md.name, 'Khác') AS cat_name, COUNT(p.id) AS prod_cnt
             FROM products p
-            LEFT JOIN master_data md ON md.id = p.category_id
+        LEFT JOIN v_bot_lookup md ON md.id = p.category_id
             GROUP BY COALESCE(md.name, 'Khác')
             ORDER BY prod_cnt DESC, cat_name ASC
             """,
@@ -472,7 +472,7 @@ def _answer_staff_list(cfg: dict[str, str] | None = None) -> dict[str, Any]:
         """
         SELECT COALESCE(e.short_name, e.full_name) AS name, pos.name AS pos_name
         FROM employees e
-        LEFT JOIN master_data pos ON pos.id = e.position_id
+        LEFT JOIN v_bot_lookup pos ON pos.id = e.position_id
         WHERE e.is_deleted = FALSE
         ORDER BY e.id ASC
         """,

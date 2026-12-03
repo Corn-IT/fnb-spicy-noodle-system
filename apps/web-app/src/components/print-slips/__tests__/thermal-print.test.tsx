@@ -30,11 +30,6 @@ import { QueryProvider } from '@/providers/query-provider';
 import { SocketProvider } from '@/providers/socket-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic VietQR', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -449,7 +444,7 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
         <QueryProvider client={queryClient}>
           <SocketProvider>
             <ThermalPrintProvider>
-              <MemoryRouter future={routerFutureFlags}>
+              <MemoryRouter>
                 <PosUnifiedPage />
               </MemoryRouter>
             </ThermalPrintProvider>
@@ -796,6 +791,7 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
               tableId: 5,
               takeawayNumber: null,
               totalAmount: 110000,
+              vietQrAmount: 60000,
               status: 'SERVING',
               cashierName: 'Nguyễn Minh Quân',
               paymentAccount: {
@@ -835,6 +831,7 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       // Hard Invariant 4 locked elements remain visible:
       expect(screen.getByText(/1\. Mì Bò Mỹ/)).toBeInTheDocument();
       expect(screen.getByTestId('provisional-total-amount')).toHaveTextContent('110.000 đ');
+      expect(screen.getByText('Chuyển khoản qua VietQR:').parentElement).toHaveTextContent('60.000 đ');
       expect(await screen.findByTestId('provisional-vietqr-image')).toBeInTheDocument();
       expect(screen.getByText(/Nội dung CK:/)).toBeInTheDocument();
     });

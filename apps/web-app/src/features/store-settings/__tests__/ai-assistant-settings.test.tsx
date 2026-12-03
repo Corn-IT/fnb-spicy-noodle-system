@@ -19,11 +19,6 @@ import {
 } from '@/stores/ai-assistant.store';
 import { useAuthStore } from '@/stores/auth.store';
 
-const routerFutureFlags = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -143,7 +138,7 @@ describe('StoreSettingsPage — Trợ lý AI Lona Feature Toggles', () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter future={routerFutureFlags}>
+        <MemoryRouter>
           <StoreSettingsPage />
         </MemoryRouter>
       </QueryClientProvider>,

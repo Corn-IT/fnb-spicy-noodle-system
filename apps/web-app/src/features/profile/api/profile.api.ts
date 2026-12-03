@@ -4,6 +4,7 @@ import {
   type ChangePasswordInput,
   type ChangePasswordResponse,
   type ProfileResponse,
+  type RevokeOwnSessionInput,
   type UpdateProfileInput,
   UpdateProfileSchema,
   type UpdateUiPreferencesInput,
@@ -12,10 +13,12 @@ import {
   type UploadAvatarInput,
   UploadAvatarSchema,
 } from '@fnb/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '@/lib/api-client';
-import { useAuthStore } from '@/stores/auth.store';
+import { changeBrowserSession } from '@/lib/browser-session-lock';
+import { clearBrowserSession } from '@/lib/clear-browser-session';
+import { publishAuthSessionEvent, useAuthStore } from '@/stores/auth.store';
 
 export type JoinedUserProfile = ProfileResponse;
 export type ChangePasswordResult = { message: string } | ChangePasswordResponse;
@@ -75,58 +78,75 @@ function syncUpdatedProfileToCaches(
   void queryClient.invalidateQueries({ queryKey: ['payroll'] });
 }
 
+async function applyInCurrentSession<T>(request: () => Promise<T>, apply: (result: T) => void): Promise<T> {
+  const revision = useAuthStore.getState().sessionRevision;
+  const result = await request();
+  if (useAuthStore.getState().sessionRevision !== revision) {
+    throw new DOMException('Session changed', 'AbortError');
+  }
+  apply(result);
+  return result;
+}
+
 export function useUpdateProfileMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: updateMyProfile,
-    onSuccess: (updated) => {
-      syncUpdatedProfileToCaches(queryClient, updated);
-    },
+    mutationFn: (input: UpdateProfileInput) => applyInCurrentSession(
+      () => updateMyProfile(input), (updated) => syncUpdatedProfileToCaches(queryClient, updated),
+    ),
   });
 }
 
 export function useUploadAvatarMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: uploadMyAvatar,
-    onSuccess: (updated) => {
-      syncUpdatedProfileToCaches(queryClient, updated);
-    },
+    mutationFn: (input: UploadAvatarInput) => applyInCurrentSession(
+      () => uploadMyAvatar(input), (updated) => syncUpdatedProfileToCaches(queryClient, updated),
+    ),
   });
 }
 
 export function useDeleteAvatarMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: deleteMyAvatar,
-    onSuccess: (updated) => {
-      syncUpdatedProfileToCaches(queryClient, updated);
-    },
+    mutationFn: () => applyInCurrentSession(
+      deleteMyAvatar, (updated) => syncUpdatedProfileToCaches(queryClient, updated),
+    ),
   });
 }
 
+export function changeMyPassword(input: ChangePasswordInput): Promise<ChangePasswordResult> {
+  return changeBrowserSession((options) => applyInCurrentSession(
+    () => apiClient.patch<ChangePasswordResult>('/api/v1/profile/password', ChangePasswordSchema.parse(input), options),
+    (result) => {
+      if (!result || !('accessToken' in result)) return;
+      const nextUser: AuthResponse['user'] = result.user;
+      useAuthStore.getState().setAuth({
+        accessToken: result.accessToken,
+        user: {
+          id: nextUser.id,
+          employeeId: nextUser.employeeId,
+          username: nextUser.username,
+          fullName: nextUser.employee.fullName,
+          avatarUrl: nextUser.employee.avatarUrl,
+          isSuperAdmin: nextUser.isSuperAdmin,
+          permissions: nextUser.permissions,
+        },
+      });
+      publishAuthSessionEvent('active');
+    },
+  ));
+}
+
 export function useChangePasswordMutation() {
-  return useMutation({
-    mutationFn: (input: ChangePasswordInput) => {
-      const validated = ChangePasswordSchema.parse(input);
-      return apiClient.patch<ChangePasswordResult>('/api/v1/profile/password', validated);
-    },
-    onSuccess: (result) => {
-      if (result && 'accessToken' in result && result.accessToken && 'user' in result && result.user) {
-        const nextUser: AuthResponse['user'] = result.user;
-        useAuthStore.getState().setAuth({
-          accessToken: result.accessToken,
-          user: {
-            id: nextUser.id,
-            employeeId: nextUser.employeeId,
-            username: nextUser.username,
-            fullName: nextUser.employee.fullName,
-            avatarUrl: nextUser.employee.avatarUrl,
-            isSuperAdmin: nextUser.isSuperAdmin,
-            permissions: nextUser.permissions,
-          },
-        });
-      }
-    },
+  return useMutation({ mutationFn: changeMyPassword });
+}
+
+export function revokeMySession(input: RevokeOwnSessionInput, queryClient: QueryClient): Promise<void> {
+  return changeBrowserSession(async (options) => {
+    const revision = useAuthStore.getState().sessionRevision;
+    await apiClient.post<void>('/api/v1/profile/session/revoke', input, options);
+    const current = useAuthStore.getState();
+    if (!current.user || current.sessionRevision === revision) clearBrowserSession(queryClient);
   });
 }

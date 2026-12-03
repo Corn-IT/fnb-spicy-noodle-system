@@ -98,6 +98,17 @@ describe('idle HTTP recovery', () => {
     expect(useAuthStore.getState().accessToken).toBe('account-b');
   });
 
+  it('discards a completed profile request after another session becomes active', async () => {
+    let finishResponse!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finishResponse = resolve; })));
+    const pending = apiClient.get('/api/v1/profile');
+    const assertion = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    useAuthStore.getState().setAuth({ accessToken: 'account-b', user: { ...user, id: 20 } });
+    finishResponse(new Response('{"id":10}'));
+    await assertion;
+    expect(useAuthStore.getState()).toMatchObject({ accessToken: 'account-b', user: { id: 20 } });
+  });
+
   it.each(['AUTH_SESSION_REVOKED', 'AUTH_TOKEN_EXPIRED'])('ignores delayed %s after direct cross-tab account replacement', async (code) => {
     let release!: (value: Response) => void;
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }));

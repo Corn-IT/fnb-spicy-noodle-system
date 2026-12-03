@@ -130,7 +130,7 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <EmployeesPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -159,7 +159,7 @@ describe('EmployeesPage & employees.api CRUD flows', () => {
 
   it('lists employees, filters by status, enforces 30-day permanent delete rule, toggles active status, and exports Excel', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string, opts?: { params?: Record<string, unknown> }) => {
-      if (url === '/api/v1/employees') {
+      if (url === '/api/v1/employees' || url === '/api/v1/employees/export') {
         const includeDeleted = Boolean(opts?.params?.includeDeleted);
         const inactiveOnly = Boolean(opts?.params?.inactiveOnly);
         const items = inactiveOnly
@@ -167,7 +167,15 @@ describe('EmployeesPage & employees.api CRUD flows', () => {
           : includeDeleted
             ? sampleEmployees
             : sampleEmployees.filter((e) => !e.isDeleted);
-        return { page: 1, limit: 20, total: items.length, items } as never;
+        return { page: 1, limit: 20, total: items.length, items: items.map(({ fullName, shortName, dob, phone, note, position, specialty, user, isDeleted, id, deletedAt, createdAt }) => {
+          const birthYear = dob ? new Date(dob).getUTCFullYear() : null;
+          return url.endsWith('/export')
+            ? { fullName, shortName, birthYear, phone, note, positionName: position?.name, specialtyName: specialty?.name, username: user?.username, isDeleted }
+            : { id, fullName, shortName, birthYear, phone, note, position, specialty, user, isDeleted, deletedAt, createdAt };
+        }) } as never;
+      }
+      if (/^\/api\/v1\/employees\/\d+$/.test(url)) {
+        return sampleEmployees.find((employee) => url.endsWith(`/${employee.id}`)) as never;
       }
       if (url === '/api/v1/mdm/lookup') {
         const cat = opts?.params?.category;

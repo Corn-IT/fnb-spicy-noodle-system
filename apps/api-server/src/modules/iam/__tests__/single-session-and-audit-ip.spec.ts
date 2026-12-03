@@ -1,12 +1,12 @@
 import type { ExecutionContext } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ErrorCodes, SocketEvents, SocketRooms, UserPermissionsSchema } from '@fnb/shared';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { runWithRequestContext } from '../../../common/context/request-context';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import {
-  extractClientIpFromHeaders,
+  extractClientIp,
   normalizeIpAddress,
   parseDeviceLabel,
 } from '../../../common/security/client-info.util';
@@ -48,27 +48,19 @@ const makeUserRow = (overrides: Record<string, unknown> = {}) => ({
 
 describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
   describe('client-info normalization & device parsing', () => {
-    it('normalizes ::ffff: IPv4-mapped addresses, loopback ::1, and proxy chains', () => {
+    it('normalizes the address resolved by Express and uses the socket when no Express IP exists', () => {
       expect(normalizeIpAddress('::ffff:192.168.1.50')).toBe('192.168.1.50');
       expect(normalizeIpAddress('::1')).toBe('127.0.0.1');
       expect(normalizeIpAddress('10.0.0.15:54321')).toBe('10.0.0.15');
-      expect(
-        extractClientIpFromHeaders(
-          {
-            'x-forwarded-for': '::ffff:203.113.10.22, 10.0.0.1',
-          },
-          '127.0.0.1',
-        ),
-      ).toBe('203.113.10.22');
-      expect(
-        extractClientIpFromHeaders(
-          {
-            'cf-connecting-ip': '171.244.1.9',
-            'x-forwarded-for': '10.0.0.2',
-          },
-          '127.0.0.1',
-        ),
-      ).toBe('171.244.1.9');
+      expect(normalizeIpAddress('203.0.113.10, 10.0.0.2')).toBe('unknown');
+      expect(normalizeIpAddress('999.90.1.1')).toBe('unknown');
+      expect(extractClientIp({
+        ip: '::ffff:203.0.113.22',
+        socket: { remoteAddress: '172.31.247.2' },
+      } as Parameters<typeof extractClientIp>[0])).toBe('203.0.113.22');
+      expect(extractClientIp({
+        socket: { remoteAddress: '127.0.0.1' },
+      } as Parameters<typeof extractClientIp>[0])).toBe('127.0.0.1');
     });
 
     it('parses human-readable OS & browser device labels cleanly', () => {
@@ -227,6 +219,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       // 5) Stale Socket connection from Machine A fails authentication middleware
       let socketAuthMiddleware: ((client: unknown, next: (err?: Error) => void) => void) | undefined;
       gateway.afterInit({
+        server: { engine: { use: vi.fn() } },
         use: (fn: (client: unknown, next: (err?: Error) => void) => void) => {
           socketAuthMiddleware = fn;
         },
@@ -321,7 +314,8 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       const claimsA = JSON.parse(loginA.accessToken) as { sid: string };
       const socketA = {
         id: 'socket-machine-a',
-        data: { authMode: 'staff' as const, user: { id: 1 }, sessionId: claimsA.sid },
+        data: {},
+        handshake: { auth: { token: loginA.accessToken } },
         join: vi.fn().mockResolvedValue(undefined),
         disconnect: vi.fn(),
       };
@@ -392,8 +386,14 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       });
 
       const prisma = {
+        masterData: { findUnique: vi.fn().mockResolvedValue(null) },
         user: {
           findUnique: vi.fn().mockImplementation(async () => ({ ...targetUser })),
+          updateMany: vi.fn(async ({ where, data }: { where: { activeSessionId: string }; data: Record<string, unknown> }) => {
+            if (where.activeSessionId !== targetUser.activeSessionId) return { count: 0 };
+            targetUser = { ...targetUser, ...data };
+            return { count: 1 };
+          }),
           update: vi.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
             targetUser = { ...targetUser, ...data };
             return { ...targetUser };
@@ -453,7 +453,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
 
       // Password reset also terminates active session
       targetUser.activeSessionId = 'sid-cashier-2';
-      await service.resetUserPassword(5, { newPassword: 'NewPass@123' }, adminActor);
+      await service.resetUserPassword(5, { newPassword: 'cobalt hills at midday' }, adminActor);
       expect(targetUser.activeSessionId).toBeNull();
       expect(socketEmissions).toContainEqual({
         room: SocketRooms.userSession('sid-cashier-2'),
@@ -563,13 +563,9 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
   });
 
   describe('Profile Avatar Upload/Delete/Serve, Session Info & Self-Change Password Rotation', () => {
-    // Valid 1x1 PNG binary
-    const validPngBase64 = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    ]).toString('base64');
+    const validPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWPwas/was9ggFAAIdIE5YJCQ9kAAAAASUVORK5CYII=';
 
-    it('uploads validated avatar magic bytes, serves binary, deletes cleanly, and returns session metadata on getProfile', async () => {
+    it('uploads and serves a validated avatar, deletes cleanly, and returns session metadata on getProfile', async () => {
       let avatarRow: Record<string, unknown> | null = null;
       const employeeRecord = {
         id: 1,
@@ -646,10 +642,10 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         startedAt: '2026-11-17T10:00:00.000Z',
       });
 
-      // Serves raw binary cleanly
+      // Serves the normalized PNG.
       const served = await service.getPublicAvatarBinary(1);
       expect(served.mime).toBe('image/png');
-      expect(served.buffer.byteLength).toBe(16);
+      expect(served.buffer.toString('base64')).toBe(validPngBase64);
 
       // Deletes avatar cleanly
       const afterDelete = await service.deleteMyAvatar(1);
@@ -657,19 +653,36 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       await expect(service.getPublicAvatarBinary(1)).rejects.toMatchObject({ status: 404 });
     });
 
-    it('rotates activeSessionId and returns fresh tokens on self changePassword without kicking current browser', async () => {
+    it.each([
+      { name: 'development', nodeEnv: 'test', passwordOnly: false },
+      { name: 'MFA', nodeEnv: 'production', passwordOnly: false },
+      { name: 'staff password-only exception', nodeEnv: 'production', passwordOnly: true },
+    ])('disconnects the replaced socket and renews the browser session after a password change ($name)', async ({ nodeEnv, passwordOnly }) => {
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      vi.stubEnv('FNB_TEMP_PASSWORD_ONLY_USER_IDS', passwordOnly ? '1' : '');
+      onTestFinished(() => vi.unstubAllEnvs());
+      const previousSid = passwordOnly ? 'pwd-only-fixture-session' : 'fixture-session';
       let dbUser = makeUserRow({
-        activeSessionId: 'sid-current-browser',
+        activeSessionId: previousSid,
+        activeSessionMfaVerified: nodeEnv === 'production' && !passwordOnly,
+        isSuperAdmin: !passwordOnly,
+        mfaSecretEncrypted: null,
         activeSessionIp: '192.168.1.10',
         activeSessionDevice: 'Windows · Chrome',
-        activeSessionAt: new Date('2026-11-17T09:00:00.000Z'),
+        activeSessionAt: new Date(),
       });
+      const updateUser = async ({ data }: { data: Record<string, unknown> }) => {
+        dbUser = { ...dbUser, ...data };
+        return { ...dbUser };
+      };
       const prisma = {
+        masterData: { findUnique: vi.fn().mockResolvedValue(null) },
         user: {
           findUnique: vi.fn().mockImplementation(async () => ({ ...dbUser })),
-          update: vi.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
-            dbUser = { ...dbUser, ...data };
-            return { ...dbUser };
+          update: vi.fn(updateUser),
+          updateMany: vi.fn(async (args: Parameters<typeof updateUser>[0]) => {
+            await updateUser(args);
+            return { count: 1 };
           }),
         },
         auditLog: {
@@ -681,9 +694,12 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         verifyAsync: vi.fn(),
       };
       const socketEmissions: Array<{ room: string; event: string }> = [];
+      const disconnectSockets = vi.fn();
+      const socketRoom = vi.fn(() => ({ disconnectSockets }));
       const gateway = new PosSocketGateway(jwtService as never, prisma as never);
       (gateway as unknown as { server: unknown }).server = {
         emit: vi.fn(),
+        in: socketRoom,
         to: (room: string) => ({
           emit: (event: string) => {
             socketEmissions.push({ room, event });
@@ -703,10 +719,10 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         1,
         {
           currentPassword: 'Admin@123',
-          newPassword: 'NewAdmin@123',
-          confirmPassword: 'NewAdmin@123',
+          newPassword: 'lantern under cedar sky',
+          confirmPassword: 'lantern under cedar sky',
         },
-        'sid-current-browser',
+        previousSid,
         { ipAddress: '192.168.1.10', deviceLabel: 'Windows · Chrome', userAgent: 'Chrome/131' },
       );
 
@@ -714,9 +730,11 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       expect(res.accessToken).toBeTruthy();
       expect(res.refreshToken).toBeTruthy();
       const issuedClaims = JSON.parse(res.accessToken!) as { sid: string };
-      expect(issuedClaims.sid).not.toBe('sid-current-browser');
+      expect(issuedClaims.sid).not.toBe(previousSid);
+      expect(issuedClaims.sid.startsWith('pwd-only-')).toBe(passwordOnly);
       expect(dbUser.activeSessionId).toBe(issuedClaims.sid);
-      // MUST NOT emit SESSION_REVOKED to the very browser changing its own password
+      expect(socketRoom).toHaveBeenCalledWith(SocketRooms.userSession(previousSid));
+      expect(disconnectSockets).toHaveBeenCalledExactlyOnceWith(true);
       expect(socketEmissions).toHaveLength(0);
     });
 
@@ -893,7 +911,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       await expect(service.getUserSessionHistory(999, 5)).rejects.toMatchObject({ status: 404 });
     });
 
-    it('records failed login attempts for existing/disabled accounts (not non-existent typo usernames) and pushes realtime permission updates via Socket', async () => {
+    it('records failed login attempts without identifying unknown accounts and pushes permission updates via Socket', async () => {
       const dbUser = makeUserRow({
         id: 4,
         username: 'thungan',
@@ -965,11 +983,16 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         gateway,
       );
 
-      // 1. Unknown username -> 401 without polluting audit logs
+      // 1. Unknown username -> an unattributed 401 audit event
       await expect(
         service.login({ username: 'unknown_typo', password: 'WrongPassword!1' }),
       ).rejects.toMatchObject({ status: 401 });
-      expect(recordedAuditRows).toHaveLength(0);
+      expect(recordedAuditRows).toHaveLength(1);
+      expect(recordedAuditRows[0]).toMatchObject({
+        actorId: null,
+        metadata: { sessionEvent: 'LOGIN', outcome: 'DENIED', reason: 'ACCOUNT_UNAVAILABLE' },
+      });
+      expect(JSON.stringify(recordedAuditRows[0])).not.toContain('unknown_typo');
 
       // 2. Existing active account with wrong password -> 401 + LOGIN_FAILED audit row
       await expect(
@@ -987,8 +1010,8 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         ),
       ).rejects.toMatchObject({ status: 401, response: { code: ErrorCodes.AUTH_CREDENTIALS_INVALID } });
 
-      expect(recordedAuditRows).toHaveLength(2);
-      expect(recordedAuditRows[0]).toMatchObject({
+      expect(recordedAuditRows).toHaveLength(3);
+      expect(recordedAuditRows[1]).toMatchObject({
         module: 'RBAC',
         action: 'Đăng nhập thất bại',
         actorUsername: 'thungan',
@@ -996,7 +1019,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         deviceLabel: 'Android · Chrome',
         metadata: { targetUserId: 4, targetUsername: 'thungan', failureReason: 'INVALID_PASSWORD' },
       });
-      expect(recordedAuditRows[1]).toMatchObject({
+      expect(recordedAuditRows[2]).toMatchObject({
         module: 'RBAC',
         action: 'Đăng nhập thất bại',
         actorUsername: 'locked_staff',

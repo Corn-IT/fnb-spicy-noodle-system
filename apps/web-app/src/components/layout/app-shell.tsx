@@ -30,8 +30,9 @@ import { fetchPosTableGrid, POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-gri
 import {
   useQrPendingReminderMonitor,
   collectPendingQrItems,
+  type PendingQrItem,
 } from '@/lib/qr-pending-reminder';
-import { enqueueQrVoiceAlert } from '@/lib/qr-voice-announcer';
+import { enqueueQrVoiceAlert, type QrVoiceAlertItem } from '@/lib/qr-voice-announcer';
 import { startIdleRouteChunkWarmup } from '@/lib/route-prefetch';
 import { getCurrentBrowserPushSubscription } from '@/lib/web-push-client';
 import { usePosSocketContext } from '@/providers/socket-provider';
@@ -46,6 +47,11 @@ interface QrSocketAlertPayload {
 
 const RECENT_ORDER_ALERT_DEDUP_MS = 10_000;
 const recentOrderAlertSeen = new Map<string, number>();
+type PushAudio = Pick<QrVoiceAlertItem, 'canPlay' | 'onAudioStarted'>;
+
+function pendingAlertKey(item: PendingQrItem): string {
+  return item.batchNo === undefined ? item.key : `${item.orderId}:ADDON:${item.batchNo}`;
+}
 
 export function resetAppShellOrderAlertDedupForTesting(): void {
   recentOrderAlertSeen.clear();
@@ -117,6 +123,7 @@ export function AppShell() {
   const { socket } = usePosSocketContext();
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const sessionRevision = useAuthStore((s) => s.sessionRevision);
   const canReceivePosAlerts = Boolean(user?.isSuperAdmin || user?.permissions.pos?.view);
 
   const [commandOpen, setCommandOpen] = React.useState(false);
@@ -136,6 +143,10 @@ export function AppShell() {
   // giữ sidebar/navbar để người dùng còn đường sang màn khác hoặc đăng xuất.
   const isPosTouchRoute =
     canReceivePosAlerts && isPosTouchShellPath(location.pathname);
+  const path = location.pathname.toLowerCase().replace(/\/+$/, '');
+  // Menu and Touch subpages have a toolbar launcher, leaving their actions unobstructed.
+  const showFloatingPet = path !== '/menu'
+    && (!isPosTouchRoute || isPosLiveBoardRoute || path === TOUCH_PATHS.HUB);
   useDisplayScale(location.pathname);
 
   const globalTableGridQuery = useQuery<PosTableGridResponse>({
@@ -167,6 +178,10 @@ export function AppShell() {
   // before re-enabling client-side overdue reminders, then read ONE catch-up announcement
   // covering every order that is STILL waiting for confirmation (including overdue ones).
   const knownPendingQrKeysRef = React.useRef<Set<string> | null>(null);
+  const pushRefreshCountRef = React.useRef(0);
+  React.useEffect(() => {
+    knownPendingQrKeysRef.current = null;
+  }, [sessionRevision]);
   const hiddenAtMsRef = React.useRef<number | null>(null);
   React.useEffect(() => {
     if (!accessToken || !canReceivePosAlerts || typeof document === 'undefined') return;
@@ -189,7 +204,7 @@ export function AppShell() {
           );
           const pending = collectPendingQrItems(grid);
           // Mark everything currently pending as known so the diff detector never repeats it.
-          knownPendingQrKeysRef.current = new Set(pending.map((item) => item.key));
+          knownPendingQrKeysRef.current = new Set(pending.map(pendingAlertKey));
           if (hiddenMs < WAKE_CATCH_UP_MIN_HIDDEN_MS || pending.length === 0) return;
           if (pending.length === 1) {
             const only = pending[0]!;
@@ -310,6 +325,7 @@ export function AppShell() {
       orderId?: number;
       batchNo?: number;
       invalidateGrid?: boolean;
+      pushAudio?: PushAudio;
     }) => {
       const tableLabel = params.tableLabel?.trim() || 'Bàn';
       const batchNo = params.batchNo ?? 2;
@@ -319,6 +335,7 @@ export function AppShell() {
         tableLabel,
         kind: params.kind,
         ...(params.kind === 'ADDON' ? { batchNo } : {}),
+        ...params.pushAudio,
       });
 
       if (shouldEmitDeduplicatedOrderAlert(dedupKey)) {
@@ -357,20 +374,14 @@ export function AppShell() {
   // Diff-based fallback detector: if a new pending QR order or addon appears in `globalTableGridQuery.data`
   // (via background poll, tab focus refetch, or reconnect) that was missed by Socket.io, alert immediately at t=0
   // instead of waiting 5 minutes for the overdue reminder!
-  React.useEffect(() => {
-    if (!canReceivePosAlerts || !globalTableGridQuery.data) return;
-    const currentItems = collectPendingQrItems(globalTableGridQuery.data);
-    const currentKeySet = new Set(currentItems.map((item) => item.key));
-
-    if (knownPendingQrKeysRef.current === null) {
-      knownPendingQrKeysRef.current = currentKeySet;
-      return;
-    }
-
-    // Only orders that are STILL pending in the freshly fetched grid can appear here, so anything the
-    // cashier already confirmed / printed / voided while the app was asleep is never announced.
+  const reconcilePendingQrAlerts = React.useCallback((grid: PosTableGridResponse, pushAudio?: PushAudio) => {
+    const currentItems = collectPendingQrItems(grid);
+    const knownKeys = knownPendingQrKeysRef.current;
+    knownPendingQrKeysRef.current = new Set(currentItems.map(pendingAlertKey));
+    if (knownKeys === null && !pushAudio) return false;
     const freshItems = currentItems.filter(
-      (item) => !knownPendingQrKeysRef.current!.has(item.key),
+      (item) => !knownKeys?.has(pendingAlertKey(item))
+        && (!pushAudio || Date.now() - (item.latestAlertSinceMs ?? item.sinceMs) <= 20_000),
     );
     if (freshItems.length >= 2) {
       // Catch-up after wake-up: read ONE grouped sentence instead of replaying every order.
@@ -382,6 +393,7 @@ export function AppShell() {
           tableLabel: item.tableLabel,
           kind: item.kind,
         })),
+        ...pushAudio,
       });
       notifyRef.current('pos.socket.newQrOrder', {
         variant: 'warning',
@@ -394,47 +406,33 @@ export function AppShell() {
         kind: item.kind,
         tableLabel: item.tableLabel,
         orderId: item.orderId,
+        batchNo: item.batchNo,
         invalidateGrid: false,
+        pushAudio,
       });
     }
-    knownPendingQrKeysRef.current = currentKeySet;
-  }, [canReceivePosAlerts, globalTableGridQuery.data, dispatchUnifiedQrOrderAlert]);
+    return freshItems.length > 0;
+  }, [dispatchUnifiedQrOrderAlert]);
+
+  React.useEffect(() => {
+    if (!accessToken || !canReceivePosAlerts || !globalTableGridQuery.data || pushRefreshCountRef.current > 0) return;
+    reconcilePendingQrAlerts(globalTableGridQuery.data);
+  }, [accessToken, canReceivePosAlerts, globalTableGridQuery.data, reconcilePendingQrAlerts]);
 
   // Resilient mobile/desktop audio unlock, Layer 2 background keep-alive & Layer 3 Web Push sync
   useMobileOrderAlertLifecycle({
     enabled: Boolean(accessToken && canReceivePosAlerts),
     storeName: settings.storeName,
-    onNavigateToUrl: (url) => {
-      if (isPosTouchRoute) {
-        const queryIdx = url.indexOf('?');
-        const query = queryIdx >= 0 ? url.slice(queryIdx) : '';
-        navigate(`${TOUCH_PATHS.POS}${query}`);
-        return;
-      }
-      navigate(url);
-    },
-    onForegroundPushOrderAlert: (pushPayload) => {
-      // A frozen background tab receives its queued push messages all at once when the user returns.
-      // Anything older than 20s is stale: the grid refetch + grouped catch-up above already covers
-      // orders that are still pending, and orders handled meanwhile must stay silent.
-      const pushedAtMs = pushPayload.timestamp ? Date.parse(pushPayload.timestamp) : Number.NaN;
-      if (!Number.isFinite(pushedAtMs) || Date.now() - pushedAtMs > 20_000) {
-        void queryClient.invalidateQueries({ queryKey: POS_TABLE_GRID_QUERY_KEY });
-        return;
-      }
-      if (pushPayload.kind === 'QR_NEW') {
-        dispatchUnifiedQrOrderAlert({
-          kind: 'NEW',
-          tableLabel: pushPayload.tableLabel,
-          orderId: pushPayload.orderId,
-        });
-      } else if (pushPayload.kind === 'QR_ADDON') {
-        dispatchUnifiedQrOrderAlert({
-          kind: 'ADDON',
-          tableLabel: pushPayload.tableLabel,
-          orderId: pushPayload.orderId,
-          batchNo: pushPayload.batchNo,
-        });
+    onForegroundPushRefresh: async (isCurrentSession, onAudioStarted) => {
+      pushRefreshCountRef.current += 1;
+      try {
+        const grid = await globalTableGridQuery.refetch({ cancelRefetch: false });
+        const active = useAuthStore.getState();
+        if (!isCurrentSession() || !grid.isSuccess || !active.accessToken || active.sessionRevision !== sessionRevision
+            || !(active.user?.isSuperAdmin || active.user?.permissions.pos?.view)) return false;
+        return reconcilePendingQrAlerts(grid.data, { canPlay: isCurrentSession, onAudioStarted });
+      } finally {
+        pushRefreshCountRef.current -= 1;
       }
     },
   });
@@ -578,7 +576,7 @@ export function AppShell() {
       )}
       {accessToken && user && settings.aiAssistant.enabled ? (
         <>
-          <LonaFloatingPet />
+          {showFloatingPet ? <LonaFloatingPet /> : null}
           <AiAssistantDrawer />
         </>
       ) : null}

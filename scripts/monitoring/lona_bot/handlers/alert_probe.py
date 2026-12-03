@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.config import get_biz_config
-from ..core.internal_api import call_internal_biz, run_readonly_sql_json
+from ..core.internal_api import call_internal_biz
 from ..core.telegram_io import send_tg_message
 from ..core.vi_text import fmt_vnd, vn_now_str, vn_today_date
 
@@ -150,27 +150,7 @@ def main() -> int:
     overview = call_internal_biz("/internal/biz/overview", {"preset": "today", "fromDate": today_iso, "toDate": today_iso}, cfg=cfg)
     overview["_project_name"] = cfg["project_name"]
 
-    void_rows = run_readonly_sql_json(
-        f"""
-        SELECT
-          o.id,
-          o.order_code,
-          GREATEST(
-            o.total_amount,
-            COALESCE((SELECT SUM(oi.unit_price * oi.quantity) FROM order_items oi WHERE oi.order_id = o.id), 0)
-          ) AS est_amount,
-          COALESCE(o.void_reason, 'Không rõ lý do') AS void_reason,
-          COALESCE(e.short_name, u.username, 'Hệ thống') AS actor_name
-        FROM orders o
-        LEFT JOIN users u ON u.id = o.cashier_id
-        LEFT JOIN employees e ON e.id = u.employee_id
-        WHERE o.status = 'VOIDED'
-          AND o.created_at >= '{today_iso} 00:00:00+07'
-        ORDER BY o.id DESC
-        """,
-        max_rows=20,
-        cfg=cfg,
-    )
+    void_rows = call_internal_biz("/internal/biz/void-alerts", cfg=cfg)["items"]
 
     messages, next_state = collect_business_alerts(overview, void_rows, state, today_iso, threshold)
 

@@ -10,7 +10,7 @@ import * as sockets from '@/lib/socket-client';
 import { SocketProvider, usePosSocketContext } from '@/providers/socket-provider';
 import { AppProvider } from '@/providers/app-provider';
 import { queryClient as defaultQueryClient } from '@/providers/query-provider';
-import { AUTH_STORAGE_KEY, useAuthStore } from '@/stores/auth.store';
+import { AUTH_SESSION_EVENT_KEY, AUTH_STORAGE_KEY, useAuthStore } from '@/stores/auth.store';
 
 const user = { id: 10, employeeId: 10, username: 'audit-cashier', isSuperAdmin: false, permissions: UserPermissionsSchema.parse({ pos: { view: true } }) };
 function token(seconds = 900): string {
@@ -21,6 +21,7 @@ function token(seconds = 900): string {
 describe('idle stability audit: transport regression', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    localStorage.clear();
     useAuthStore.getState().setAuth({ accessToken: token(), user });
   });
   afterEach(() => {
@@ -164,10 +165,17 @@ describe('idle stability audit: transport regression', () => {
     client.clear();
   });
 
-  it('syncs cross-tab AUTH_STORAGE_KEY storage events inside AppProvider safely', async () => {
+  it('uses identity-free events for cross-tab changes and discards the old persisted principal', async () => {
     vi.spyOn(sockets, 'connectPosSocket').mockReturnValue({ connected: false, connect: vi.fn(), on: vi.fn(), off: vi.fn() } as never);
     vi.spyOn(sockets, 'disconnectPosSocket').mockImplementation(() => undefined);
-    const bootstrapSpy = vi.spyOn(api, 'bootstrapAuthSession').mockResolvedValue('tok');
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ state: { user } }));
+    const bootstrapSpy = vi.spyOn(api, 'bootstrapAuthSession')
+      .mockResolvedValueOnce('tok')
+      .mockImplementationOnce(async () => {
+        expect(useAuthStore.getState().user).toBeNull();
+        useAuthStore.getState().setAuth({ accessToken: 'server-tok', user: { ...user, id: 99, username: 'manager' } });
+        return 'server-tok';
+      });
     const client = new QueryClient();
     const clearSpy = vi.spyOn(client, 'clear');
 
@@ -177,25 +185,25 @@ describe('idle stability audit: transport regression', () => {
       </AppProvider>,
     );
 
-    // 1. Account switch in another tab clears old query cache & adopts new user
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: AUTH_STORAGE_KEY,
-          newValue: JSON.stringify({ state: { user: { ...user, id: 99, username: 'manager' } } }),
-        }),
-      );
-    });
+    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
+    const signal = (value: string) => {
+      localStorage.setItem(AUTH_SESSION_EVENT_KEY, value);
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: AUTH_SESSION_EVENT_KEY, newValue: value, storageArea: localStorage,
+      }));
+    };
+    await act(async () => signal('active:other-tab'));
     expect(clearSpy).toHaveBeenCalled();
     expect(useAuthStore.getState().user?.id).toBe(99);
-    expect(bootstrapSpy).toHaveBeenCalled();
+    expect(bootstrapSpy).toHaveBeenCalledTimes(2);
 
-    // 2. Malformed JSON is ignored safely; null newValue logs out cleanly
     act(() => {
-      window.dispatchEvent(new StorageEvent('storage', { key: AUTH_STORAGE_KEY, newValue: '{bad' }));
-      window.dispatchEvent(new StorageEvent('storage', { key: AUTH_STORAGE_KEY, newValue: null }));
+      signal('{bad');
+      expect(useAuthStore.getState().user?.id).toBe(99);
+      signal('signed-out:other-tab');
     });
     expect(useAuthStore.getState().user).toBeNull();
+    expect(bootstrapSpy).toHaveBeenCalledTimes(2);
     client.clear();
   });
 

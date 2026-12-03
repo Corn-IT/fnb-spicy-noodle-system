@@ -3,8 +3,11 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Patch,
+  Post,
   Put,
   Req,
   Res,
@@ -13,11 +16,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   ChangePasswordSchema,
+  RevokeOwnSessionSchema,
   UpdateProfileSchema,
   UpdateUiPreferencesSchema,
   UploadAvatarSchema,
   type AuthPrincipal,
   type ChangePasswordInput,
+  type RevokeOwnSessionInput,
   type UpdateProfileInput,
   type UpdateUiPreferencesInput,
   type UploadAvatarInput,
@@ -28,8 +33,9 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { extractClientMeta } from '../../common/security/client-info.util';
 import type { EnvConfig } from '../../config/env.config';
+import { clearAiSessionsForUser } from '../ai-assistant/ai-session-memory.service';
 import { IamService } from './iam.service';
-import { setRefreshCookie } from './refresh-cookie.util';
+import { clearRefreshCookie, setRefreshCookie } from './refresh-cookie.util';
 
 @Controller('api/v1/profile')
 @UseGuards(JwtAuthGuard)
@@ -42,6 +48,18 @@ export class ProfileController {
   @Get()
   getProfile(@CurrentUser('id') userId: number) {
     return this.iamService.getProfile(userId);
+  }
+
+  @Post('session/revoke')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async revokeOwnSession(
+    @CurrentUser() actor: AuthPrincipal,
+    @Body(new ZodValidationPipe(RevokeOwnSessionSchema)) body: RevokeOwnSessionInput,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.iamService.revokeOwnSession(actor, body);
+    clearAiSessionsForUser(actor.id);
+    clearRefreshCookie(response, this.config);
   }
 
   @Put()

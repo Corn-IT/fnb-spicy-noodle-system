@@ -47,7 +47,7 @@ fnb-spicy-noodle-system/
 ## 3. Yêu cầu Môi trường (Prerequisites)
 
 Trước khi bắt đầu, hãy đảm bảo máy của bạn đã cài đặt:
-1. **Node.js:** Phiên bản `>= 20.x` (Khuyến nghị Node 20 LTS hoặc 22 LTS).
+1. **Node.js:** Dùng Node 24 LTS để đồng bộ với bản dựng Docker.
 2. **pnpm:** Phiên bản `>= 9.x` (Kích hoạt nhanh bằng lệnh `corepack enable`).
 3. **PostgreSQL:** Phiên bản `>= 16.x` đang chạy tại cổng `5432` (hoặc chạy nhanh qua Docker ở Bước 2 bên dưới).
 4. **Git:** Để clone mã nguồn.
@@ -100,6 +100,7 @@ Chạy duy nhất 1 lệnh dưới đây từ thư mục gốc để tự độn
 ```bash
 pnpm --filter @fnb/shared build
 pnpm db:setup
+FNB_DEMO_SEED_ISOLATED=1 pnpm --filter @fnb/api-server exec prisma db seed -- --demo
 ```
 
 *(Hoặc nếu bạn muốn chạy từng lệnh riêng lẻ trong `apps/api-server`):*
@@ -107,7 +108,7 @@ pnpm db:setup
 cd apps/api-server
 npx prisma generate
 npx prisma migrate deploy
-npx prisma db seed
+FNB_DEMO_SEED_ISOLATED=1 npx prisma db seed -- --demo
 cd ../..
 ```
 
@@ -125,7 +126,7 @@ Hệ thống sẽ đồng thời khởi chạy:
 
 ### Bước 5: Đăng nhập và Trải nghiệm
 
-Mở trình duyệt truy cập **[http://localhost:5173](http://localhost:5173)** và đăng nhập bằng một trong các tài khoản mặc định đã được nạp sẵn từ `seed`:
+Trong lab đã nạp dữ liệu bằng `--demo`, mở **[http://localhost:5173](http://localhost:5173)** và đăng nhập bằng một trong các tài khoản mẫu:
 
 | Vai trò | Tên đăng nhập (`username`) | Mật khẩu (`password`) | Quyền hạn |
 | :--- | :--- | :--- | :--- |
@@ -155,26 +156,146 @@ Mở trình duyệt truy cập **[http://localhost:5173](http://localhost:5173)*
 
 Khi triển khai lên máy chủ VPS Production:
 
-1. Sao chép `.env.production.example` thành `.env` và `.env.production`. Đặt `POSTGRES_PASSWORD` trong `.env`; dùng cùng thông tin đăng nhập trong `FNB_DATABASE_URL`/`DATABASE_URL` của `.env.production`; cập nhật `DOMAIN`, `CORS_ORIGIN`, JWT secrets và `FNB_SEED_INITIAL_PASSWORD` (chuỗi ngẫu nhiên riêng, tối thiểu 16 ký tự).
-2. Khởi chạy PostgreSQL và API trước, chưa bật Caddy:
+1. Đặt mật khẩu PostgreSQL quản trị trong `.env` cho container PostgreSQL. Tạo chứng chỉ TLS nội bộ và đặt `FNB_TLS_DIR` trong cùng tệp `.env`. Tạo `.env.maintenance` với `DATABASE_URL` của principal thực hiện migration. API dùng `.env.production` với DSN của `fnb_runtime` cùng mật khẩu riêng. Cập nhật domain, CORS, JWT và khóa mã hóa MFA trong cấu hình API.
+2. Build các image từ base mới rồi khởi động PostgreSQL và thực hiện migration qua dịch vụ bảo trì. Với đợt cập nhật gói Alpine, dùng `--no-cache` để chạy lại bước lấy bản vá dù base image giữ cùng digest. Trước khi đổi bản trên hệ thống đang dùng, lưu và diễn tập khôi phục bản sao DB. Chạy lại provision quyền sau mỗi migration. Nạp biến môi trường `FNB_RUNTIME_DB_PASSWORD` từ kho bí mật hoặc prompt cục bộ.
+
    ```bash
-   docker compose up -d --build postgres api-server
+   docker compose --profile maintenance build --pull --no-cache postgres api-server db-maintenance caddy
+   docker compose up -d postgres
+   docker compose --profile maintenance run --rm db-maintenance
+   docker compose exec -T -u postgres -e FNB_RUNTIME_DB_PASSWORD postgres psql -X -U postgres -d fnb_pos < scripts/provision-pos-runtime.sql
+   unset FNB_RUNTIME_DB_PASSWORD
    ```
-3. Container `api-server` đợi PostgreSQL healthy, sau đó chạy `prisma migrate deploy` trước khi khởi động NestJS. Nếu migration lỗi, API không khởi động. Theo dõi log và kiểm tra trạng thái migration:
+
+   Service `db-maintenance` dùng image bảo trì riêng chứa Prisma CLI, migration và seed. Image chạy API gồm bản build và các gói production.
+
+3. Nạp cấu hình và danh mục hệ thống còn thiếu qua `docker compose --profile maintenance run --rm db-maintenance db seed`. Lệnh chạy lại được trên DB đang dùng và giữ các giá trị đã có. Thiết lập bàn, thực đơn và tài khoản VietQR thực tế trong POS sau khi khởi tạo Super Admin.
+4. Nếu bảng tài khoản còn trống, tạo một Super Admin trong terminal riêng. Nạp `FNB_MFA_ENCRYPTION_KEY` của API đích từ kho bí mật vào môi trường shell rồi chạy lệnh sau. Tự chọn mật khẩu riêng và nhập mã TOTP hiện tại theo hướng dẫn trong terminal. Tài khoản được ghi cùng cấu hình MFA sau khi mã được xác nhận.
+
    ```bash
-   docker compose logs api-server
-   docker compose exec api-server npx prisma migrate status
+   docker compose --profile maintenance run --rm -e FNB_MFA_ENCRYPTION_KEY --entrypoint node db-maintenance \
+     --import tsx prisma/bootstrap-superadmin.ts <username> "<họ tên>"
+   unset FNB_MFA_ENCRYPTION_KEY
    ```
-4. Chỉ trên DB production mới hoàn toàn, nạp dữ liệu ban đầu đúng một lần:
+
+   Với tài khoản hiện có hoặc được tạo sau trong POS, cấp MFA qua console quản trị bằng image bảo trì. Lệnh dùng DSN TLS trong `.env.maintenance`. Nạp khóa mã hóa MFA của API từ kho bí mật vào môi trường shell trước khi chạy. Để người dùng giữ mã thiết lập riêng cho tài khoản của mình và xác nhận bằng ứng dụng xác thực trong terminal riêng.
+
    ```bash
-   docker compose exec api-server npx prisma db seed
+   docker compose --profile maintenance run --rm -e FNB_MFA_ENCRYPTION_KEY --entrypoint node db-maintenance \\
+     --import tsx prisma/provision-mfa.ts <username>
+   unset FNB_MFA_ENCRYPTION_KEY
    ```
-   Tất cả tài khoản seed dùng `FNB_SEED_INITIAL_PASSWORD`. **Không chạy lại trên DB đang vận hành:** script seed hiện tại xoá `order_items` và reset danh mục món trước khi nạp lại. Đổi mật khẩu từng tài khoản sau khi đăng nhập.
-5. Khởi chạy Caddy:
+
+   Khi cần khôi phục đăng nhập tạm thời, `FNB_TEMP_PASSWORD_ONLY_USER_IDS` trong `.env.production` nhận tối đa bốn ID tài khoản, phân cách bằng dấu phẩy. Ngoại lệ chỉ áp dụng cho tài khoản thường chưa được cấp MFA khi đăng nhập mới bằng mật khẩu hợp lệ. Khi cấp MFA, tài khoản tự ngừng đủ điều kiện. Khi kết thúc giai đoạn tạm thời, xóa biến này khỏi cấu hình và khởi động lại API.
+
+5. Khởi động API và Caddy. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
+
    ```bash
-   docker compose up -d caddy
+   docker compose up -d api-server caddy
    ```
+
 6. Kiểm tra trạng thái hoạt động qua domain HTTPS đã cấu hình:
    ```bash
    curl -f https://pos.yourdomain.vn/api/v1/health
    ```
+
+### Hồ sơ truy vết và rollback của API
+
+Chạy công cụ từ repo đã chốt commit trên máy có Docker Buildx, Python 3 và Syft. Công cụ lấy source bằng `git archive` của commit chỉ định. Có thể chọn kiến trúc với `FNB_RELEASE_PLATFORM`, mặc định `linux/amd64`.
+
+```bash
+bash scripts/build-api-release.sh <commit-đã-duyệt> <thư-mục-hồ-sơ-mới>
+```
+
+Hồ sơ gồm image archive, SBOM CycloneDX, metadata BuildKit, SHA-256, manifest Compose và JSON liên kết commit với image. Xác nhận SHA-256 trên host đích trước khi load. Chỉ nạp hồ sơ từ kênh chuyển bản đã duyệt.
+
+```bash
+(cd <thư-mục-hồ-sơ> && sha256sum -c SHA256SUMS)
+docker load -i <thư-mục-hồ-sơ>/api-image.tar
+```
+
+Khi đổi bản, dùng file `compose.api-release.yml` cùng Compose gốc và `--no-build --pull never` cho API sau khi thực hiện bước sao lưu và migration tương ứng. Đối chiếu image ID và nhãn commit của container đang phục vụ với `api-release.json`, ghi lại kết quả smoke test và giữ hồ sơ trước để rollback. Kiểm tính tương thích schema giữa hai bản trước khi quay lui API.
+
+### TLS cho kết nối nội bộ
+
+Trên host Docker Linux, chạy `sudo sh scripts/provision-internal-tls.sh /etc/fnb-internal-tls` với một đường dẫn mới. Đặt `FNB_TLS_DIR=/etc/fnb-internal-tls` trong tệp `.env` dùng cho Compose. Tệp được cấp cho tên DNS `api-server` và `postgres`. Mỗi service chỉ mount khóa riêng của mình. Các client mount CA công khai `/etc/fnb-tls/ca.crt`. Nếu dùng CA của tổ chức, cấp chứng chỉ theo cùng tên DNS, chỉ định tệp theo tên trong Compose và đặt quyền đọc khóa cho đúng UID/GID của image. Probe API xác minh tên `api-server` qua CA này.
+
+DSN của API và image bảo trì cần `sslmode=require&sslaccept=strict&sslcert=/etc/fnb-tls/ca.crt`. Dùng hostname `postgres` trong URL. PostgreSQL cho phép TCP qua TLS với SCRAM. Các lệnh DB trong container chạy `docker compose exec -u postgres postgres ...` để dùng local peer. Với DB nâng cấp, kiểm các role dùng SCRAM trước khi chuyển bản. Bot nghiệp vụ và job backup dùng `PGSSLMODE=verify-full` và CA công khai, với tên DNS phải khớp chứng chỉ.
+
+Chứng chỉ tự cấp có hạn 90 ngày. Tạo bộ mới trong thư mục khác trước khi hết hạn. Cập nhật `FNB_TLS_DIR`, chuyển đồng bộ PostgreSQL, API, Caddy và các job dùng CA trong cửa sổ bảo trì. Sau đó kiểm health, WSS, migration và bản backup thử. Giữ bộ cũ trong nơi bảo mật để quay lui trong cửa sổ chuyển đổi, rồi hủy theo chính sách vận hành.
+
+### Quét ảnh cửa hàng và ảnh đại diện
+
+Ảnh PNG, JPEG và WebP đi qua ClamAV trước khi lưu. API giải mã và mã hóa lại ảnh để bỏ metadata của tệp, tự xoay theo hướng EXIF và giữ định dạng thực. Giới hạn mỗi chiều là 4.096 pixel. Favicon tối đa 128 KiB, các ảnh còn lại tối đa 512 KiB. API quét lại dữ liệu trước khi phục vụ, dùng kết quả sạch trong bộ nhớ tối đa năm phút. Ảnh cũ được làm sạch khi đọc. Khi bộ quét chưa có kết quả, yêu cầu ghi và yêu cầu ảnh chưa được xác minh trả `503`.
+
+Trên host Linux có đủ RAM, xác minh checksum trong hồ sơ phát hành rồi nạp image ClamAV đã vá từ gói AMD64. Đối chiếu image ID sau khi nạp và khởi động profile Compose dành cho bộ quét trước khi cập nhật API. Container x86-64 chạy dưới UID 100, GID 101. API chỉ truy cập qua Unix socket trên thư mục riêng. Dữ liệu chữ ký có volume riêng và lưu qua các lần khởi động. Mạng của ClamAV dùng để cập nhật chữ ký.
+
+```bash
+sudo install -d -m 0750 -o 100 -g 101 /var/lib/fnb-asset-scan
+docker compose --profile media-scan up -d clamav
+docker compose --profile media-scan exec -T clamav clamdscan --config-file=/etc/fnb-clamav/clamd.conf --ping 1:1
+```
+
+Nếu đã có daemon ClamAV được quản lý trên host, đặt socket tên `clamd.sock` vào thư mục cấu hình bởi `FNB_IMAGE_SCAN_DIR` với quyền cho GID 101 truy cập. Cấp ngân sách RAM theo tài liệu ClamAV và kiểm tra số dư bộ nhớ cho POS trước khi dùng chung VPS. Kiểm bằng ảnh hợp lệ từ tài khoản thử sau khi đổi bản. [Tài liệu triển khai ClamAV](https://docs.clamav.net/manual/Installing/Docker.html)
+
+### Nguồn IP cho API, nhật ký và QR
+
+Caddy và API kết nối qua `fnb_proxy`, với IP cố định của Caddy. API và PostgreSQL dùng mạng riêng của ứng dụng. Chỉ Caddy publish cổng web. Nếu dải mặc định va chạm trên VPS, đặt đồng thời `FNB_PROXY_SUBNET`, `FNB_CADDY_API_IP` và `FNB_API_PROXY_IP` trong `.env` trước khi chuyển bản. Triển khai Caddy và API cùng lần để cả hai cùng dùng ranh giới mới.
+
+Khi DNS trỏ trực tiếp, để `FNB_CADDY_TRUSTED_EDGE_CIDRS` trống. Khi bật Cloudflare proxy, dùng Full (strict), khai báo danh sách IPv4 và IPv6 chính thức dùng tới origin trong biến này, phân cách CIDR bằng dấu cách, và đối chiếu danh sách với quy tắc ingress vào cổng web trên VPS. Caddy chỉ sử dụng `CF-Connecting-IP` từ nguồn đã khai báo và chuyển một địa chỉ duy nhất cho API. Giới hạn ingress web vào Cloudflare theo mô hình triển khai đã duyệt. [Cloudflare IP ranges](https://www.cloudflare.com/ips/) · [Bảo vệ origin](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/)
+
+Sau khi chuyển bản, đăng nhập từ máy quầy rồi đối chiếu IP ở **Bảo mật Quét QR** và nhật ký đăng nhập. Kiểm lại Wi‑Fi khách với đúng cấu hình cho phép của quán, đồng thời xác nhận HTTPS và Socket.io hoạt động.
+
+### Origin và cookie phiên POS
+
+Đặt `FNB_CORS_ORIGIN` đúng địa chỉ HTTPS mà nhân viên mở POS, gồm cổng nếu dùng cổng khác mặc định. Login, refresh và logout từ trình duyệt cần origin trong danh sách. Khi chuyển sang `__Host-refreshToken`, nhân viên đang dùng cookie tên cũ cần đăng nhập lại một lần. Kiểm tra ba thao tác phiên qua địa chỉ POS chính sau khi triển khai.
+
+Socket.io đối chiếu Origin với cùng danh sách ở transport và namespace. Polling cùng origin có thể dùng `Sec-Fetch-Site: same-origin` khi trình duyệt không gửi Origin. Client không gửi cả hai header vẫn cần access token hoặc thông tin phiên QR hợp lệ để vào namespace. Tại cổng HTTP của Caddy, đường trang web chuyển sang HTTPS. Đường API, Socket.io và nội bộ trả `404`. Cấu hình URL của mỗi client bằng `https://`.
+
+### Cấu hình và xoay khóa phiên
+
+Đặt `FNB_TOKEN_ISSUER` là URL định danh ổn định và riêng cho từng môi trường. Nếu bỏ trống, API dùng origin đầu tiên trong CORS. Tạo `FNB_JWT_SECRET` và `FNB_QR_SESSION_SECRET` bằng hai lần chạy riêng `openssl rand -hex 48` cho mỗi môi trường và lưu trong kho bí mật. Nếu bỏ trống khóa gốc QR, API dẫn xuất khóa MAC QR từ khóa gốc staff với mục đích riêng. Khi đã cấu hình khóa gốc độc lập, xoay khóa staff giữ hiệu lực phiên QR. Xoay khóa QR giữ hiệu lực phiên staff.
+
+Lần chuyển đầu tiên sang cơ chế này làm hết hiệu lực JWT staff và mã phiên mang về đã phát. Mã QR đã in vẫn dùng được. Chuyển bản và xoay khóa trong cửa sổ bảo trì, xử lý xong các đơn mang về đang mở trước khi đổi khóa QR hoặc issuer. Dừng các replica cũ, cập nhật thống nhất giá trị mới, khởi động lại và kiểm login, refresh, WSS, menu công khai và gửi đơn mang về. Nhân viên đăng nhập lại sau khi thay khóa staff hoặc issuer. Khóa cũ hết hiệu lực ngay khi replica mới phục vụ. Nếu cần thu hồi riêng tài khoản, dùng chức năng thu hồi phiên.
+
+### Cấp và khôi phục MFA cho nhân viên
+
+Production yêu cầu ứng dụng xác thực cho mọi tài khoản nhân viên. Tạo khóa mã hóa bằng `openssl rand -hex 32`, lưu trong kho bí mật và cung cấp qua `FNB_MFA_ENCRYPTION_KEY`. Giữ một bản sao bảo mật của khóa riêng với bản sao PostgreSQL để phục hồi seed đã mã hóa. Đồng bộ giờ máy POS, điện thoại và máy chủ.
+
+Dùng console quản trị riêng với nhân viên đã được xác minh danh tính. Chạy lệnh cấp MFA ở bước 4, đưa khóa thiết lập trực tiếp vào ứng dụng xác thực của nhân viên và nhập mã hiện tại vào console để xác nhận. Không sao chép khóa thiết lập hoặc mã xác thực vào chat, ticket, ảnh chụp hay phiên terminal có ghi lại nội dung. Sau khi cấp, chờ mã tiếp theo để đăng nhập. Phiên chỉ có mật khẩu cần đăng nhập lại khi bật bản production mới.
+
+Khi mất thiết bị xác thực, xác minh lại danh tính theo quy trình quản trị. Dừng dịch vụ API trước khi chạy lại lệnh cấp với `--replace` để ngắt các socket đang mở. Lệnh thu hồi phiên và đăng ký Web Push cũ. Khởi động dịch vụ API khi đã cấp xong. Nếu mất khóa mã hóa MFA, đặt khóa mới và cấp lại MFA cho mọi tài khoản trước khi mở truy cập.
+
+### Chính sách mật khẩu tài khoản POS
+
+Mật khẩu mới phải dài 15–128 ký tự Unicode. Backend áp cùng chính sách cho cấp tài khoản, tạo nhân sự kèm tài khoản, đặt lại và tự đổi. Danh sách mật khẩu phổ biến được đóng gói tại API và so cục bộ. Backend cũng kiểm tên tài khoản, người dùng, cửa hàng và tên hệ thống với biến thể dấu, chữ hoa và số đầu/cuối. Mật khẩu cho phép khoảng trắng và chuẩn hóa Unicode NFC. [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html) · [Nguồn danh sách zxcvbn-ts](https://zxcvbn-ts.github.io/zxcvbn/guide/languages/)
+
+Hash cũ dùng bcrypt vẫn đăng nhập theo thông tin đã có. Khi cấp, đổi hoặc đặt lại mật khẩu, API ghi định dạng scrypt v1 có salt ngẫu nhiên. Chọn image quay lui đọc được cả hai định dạng trước khi chuyển bản. Sau khi hệ thống có hash scrypt, image cũ chỉ biết bcrypt sẽ từ chối những tài khoản đã được cập nhật. [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+### Sao lưu PostgreSQL theo lịch
+
+Chạy `sh scripts/backup.sh` từ job riêng có `pg_dump`, `gzip`, AWS CLI và đường kết nối tới PostgreSQL. Cấp `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` và `PGSSLROOTCERT` cho job. Tên host phải khớp chứng chỉ. Cấu hình R2 của job gồm `FNB_R2_ACCOUNT_ID`, `FNB_R2_BACKUP_BUCKET`, `FNB_R2_ACCESS_KEY_ID` và `FNB_R2_SECRET_ACCESS_KEY`. Giới hạn thông tin xác thực R2 trong bucket backup và cấp quyền tải lên cùng quyền kiểm metadata của chính đối tượng đó.
+
+Job tạo một đối tượng `.sql.gz` với tên duy nhất dưới `daily/`. Mã thoát `0` xác nhận script đã tải lên và kiểm kích thước bằng `HeadObject`. Dùng mã thoát để phát cảnh báo khi job thất bại. Diễn tập phục hồi định kỳ bằng cách tải đúng đối tượng, kiểm `gzip -t`, nạp SQL vào PostgreSQL cô lập với `psql -v ON_ERROR_STOP=1` và đối chiếu dữ liệu với nguồn. [AWS CLI trên R2](https://developers.cloudflare.com/r2/examples/aws/aws-cli/) · [Sao lưu SQL PostgreSQL](https://www.postgresql.org/docs/16/backup-dump.html)
+
+### Sao lưu thủ công qua bot Telegram
+
+Với chat nhóm, đặt `FNB_TELEGRAM_BACKUP_USER_IDS` trong `/etc/fnb-monitor.env` thành danh sách ID người dùng Telegram được cấp quyền, phân cách bằng dấu phẩy. Với chat riêng đã cấu hình, người dùng có ID trùng `FNB_TELEGRAM_CHAT_ID` có thể gọi lệnh khi danh sách để trống. Tài khoản được cấp quyền gửi `/backup` bằng danh tính cá nhân. [Telegram Bot API](https://core.telegram.org/bots/api#message)
+
+Lệnh lưu bản `.sql.gz` dưới `FNB_PROJECT_DIR/backups`. Tài khoản chạy bot phải sở hữu thư mục này. Job đặt quyền thư mục `0700` và tệp `0600`. Phản hồi Telegram gồm trạng thái, tên và dung lượng tệp. Trạng thái thành công xác nhận bản sao cục bộ đã qua kiểm gzip.
+
+### API báo cáo nội bộ
+
+Triển khai API và các job báo cáo cùng đợt. Dành một bí mật riêng cho mỗi dịch vụ `bot`, `daily`, `weekly` và `alert`. Trong kho bí mật, tạo cho mỗi dịch vụ 32 byte ngẫu nhiên dưới dạng chuỗi hex chữ thường dài 64 ký tự. Ghi chuỗi gốc vào `FNB_BIZ_API_SECRET` trong tệp `/etc/fnb-biz-api-<dịch-vụ>.env` của chính dịch vụ đó, với chủ sở hữu `root` và quyền `0600`. Giữ nội dung token khỏi lịch sử lệnh và nhật ký. Trong `.env.production`, đặt biến `FNB_BIZ_API_<DỊCH_VỤ>_SHA256` thành SHA-256 của chuỗi hex **không có ký tự xuống dòng**.
+
+Trong tệp của riêng dịch vụ `bot`, đặt thêm `FNB_BIZ_DB_PASSWORD` bằng một bí mật độc lập cùng định dạng. Trình cài `scripts/monitoring/install-vps-monitoring.sh` đồng bộ role `fnb_bot_ro` từ tệp này sau khi PostgreSQL đã chạy và migration hoàn tất. PostgreSQL cần xác thực mật khẩu từ mạng Compose. Kiểm tra kết nối đã xác thực cho role trước khi đưa bot vào vận hành. Các job ngày, tuần và cảnh báo chạy trên mạng Compose riêng, gọi API qua socket và dùng token Telegram, chat ID, tên quán và ngưỡng cảnh báo từ `/etc/fnb-biz-report.env`. Trình cài tạo tệp này từ cấu hình bot ở lần đầu. Khi xoay token Telegram, cập nhật cả hai tệp trước khi khởi động lại.
+
+1. Tạo thư mục socket trên host bằng `sudo install -d -m 0700 -o 1000 -g 1000 /var/lib/fnb-biz-api`. Bật `FNB_BIZ_API_SOCKET=/run/fnb-biz-api/reports.sock` trong API container. Compose gắn thư mục host vào đúng đường dẫn này.
+2. Khởi động bản API mới rồi chạy trình cài trong cửa sổ bảo trì. Trình cài dựng image cho bốn worker, cấu hình quyền DB và cập nhật các unit systemd. Worker chạy bằng UID 1000, hệ tệp chỉ đọc và không gắn Docker socket. Bot và cảnh báo lưu trạng thái vào hai thư mục riêng.
+3. Để kiểm tra báo cáo mà không gửi Telegram, chạy `docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-daily scripts/monitoring/daily-biz-report.py --mode daily --stdout`. Đổi thành `biz-weekly` với `--mode weekly` để kiểm báo cáo tuần. Với cảnh báo, dùng `biz-alert scripts/monitoring/biz-alert-probe.py --stdout --dry-run`. Caddy trả HTTP `404` cho đường dẫn nội bộ. Nhật ký API ghi `business-report-access` cùng danh tính dịch vụ, báo cáo, quyết định cấp quyền và request ID.
+
+### Content Security Policy của frontend
+
+Caddy thực thi CSP cho HTML frontend và service worker. JavaScript và font tải từ origin của POS. Chính sách cho phép CSS inline phục vụ bố cục và phiếu in, ảnh HTTPS cho URL thương hiệu, ảnh `data:` và `blob:` cho xem trước, cùng audio cục bộ. Socket.io dùng WSS cùng host và cổng. RawBT mặc định dùng WebSocket loopback trên cổng `40213`.
+
+Nếu máy quầy dùng địa chỉ RawBT tùy chỉnh, hoặc build frontend đặt `VITE_API_BASE_URL` hay `VITE_SOCKET_URL` khác origin, khai báo đúng nguồn kết nối trong biến Compose `FNB_WEB_CSP_CONNECT_SOURCES` ở tệp `.env` của host. Mỗi nguồn gồm scheme, host và cổng nếu có. Khi kiểm thử một cấu hình mới, có thể đặt `FNB_WEB_CSP_HEADER=Content-Security-Policy-Report-Only` để thu sự kiện vi phạm trong trình duyệt thử. Sau khi xác nhận các luồng quầy và QR hoạt động, bỏ biến này để áp chính sách mặc định. [Caddy header](https://caddyserver.com/docs/caddyfile/directives/header) · [CSP connect-src](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src)

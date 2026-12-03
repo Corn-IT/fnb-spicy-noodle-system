@@ -1,12 +1,14 @@
-"""Internal loopback HTTP client and read-only SQL executor (fnb_bot_ro)."""
+"""Private business report client and read-only SQL executor (fnb_bot_ro)."""
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import re
+import socket
 import subprocess
 import urllib.parse
-import urllib.request
 from typing import Any
 
 from .config import get_biz_config
@@ -33,38 +35,49 @@ def get_staff_telegram_map(cfg: dict[str, str] | None = None) -> dict[str, str]:
     return mapping
 
 
-def run_cmd(args: list[str], cwd: str | None = None, timeout: int = 12) -> tuple[int, str]:
-    proc = subprocess.run(
-        args,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        shell=False,
-    )
-    out = proc.stdout or ""
-    err = proc.stderr or ""
-    combined = out if not err else (f"{out}\n{err}" if out else err)
-    return proc.returncode, combined.strip()
+_REPORT_PATHS = {
+    "/internal/biz/overview", "/internal/biz/daily-items", "/internal/biz/payroll",
+    "/internal/biz/schedule", "/internal/biz/cashflow/preview", "/internal/biz/cashflow/settlements",
+    "/internal/biz/void-alerts",
+}
+
+
+class _ReportConnection(http.client.HTTPConnection):
+    def __init__(self, socket_path: str):
+        super().__init__("localhost", timeout=15)
+        self.socket_path = socket_path
+
+    def connect(self) -> None:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect(self.socket_path)
+        except OSError:
+            sock.close()
+            raise
+        self.sock = sock
 
 
 def call_internal_biz(endpoint: str, params: dict[str, Any] | None = None, cfg: dict[str, str] | None = None) -> dict[str, Any]:
     cfg_eff = {**get_biz_config(), **(cfg or {})}
     clean_ep = "/" + endpoint.lstrip("/")
-    if not clean_ep.startswith("/internal/biz/"):
-        raise ValueError(f"Unsupported internal endpoint: {endpoint}")
+    if clean_ep not in _REPORT_PATHS:
+        raise ValueError("Unsupported internal report endpoint")
 
+    client = cfg_eff["report_client"]
+    secret = cfg_eff["report_secret"]
+    if client not in {"bot", "daily", "weekly", "alert"} or not re.fullmatch(r"[a-f0-9]{64}", secret):
+        raise RuntimeError("Internal report service credential is missing or invalid")
     qs = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v is not None and v != ""})
-    url = f"http://127.0.0.1:3000{clean_ep}" + (f"?{qs}" if qs else "")
-
-    rc, out = run_cmd(
-        ["docker", "compose", "exec", "-T", "api-server", "wget", "-qO-", url],
-        cwd=cfg_eff["project_dir"],
-        timeout=15,
-    )
-    if rc != 0 or not out:
-        raise RuntimeError(f"Internal API {clean_ep} error (rc={rc}): {out[:200]}")
-    return json.loads(out)
+    conn = _ReportConnection(cfg_eff["report_socket"])
+    try:
+        conn.request("GET", f"{clean_ep}?{qs}" if qs else clean_ep, headers={"Authorization": f"Bearer {client}.{secret}"})
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise RuntimeError(f"Internal API {clean_ep} returned HTTP {response.status}")
+            return json.load(response)
+    finally:
+        conn.close()
 
 
 def run_readonly_sql_json(sql: str, max_rows: int = 50, cfg: dict[str, str] | None = None) -> list[dict[str, Any]]:
@@ -72,6 +85,10 @@ def run_readonly_sql_json(sql: str, max_rows: int = 50, cfg: dict[str, str] | No
     ok, cleaned_or_err = validate_readonly_sql(sql)
     if not ok:
         raise ValueError(cleaned_or_err)
+
+    password = cfg_eff["ro_db_password"]
+    if cfg_eff["report_client"] != "bot" or not re.fullmatch(r"[a-f0-9]{64}", password):
+        raise RuntimeError("Internal PostgreSQL service credential is missing or invalid")
 
     bounded_limit = max(1, min(int(max_rows), 50))
     wrapped_sql = (
@@ -81,32 +98,21 @@ def run_readonly_sql_json(sql: str, max_rows: int = 50, cfg: dict[str, str] | No
 
     proc = subprocess.run(
         [
-            "docker",
-            "compose",
-            "exec",
-            "-T",
-            "postgres",
-            "psql",
-            "-U",
-            cfg_eff["ro_db_user"],
-            "-d",
-            "fnb_pos",
-            "-X",
-            "-At",
-            "-v",
-            "ON_ERROR_STOP=1",
-            "-c",
-            wrapped_sql,
+            "/usr/bin/psql", "-h", "postgres", "-U", "fnb_bot_ro", "-d", "fnb_pos",
+            "-X", "-w", "-At", "-v", "ON_ERROR_STOP=1",
         ],
-        cwd=cfg_eff["project_dir"],
+        input=wrapped_sql,
+        env={
+            "PGPASSWORD": password, "PGCONNECT_TIMEOUT": "3", "PGAPPNAME": "fnb-biz-bot",
+            "PGSSLMODE": "verify-full", "PGSSLROOTCERT": os.environ.get("PGSSLROOTCERT", "/etc/fnb-tls/ca.crt"),
+        },
         capture_output=True,
         text=True,
         timeout=8,
         shell=False,
     )
     if proc.returncode != 0:
-        err_msg = (proc.stderr or proc.stdout or "").strip()
-        raise RuntimeError(f"Lỗi truy vấn PostgreSQL: {err_msg[:240]}")
+        raise RuntimeError("Không thể đọc báo cáo từ PostgreSQL")
 
     raw_json = (proc.stdout or "").strip()
     if not raw_json:
