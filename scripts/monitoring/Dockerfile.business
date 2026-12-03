@@ -1,5 +1,6 @@
 FROM alpine:3.24
-RUN apk add --no-cache python3 postgresql-client ca-certificates tzdata
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 zlib \
+  && apk add --no-cache python3 postgresql-client ca-certificates tzdata
 WORKDIR /opt/fnb-pos
 COPY scripts/monitoring/lona_bot/ scripts/monitoring/lona_bot/
 COPY scripts/monitoring/telegram-biz-bot.py scripts/monitoring/daily-biz-report.py scripts/monitoring/biz-alert-probe.py scripts/monitoring/
