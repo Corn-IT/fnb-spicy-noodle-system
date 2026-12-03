@@ -17,7 +17,9 @@ REVOKE ALL ON SCHEMA public FROM fnb_runtime;
 GRANT USAGE ON SCHEMA public TO fnb_runtime;
 SELECT format('GRANT CONNECT ON DATABASE %I TO fnb_runtime', current_database()) \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I.%I TO fnb_runtime', schemaname, tablename)
-FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations' \gexec
+FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', 'audit_logs') \gexec
 REVOKE ALL ON TABLE public._prisma_migrations FROM fnb_runtime;
+REVOKE ALL ON TABLE public.audit_logs FROM fnb_runtime;
+GRANT SELECT, INSERT ON TABLE public.audit_logs TO fnb_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO fnb_runtime;
 COMMIT;

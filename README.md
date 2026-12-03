@@ -167,7 +167,7 @@ Khi triển khai lên máy chủ VPS Production:
    unset FNB_RUNTIME_DB_PASSWORD
    ```
 
-   Service `db-maintenance` dùng image bảo trì riêng chứa Prisma CLI, migration và seed. Image chạy API gồm bản build và các gói production.
+   Service `db-maintenance` dùng image bảo trì riêng chứa Prisma CLI, migration và seed. Image chạy API gồm bản build và các gói production. Quyền của `fnb_runtime` trên bảng `audit_logs` chỉ gồm đọc và thêm bản ghi. Các thao tác bảo trì nhật ký dùng principal bảo trì.
 
 3. Nạp cấu hình và danh mục hệ thống còn thiếu qua `docker compose --profile maintenance run --rm db-maintenance db seed`. Lệnh chạy lại được trên DB đang dùng và giữ các giá trị đã có. Thiết lập bàn, thực đơn và tài khoản VietQR thực tế trong POS sau khi khởi tạo Super Admin.
 4. Nếu bảng tài khoản còn trống, tạo một Super Admin trong terminal riêng. Nạp `FNB_MFA_ENCRYPTION_KEY` của API đích từ kho bí mật vào môi trường shell rồi chạy lệnh sau. Tự chọn mật khẩu riêng và nhập mã TOTP hiện tại theo hướng dẫn trong terminal. Tài khoản được ghi cùng cấu hình MFA sau khi mã được xác nhận.
