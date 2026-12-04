@@ -261,7 +261,9 @@ export function SplitOrderItemsDialog({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-7 w-7"
+                    aria-label={`Giảm số lượng tách ${item.name}`}
+                    title="Giảm số lượng tách"
+                    className="h-9 w-9 xl:h-7 xl:w-7"
                     disabled={selectedQty <= 0}
                     onClick={() => changeQty(item.id, item.quantity, -1)}
                   >
@@ -277,7 +279,9 @@ export function SplitOrderItemsDialog({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-7 w-7"
+                    aria-label={`Tăng số lượng tách ${item.name}`}
+                    title="Tăng số lượng tách"
+                    className="h-9 w-9 xl:h-7 xl:w-7"
                     disabled={selectedQty >= item.quantity}
                     onClick={() => changeQty(item.id, item.quantity, 1)}
                   >

@@ -19,10 +19,10 @@
 | 4 | M7 | `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status`, 3-Level & Substitution | FAIL→FIXED | Fixed `PRE-13` (a11y remove btns), `PRE-14` (**P1** COMBO duplicate `childProductId` 500→422 + smart pick); Stations/Categories, 3-level product + substitution, COMBO, Realtime `menu:updated` sync to Touch Stock & Export/Import RBAC PASS |
 | 4 | M8 | `/discounts`, 2×3 Matrix, Time/Day/Usage Rules, Locks | FAIL→FIXED | Fixed `PRE-09` (409 inline formError), `PRE-12` (mobile touch targets); `PERCENT`/`FIXED` × `ORDER`/`CATEGORY`/`PRODUCT`, Duplicate 409, Scope Filter, Toggle, Archive/Delete & RBAC PASS |
 | 4 | M9 | `/payment-qr`, 20 Banks, Priority Rotation, Limits, Orders Drawer | FAIL→FIXED | Fixed `PRE-10` (sticky footer), `PRE-11` (mobile touch targets); 20 Banks + tooltip + live QR, Priority swap, Orders drawer, `LAST_ACTIVE` guard & RBAC PASS |
-| 5 | M10A | `/pos` Split-View vs 3-Tab, 30 Tables, Menu/Options, `PosDraftsPanel` | IN_PROGRESS | Đang kiểm tra |
-| 5 | M10B | `/pos` Delta Split, Table Actions, Discounts, Provisional vs Checkout | TODO | — |
-| 5 | M10C | `/pos/printer`, 3 Drivers, JSON Backup, Tab Sync, Cash Drawer RBAC | TODO | — |
-| 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | TODO | — |
+| 5 | M10A | `/pos` Split-View vs 3-Tab, 30 Tables, Menu/Options, `PosDraftsPanel` | FAIL→FIXED | Fixed `PRE-15` (tab label overlap), `PRE-16` (Lona occluding Checkout); `>=820` vs `<820` responsive, 30 tables, options, drafts `409` & QR steal, takeaway auto-increment PASS |
+| 5 | M10B | `/pos` Delta Split, Table Actions, Discounts, Provisional vs Checkout | FAIL→FIXED | Fixed `PRE-17` (Split +/- a11y), `PRE-18` (QrSecurity sticky footer); Delta split + idempotent, `EC-POS-06`, `MOVE`/`SWAP`/`MERGE`/`TO_TAKEAWAY`, concurrency deadlock, discounts `403`/`409`, split & 2-step checkout, Table/QR dialogs & RBAC PASS |
+| 5 | M10C | `/pos/printer`, 3 Drivers, JSON Backup, Tab Sync, Cash Drawer RBAC | PASS | 3 drivers (`BROWSER`/`RAWBT_USB`/`LAN_ESCPOS`), Mock TCP `:9191` & `ESC p` `hasDrawerKick`, JSON export, multi-tab `/pos/touch/printer` sync, 320px audit & `403` RBAC PASS |
+| 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | IN_PROGRESS | Đang kiểm tra |
 | 6 | M12 | `/q/:token`, `/qr/:token`, QR Mang về, Locks, Cart 4h, 6 Socket Events | TODO | — |
 | 7 | M13 | `/invoices`, Dual Filter, 2-Step Payment Edit, Void + Recalc, Reprint | TODO | — |
 | 7 | M14 | `/inventory`, Multi-line Combobox MDM, Same-day Edit, Soft Delete | TODO | — |

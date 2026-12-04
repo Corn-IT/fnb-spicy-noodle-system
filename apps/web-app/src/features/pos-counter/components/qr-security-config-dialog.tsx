@@ -219,9 +219,9 @@ export function QrSecurityConfigDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="qr-security-config-dialog"
-        className="max-w-xl max-h-[90vh] overflow-y-auto"
+        className="flex max-h-[90dvh] max-w-xl flex-col gap-0 overflow-hidden p-0"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 border-b border-border/80 px-5 py-4 pr-12">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <ShieldCheck className="h-5 w-5 text-accent-text" />
             Cấu hình Bảo mật Quét QR Chống Spam Từ Xa
@@ -233,10 +233,11 @@ export function QrSecurityConfigDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {isLoading ? (
           <QrSecurityFormSkeleton />
         ) : (
-          <div className="space-y-4 py-1">
+          <div className="space-y-4">
             {/* Active mode banner */}
             <div className="rounded-xl border bg-muted/40 p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -548,8 +549,9 @@ export function QrSecurityConfigDialog({
             </div>
           </div>
         )}
+        </div>
 
-        <DialogFooter className="gap-2 sm:gap-2">
+        <DialogFooter className="shrink-0 border-t border-border/80 bg-background px-5 py-3 gap-2 sm:gap-2">
           <Button
             type="button"
             variant="outline"

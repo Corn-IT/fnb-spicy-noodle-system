@@ -122,26 +122,26 @@ export function PosUnifiedPage() {
           className="flex flex-1 min-h-0 h-full flex-col"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-2.5 sm:px-4 py-2 sm:py-2.5 shrink-0">
-            <TabsList className="grid w-full min-w-0 max-w-full flex-auto min-[820px]:basis-full xl:basis-auto xl:w-auto xl:flex-1 grid-cols-3 min-[820px]:grid-cols-2 h-auto p-1">
+            <TabsList className="grid w-full min-w-0 max-w-full flex-auto min-[820px]:basis-full 2xl:basis-auto 2xl:w-auto 2xl:flex-1 grid-cols-3 min-[820px]:grid-cols-2 h-auto p-1">
               <TabsTrigger
                 value="tables"
                 data-testid="pos-tab-tables"
-                className="min-w-0 min-h-9 min-[820px]:min-h-8 gap-1 px-1 sm:px-3 text-xs sm:text-sm"
+                className="min-w-0 min-h-9 min-[820px]:min-h-8 gap-1 overflow-hidden px-1.5 sm:px-3 text-xs sm:text-sm"
               >
                 <LayoutGrid className="h-3.5 w-3.5 shrink-0 sm:hidden" />
-                <span className="lg:hidden">Bàn</span>
-                <span className="hidden lg:inline xl:hidden">Sơ đồ Bàn</span>
-                <span className="hidden xl:inline">Sơ đồ Bàn &amp; Mang về</span>
+                <span className="truncate lg:hidden">Bàn</span>
+                <span className="hidden truncate lg:inline 2xl:hidden">Sơ đồ Bàn</span>
+                <span className="hidden truncate 2xl:inline">Sơ đồ Bàn &amp; Mang về</span>
               </TabsTrigger>
               <TabsTrigger
                 value="menu"
                 data-testid="pos-tab-menu"
-                className="min-w-0 min-h-9 min-[820px]:min-h-8 gap-1 px-1 sm:px-3 text-xs sm:text-sm"
+                className="min-w-0 min-h-9 min-[820px]:min-h-8 gap-1 overflow-hidden px-1.5 sm:px-3 text-xs sm:text-sm"
               >
                 <UtensilsCrossed className="h-3.5 w-3.5 shrink-0 sm:hidden" />
-                <span className="lg:hidden">Món</span>
-                <span className="hidden lg:inline xl:hidden">Thực đơn</span>
-                <span className="hidden xl:inline">Thực đơn Gọi món nhanh</span>
+                <span className="truncate lg:hidden">Món</span>
+                <span className="hidden truncate lg:inline 2xl:hidden">Thực đơn</span>
+                <span className="hidden truncate 2xl:inline">Thực đơn Gọi món nhanh</span>
               </TabsTrigger>
               <TabsTrigger
                 value="invoice"

@@ -316,6 +316,17 @@ export async function auditPageLayout(
         for (const svg of Array.from(document.querySelectorAll('button svg, a svg, [role="tab"] svg'))) {
           const parent = svg.closest('button, a, [role="tab"]');
           if (!parent || !isVisible(parent)) continue;
+          let hiddenResponsive = false;
+          let cur: Element | null = svg;
+          while (cur && cur !== parent) {
+            const st = window.getComputedStyle(cur);
+            if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) {
+              hiddenResponsive = true;
+              break;
+            }
+            cur = cur.parentElement;
+          }
+          if (hiddenResponsive) continue;
           const r = svg.getBoundingClientRect();
           if (r.width <= 0.5 || r.height <= 0.5) {
             violations.push({
