@@ -69,7 +69,8 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">Doanh thu thuần (PAID)</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {revenue.paidOrderCount} đơn · TB {formatVnd(revenue.averageOrderValue)}
+                    {revenue.paidOrderCount} đơn · TB{' '}
+                    <span className="whitespace-nowrap">{formatVnd(revenue.averageOrderValue)}</span>
                   </p>
                 </div>
               </div>
@@ -178,7 +179,8 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 {formatVnd(cashDrawer.expectedCashInDrawer)}
               </p>
               <p className="mt-2 text-[11px] leading-snug text-muted-foreground break-words" title="Đầu ca + Thu tiền mặt - Nhập hàng bằng tiền két">
-                +Thu TM {formatVnd(cashDrawer.totalCashSales)} · -Chi két {formatVnd(cashDrawer.totalCashImports)}
+                +Thu TM <span className="whitespace-nowrap">{formatVnd(cashDrawer.totalCashSales)}</span> · -Chi két{' '}
+                <span className="whitespace-nowrap">{formatVnd(cashDrawer.totalCashImports)}</span>
               </p>
             </>
           )}
@@ -210,9 +212,14 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 {formatVnd(transfer.totalTransferSales)}
               </p>
               <p className="mt-2 text-[11px] leading-snug text-muted-foreground break-words">
-                {transfer.byAccount[0]
-                  ? `Top TK: ${transfer.byAccount[0].label} (${formatVnd(transfer.byAccount[0].amount)})`
-                  : 'Chưa phát sinh chuyển khoản'}
+                {transfer.byAccount[0] ? (
+                  <>
+                    Top TK: {transfer.byAccount[0].label} (
+                    <span className="whitespace-nowrap">{formatVnd(transfer.byAccount[0].amount)}</span>)
+                  </>
+                ) : (
+                  'Chưa phát sinh chuyển khoản'
+                )}
               </p>
             </div>
           </>
@@ -275,10 +282,10 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 {formatVnd(inventory.totalImportCost)}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-800 dark:text-amber-300">
+                <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-800 dark:text-amber-300 whitespace-nowrap">
                   Từ két: {formatVnd(inventory.cashDrawerImportCost)}
                 </span>
-                <span className="rounded bg-muted/70 px-1.5 py-0.5">
+                <span className="rounded bg-muted/70 px-1.5 py-0.5 whitespace-nowrap">
                   Ngoài két: {formatVnd(inventory.externalImportCost)}
                 </span>
               </div>
@@ -301,7 +308,10 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">Lãi gộp sau Nhập & Lương</p>
                   <p className="text-[11px] text-muted-foreground">
-                    Sau nhập kho: {formatVnd(profit.grossProfitAfterInventory, { signed: true })}
+                    Sau nhập kho:{' '}
+                    <span className="whitespace-nowrap">
+                      {formatVnd(profit.grossProfitAfterInventory, { signed: true })}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -329,9 +339,14 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 })}
               </p>
               <p className="mt-2 text-[11px] leading-snug text-muted-foreground break-words">
-                {profit.estimatedLaborCost !== null
-                  ? `Quỹ lương kỳ: -${formatVnd(profit.estimatedLaborCost)}`
-                  : 'Chưa cộng trừ quỹ lương kỳ'}
+                {profit.estimatedLaborCost !== null ? (
+                  <>
+                    Quỹ lương kỳ:{' '}
+                    <span className="whitespace-nowrap">-{formatVnd(profit.estimatedLaborCost)}</span>
+                  </>
+                ) : (
+                  'Chưa cộng trừ quỹ lương kỳ'
+                )}
               </p>
             </div>
           </>

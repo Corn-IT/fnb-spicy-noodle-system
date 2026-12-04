@@ -24,11 +24,11 @@
 | 5 | M10C | `/pos/printer`, 3 Drivers, JSON Backup, Tab Sync, Cash Drawer RBAC | PASS | 3 drivers (`BROWSER`/`RAWBT_USB`/`LAN_ESCPOS`), Mock TCP `:9191` & `ESC p` `hasDrawerKick`, JSON export, multi-tab `/pos/touch/printer` sync, 320px audit & `403` RBAC PASS |
 | 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | FAIL→FIXED | Fixed `PRE-19` (hide Lona pet on Touch POS + `"Hỏi Lona AI"` menu action); 13/13 Touch routes, `<768px` guard, 4 tabs, drafts/submit/split/checkout & RBAC PASS |
 | 6 | M12 | `/q/:token`, `/qr/:token`, QR Mang về, Locks, Cart 4h, 6 Socket Events | FAIL→FIXED | Fixed `PRE-20` (`ModifierSelectorSheet` sticky header/footer), `PRE-21` (`QrCartSheet` 320px), `PRE-22` (Wi-Fi/GPS locks 320px), `PRE-23` (WebKit `modifier-option-*` touch target); Chromium + `webkit-mobile` + live `ego-browser` multi-tab POS↔QR realtime sync, Takeaway QR, Anti-IDOR 403 & Rotated/Wi-Fi/GPS locks PASS |
-| 7 | M13 | `/invoices`, Dual Filter, 2-Step Payment Edit, Void + Recalc, Reprint | IN_PROGRESS | Đang kiểm tra |
-| 7 | M14 | `/inventory`, Multi-line Combobox MDM, Same-day Edit, Soft Delete | TODO | — |
-| 7 | M15 | `/cashflow`, Blind Mode, 9 Denominations, Invariant 6, Compensate | TODO | — |
-| 7 | M16 | `/dashboard`, KPIs, Charts, Daily Item Sales, RBAC `viewProfit` | TODO | — |
-| 8 | M17 | `/settings` (7 Tabs), Dynamic Theme/Scale/Nav/QR Card/Messages/ErrorGallery | TODO | — |
+| 7 | M13 | `/invoices`, Dual Filter, 2-Step Payment Edit, Void + Recalc, Reprint | PASS | Dual filter bar, Detail modal + Reprint, 2-Step payment edit (`thungan` request -> `superadmin` approve/reject), Void `>=10` chars + reprint `409` blocked, Excel export & `320px` PASS |
+| 7 | M14 | `/inventory`, Multi-line Combobox MDM, Same-day Edit, Soft Delete | PASS | Multi-line `CASH_DRAWER`/`EXTERNAL`, Supplier & Ingredient MDM auto-create combobox, Same-day Edit, Soft delete, Excel export, `403` RBAC (`adminview`) & `320/390px` PASS |
+| 7 | M15 | `/cashflow`, Blind Mode, 9 Denominations, Invariant 6, Compensate | PASS | Blind mode (`thungan`), 9 denominations counter, Invariant 6 (`openingBudget + cashSales - cashImports`) verified, Duplicate settle `409`, Void auto-recalc settled cashflow, Compensate, Excel & `320px` Dark PASS |
+| 7 | M16 | `/dashboard`, KPIs, Charts, Daily Item Sales, RBAC `viewProfit` | FAIL→FIXED | Fixed `PRE-24` (raw `POS_COUNTER`/`CASH` leak), `PRE-25` (KPI price nowrap), `PRE-26` (`320px` tabs & view-all btn touch), `PRE-27` (mobile small price wrap); KPI/Charts/DailyItemSales filter+sort/2× Excel/Blind mode `thungan` vs `superadmin` & `320/1024/1366px` PASS |
+| 8 | M17 | `/settings` (7 Tabs), Dynamic Theme/Scale/Nav/QR Card/Messages/ErrorGallery | IN_PROGRESS | Đang kiểm tra |
 | 8 | M18 | AI Lona Local NLU & 3D Floating Pet, Context Chips, Focus, RBAC | TODO | — |
 | 8 | M19 | 6 Phiếu in 80mm, Mock TCP `:9191`, Cash Drawer Grant, Audit History 13 Modules | TODO | — |
 | 9 | Matrix | 39 Viewports (`320px–3840px`) × Light/Dark + 12×4 Display Scales + Flows A–D | TODO | — |

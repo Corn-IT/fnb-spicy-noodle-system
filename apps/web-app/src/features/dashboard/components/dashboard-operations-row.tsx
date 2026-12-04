@@ -160,7 +160,7 @@ export function DashboardOperationsRow({ data }: DashboardOperationsRowProps) {
                     </div>
                     {order ? (
                       <div className="mt-1 flex items-center justify-between gap-1 text-[10px]">
-                        <span className="font-bold text-price">{formatVnd(order.totalAmount)}</span>
+                        <span className="font-bold text-price whitespace-nowrap">{formatVnd(order.totalAmount)}</span>
                         {isPending ? (
                           <span className="font-semibold text-amber-700 dark:text-amber-300">QR</span>
                         ) : null}
@@ -317,7 +317,7 @@ export function DashboardOperationsRow({ data }: DashboardOperationsRowProps) {
                           </Badge>
                         ) : null}
                         {canViewProfit ? (
-                          <span className="font-semibold text-foreground">{formatVnd(st.revenue)}</span>
+                          <span className="shrink-0 whitespace-nowrap font-semibold text-foreground">{formatVnd(st.revenue)}</span>
                         ) : null}
                       </div>
                     </div>
