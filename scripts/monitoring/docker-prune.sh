@@ -4,4 +4,4 @@
 set -euo pipefail
 
 docker image prune -f >/dev/null 2>&1 || true
-docker builder prune --keep-storage=2GB -f
+docker builder prune -a --keep-storage=1GB -f
