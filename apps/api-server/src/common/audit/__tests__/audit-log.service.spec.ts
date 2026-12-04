@@ -2,6 +2,53 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuditLogService } from '../audit-log.service';
 
 describe('AuditLogService', () => {
+  const nestedMetadata = {
+    password_hash: 'fixture hash',
+    changes: [
+      { field: 'Trạng thái', from: 'Đang chờ', to: 'Đã xác nhận' },
+      [{ refreshToken: 'fixture refresh', citizen_id: 'fixture ID', vapid_private_key: 'fixture key' }],
+      null,
+    ],
+  };
+  const redactedMetadata = {
+    password_hash: '[REDACTED]',
+    changes: [
+      { field: 'Trạng thái', from: 'Đang chờ', to: 'Đã xác nhận' },
+      [{ refreshToken: '[REDACTED]', citizen_id: '[REDACTED]', vapid_private_key: '[REDACTED]' }],
+      null,
+    ],
+  };
+
+  it('redacts sensitive audit fields before storing nested metadata', async () => {
+    const prisma = { auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) } };
+    const service = new AuditLogService(prisma as never);
+
+    await service.record({
+      module: 'EMPLOYEES',
+      action: 'Cập nhật hồ sơ',
+      detail: 'Hồ sơ thử nghiệm',
+      metadata: nestedMetadata,
+    });
+
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ metadata: redactedMetadata }),
+    });
+  });
+
+  it('redacts sensitive audit fields when reading previously stored nested metadata', async () => {
+    const prisma = {
+      auditLog: {
+        findMany: vi.fn().mockResolvedValue([{ metadata: nestedMetadata, createdAt: new Date(0) }]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+    };
+    const service = new AuditLogService(prisma as never);
+
+    const result = await service.list({ page: 1, limit: 20, module: 'EMPLOYEES' });
+
+    expect(result.items[0]?.metadata).toEqual(redactedMetadata);
+  });
+
   it('should format summary as "Nhân viên [Tên] ([username]) đã thực hiện thao tác ..." and persist record', async () => {
     const prisma = {
       user: {

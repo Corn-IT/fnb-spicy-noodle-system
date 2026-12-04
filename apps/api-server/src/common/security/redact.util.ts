@@ -1,6 +1,7 @@
 const SENSITIVE_METADATA_KEYS = new Set([
   'password',
   'passwordhash',
+  'citizenid',
   'currentpassword',
   'newpassword',
   'refreshtoken',
@@ -20,6 +21,7 @@ const SENSITIVE_METADATA_KEYS = new Set([
   'activesessionid',
   'mfacode',
   'mfasecret',
+  'vapidprivatekey',
 ]);
 
 export function requestLogRoute(route?: { path?: unknown }): string {
@@ -49,22 +51,23 @@ export function maskSensitiveIdentifier(raw: unknown): string {
   return `${'*'.repeat(Math.min(8, trimmed.length - 4))}${trimmed.slice(-4)}`;
 }
 
+function sanitizeAuditValue(value: unknown, depth: number): unknown {
+  if (Array.isArray(value)) {
+    return depth > 4 ? [] : value.map((entry) => sanitizeAuditValue(entry, depth + 1));
+  }
+  return typeof value === 'object' && value !== null ? sanitizeAuditMetadata(value, depth) : value;
+}
+
 export function sanitizeAuditMetadata(input: unknown, depth = 0): Record<string, unknown> {
   if (depth > 4 || typeof input !== 'object' || input === null || Array.isArray(input)) {
     return {};
   }
 
-  const sanitized: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (SENSITIVE_METADATA_KEYS.has(key.toLowerCase())) {
-      sanitized[key] = '[REDACTED]';
-      continue;
-    }
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      sanitized[key] = sanitizeAuditMetadata(value, depth + 1);
-    } else {
-      sanitized[key] = value;
-    }
-  }
-  return sanitized;
+  return Object.fromEntries(Object.entries(input).map(([key, value]) => {
+    const normalizedKey = key.toLowerCase().replaceAll('_', '');
+    const sanitized = SENSITIVE_METADATA_KEYS.has(normalizedKey)
+      ? '[REDACTED]'
+      : sanitizeAuditValue(value, depth + 1);
+    return [key, sanitized];
+  }));
 }
