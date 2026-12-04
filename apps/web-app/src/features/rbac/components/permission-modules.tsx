@@ -29,6 +29,7 @@ export function buildCashierPresetPermissions(): UserPermissions {
       qrSecurity: false,
       manualDiscount: false,
       openCashDrawer: false,
+      configureDevicePrinter: false,
     },
     menu: {
       view: true,
@@ -67,6 +68,7 @@ export function buildFullStaffPermissions(): UserPermissions {
       qrSecurity: true,
       manualDiscount: true,
       openCashDrawer: true,
+      configureDevicePrinter: true,
     },
     menu: {
       view: true,

@@ -1,8 +1,9 @@
 import { UserPermissionsSchema } from '@fnb/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TouchPrinterPage } from '@/features/store-settings';
+import { DesktopPrinterPage, TouchPrinterPage } from '@/features/store-settings';
 import { useAuthStore } from '@/stores/auth.store';
 
 const mockPrintOfficialReceipt = vi.fn();
@@ -109,6 +110,41 @@ describe('local hardware edit policy', () => {
     expect(useThermalPrinterConfigStore.getState().config.driver).toBe('BROWSER');
     expect(screen.getByTestId('btn-test-thermal-print')).toBeEnabled();
     view.unmount();
+    useAuthStore.getState().clearAuth();
+  });
+
+  it('allows a trusted cashier with pos.configureDevicePrinter to edit device printer settings & export/import on Touch & Desktop', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    useAuthStore.setState({
+      user: {
+        id: 4,
+        employeeId: 4,
+        username: 'thungan1',
+        fullName: 'Thu ngân 1',
+        isSuperAdmin: false,
+        permissions: UserPermissionsSchema.parse({
+          pos: { view: true, configureDevicePrinter: true },
+        }),
+      },
+    });
+    const { useThermalPrinterConfigStore } = await import('@/components/print-slips');
+    useThermalPrinterConfigStore.getState().resetConfig();
+
+    render(
+      <MemoryRouter>
+        <DesktopPrinterPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('desktop-printer-page')).toBeInTheDocument();
+    expect(screen.getByTestId('btn-back-to-pos-desktop')).toBeInTheDocument();
+    expect(screen.getByTestId('btn-export-printer-config')).toBeEnabled();
+    expect(screen.getByTestId('btn-import-printer-config')).toBeEnabled();
+    expect(screen.getByTestId('btn-reset-printer-hardware-config')).toBeEnabled();
+    expect(screen.getByTestId('printer-driver-option-RAWBT_USB')).toBeEnabled();
+
+    await user.click(screen.getByTestId('printer-driver-option-RAWBT_USB'));
+    expect(useThermalPrinterConfigStore.getState().config.driver).toBe('RAWBT_USB');
     useAuthStore.getState().clearAuth();
   });
 });

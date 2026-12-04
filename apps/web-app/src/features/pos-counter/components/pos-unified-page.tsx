@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Hand, LayoutGrid, Receipt, UtensilsCrossed } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Hand, LayoutGrid, Printer, Receipt, UtensilsCrossed } from 'lucide-react';
 import * as React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -59,8 +59,15 @@ export function PosUnifiedPage() {
     dialogs,
     actions,
   } = workspace;
-  const { canCreateOrder, canUpdateOrder, canSaveDraft, canSplitKitchen, canTableAction, canCheckout } =
-    permissions;
+  const {
+    canCreateOrder,
+    canUpdateOrder,
+    canSaveDraft,
+    canSplitKitchen,
+    canTableAction,
+    canCheckout,
+    canConfigureDevicePrinter,
+  } = permissions;
   const { activeBadgeCount, activeTotal, activeLabel } = summary;
 
   // Deep-link từ Web Push Notification (`/pos?orderId=42`) -> tự mở đúng bàn/hoá đơn để xác nhận ngay.
@@ -153,6 +160,21 @@ export function PosUnifiedPage() {
               </TabsTrigger>
             </TabsList>
             <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1.5 min-[820px]:w-auto">
+              {canConfigureDevicePrinter ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="pos-desktop-device-printer-btn"
+                  onClick={() => navigate('/pos/printer')}
+                  aria-label="Máy in thiết bị này"
+                  title="Máy in thiết bị này"
+                  className="h-10 min-w-10 lg:h-8 lg:min-w-0 gap-1.5 px-2.5 text-xs font-semibold"
+                >
+                  <Printer className="h-3.5 w-3.5 text-accent-text shrink-0" />
+                  <span className="hidden sm:inline">Máy in thiết bị này</span>
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"

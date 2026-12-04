@@ -50,6 +50,7 @@ const PosPermissionsSchema = ModulePermissionsSchema.extend({
   qrSecurity: z.boolean().default(false),
   manualDiscount: z.boolean().default(false),
   openCashDrawer: z.boolean().default(false),
+  configureDevicePrinter: z.boolean().default(false),
 }).default({
   view: false,
   create: false,
@@ -62,6 +63,7 @@ const PosPermissionsSchema = ModulePermissionsSchema.extend({
   qrSecurity: false,
   manualDiscount: false,
   openCashDrawer: false,
+  configureDevicePrinter: false,
 });
 
 const CashflowPermissionsSchema = z.object({
@@ -276,7 +278,7 @@ export type UserPermissions = z.infer<typeof UserPermissionsSchema>;
 
 export const defaultUserPermissions: UserPermissions = {
   dashboard: { view: false, viewProfit: false, export: false },
-  pos: { view: false, create: false, update: false, delete: false, deleteDrafts: false, splitKitchen: false, tableAction: false, checkout: false, qrSecurity: false, manualDiscount: false, openCashDrawer: false },
+  pos: { view: false, create: false, update: false, delete: false, deleteDrafts: false, splitKitchen: false, tableAction: false, checkout: false, qrSecurity: false, manualDiscount: false, openCashDrawer: false, configureDevicePrinter: false },
   menu: { view: false, create: false, update: false, delete: false, manageStations: false, manageCategories: false, import: false, export: false },
   invoices: { view: false, reprint: false, update: false, approve: false, void: false, export: false },
   inventory: { view: false, create: false, update: false, delete: false, export: false },

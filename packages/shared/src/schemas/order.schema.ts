@@ -706,6 +706,15 @@ export const DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG: ThermalPrinterDeviceConfig =
   feedLinesBeforeCut: 0,
 };
 
+export const THERMAL_PRINTER_EXPORT_SCHEMA_VERSION = 1 as const;
+
+export const ThermalPrinterConfigExportSchema = z.object({
+  schemaVersion: z.literal(THERMAL_PRINTER_EXPORT_SCHEMA_VERSION),
+  exportedAt: IsoDateTimeSchema.optional(),
+  config: ThermalPrinterDeviceConfigSchema,
+}).strict();
+export type ThermalPrinterConfigExport = z.infer<typeof ThermalPrinterConfigExportSchema>;
+
 export const LanEscPosPrintRequestSchema = z.object({
   host: z
     .string()

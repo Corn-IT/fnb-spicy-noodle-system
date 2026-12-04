@@ -577,6 +577,7 @@ describe('Shared AI Semantic NLU, Guardrails & Settings Contracts', () => {
     expect(resolveAiModuleFromPath('/pos/touch')).toBe('pos');
     expect(resolveAiModuleFromPath('/pos/touch/hub')).toBe('touch_hub');
     expect(resolveAiModuleFromPath('/pos/touch/printer')).toBe('printer');
+    expect(resolveAiModuleFromPath('/pos/printer')).toBe('printer');
     expect(resolveAiModuleFromPath('/pos/touch/stock-status')).toBe('menu');
     expect(resolveAiModuleFromPath('/pos/touch/cashflow')).toBe('cashflow');
     expect(resolveAiModuleFromPath('/invoices?page=2')).toBe('invoices');

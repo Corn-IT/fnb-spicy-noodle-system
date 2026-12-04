@@ -187,6 +187,7 @@ describe('route-prefetch', () => {
     for (const chunkPath of [
       '/dashboard',
       '/pos',
+      '/pos/printer',
       '/menu',
       '/discounts',
       '/invoices',
