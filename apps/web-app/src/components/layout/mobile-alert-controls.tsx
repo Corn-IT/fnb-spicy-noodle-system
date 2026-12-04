@@ -68,7 +68,7 @@ export function MobileAudioActivationBanner({ compact = false }: { compact?: boo
         onClick={() => {
           void activateAudioNow({ playTestChime: true, storeName: settings.storeName });
         }}
-        className="h-8 shrink-0 gap-1.5 bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
+        className="h-8 shrink-0 gap-1.5 bg-amber-700 px-3 text-xs font-bold text-white hover:bg-amber-800"
       >
         <Volume2 className="h-3.5 w-3.5" />
         <span>Chạm để bật loa báo đơn</span>

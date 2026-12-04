@@ -70,7 +70,7 @@ function AddonServingModeToggle({
             'rounded-md text-xs font-bold transition-colors',
             paddingClass,
             addonIsTakeawayBatch
-              ? 'bg-amber-600 text-white shadow-2xs'
+              ? 'bg-amber-700 text-white shadow-2xs'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -179,7 +179,7 @@ export function QrFloatingActionBars({
             >
               <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <ShoppingBag className="h-5 w-5" />
-                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-extrabold text-white ring-2 ring-background">
+                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-700 text-[10px] font-extrabold text-white ring-2 ring-background">
                   {cartCount}
                 </span>
               </div>
@@ -295,7 +295,7 @@ export function QrCartSheet({
                 onClearCart();
                 onOpenChange(false);
               }}
-              className="h-9 px-3 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
+              className="h-10 2xl:h-9 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Xoá tất cả</span>

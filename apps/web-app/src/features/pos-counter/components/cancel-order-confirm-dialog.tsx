@@ -72,9 +72,9 @@ export function CancelOrderConfirmDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="cancel-order-confirm-dialog"
-        className="sm:max-w-md max-h-[90dvh] overflow-y-auto"
+        className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-md"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
             <Trash2 className="h-5 w-5 shrink-0" />
             <span>{isTakeaway ? 'Huỷ đơn mang về' : 'Huỷ đơn & Giải phóng bàn'}</span>
@@ -84,7 +84,7 @@ export function CancelOrderConfirmDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
           {/* Order summary */}
           <div className="rounded-lg border bg-muted/30 p-3 text-xs sm:text-sm space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -131,7 +131,7 @@ export function CancelOrderConfirmDialog({
                   data-testid={`cancel-reason-chip-${reason}`}
                   onClick={() => setSelectedChip(reason)}
                   className={cn(
-                    'rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
+                    'min-h-10 2xl:min-h-8 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
                     selectedChip === reason
                       ? 'border-rose-600 bg-rose-600 text-white'
                       : 'border-border bg-background text-foreground hover:bg-muted',
@@ -145,7 +145,7 @@ export function CancelOrderConfirmDialog({
                 data-testid="cancel-reason-chip-custom"
                 onClick={() => setSelectedChip(CUSTOM_REASON_KEY)}
                 className={cn(
-                  'rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
+                  'min-h-10 2xl:min-h-8 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
                   isCustom
                     ? 'border-rose-600 bg-rose-600 text-white'
                     : 'border-border bg-background text-foreground hover:bg-muted',
@@ -179,7 +179,7 @@ export function CancelOrderConfirmDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-2">
+        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-2">
           <Button
             type="button"
             variant="outline"

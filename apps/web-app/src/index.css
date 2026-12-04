@@ -199,20 +199,29 @@ html[data-pos-touch] [contenteditable='true'] {
     size: 80mm auto;
     margin: 0;
   }
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    min-height: auto !important;
+    height: auto !important;
+  }
+  body *:not(#thermal-print-container):not(#thermal-print-container *):not(:has(#thermal-print-container)) {
+    display: none !important;
+    transition: none !important;
+    animation: none !important;
   }
   #thermal-print-container,
   #thermal-print-container * {
-    visibility: visible;
+    visibility: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
   #thermal-print-container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
+    display: block !important;
+    position: static !important;
+    width: 80mm !important;
     padding: 0 var(--thermal-right-margin-mm, 0mm) 0 var(--thermal-left-margin-mm, 0mm);
     margin: 0;
     box-sizing: border-box;

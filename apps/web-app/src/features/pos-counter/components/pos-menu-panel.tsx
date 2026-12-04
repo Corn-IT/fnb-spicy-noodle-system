@@ -148,7 +148,7 @@ export function PosMenuPanel({
               className={cn(
                 'rounded-md px-3 py-1 text-xs font-bold transition-colors',
                 addonIsTakeaway
-                  ? 'bg-amber-600 text-white shadow-2xs'
+                  ? 'bg-amber-700 text-white shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >

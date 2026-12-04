@@ -190,7 +190,7 @@ export function QrSecurityConfigDialog({
     if (wifiProtectionEnabled && !geoProtectionEnabled) {
       return {
         badge: 'Phương án 1: Chỉ Wi-Fi Quán',
-        tone: 'bg-emerald-600 text-white',
+        tone: 'bg-emerald-700 text-white',
         desc: 'Khách bắt buộc phải kết nối Wi-Fi của quán mới mở được thực đơn và gọi món QR. Chặn 100% người mang ảnh QR về nhà.',
       };
     }
@@ -210,7 +210,7 @@ export function QrSecurityConfigDialog({
     }
     return {
       badge: 'Đang tắt giới hạn',
-      tone: 'bg-amber-500 text-white',
+      tone: 'bg-amber-700 text-white',
       desc: 'Đang mở tự do cho mọi thiết bị quét mã QR. Hãy bật Phương án 1 hoặc Phương án 2 để chống chụp mã QR đem về nhà spam.',
     };
   }, [wifiProtectionEnabled, geoProtectionEnabled, geoRadiusMeters]);
@@ -541,7 +541,7 @@ export function QrSecurityConfigDialog({
                 onClick={() => setApplySecurityToTakeaway((prev) => !prev)}
                 className={cn(
                   'shrink-0 min-w-[92px] font-bold',
-                  applySecurityToTakeaway && 'bg-amber-600 hover:bg-amber-700 text-white',
+                  applySecurityToTakeaway && 'bg-amber-700 hover:bg-amber-800 text-white',
                 )}
               >
                 {applySecurityToTakeaway ? 'Đang BẬT' : 'Đang TẮT'}

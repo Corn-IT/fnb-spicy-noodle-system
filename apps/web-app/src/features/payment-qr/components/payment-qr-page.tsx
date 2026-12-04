@@ -731,7 +731,7 @@ export function PaymentQrPage() {
           data-testid="payment-qr-active-banner"
           className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 flex items-center gap-3"
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-white">
             <QrCode className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">

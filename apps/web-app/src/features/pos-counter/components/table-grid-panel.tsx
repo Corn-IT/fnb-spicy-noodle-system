@@ -329,7 +329,7 @@ export function TableGridPanel({
                       : `Quá ${Math.max(reminderConfig.reminderDelayMinutes, alert.elapsedMinutes)}p`}
                   </Badge>
                 ) : hasAddon ? (
-                  <Badge className="mt-1 bg-amber-500 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
+                  <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                     Gọi thêm
                   </Badge>
                 ) : null}
@@ -470,7 +470,7 @@ export function TableGridPanel({
                       Quá hạn ({alert.elapsedMinutes}p)
                     </Badge>
                   ) : hasAddon ? (
-                    <Badge className="mt-1 bg-amber-500 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
+                    <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                       Gọi thêm
                     </Badge>
                   ) : null}

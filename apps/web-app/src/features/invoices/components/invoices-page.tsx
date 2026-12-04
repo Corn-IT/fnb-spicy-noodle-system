@@ -350,7 +350,7 @@ export function InvoicesPage() {
                   type="button"
                   size="sm"
                   data-testid={`review-payment-btn-${item.orderId}`}
-                  className="h-9 2xl:h-7 bg-amber-600 px-2 text-xs text-white hover:bg-amber-700 font-medium active:scale-95 shrink-0"
+                  className="h-9 2xl:h-7 bg-amber-700 px-2 text-xs text-white hover:bg-amber-800 font-medium active:scale-95 shrink-0"
                   onClick={() => setReviewTarget(item)}
                   title="Duyệt hoặc từ chối yêu cầu sửa PTTT"
                 >
