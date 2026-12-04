@@ -8,7 +8,14 @@ export interface LayoutViolation {
     | 'UNREADABLE_MOBILE_TRUNCATION'
     | 'TOUCH_TARGET_TOO_SMALL'
     | 'DIALOG_OUT_OF_VIEWPORT'
-    | 'INTERACTIVE_OCCLUDED';
+    | 'INTERACTIVE_OCCLUDED'
+    | 'AWKWARD_TEXT_OR_PRICE_WRAP'
+    | 'BROKEN_IMAGE_OR_SVG'
+    | 'SCROLL_CONTAINER_TRAPPED'
+    | 'ICON_BUTTON_MISSING_A11Y_LABEL'
+    | 'RAW_KEY_OR_UNLOCALIZED_LEAK'
+    | 'FLOATING_WIDGET_OCCLUSION'
+    | 'CONTRAST_OR_INVISIBLE_TEXT';
   selector: string;
   detail: string;
 }
@@ -20,25 +27,43 @@ export interface LayoutCheckOptions {
   tolerancePx?: number;
   /** Scroll clipped controls into view before declaring them unreachable. */
   checkScrollReachability?: boolean;
+  /** Enable the 7 extended UI/UX audit rules (rules 8..14). */
+  includeExtendedRules?: boolean;
+  /** Allow raw enum keys on specific pages (e.g. error gallery or settings code editor). */
+  allowRawKeyLeak?: boolean;
 }
 
 /**
- * Evaluates the 6 automated responsive & overflow rules on the current page:
+ * Evaluates up to 14 automated responsive, UI/UX, and overflow rules on the current page:
  * 1. No page horizontal overflow (scrollWidth <= clientWidth)
  * 2. No visible element overflows viewport or overflow:hidden parent (except inside [data-scroll-intended])
  * 3. Buttons, labels, tabs, badges do not clip text unless intentional (.truncate + title)
  * 4. Interactive targets >= 40x40px on mobile/tablet (when checkTouchTargets is true)
  * 5. Open dialogs/sheets/popovers fit inside viewport and are scrollable if tall
  * 6. Visible primary interactive elements are not occluded by other elements
+ * 7. Extended rules (when includeExtendedRules is true):
+ *    8. AWKWARD_TEXT_OR_PRICE_WRAP
+ *    9. BROKEN_IMAGE_OR_SVG
+ *    10. SCROLL_CONTAINER_TRAPPED
+ *    11. ICON_BUTTON_MISSING_A11Y_LABEL
+ *    12. RAW_KEY_OR_UNLOCALIZED_LEAK
+ *    13. FLOATING_WIDGET_OCCLUSION
+ *    14. CONTRAST_OR_INVISIBLE_TEXT
  */
 export async function auditPageLayout(
   page: Page,
   options: LayoutCheckOptions = {},
 ): Promise<LayoutViolation[]> {
-  const { checkTouchTargets = false, tolerancePx = 2, checkScrollReachability = false } = options;
+  const {
+    checkTouchTargets = false,
+    tolerancePx = 2,
+    checkScrollReachability = false,
+    includeExtendedRules = false,
+    allowRawKeyLeak = false,
+  } = options;
 
   return page.evaluate(
-    ({ checkTouch, tol, checkScroll }) => {
+    ({ checkTouch, tol, checkScroll, extended, allowRawKeys }) => {
       const violations: LayoutViolation[] = [];
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -48,7 +73,8 @@ export async function auditPageLayout(
         if (testId) return `[data-testid="${testId}"]`;
         const id = el.id ? `#${el.id}` : '';
         const text = (el.textContent ?? '').trim().slice(0, 32).replace(/\s+/g, ' ');
-        return `${el.tagName.toLowerCase()}${id}${text ? `("${text}")` : ''}`;
+        const aria = el.getAttribute('aria-label')?.trim().slice(0, 32) ?? '';
+        return `${el.tagName.toLowerCase()}${id}${text ? `("${text}")` : aria ? `[aria-label="${aria}"]` : ''}`;
       };
 
       const isVisible = (el: Element): boolean => {
@@ -72,14 +98,44 @@ export async function auditPageLayout(
         });
       }
 
+      // Determine if a modal dialog is open; if so, scope occlusion checks to the topmost dialog
+      const visibleDialogs = Array.from(document.querySelectorAll('[role="dialog"]')).filter(isVisible);
+      const topDialog = visibleDialogs.length > 0 ? visibleDialogs[visibleDialogs.length - 1] : null;
+
       // Rule 2 & 3 & 4 & 6 on interactive / text elements
       const interactiveSelector = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="tab"], [role="button"]';
       const interactives = Array.from(document.querySelectorAll(interactiveSelector));
 
       for (const el of interactives) {
         if (!isVisible(el)) continue;
+        if (topDialog && !topDialog.contains(el)) continue;
         const rect = el.getBoundingClientRect();
         const style = window.getComputedStyle(el);
+
+        // Rule 11 (Extended): Icon-only button missing aria-label or title
+        const roleAttr = el.getAttribute('role');
+        if (
+          extended &&
+          (el.tagName === 'BUTTON' || roleAttr === 'button') &&
+          roleAttr !== 'checkbox' &&
+          roleAttr !== 'switch' &&
+          roleAttr !== 'radio' &&
+          !el.closest('label') &&
+          Boolean(el.querySelector('svg'))
+        ) {
+          const text = (el.textContent ?? '').replace(/\s+/g, '').trim();
+          const hasLabel =
+            Boolean(el.getAttribute('aria-label')?.trim()) ||
+            Boolean(el.getAttribute('aria-labelledby')?.trim()) ||
+            Boolean(el.getAttribute('title')?.trim());
+          if (!text && !hasLabel) {
+            violations.push({
+              rule: 'ICON_BUTTON_MISSING_A11Y_LABEL',
+              selector: describeEl(el),
+              detail: 'Icon-only interactive button lacks aria-label, aria-labelledby, and title',
+            });
+          }
+        }
 
         // Skip off-screen elements in vertical scroll
         if (rect.bottom < 0 || rect.top > vh) continue;
@@ -128,9 +184,10 @@ export async function auditPageLayout(
           }
         }
 
-        // Rule 4: Touch target >= 40x40 on mobile/tablet (ignore tiny icon-only badges inside tables/chips if explicitly marked)
+        // Rule 4: Touch target >= 40x40 on mobile/tablet (ignore disabled controls & explicitly compact badges)
         if (
           checkTouch &&
+          !el.hasAttribute('disabled') &&
           !el.closest('[data-compact-target]') &&
           (rect.width < 38 || rect.height < 38)
         ) {
@@ -157,23 +214,33 @@ export async function auditPageLayout(
           const cy = rect.top + rect.height / 2;
           const topEl = document.elementFromPoint(cx, cy);
           if (topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el)) {
-            // A control below a nested scroll viewport or behind a sticky table column can
-            // still be reached by scrolling. Hidden/clip containers do not qualify.
             let scrollParent = el.parentElement;
-            let canScroll = false;
+            let vertScrollParent: Element | null = null;
+            let horizScrollParent: Element | null = null;
             while (scrollParent) {
               const parentStyle = window.getComputedStyle(scrollParent);
-              if ((/(auto|scroll)/.test(parentStyle.overflowY) && scrollParent.scrollHeight > scrollParent.clientHeight + tol)
-                || (/(auto|scroll)/.test(parentStyle.overflowX) && scrollParent.scrollWidth > scrollParent.clientWidth + tol)) {
-                canScroll = true;
-                break;
+              if (!vertScrollParent && /(auto|scroll)/.test(parentStyle.overflowY) && scrollParent.scrollHeight > scrollParent.clientHeight + tol) {
+                vertScrollParent = scrollParent;
+              }
+              if (!horizScrollParent && /(auto|scroll)/.test(parentStyle.overflowX) && scrollParent.scrollWidth > scrollParent.clientWidth + tol) {
+                horizScrollParent = scrollParent;
               }
               scrollParent = scrollParent.parentElement;
             }
-            if (checkScroll && canScroll) {
-              el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+            const targetScrollParent = vertScrollParent ?? horizScrollParent;
+            if (checkScroll && targetScrollParent) {
+              const prevTop = targetScrollParent.scrollTop;
+              const prevLeft = targetScrollParent.scrollLeft;
+              if (vertScrollParent) {
+                targetScrollParent.scrollTop += rect.top - targetScrollParent.getBoundingClientRect().top - targetScrollParent.clientHeight / 2 + rect.height / 2;
+              }
+              if (horizScrollParent && targetScrollParent === horizScrollParent) {
+                targetScrollParent.scrollLeft += rect.left - targetScrollParent.getBoundingClientRect().left - targetScrollParent.clientWidth / 2 + rect.width / 2;
+              }
               const revealed = el.getBoundingClientRect();
               const hit = document.elementFromPoint(revealed.left + revealed.width / 2, revealed.top + revealed.height / 2);
+              targetScrollParent.scrollTop = prevTop;
+              targetScrollParent.scrollLeft = prevLeft;
               if (hit && (hit === el || el.contains(hit) || hit.contains(el))) continue;
             }
             violations.push({
@@ -185,9 +252,11 @@ export async function auditPageLayout(
         }
       }
 
-      // Rule 5: Open dialogs / popovers inside viewport
+      // Rule 5: Open dialogs / popovers / floating speech bubbles inside viewport
       const overlays = Array.from(
-        document.querySelectorAll('[role="dialog"], [data-radix-popper-content-wrapper]'),
+        document.querySelectorAll(
+          '[role="dialog"], [data-radix-popper-content-wrapper], [data-testid="lona-floating-pet-bubble-card"], [data-testid="toast"]',
+        ),
       );
       for (const overlay of overlays) {
         if (!isVisible(overlay)) continue;
@@ -201,10 +270,192 @@ export async function auditPageLayout(
         }
       }
 
+      if (extended) {
+        // Rule 8: Awkward text or price wrap (e.g. "69.000\nđ")
+        const priceNodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let tNode = priceNodes.nextNode();
+        while (tNode) {
+          const val = (tNode.nodeValue ?? '').trim();
+          const parent = tNode.parentElement;
+          if (parent && isVisible(parent) && /^\+?[\d.,]+\s*đ$/.test(val) && !parent.closest('pre, code, textarea')) {
+            const range = document.createRange();
+            range.selectNodeContents(tNode);
+            const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5);
+            if (rects.length > 1) {
+              const ys = new Set(rects.map((r) => Math.round(r.top / 4)));
+              if (ys.size > 1) {
+                violations.push({
+                  rule: 'AWKWARD_TEXT_OR_PRICE_WRAP',
+                  selector: describeEl(parent),
+                  detail: `Price "${val}" wrapped across ${ys.size} lines`,
+                });
+              }
+            }
+          }
+          tNode = priceNodes.nextNode();
+        }
+
+        // Rule 9: Broken images or 0x0 SVG icons
+        for (const img of Array.from(document.querySelectorAll('img'))) {
+          const style = window.getComputedStyle(img);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          if (img.complete && img.naturalWidth === 0) {
+            violations.push({
+              rule: 'BROKEN_IMAGE_OR_SVG',
+              selector: describeEl(img),
+              detail: `Image failed to load (naturalWidth=0, src="${(img.getAttribute('src') ?? '').slice(0, 80)}")`,
+            });
+          }
+        }
+        for (const svg of Array.from(document.querySelectorAll('button svg, a svg, [role="tab"] svg'))) {
+          const parent = svg.closest('button, a, [role="tab"]');
+          if (!parent || !isVisible(parent)) continue;
+          const r = svg.getBoundingClientRect();
+          if (r.width <= 0.5 || r.height <= 0.5) {
+            violations.push({
+              rule: 'BROKEN_IMAGE_OR_SVG',
+              selector: describeEl(parent),
+              detail: `Icon SVG rendered with zero box (${r.width}x${r.height})`,
+            });
+          }
+        }
+
+        // Rule 10: Scroll container trapped inside open dialogs (exclude controls inside scrollable dialog body)
+        for (const dialog of Array.from(document.querySelectorAll('[role="dialog"]'))) {
+          if (!isVisible(dialog)) continue;
+          const dialogBtns = Array.from(dialog.querySelectorAll('button')).filter(isVisible);
+          for (const btn of dialogBtns) {
+            let insideScrollableBody = false;
+            let p = btn.parentElement;
+            while (p && p !== dialog) {
+              const pStyle = window.getComputedStyle(p);
+              if (/(auto|scroll)/.test(pStyle.overflowY) && p.scrollHeight > p.clientHeight + tol) {
+                insideScrollableBody = true;
+                break;
+              }
+              p = p.parentElement;
+            }
+            if (insideScrollableBody) continue;
+            const bRect = btn.getBoundingClientRect();
+            if (bRect.bottom > vh + tol || bRect.top < -tol) {
+              violations.push({
+                rule: 'SCROLL_CONTAINER_TRAPPED',
+                selector: describeEl(btn),
+                detail: `Dialog button outside vertical viewport (top=${Math.round(bRect.top)}, bottom=${Math.round(bRect.bottom)}, vh=${vh})`,
+              });
+            }
+          }
+        }
+
+        // Rule 12: Raw enum/DB/unlocalized key leaks
+        if (!allowRawKeys) {
+          const rawPattern = /\b(BEP_NAU|BEP_CHIEN|PHA_CHE|CASH_DRAWER|DINE_IN|POS_COUNTER|QR_CODE|FULL_SHIFT|CUSTOM_HOURS|VALIDATION_FAILED|RBAC_PERMISSION_DENIED|NaN|undefined)\b|\[object Object\]/;
+          const leakWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          let lNode = leakWalker.nextNode();
+          while (lNode) {
+            const text = (lNode.nodeValue ?? '').trim();
+            const parent = lNode.parentElement;
+            if (
+              text &&
+              parent &&
+              isVisible(parent) &&
+              !parent.closest('code, pre, script, style, textarea, input, [data-allow-raw-key], [data-testid="error-gallery-dialog"]')
+            ) {
+              const m = text.match(rawPattern);
+              if (m) {
+                violations.push({
+                  rule: 'RAW_KEY_OR_UNLOCALIZED_LEAK',
+                  selector: describeEl(parent),
+                  detail: `Raw key/unlocalized text "${m[0]}" in "${text.slice(0, 60)}"`,
+                });
+              }
+            }
+            lNode = leakWalker.nextNode();
+          }
+        }
+
+        // Rule 13: Permanent floating widget (Lona Pet) occluding visible interactive buttons
+        const floatingWidgets = Array.from(
+          document.querySelectorAll('[data-testid="lona-floating-pet-wrapper"]'),
+        ).filter(isVisible);
+        if (floatingWidgets.length && !topDialog) {
+          const primaryInteractives = interactives.filter((el) => {
+            if (!isVisible(el) || el.closest('[data-testid="lona-floating-pet-wrapper"], [data-testid="toast"]')) return false;
+            const r = el.getBoundingClientRect();
+            return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+          });
+          for (const fw of floatingWidgets) {
+            const fRect = fw.getBoundingClientRect();
+            for (const target of primaryInteractives) {
+              const tRect = target.getBoundingClientRect();
+              const overlapX = Math.max(0, Math.min(fRect.right, tRect.right) - Math.max(fRect.left, tRect.left));
+              const overlapY = Math.max(0, Math.min(fRect.bottom, tRect.bottom) - Math.max(fRect.top, tRect.top));
+              if (overlapX > 6 && overlapY > 6) {
+                // For Lona Pet over a vertically scrollable container, check if scrolling can clear the overlap
+                let clearedByScroll = false;
+                if (fw.getAttribute('data-testid') === 'lona-floating-pet-wrapper') {
+                  let sp = target.parentElement;
+                  while (sp) {
+                    const st = window.getComputedStyle(sp);
+                    if (/(auto|scroll)/.test(st.overflowY) && sp.scrollHeight > sp.clientHeight + tol) {
+                      const prevTop = sp.scrollTop;
+                      sp.scrollTop = sp.scrollHeight;
+                      const afterRect = target.getBoundingClientRect();
+                      const afterOverlapY = Math.max(0, Math.min(fRect.bottom, afterRect.bottom) - Math.max(fRect.top, afterRect.top));
+                      if (afterOverlapY <= 6 || afterRect.bottom <= fRect.top) {
+                        clearedByScroll = true;
+                      }
+                      sp.scrollTop = prevTop;
+                      break;
+                    }
+                    sp = sp.parentElement;
+                  }
+                }
+                if (!clearedByScroll) {
+                  violations.push({
+                    rule: 'FLOATING_WIDGET_OCCLUSION',
+                    selector: describeEl(fw),
+                    detail: `Overlaps ${describeEl(target)} by ${Math.round(overlapX)}x${Math.round(overlapY)}px`,
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        // Rule 14: Contrast or invisible text on opaque controls
+        for (const el of Array.from(document.querySelectorAll('button, [role="tab"], h1, h2, h3, label'))) {
+          if (!isVisible(el)) continue;
+          const text = (el.textContent ?? '').trim();
+          if (!text) continue;
+          const st = window.getComputedStyle(el);
+          if (st.backgroundColor && !st.backgroundColor.endsWith(', 0)') && st.backgroundColor !== 'transparent' && st.color === st.backgroundColor) {
+            violations.push({
+              rule: 'CONTRAST_OR_INVISIBLE_TEXT',
+              selector: describeEl(el),
+              detail: `Text color matches opaque background (${st.color})`,
+            });
+          }
+        }
+      }
+
       return violations;
     },
-    { checkTouch: checkTouchTargets, tol: tolerancePx, checkScroll: checkScrollReachability },
+    {
+      checkTouch: checkTouchTargets,
+      tol: tolerancePx,
+      checkScroll: checkScrollReachability,
+      extended: includeExtendedRules,
+      allowRawKeys: allowRawKeyLeak,
+    },
   );
+}
+
+export async function auditPageLayout14(
+  page: Page,
+  options: Omit<LayoutCheckOptions, 'includeExtendedRules'> = {},
+): Promise<LayoutViolation[]> {
+  return auditPageLayout(page, { ...options, includeExtendedRules: true });
 }
 
 export const RESPONSIVE_VIEWPORTS = [
@@ -237,6 +488,72 @@ export const EXTENDED_RESPONSIVE_VIEWPORTS = [
   { name: 'fold-open-717', width: 717, height: 512, isTouch: true },
   { name: 'tablet-1280', width: 1280, height: 800, isTouch: true },
   { name: 'tablet-pro-1366', width: 1366, height: 1024, isTouch: true },
+] as const;
+
+/**
+ * Full 38-viewport responsive matrix from 320px phone to 3840px 4K desktop:
+ * - 14 Phone viewports (320..932 landscape & breakpoints)
+ * - 15 Tablet / POS Touch viewports (600..1480)
+ * - 9 Desktop viewports (1280..3840)
+ */
+export const FULL_RESPONSIVE_VIEWPORTS = [
+  // Phone (14)
+  { name: 'mobile-320', segment: 'phone', width: 320, height: 568, isTouch: true },
+  { name: 'fold-outer-344', segment: 'phone', width: 344, height: 882, isTouch: true },
+  { name: 'mobile-360', segment: 'phone', width: 360, height: 740, isTouch: true },
+  { name: 'mobile-375', segment: 'phone', width: 375, height: 667, isTouch: true },
+  { name: 'mobile-390', segment: 'phone', width: 390, height: 844, isTouch: true },
+  { name: 'mobile-412', segment: 'phone', width: 412, height: 915, isTouch: true },
+  { name: 'mobile-430', segment: 'phone', width: 430, height: 932, isTouch: true },
+  { name: 'mobile-480', segment: 'phone', width: 480, height: 854, isTouch: true },
+  { name: 'phablet-540', segment: 'phone', width: 540, height: 720, isTouch: true },
+  { name: 'breakpoint-639', segment: 'phone', width: 639, height: 900, isTouch: true },
+  { name: 'breakpoint-640', segment: 'phone', width: 640, height: 900, isTouch: true },
+  { name: 'mobile-landscape-667', segment: 'phone', width: 667, height: 375, isTouch: true },
+  { name: 'mobile-landscape-844', segment: 'phone', width: 844, height: 390, isTouch: true },
+  { name: 'mobile-landscape-932', segment: 'phone', width: 932, height: 430, isTouch: true },
+  // Tablet & POS Touch (15)
+  { name: 'tablet-small-600', segment: 'tablet', width: 600, height: 960, isTouch: true },
+  { name: 'fold-open-717', segment: 'tablet', width: 717, height: 512, isTouch: true },
+  { name: 'tablet-mini-744', segment: 'tablet', width: 744, height: 1133, isTouch: true },
+  { name: 'breakpoint-767', segment: 'tablet', width: 767, height: 900, isTouch: true },
+  { name: 'tablet-768', segment: 'tablet', width: 768, height: 1024, isTouch: true },
+  { name: 'pos-split-819', segment: 'tablet', width: 819, height: 900, isTouch: true },
+  { name: 'pos-split-820', segment: 'tablet', width: 820, height: 900, isTouch: true },
+  { name: 'tablet-820', segment: 'tablet', width: 820, height: 1180, isTouch: true },
+  { name: 'breakpoint-1023', segment: 'tablet', width: 1023, height: 900, isTouch: true },
+  { name: 'pos-1024x600', segment: 'tablet', width: 1024, height: 600, isTouch: true },
+  { name: 'tablet-1024', segment: 'tablet', width: 1024, height: 768, isTouch: true },
+  { name: 'tablet-pro-portrait-1024', segment: 'tablet', width: 1024, height: 1366, isTouch: true },
+  { name: 'tablet-1180', segment: 'tablet', width: 1180, height: 820, isTouch: true },
+  { name: 'tablet-1280', segment: 'tablet', width: 1280, height: 800, isTouch: true },
+  { name: 'tablet-pro-1366', segment: 'tablet', width: 1366, height: 1024, isTouch: true },
+  { name: 'tablet-ultra-1480', segment: 'tablet', width: 1480, height: 920, isTouch: true },
+  // Desktop (9)
+  { name: 'desktop-1280', segment: 'desktop', width: 1280, height: 720, isTouch: false },
+  { name: 'desktop-1366', segment: 'desktop', width: 1366, height: 768, isTouch: false },
+  { name: 'desktop-1440', segment: 'desktop', width: 1440, height: 900, isTouch: false },
+  { name: 'desktop-1536', segment: 'desktop', width: 1536, height: 864, isTouch: false },
+  { name: 'desktop-1600', segment: 'desktop', width: 1600, height: 900, isTouch: false },
+  { name: 'desktop-1920', segment: 'desktop', width: 1920, height: 1080, isTouch: false },
+  { name: 'desktop-2560', segment: 'desktop', width: 2560, height: 1440, isTouch: false },
+  { name: 'desktop-3440', segment: 'desktop', width: 3440, height: 1440, isTouch: false },
+  { name: 'desktop-3840', segment: 'desktop', width: 3840, height: 2160, isTouch: false },
+] as const;
+
+export const DISPLAY_SCALE_REPRESENTATIVE_VIEWPORTS = [
+  { name: 'mobile-320', segment: 'phone', width: 320, height: 568, isTouch: true },
+  { name: 'mobile-390', segment: 'phone', width: 390, height: 844, isTouch: true },
+  { name: 'mobile-430', segment: 'phone', width: 430, height: 932, isTouch: true },
+  { name: 'phablet-540', segment: 'phone', width: 540, height: 720, isTouch: true },
+  { name: 'tablet-small-600', segment: 'tablet', width: 600, height: 960, isTouch: true },
+  { name: 'tablet-768', segment: 'tablet', width: 768, height: 1024, isTouch: true },
+  { name: 'pos-1024x600', segment: 'tablet', width: 1024, height: 600, isTouch: true },
+  { name: 'tablet-pro-1366', segment: 'tablet', width: 1366, height: 1024, isTouch: true },
+  { name: 'desktop-1280', segment: 'desktop', width: 1280, height: 720, isTouch: false },
+  { name: 'desktop-1366', segment: 'desktop', width: 1366, height: 768, isTouch: false },
+  { name: 'desktop-1920', segment: 'desktop', width: 1920, height: 1080, isTouch: false },
+  { name: 'desktop-3840', segment: 'desktop', width: 3840, height: 2160, isTouch: false },
 ] as const;
 
 export const DISPLAY_SCALE_LEVELS = [80, 100, 125, 150] as const;

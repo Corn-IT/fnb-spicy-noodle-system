@@ -588,7 +588,7 @@ export function BaseTable<TData>({
       )}
 
       {pagination ? (
-        <div className="flex min-w-0 flex-col flex-wrap gap-2.5 sm:flex-row sm:items-center sm:justify-between text-xs text-muted-foreground touch-ui:text-sm">
+        <div className="flex min-w-0 flex-col flex-wrap gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:pr-20 text-xs text-muted-foreground touch-ui:text-sm">
           <div>
             Hiển thị trang <span className="font-semibold text-foreground">{pagination.page}</span> /{' '}
             <span className="font-semibold text-foreground">

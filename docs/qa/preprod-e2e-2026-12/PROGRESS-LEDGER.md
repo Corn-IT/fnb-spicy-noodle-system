@@ -1,0 +1,35 @@
+# Sổ Theo Dõi Tiến Độ & Độ Phủ E2E Toàn Hệ Thống (2026-12)
+
+> **Nhánh thực thi:** `qa/full-e2e-preprod`
+> **Môi trường:** Local Real-Stack cô lập (`fnb_pos_e2e_audit` 28/28 migrations, API `:3100`, Web `:5174`, Mock TCP `:9191`)
+> **Quy ước trạng thái:** `TODO` · `IN_PROGRESS` · `PASS` · `FAIL→FIXED` · `ESCALATED`
+
+## Tổng Quan Theo Wave & Module
+
+| Wave | Module | Tên phân hệ | Trạng thái | Kết quả / Ghi chú |
+|:-:|:---|:---|:---|:---|
+| 0 | Setup | Lab cô lập, 14-rule layout scanner, Watchdog, Sổ theo dõi | PASS | `fnb_pos_e2e_audit` 28/28 migrations, 39 viewports + 14 rules |
+| 1 | M0 | Global Shell, `/login`, Session, Cookie, Logout Invariant 9, 404/Error | FAIL→FIXED | Fixed `PRE-01`, `PRE-02`; 100% pass desktop & 320px/390px Light/Dark |
+| 1 | M1 | `/profile`, Avatar Crop, Password Policy 15-128, Self-Service MFA | FAIL→FIXED | Fixed `PRE-02`; full RFC 6238 TOTP + recovery codes + disable verified |
+| 2 | M2 | `/rbac`, 14 Nhóm quyền, SuperAdmin TOTP, Realtime Permissions, Audit | FAIL→FIXED | Fixed `PRE-05`; create/edit/reset-pwd TOTP/realtime 403/session history PASS |
+| 2 | M3 | `/master-data`, 7 Tabs, Invariant 7 Normalization, `/mdm/lookup` Invariant 8 | FAIL→FIXED | Fixed `PRE-04`; 6 tabs + `KITCHEN_STATION` check, Invariant 7 & 8 PASS |
+| 2 | M4 | `/employees`, 1-1 User Link, `short_name`, View vs Update RBAC, Export | FAIL→FIXED | Fixed `PRE-03`, `PRE-04`; shortName collision, summary vs full RBAC, export PASS |
+| 3 | M5 | `/schedules`, Matrix 7×ca, `(Đã nghỉ)`, 3-Layer Unsaved Guard, Export | PASS | Matrix `FULL_SHIFT`/`CUSTOM_HOURS` qua đêm `22:00-06:00`, `copy-previous-week`, `(Đã nghỉ)`, 3-layer unsaved guard, mobile day view & RBAC PASS |
+| 3 | M6 | `/payroll`, Aggregation từ M5, Config, Override, `Decimal`, Export | FAIL→FIXED | Fixed `PRE-06` (`LonaPet` bubble `320px`), `PRE-07` (Toast close touch), `PRE-08` (Lona bubble close touch); Aggregation `(Đã nghỉ)`, Config, Override + XSS/`400` + `403` & Export PASS |
+| 4 | M7 | `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status`, 3-Level & Substitution | IN_PROGRESS | Đang kiểm tra |
+| 4 | M8 | `/discounts`, 2×3 Matrix, Time/Day/Usage Rules, Locks | TODO | — |
+| 4 | M9 | `/payment-qr`, 20 Banks, Priority Rotation, Limits, Orders Drawer | TODO | — |
+| 5 | M10A | `/pos` Split-View vs 3-Tab, 30 Tables, Menu/Options, `PosDraftsPanel` | TODO | — |
+| 5 | M10B | `/pos` Delta Split, Table Actions, Discounts, Provisional vs Checkout | TODO | — |
+| 5 | M10C | `/pos/printer`, 3 Drivers, JSON Backup, Tab Sync, Cash Drawer RBAC | TODO | — |
+| 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | TODO | — |
+| 6 | M12 | `/q/:token`, `/qr/:token`, QR Mang về, Locks, Cart 4h, 6 Socket Events | TODO | — |
+| 7 | M13 | `/invoices`, Dual Filter, 2-Step Payment Edit, Void + Recalc, Reprint | TODO | — |
+| 7 | M14 | `/inventory`, Multi-line Combobox MDM, Same-day Edit, Soft Delete | TODO | — |
+| 7 | M15 | `/cashflow`, Blind Mode, 9 Denominations, Invariant 6, Compensate | TODO | — |
+| 7 | M16 | `/dashboard`, KPIs, Charts, Daily Item Sales, RBAC `viewProfit` | TODO | — |
+| 8 | M17 | `/settings` (7 Tabs), Dynamic Theme/Scale/Nav/QR Card/Messages/ErrorGallery | TODO | — |
+| 8 | M18 | AI Lona Local NLU & 3D Floating Pet, Context Chips, Focus, RBAC | TODO | — |
+| 8 | M19 | 6 Phiếu in 80mm, Mock TCP `:9191`, Cash Drawer Grant, Audit History 13 Modules | TODO | — |
+| 9 | Matrix | 39 Viewports (`320px–3840px`) × Light/Dark + 12×4 Display Scales + Flows A–D | TODO | — |
+| 10 | Gate | Typecheck, Lint, Unit/Coverage, Build, Prod Preview Smoke, Cleanup, Report | TODO | — |
