@@ -156,11 +156,11 @@ export const TOUCH_ROUTE_CATALOG: readonly TouchRouteMeta[] = [
   {
     key: 'printer',
     touchPath: TOUCH_PATHS.PRINTER,
-    desktopPath: '/settings',
+    desktopPath: '/pos/printer',
     prefetchDataPath: null,
     label: 'Máy in & Két tiền',
     shortLabel: 'Máy in',
-    description: 'Cấu hình cáp USB / LAN, in thử 80mm và mở két tiền an toàn',
+    description: 'Cấu hình thiết bị (USB / Wi-Fi / LAN), in thử 80mm và mở két tiền an toàn',
     icon: Printer,
     module: 'pos',
     hubSection: 'grid',
@@ -280,6 +280,7 @@ export function resolveTouchPrefetchDataPath(route: Pick<TouchRouteMeta, 'deskto
 
 const DESKTOP_TO_TOUCH_PATH = new Map<string, TouchPath>([
   [POS_DEFAULT_PATH, TOUCH_PATHS.POS],
+  ['/pos/printer', TOUCH_PATHS.PRINTER],
   ['/invoices', TOUCH_PATHS.INVOICES],
   ['/cashflow', TOUCH_PATHS.CASHFLOW],
   ['/inventory', TOUCH_PATHS.INVENTORY],

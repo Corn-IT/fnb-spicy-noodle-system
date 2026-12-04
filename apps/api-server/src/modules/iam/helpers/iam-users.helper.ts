@@ -486,6 +486,7 @@ export async function updateUserPermissionsHelper(
       tableAction: 'Đổi / Gộp bàn',
       checkout: 'Thanh toán',
       openCashDrawer: 'Mở két tiền tự do',
+      configureDevicePrinter: 'Cấu hình máy in thiết bị',
       manualDiscount: 'Giảm giá tay trực tiếp',
       qrSecurity: 'Bảo mật QR',
       manageStations: 'Quản lý khu vực bếp',

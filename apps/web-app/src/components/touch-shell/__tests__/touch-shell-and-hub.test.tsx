@@ -112,7 +112,7 @@ describe('touch-routes helpers', () => {
     expect(resolveDesktopFallbackPath(TOUCH_PATHS.INVOICES)).toBe('/invoices');
     expect(resolveDesktopFallbackPath(TOUCH_PATHS.CASHFLOW)).toBe('/cashflow');
     expect(resolveDesktopFallbackPath(TOUCH_PATHS.STOCK_STATUS)).toBe('/menu');
-    expect(resolveDesktopFallbackPath(TOUCH_PATHS.PRINTER)).toBe('/settings');
+    expect(resolveDesktopFallbackPath(TOUCH_PATHS.PRINTER)).toBe('/pos/printer');
     expect(resolveDesktopFallbackPath(TOUCH_PATHS.HUB)).toBe('/pos');
 
     // Printer & Hub không được prefetch API `/settings` hoặc `/pos` để tránh 403 với tài khoản thu ngân.
@@ -124,6 +124,7 @@ describe('touch-routes helpers', () => {
 
     // Ánh xạ route khi bấm phím tắt (VD trong Dashboard): trong Touch Shell giữ nguyên chế độ cảm ứng.
     expect(resolveTouchAwarePath('/pos', true)).toBe(TOUCH_PATHS.POS);
+    expect(resolveTouchAwarePath('/pos/printer', true)).toBe(TOUCH_PATHS.PRINTER);
     expect(resolveTouchAwarePath('/payment-qr', true)).toBe(TOUCH_PATHS.PAYMENT_QR);
     expect(resolveTouchAwarePath('/invoices', true)).toBe(TOUCH_PATHS.INVOICES);
     expect(resolveTouchAwarePath('/cashflow', true)).toBe(TOUCH_PATHS.CASHFLOW);

@@ -54,8 +54,8 @@ const FEATURED_CARD_STYLES: Record<NonNullable<TouchRouteMeta['featuredTone']>, 
 
 const DRIVER_BADGE_LABELS: Record<string, string> = {
   BROWSER: 'In qua Trình duyệt',
-  RAWBT_USB: 'Cáp USB (RawBT)',
-  LAN_ESCPOS: 'Mạng LAN (:9100)',
+  RAWBT_USB: 'RawBT (USB / Wi-Fi / LAN)',
+  LAN_ESCPOS: 'LAN (:9100 — Server tại quán)',
 };
 
 export function TouchHubPage() {

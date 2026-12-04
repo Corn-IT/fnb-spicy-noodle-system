@@ -400,6 +400,7 @@ describe('RBAC Users Module (Wave 1 Comprehensive)', () => {
     fireEvent.click(screen.getByTestId('perm-select-all-pos'));
     expect(screen.getByTestId('perm-checkbox-pos-deleteDrafts')).toBeChecked();
     expect(screen.getByTestId('perm-checkbox-pos-openCashDrawer')).toBeChecked();
+    expect(screen.getByTestId('perm-checkbox-pos-configureDevicePrinter')).toBeChecked();
 
     fireEvent.click(screen.getByTestId('save-permissions-btn'));
     await waitFor(() => {
@@ -411,6 +412,7 @@ describe('RBAC Users Module (Wave 1 Comprehensive)', () => {
               view: true,
               deleteDrafts: true,
               openCashDrawer: true,
+              configureDevicePrinter: true,
             }),
           }),
         }),

@@ -72,6 +72,10 @@ export const loadTouchPrinterPage = createMemoizedLoader(
   () => import('@/features/store-settings'),
   (m) => m.TouchPrinterPage,
 );
+export const loadDesktopPrinterPage = createMemoizedLoader(
+  () => import('@/features/store-settings'),
+  (m) => m.DesktopPrinterPage,
+);
 export const loadInvoicesPage = createMemoizedLoader(
   () => import('@/features/invoices'),
   (m) => m.InvoicesPage,
@@ -124,6 +128,7 @@ export const loadStoreSettingsPage = createMemoizedLoader(
 const STAFF_ROUTE_CHUNK_LOADERS: Record<string, RouteChunkLoader> = {
   '/dashboard': loadDashboardPage,
   '/pos': loadPosUnifiedPage,
+  '/pos/printer': loadDesktopPrinterPage,
   '/menu': loadMenuManagementPage,
   '/discounts': loadDiscountsPage,
   '/invoices': loadInvoicesPage,

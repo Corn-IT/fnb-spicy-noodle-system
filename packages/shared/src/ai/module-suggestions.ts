@@ -51,7 +51,7 @@ export function resolveAiModuleFromPath(pathname: string): AiModuleContext {
   const clean = pathname.split('?')[0]?.split('#')[0]?.replace(/\/+$/, '') || '/';
   if (clean === '/dashboard' || clean === '/pos/touch/dashboard') return 'dashboard';
   if (clean === '/pos/touch/hub') return 'touch_hub';
-  if (clean === '/pos/touch/printer') return 'printer';
+  if (clean === '/pos/touch/printer' || clean === '/pos/printer') return 'printer';
   if (clean === '/pos/touch/stock-status') return 'menu';
   if (clean === '/pos' || clean === '/pos/touch') return 'pos';
   if (clean === '/invoices' || clean === '/pos/touch/invoices') return 'invoices';

@@ -400,13 +400,17 @@ describe('@fnb/shared discount contracts & calculator (Story 18)', () => {
     });
   });
 
-  it('tracks discounts RBAC module and pos.manualDiscount / pos.openCashDrawer permissions without POS fallback leaks', () => {
+  it('tracks discounts RBAC module and pos.manualDiscount / pos.openCashDrawer / pos.configureDevicePrinter permissions without POS fallback leaks', () => {
     const parsed = contracts.UserPermissionsSchema.parse({
       pos: { view: true, create: true, update: true, checkout: true },
     });
     expect(parsed.pos.manualDiscount).toBe(false);
     expect(parsed.pos.openCashDrawer).toBe(false);
+    expect(parsed.pos.configureDevicePrinter).toBe(false);
     expect(contracts.UserPermissionsSchema.parse({ pos: { openCashDrawer: true } }).pos.openCashDrawer).toBe(true);
+    expect(
+      contracts.UserPermissionsSchema.parse({ pos: { configureDevicePrinter: true } }).pos.configureDevicePrinter,
+    ).toBe(true);
     expect(parsed.discounts).toEqual({ view: false, create: false, update: false, delete: false });
   });
 });
