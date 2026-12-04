@@ -144,9 +144,8 @@ export function AppShell() {
   const isPosTouchRoute =
     canReceivePosAlerts && isPosTouchShellPath(location.pathname);
   const path = location.pathname.toLowerCase().replace(/\/+$/, '');
-  // Menu, Desktop POS (/pos), and Touch subpages have a toolbar launcher, leaving bottom-right CTAs unobstructed.
-  const showFloatingPet = path !== '/menu' && path !== '/pos'
-    && (!isPosTouchRoute || isPosLiveBoardRoute || path === TOUCH_PATHS.HUB);
+  // Menu, Desktop POS (/pos), and Touch Shell (/pos/touch*) use toolbar/menu launchers so bottom-right POS CTAs stay unobstructed.
+  const showFloatingPet = path !== '/menu' && path !== '/pos' && !isPosTouchRoute;
   useDisplayScale(location.pathname);
 
   const globalTableGridQuery = useQuery<PosTableGridResponse>({

@@ -295,7 +295,7 @@ export function QrCartSheet({
                 onClearCart();
                 onOpenChange(false);
               }}
-              className="h-7 px-2.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
+              className="h-9 px-3 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Xoá tất cả</span>
@@ -367,7 +367,7 @@ export function QrCartSheet({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-8 w-8 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-9 w-9 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onUpdateQuantity(item.key, -1)}
                     aria-label="Giảm"
                   >
@@ -378,7 +378,7 @@ export function QrCartSheet({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-8 w-8 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-9 w-9 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onUpdateQuantity(item.key, 1)}
                     aria-label="Tăng"
                   >
@@ -388,7 +388,7 @@ export function QrCartSheet({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8 text-rose-500 hover:text-rose-700 ml-1 active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-9 w-9 text-rose-500 hover:text-rose-700 ml-1 active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onRemoveItem(item.key)}
                     aria-label={`Xoá ${item.name}`}
                   >
@@ -446,7 +446,7 @@ export function QrCartSheet({
               onOpenChange(false);
               onSubmitOrder();
             }}
-            className="w-full h-11 bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation"
+            className="w-full min-h-11 h-auto py-2.5 px-3 bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
           >
             <ShoppingBag className="h-4 w-4 shrink-0" />
             <span>

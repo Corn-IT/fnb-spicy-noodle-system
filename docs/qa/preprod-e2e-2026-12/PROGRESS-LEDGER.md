@@ -22,9 +22,9 @@
 | 5 | M10A | `/pos` Split-View vs 3-Tab, 30 Tables, Menu/Options, `PosDraftsPanel` | FAIL→FIXED | Fixed `PRE-15` (tab label overlap), `PRE-16` (Lona occluding Checkout); `>=820` vs `<820` responsive, 30 tables, options, drafts `409` & QR steal, takeaway auto-increment PASS |
 | 5 | M10B | `/pos` Delta Split, Table Actions, Discounts, Provisional vs Checkout | FAIL→FIXED | Fixed `PRE-17` (Split +/- a11y), `PRE-18` (QrSecurity sticky footer); Delta split + idempotent, `EC-POS-06`, `MOVE`/`SWAP`/`MERGE`/`TO_TAKEAWAY`, concurrency deadlock, discounts `403`/`409`, split & 2-step checkout, Table/QR dialogs & RBAC PASS |
 | 5 | M10C | `/pos/printer`, 3 Drivers, JSON Backup, Tab Sync, Cash Drawer RBAC | PASS | 3 drivers (`BROWSER`/`RAWBT_USB`/`LAN_ESCPOS`), Mock TCP `:9191` & `ESC p` `hasDrawerKick`, JSON export, multi-tab `/pos/touch/printer` sync, 320px audit & `403` RBAC PASS |
-| 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | IN_PROGRESS | Đang kiểm tra |
-| 6 | M12 | `/q/:token`, `/qr/:token`, QR Mang về, Locks, Cart 4h, 6 Socket Events | TODO | — |
-| 7 | M13 | `/invoices`, Dual Filter, 2-Step Payment Edit, Void + Recalc, Reprint | TODO | — |
+| 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | FAIL→FIXED | Fixed `PRE-19` (hide Lona pet on Touch POS + `"Hỏi Lona AI"` menu action); 13/13 Touch routes, `<768px` guard, 4 tabs, drafts/submit/split/checkout & RBAC PASS |
+| 6 | M12 | `/q/:token`, `/qr/:token`, QR Mang về, Locks, Cart 4h, 6 Socket Events | FAIL→FIXED | Fixed `PRE-20` (`ModifierSelectorSheet` sticky header/footer), `PRE-21` (`QrCartSheet` 320px), `PRE-22` (Wi-Fi/GPS locks 320px), `PRE-23` (WebKit `modifier-option-*` touch target); Chromium + `webkit-mobile` + live `ego-browser` multi-tab POS↔QR realtime sync, Takeaway QR, Anti-IDOR 403 & Rotated/Wi-Fi/GPS locks PASS |
+| 7 | M13 | `/invoices`, Dual Filter, 2-Step Payment Edit, Void + Recalc, Reprint | IN_PROGRESS | Đang kiểm tra |
 | 7 | M14 | `/inventory`, Multi-line Combobox MDM, Same-day Edit, Soft Delete | TODO | — |
 | 7 | M15 | `/cashflow`, Blind Mode, 9 Denominations, Invariant 6, Compensate | TODO | — |
 | 7 | M16 | `/dashboard`, KPIs, Charts, Daily Item Sales, RBAC `viewProfit` | TODO | — |

@@ -51,9 +51,9 @@ export function QrSecurityLockScreen({
   return (
     <div
       data-testid={isWifiBlock ? 'qr-wifi-lock-screen' : 'qr-geo-lock-screen'}
-      className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-background p-6 text-center text-foreground"
+      className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-background p-4 sm:p-6 text-center text-foreground"
     >
-      <div className="w-full rounded-2xl border bg-card p-6 shadow-md space-y-4">
+      <div className="w-full rounded-2xl border bg-card p-4 sm:p-6 shadow-md space-y-4">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-600/10 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
           {isWifiBlock ? <Wifi className="h-7 w-7" /> : <MapPin className="h-7 w-7" />}
         </div>
@@ -71,23 +71,23 @@ export function QrSecurityLockScreen({
               Thông tin Wi-Fi tại quán
             </div>
             {securityBlock.wifiSsid ? (
-              <div className="flex items-center justify-between gap-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="text-muted-foreground">Tên Wi-Fi:</span>
                 <span
                   data-testid="qr-lock-wifi-ssid"
-                  className="font-bold text-foreground"
+                  className="font-bold text-foreground break-all"
                 >
                   {securityBlock.wifiSsid}
                 </span>
               </div>
             ) : null}
             {securityBlock.wifiPassword ? (
-              <div className="flex items-center justify-between gap-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="text-muted-foreground">Mật khẩu:</span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <code
                     data-testid="qr-lock-wifi-password"
-                    className="rounded bg-background px-2 py-0.5 font-mono font-bold text-foreground border"
+                    className="rounded bg-background px-2 py-0.5 font-mono font-bold text-foreground border break-all"
                   >
                     {securityBlock.wifiPassword}
                   </code>
@@ -102,7 +102,7 @@ export function QrSecurityLockScreen({
                         notify('qr.lock.wifiPasswordCopiedToast', { variant: 'success' });
                       }
                     }}
-                    className="h-7 px-2 text-xs gap-1"
+                    className="h-9 px-3 text-xs gap-1 shrink-0"
                   >
                     <Copy className="h-3 w-3" />
                     Chép
@@ -126,12 +126,14 @@ export function QrSecurityLockScreen({
               data-testid="qr-verify-gps-btn"
               disabled={isLocatingGuestGps}
               onClick={onRequestGuestGps}
-              className="w-full h-11 font-bold gap-2 bg-sky-600 hover:bg-sky-700 text-white"
+              className="w-full min-h-11 h-auto py-2.5 px-3 font-bold gap-2 bg-sky-600 hover:bg-sky-700 text-white whitespace-normal text-center leading-snug"
             >
-              <MapPin className="h-4 w-4" />
-              {isLocatingGuestGps
-                ? 'Đang kiểm tra vị trí...'
-                : 'Xác nhận vị trí tại quán để mở thực đơn'}
+              <MapPin className="h-4 w-4 shrink-0" />
+              <span>
+                {isLocatingGuestGps
+                  ? 'Đang kiểm tra vị trí...'
+                  : 'Xác nhận vị trí tại quán để mở thực đơn'}
+              </span>
             </Button>
           ) : null}
 
@@ -140,10 +142,10 @@ export function QrSecurityLockScreen({
             variant={isWifiBlock ? 'default' : 'outline'}
             data-testid="qr-retry-wifi-btn"
             onClick={onRetryMenu}
-            className="w-full h-11 font-bold gap-2"
+            className="w-full min-h-11 h-auto py-2.5 px-3 font-bold gap-2 whitespace-normal text-center leading-snug"
           >
-            <RefreshCw className="h-4 w-4" />
-            {isWifiBlock ? 'Đã kết nối Wi-Fi — Thử lại ngay' : 'Tải lại thực đơn'}
+            <RefreshCw className="h-4 w-4 shrink-0" />
+            <span>{isWifiBlock ? 'Đã kết nối Wi-Fi — Thử lại ngay' : 'Tải lại thực đơn'}</span>
           </Button>
         </div>
       </div>
