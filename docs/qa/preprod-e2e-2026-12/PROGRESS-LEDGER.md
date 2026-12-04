@@ -16,10 +16,10 @@
 | 2 | M4 | `/employees`, 1-1 User Link, `short_name`, View vs Update RBAC, Export | FAIL→FIXED | Fixed `PRE-03`, `PRE-04`; shortName collision, summary vs full RBAC, export PASS |
 | 3 | M5 | `/schedules`, Matrix 7×ca, `(Đã nghỉ)`, 3-Layer Unsaved Guard, Export | PASS | Matrix `FULL_SHIFT`/`CUSTOM_HOURS` qua đêm `22:00-06:00`, `copy-previous-week`, `(Đã nghỉ)`, 3-layer unsaved guard, mobile day view & RBAC PASS |
 | 3 | M6 | `/payroll`, Aggregation từ M5, Config, Override, `Decimal`, Export | FAIL→FIXED | Fixed `PRE-06` (`LonaPet` bubble `320px`), `PRE-07` (Toast close touch), `PRE-08` (Lona bubble close touch); Aggregation `(Đã nghỉ)`, Config, Override + XSS/`400` + `403` & Export PASS |
-| 4 | M7 | `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status`, 3-Level & Substitution | IN_PROGRESS | Đang kiểm tra |
-| 4 | M8 | `/discounts`, 2×3 Matrix, Time/Day/Usage Rules, Locks | TODO | — |
-| 4 | M9 | `/payment-qr`, 20 Banks, Priority Rotation, Limits, Orders Drawer | TODO | — |
-| 5 | M10A | `/pos` Split-View vs 3-Tab, 30 Tables, Menu/Options, `PosDraftsPanel` | TODO | — |
+| 4 | M7 | `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status`, 3-Level & Substitution | FAIL→FIXED | Fixed `PRE-13` (a11y remove btns), `PRE-14` (**P1** COMBO duplicate `childProductId` 500→422 + smart pick); Stations/Categories, 3-level product + substitution, COMBO, Realtime `menu:updated` sync to Touch Stock & Export/Import RBAC PASS |
+| 4 | M8 | `/discounts`, 2×3 Matrix, Time/Day/Usage Rules, Locks | FAIL→FIXED | Fixed `PRE-09` (409 inline formError), `PRE-12` (mobile touch targets); `PERCENT`/`FIXED` × `ORDER`/`CATEGORY`/`PRODUCT`, Duplicate 409, Scope Filter, Toggle, Archive/Delete & RBAC PASS |
+| 4 | M9 | `/payment-qr`, 20 Banks, Priority Rotation, Limits, Orders Drawer | FAIL→FIXED | Fixed `PRE-10` (sticky footer), `PRE-11` (mobile touch targets); 20 Banks + tooltip + live QR, Priority swap, Orders drawer, `LAST_ACTIVE` guard & RBAC PASS |
+| 5 | M10A | `/pos` Split-View vs 3-Tab, 30 Tables, Menu/Options, `PosDraftsPanel` | IN_PROGRESS | Đang kiểm tra |
 | 5 | M10B | `/pos` Delta Split, Table Actions, Discounts, Provisional vs Checkout | TODO | — |
 | 5 | M10C | `/pos/printer`, 3 Drivers, JSON Backup, Tab Sync, Cash Drawer RBAC | TODO | — |
 | 6 | M11 | `/pos/touch/*` (13 Routes), 4 Board Tabs, Hub, Touch Actions & Subpages | TODO | — |

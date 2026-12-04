@@ -287,10 +287,10 @@ export function PaymentQrFormDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full max-w-xl overflow-y-auto"
+        className="flex h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
         data-testid="payment-qr-form-drawer"
       >
-        <SheetHeader>
+        <SheetHeader className="shrink-0 border-b border-border/80 px-6 py-4 pr-12">
           <SheetTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-accent-text" />
             <span>
@@ -302,7 +302,8 @@ export function PaymentQrFormDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {isLockedBankFields ? (
             <div
               data-testid="payment-qr-locked-warning"
@@ -540,7 +541,8 @@ export function PaymentQrFormDrawer({
             </div>
           ) : null}
 
-          <SheetFooter className="pt-2">
+          </div>
+          <SheetFooter className="shrink-0 border-t border-border/80 bg-background px-6 py-3">
             <Button
               type="button"
               variant="outline"

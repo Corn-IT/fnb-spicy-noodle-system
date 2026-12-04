@@ -213,7 +213,13 @@ export async function auditPageLayout(
           const cx = rect.left + rect.width / 2;
           const cy = rect.top + rect.height / 2;
           const topEl = document.elementFromPoint(cx, cy);
-          if (topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el)) {
+          if (
+            topEl &&
+            topEl !== el &&
+            !el.contains(topEl) &&
+            !topEl.contains(el) &&
+            !topEl.closest('[data-toast-viewport]')
+          ) {
             let scrollParent = el.parentElement;
             let vertScrollParent: Element | null = null;
             let horizScrollParent: Element | null = null;

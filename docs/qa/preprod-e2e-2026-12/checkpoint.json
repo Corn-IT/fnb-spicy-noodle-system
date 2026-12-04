@@ -1,8 +1,8 @@
 {
   "branch": "qa/full-e2e-preprod",
   "startedAt": "2026-12-04T18:35:00+07:00",
-  "currentWave": 4,
-  "currentModule": "M7",
+  "currentWave": 5,
+  "currentModule": "M10A",
   "modules": {
     "Setup": "PASS",
     "M0": "FAIL->FIXED",
@@ -12,10 +12,10 @@
     "M4": "FAIL->FIXED",
     "M5": "PASS",
     "M6": "FAIL->FIXED",
-    "M7": "IN_PROGRESS",
-    "M8": "TODO",
-    "M9": "TODO",
-    "M10A": "TODO",
+    "M7": "FAIL->FIXED",
+    "M8": "FAIL->FIXED",
+    "M9": "FAIL->FIXED",
+    "M10A": "IN_PROGRESS",
     "M10B": "TODO",
     "M10C": "TODO",
     "M11": "TODO",
@@ -30,6 +30,6 @@
     "Matrix": "TODO",
     "Gate": "TODO"
   },
-  "defectsFixed": 8,
+  "defectsFixed": 14,
   "defectsEscalated": 0
 }

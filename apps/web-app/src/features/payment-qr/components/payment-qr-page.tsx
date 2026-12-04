@@ -449,7 +449,7 @@ export function PaymentQrPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6"
+                    className="h-9 w-9 xl:h-6 xl:w-6"
                     disabled={
                       isInactive ||
                       isReorderLockedByFilter ||
@@ -466,7 +466,7 @@ export function PaymentQrPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6"
+                    className="h-9 w-9 xl:h-6 xl:w-6"
                     disabled={
                       isInactive ||
                       isReorderLockedByFilter ||
@@ -558,7 +558,7 @@ export function PaymentQrPage() {
                 disabled={updateMutation.isPending}
                 onClick={() => handleStatusActionClick(item)}
                 className={cn(
-                  'inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
+                  'inline-flex min-h-9 xl:min-h-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
                   isLastActive
                     ? 'cursor-not-allowed opacity-85'
                     : 'cursor-pointer hover:brightness-95 active:scale-[0.98]',
@@ -649,7 +649,7 @@ export function PaymentQrPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="h-9 min-w-9 xl:h-7 xl:min-w-0 px-2.5 xl:px-2 text-xs"
                 data-testid={`qr-view-orders-${item.id}`}
                 title="Xem các hoá đơn chuyển khoản của mã QR này"
                 onClick={() => setOrdersDrawerAccount(item)}
@@ -661,7 +661,7 @@ export function PaymentQrPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 px-2 text-xs"
+                  className="h-9 min-w-9 xl:h-7 xl:min-w-0 px-2.5 xl:px-2 text-xs"
                   disabled={isPrimaryActive || updateMutation.isPending}
                   data-testid={`qr-edit-${item.id}`}
                   title={editTitle}
@@ -675,7 +675,7 @@ export function PaymentQrPage() {
                   type="button"
                   variant="destructive"
                   size="sm"
-                  className="h-7 px-2 text-xs"
+                  className="h-9 min-w-9 xl:h-7 xl:min-w-0 px-2.5 xl:px-2 text-xs"
                   disabled={isDeleteDisabled}
                   data-testid={`qr-delete-${item.id}`}
                   title={deleteTitle}

@@ -535,7 +535,9 @@ export function ProductModifierGroupsSection({
                           variant="ghost"
                           size="sm"
                           data-testid={`modifier-remove-btn-${gIdx}-${mIdx}`}
-                          className="h-7 w-7 p-0 text-destructive"
+                          aria-label={`Xoá tuỳ chọn ${mod.name.trim() || `#${mIdx + 1}`}`}
+                          title="Xoá dòng tuỳ chọn này"
+                          className="h-9 w-9 xl:h-7 xl:w-7 p-0 text-destructive"
                           disabled={group.modifiers.length <= 1}
                           onClick={() => removeModifier(gIdx, mIdx)}
                         >

@@ -234,10 +234,18 @@ export function DiscountFormDrawer({
       return;
     }
 
-    if (editingDiscount) {
-      await onSubmitUpdate(editingDiscount.id, validation.data as UpdateDiscountInput);
-    } else {
-      await onSubmitCreate(validation.data as CreateDiscountInput);
+    try {
+      if (editingDiscount) {
+        await onSubmitUpdate(editingDiscount.id, validation.data as UpdateDiscountInput);
+      } else {
+        await onSubmitCreate(validation.data as CreateDiscountInput);
+      }
+    } catch (error) {
+      setFormError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể lưu mã giảm giá. Vui lòng kiểm tra lại.',
+      );
     }
   };
 
