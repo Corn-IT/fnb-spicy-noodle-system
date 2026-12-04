@@ -91,5 +91,5 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - QR khách dùng `qr.theme`; `system` theo OS và cập nhật khi OS đổi. Không có nút theme riêng.
 - Giỏ QR lưu món, số lượng và tuỳ chọn theo mã QR tối đa bốn giờ kể từ lần sửa các mục trong giỏ. Ghi chú món và ghi chú đơn chỉ giữ ở trang đang mở tới khi gửi. Khi nạp ứng dụng, dọn bản nháp quá hạn và bỏ ghi chú khỏi dữ liệu cũ.
 - Settings và danh mục thông báo authenticated refresh khi socket connect/reconnect, trở lại foreground/online và mỗi 60 giây foreground; giữ cache khi offline. Giữ draft quản trị và phiên bản `expectedUpdatedAt` của draft cho 409.
-- Chỉ Super Admin chỉnh/khôi phục phần cứng tại Settings và Touch Printer; tài khoản khác in bằng cấu hình có sẵn, quyền mở két giữ nguyên. Cấu hình local theo origin/browser profile, đồng bộ tab, giữ khi đổi tài khoản/logout; đây là UI permission, không chống DevTools.
+- Chỉ Super Admin hoặc tài khoản có `pos.configureDevicePrinter` chỉnh/khôi phục/xuất-nhập phần cứng tại Settings, `/pos/printer` và `/pos/touch/printer`; tài khoản khác xem và in bằng cấu hình có sẵn, quyền mở két giữ nguyên. Cấu hình local (gồm tên thiết bị cục bộ) lưu theo origin/browser profile, đồng bộ tab, giữ khi đổi tài khoản/logout; đây là UI permission, không chống DevTools.
 - Nội dung/cấu hình giọng nói chung ở Settings; bật/tắt loa cá nhân ở profile và toolbar.

@@ -14,6 +14,7 @@ import { resolvePosHomePath } from '@/lib/pos-device-mode';
 import {
   loadCashflowPage,
   loadDashboardPage,
+  loadDesktopPrinterPage,
   loadDiscountsPage,
   loadEmployeesPage,
   loadInventoryPage,
@@ -40,6 +41,7 @@ const LazyProfilePage = React.lazy(loadProfilePage);
 const LazyQrOrderPage = React.lazy(loadQrOrderPage);
 const LazyDashboardPage = React.lazy(loadDashboardPage);
 const LazyPosUnifiedPage = React.lazy(loadPosUnifiedPage);
+const LazyDesktopPrinterPage = React.lazy(loadDesktopPrinterPage);
 const LazyPosTouchPage = React.lazy(loadPosTouchPage);
 const LazyTouchHubPage = React.lazy(loadTouchHubPage);
 const LazyTouchStockStatusPage = React.lazy(loadTouchStockStatusPage);
@@ -162,6 +164,20 @@ export const appRoutes: RouteObject[] = [
                   fallback={<DelayedPageFallback variant="pos" label="Đang tải màn hình POS..." />}
                 >
                   <LazyPosUnifiedPage />
+                </React.Suspense>
+              </RbacRouteGuard>
+            ),
+          },
+          {
+            path: 'pos/printer',
+            element: (
+              <RbacRouteGuard module="pos">
+                <React.Suspense
+                  fallback={
+                    <DelayedPageFallback variant="form" label="Đang tải cấu hình máy in..." />
+                  }
+                >
+                  <LazyDesktopPrinterPage />
                 </React.Suspense>
               </RbacRouteGuard>
             ),

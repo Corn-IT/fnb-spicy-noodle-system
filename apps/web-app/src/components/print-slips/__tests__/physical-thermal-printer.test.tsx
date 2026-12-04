@@ -746,15 +746,23 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       // Default is BROWSER
       expect(useThermalPrinterConfigStore.getState().config.driver).toBe('BROWSER');
 
-      // Switch to RAWBT_USB (iMin D3-505 + iPOS iTP6 USB)
+      // Switch to RAWBT_USB (Android USB / Wi-Fi / LAN) and inspect both USB & Wi-Fi guide tabs
       await user.click(screen.getByTestId('printer-driver-option-RAWBT_USB'));
       expect(useThermalPrinterConfigStore.getState().config.driver).toBe('RAWBT_USB');
       expect(screen.getByTestId('printer-rawbt-usb-config-box')).toBeInTheDocument();
+      expect(screen.getByTestId('rawbt-guide-panel-usb')).toBeInTheDocument();
+      await user.click(screen.getByTestId('rawbt-guide-tab-wifi'));
+      const wifiGuide = await screen.findByTestId('rawbt-guide-panel-wifi');
+      expect(wifiGuide).toHaveTextContent(/Self-test/i);
+      expect(wifiGuide).toHaveTextContent(/2\.4GHz/i);
+      expect(wifiGuide).toHaveTextContent(/IP tĩnh/i);
+      expect(wifiGuide).toHaveTextContent(/9100/);
 
-      // Switch to LAN_ESCPOS (Ethernet Port 9100)
+      // Switch to LAN_ESCPOS (Server-side TCP Port 9100) and verify VPS infrastructure note
       await user.click(screen.getByTestId('printer-driver-option-LAN_ESCPOS'));
       expect(useThermalPrinterConfigStore.getState().config.driver).toBe('LAN_ESCPOS');
       expect(screen.getByTestId('printer-lan-escpos-config-box')).toBeInTheDocument();
+      expect(screen.getByTestId('printer-lan-server-vps-warning')).toHaveTextContent(/VPS/i);
 
       // Enter invalid public IP -> shows SSRF/LAN validation warning
       const hostInput = screen.getByTestId('input-lan-printer-host');
@@ -798,6 +806,89 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       // Out-of-range value clamps safely to 8mm
       fireEvent.change(rightMarginInput, { target: { value: '12' } });
       expect(useThermalPrinterConfigStore.getState().config.rightMarginMm).toBe(8);
+    });
+
+    it('prints deviceLabel on test receipt, warns when persistent storage is denied, and supports JSON import preview', async () => {
+      useAuthStore.setState({ user: { ...useAuthStore.getState().user!, isSuperAdmin: true } });
+      useThermalPrinterConfigStore.getState().setDeviceLabel('');
+      useThermalPrinterConfigStore.getState().resetConfig();
+
+      const originalStorage = navigator.storage;
+      Object.defineProperty(navigator, 'storage', {
+        configurable: true,
+        value: {
+          persisted: vi.fn(async () => false),
+          persist: vi.fn(async () => false),
+        },
+      });
+
+      try {
+        const user = userEvent.setup();
+        render(
+          <ThermalPrintProvider>
+            <PrinterHardwareSettingsPanel />
+          </ThermalPrintProvider>,
+        );
+
+        expect(await screen.findByTestId('printer-storage-persistence-warning')).toBeInTheDocument();
+
+        const labelInput = screen.getByTestId('input-printer-device-label');
+        fireEvent.change(labelInput, { target: { value: 'Quầy Thu Ngân 1' } });
+        expect(screen.getByTestId('printer-device-label-badge')).toHaveTextContent(
+          'Thiết bị: Quầy Thu Ngân 1',
+        );
+
+        await user.click(screen.getByTestId('btn-test-thermal-print'));
+        const slip = await screen.findByTestId('official-receipt-slip');
+        expect(slip).toHaveTextContent(/BÀN TEST 80MM · QUẦY THU NGÂN 1/i);
+
+        // Reject oversized file (> 64 KB) before parsing
+        const fileInput = screen.getByTestId('input-import-printer-config-file') as HTMLInputElement;
+        const oversizedFile = new File(['x'.repeat(65 * 1024)], 'huge.json', { type: 'application/json' });
+        fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
+        expect(await screen.findByTestId('printer-hardware-status-message')).toHaveTextContent(
+          /64 KB/i,
+        );
+
+        // Import invalid JSON -> error message, config unchanged
+        const badFile = new File(['{bad-json'], 'bad.json', { type: 'application/json' });
+        fireEvent.change(fileInput, { target: { files: [badFile] } });
+        expect(await screen.findByTestId('printer-hardware-status-message')).toHaveTextContent(
+          /JSON hợp lệ/i,
+        );
+        expect(useThermalPrinterConfigStore.getState().config.driver).toBe('BROWSER');
+
+        // Import valid JSON -> opens preview dialog, confirm applies config while keeping deviceLabel
+        const validPayload = JSON.stringify({
+          schemaVersion: 1,
+          config: {
+            driver: 'RAWBT_USB',
+            paperWidthDots: 384,
+            cashDrawerKick: false,
+            rawbtWsUrl: 'ws://127.0.0.1:40213/',
+            rawbtFallbackToIntent: true,
+            lanHost: '192.168.1.200',
+            lanPort: 9100,
+            lanTimeoutMs: 4000,
+            leftMarginMm: 1,
+            rightMarginMm: 1,
+            feedLinesBeforeCut: 1,
+          },
+        });
+        const goodFile = new File([validPayload], 'printer.json', { type: 'application/json' });
+        fireEvent.change(fileInput, { target: { files: [goodFile] } });
+        expect(await screen.findByTestId('printer-import-preview-dialog')).toBeInTheDocument();
+        await user.click(screen.getByTestId('btn-confirm-import-printer-config'));
+
+        expect(useThermalPrinterConfigStore.getState().config.driver).toBe('RAWBT_USB');
+        expect(useThermalPrinterConfigStore.getState().config.paperWidthDots).toBe(384);
+        expect(useThermalPrinterConfigStore.getState().deviceLabel).toBe('Quầy Thu Ngân 1');
+      } finally {
+        Object.defineProperty(navigator, 'storage', {
+          configurable: true,
+          value: originalStorage,
+        });
+      }
     });
 
     it('handles RawBT WebSocket failure modes, DOM intent fallback, and LAN response schema fallback directly', async () => {

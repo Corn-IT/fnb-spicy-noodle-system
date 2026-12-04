@@ -2276,6 +2276,25 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       await waitFor(() => {
         expect(screen.queryByTestId('edit-new-item-9002')).not.toBeInTheDocument();
       });
+      expect(screen.queryByTestId('pos-desktop-device-printer-btn')).not.toBeInTheDocument();
+
+      // Granting pos.configureDevicePrinter reveals the "Máy in thiết bị này" button on POS Desktop
+      act(() => {
+        useAuthStore.getState().setAuth({
+          accessToken: 'printer-admin-token',
+          user: {
+            id: 10,
+            employeeId: 10,
+            username: 'thungan_mayin',
+            fullName: 'Thu ngân cài máy in',
+            isSuperAdmin: false,
+            permissions: UserPermissionsSchema.parse({
+              pos: { view: true, configureDevicePrinter: true },
+            }),
+          },
+        });
+      });
+      expect(await screen.findByTestId('pos-desktop-device-printer-btn')).toBeInTheDocument();
     });
   });
 });

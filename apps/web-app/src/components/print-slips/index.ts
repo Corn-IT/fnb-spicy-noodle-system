@@ -34,8 +34,14 @@ export {
   type RawbtDispatchOptions,
 } from './physical-print-transport.util';
 export {
+  buildThermalPrinterExportPayload,
+  MAX_DEVICE_LABEL_LENGTH,
+  MAX_PRINTER_IMPORT_FILE_BYTES,
+  parseThermalPrinterImportJson,
+  summarizePrinterConfigDiff,
   THERMAL_PRINTER_CONFIG_STORAGE_KEY,
   useThermalPrinterConfigStore,
+  type PrinterConfigDiffItem,
   type ThermalPrinterConfigState,
 } from './printer-config.store';
 export {

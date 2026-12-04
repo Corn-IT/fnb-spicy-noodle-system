@@ -95,6 +95,9 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
   const canDeleteDrafts = Boolean(
     currentUser?.isSuperAdmin || currentUser?.permissions?.pos?.deleteDrafts,
   );
+  const canConfigureDevicePrinter = Boolean(
+    currentUser?.isSuperAdmin || currentUser?.permissions?.pos?.configureDevicePrinter,
+  );
 
   const { data: currentOrder } = usePosOrderDetailQuery(selectedOrderId);
 
@@ -327,6 +330,7 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       canSplitKitchen,
       canTableAction,
       canCheckout,
+      canConfigureDevicePrinter,
     },
     summary: {
       activeBadgeCount,
