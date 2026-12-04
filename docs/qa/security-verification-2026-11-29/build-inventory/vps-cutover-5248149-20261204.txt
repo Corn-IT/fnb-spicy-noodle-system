@@ -1,0 +1,44 @@
+Chuyển bản POS trên VPS | 04/12/2026 (+07) | AZVPS VNC
+
+Nhánh codex/pos-security-release-20261203
+Bản trước 1d910d2, bản mới 5248149d22afff9d5f92a49d4e57483785213bbc.
+API đang chạy sha256:04d5a13157a5aa9a6f6a6af8ee582efb3b250ad412473be68cea2678fa75cd49.
+SHA-256 tệp redact.util.js đang chạy
+4f38c3c96e8aef1468e17c25eadc4109ae7d45dede282c3afbd37a21676dd125
+khớp tệp trong gói ứng viên đã kiểm trước phát hành.
+
+Truyền delta 11728 byte trực tiếp trên VNC. Các phần gửi ở tốc độ đầu bị
+thiếu ký tự, kiểm toàn vẹn đã dừng trước khi giải nén. Gửi lại tốc độ thấp
+hơn, kiểm toàn bộ SHA-256 6b4071f81d8e3ed9635ebfadeedab7b6963fd17a257f885f88f7dec40eb6aaa2.
+VPS tái tạo image bằng tám blob nền đã đối chiếu theo SHA-256, rồi nạp
+đúng image ID. Kiểm tệp chạy và image ID thêm lần nữa sau chuyển bản.
+So cấu hình Docker Compose trước và sau xác nhận duy nhất image API khác.
+
+Lệnh dừng API bắt đầu 08:08:27. Đã tạo dump PostgreSQL, role globals và bản
+sao cấu hình trước khi chạy ứng viên. Giải nén kiểm từng SHA-256 thành công.
+Khôi phục dump vào PostgreSQL tạm tách mạng và đối chiếu số dòng users,
+orders, audit_logs, _prisma_migrations cùng dấu vân tay 27 migration.
+API mới phục vụ và health kèm PostgreSQL connected lúc 08:08:38.
+Trình kiểm HTTPS độc lập thấy 502 lúc 08:08:36 và 200 từ 08:08:38 đến
+08:10:10, 44 mẫu 200 liên tiếp. Lượt đối chiếu sau chuyển bản đạt 12/12
+qua HTTP/1.1 và HTTP/2 gồm trang chủ, service worker, health, MDM 401 và
+hai route nội bộ 404. Alt-Svc không quảng bá HTTP/3.
+
+VPS giữ đúng một archive trước khi chuyển bản:
+/root/fnb-pos-backups/fnb-pos-before-5248149.tar.gz
+Mode 0600, 435416 byte.
+SHA-256 660280199851a79718b19e1f7043855bb2a3c0063ecc9dd2999d1ee2cb7b5f10
+Archive trước đợt vá tập trung F-55 được thay sau khi xác minh archive mới,
+restore thành công và API mới qua kiểm tra. Tệp chuyển gói và archive OCI
+tạm trên VPS đã dọn. Bản sao lưu cục bộ phục vụ khôi phục POS.
+
+F-14 kiểm trước và sau: một Superadmin có TOTP, đúng bốn tài khoản thường
+đang hoạt động thuộc danh sách miễn TOTP. F-50 kiểm trước và sau: cấu hình
+hiệu lực cho phép root và mật khẩu qua SSH, tắt keyboard-interactive.
+Không đọc giá trị TOTP, mật khẩu, thông tin người dùng hoặc token thật.
+Quyền audit PostgreSQL giữ SELECT/INSERT và cấm UPDATE/DELETE với fnb_runtime.
+
+Caddy, PostgreSQL và ClamAV giữ đúng container ID. ClamAV trả PONG.
+Bot nghiệp vụ vẫn chạy. Bộ định giờ báo cáo ngày, tuần và cảnh báo active.
+Compose phát cảnh báo về hai volume cũ cùng nhãn, giữ volume PostgreSQL
+đang phục vụ. Không xảy ra rollback và không cần thay dữ liệu trên VPS.

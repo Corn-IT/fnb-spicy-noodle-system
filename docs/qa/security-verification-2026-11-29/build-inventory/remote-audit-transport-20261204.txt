@@ -1,0 +1,44 @@
+ASVS 5.0.0 V16.4.3 supporting lab evidence | 2026-12-04 +07
+Source revision 1d910d2. Local lab source from API image 0f107cc.
+Scope: safe diagnostics for HTTP errors. Separate relay and collector containers
+on an internal Docker network, with no published ports. Input fixture includes an
+actual POS-generated lab request ID, JSON-file wrapper with synthetic timestamp,
+and synthetic negative/control lines. No production content was ingested.
+
+RELP with TLS mutual identity | Ubuntu Noble AMD64
+rsyslog and rsyslog-relp 8.2312.0-3ubuntu9.6 | librelp0 1.11.0-1ubuntu3
+Relay config SHA256: f27087f53fa23d6fdd313d4ae36f4f57198ce8a1bbd8f95d4608f7747a6f2c19
+Collector config SHA256: 16390c85a5d7f66b5970ec4051ce722f53a3664e1cccbbbbd1c53b4615f83824
+Configuration validation via rsyslogd -N1 passed. POS dummy fixture is outside
+the log network. A projected record with the correlated ID was stored as mode
+0600, and a different UID was denied read access. An ordinary log and invalid
+JSON produced no record. Both mismatched certificate-name tests were refused.
+Disk queue sample appeared while collector was unavailable and disappeared after
+a graceful relay stop while disconnected. This check observed spool state.
+In a separate run where only the collector was restarted, the pending record
+was absent after the 25-second observation window. No longer-window claim.
+Maintainer notes that the RELP acknowledgement window can be lost on relay
+shutdown while the connection is broken: https://github.com/rsyslog/rsyslog/issues/5005
+
+HTTPS + TLS mutual identity and disk buffer | Vector 0.52.0 AMD64
+Upstream image manifest sha256:ee3b99e52896fde12d1b07774826c8e58b07b4a995c3a5a624cc268a69ad7572
+Relay config SHA256: e853a9ec7afb5aeeb1e2c5309908f9caa61042a7c5a6c850da60446a97ccea5c
+Node fixture collector SHA256: fc58c308f6a119161303f5e59085e9a855cfd66503c0617ee1e4986f7e2fb34f
+Collector commits a synchronized file on its own volume before acknowledging.
+Relay validates CA and hostname. Collector validates the client CA and SAN.
+Filtered projection contains the event identifier, request ID, HTTP status and a
+test timestamp. The UID-scoped collector file mode was 0600.
+
+{"event":"pos.http_rejected","requestId":"7f02028f-b59d-4e48-ba0f-290e04da6b34","status":400,"time":"2026-12-04T02:11:00+00:00"}
+Vector correlated a real lab POS request. HTTPS collector persisted one allowlisted record in a restricted directory.
+Peer identity rejected
+Collector and relay rejected the unexpected respective peer identity.
+{"event":"pos.http_rejected","requestId":"33333333-3333-4333-8333-333333333333","status":403,"time":"2026-12-04T02:43:00+00:00"}
+HTTPS alternative delivered the pending event from persistent storage after the collector outage and a forced relay stop.
+Duplicate event acknowledged
+Duplicate replay received a successful acknowledgement and left a single durable record for that request ID.
+
+The successful HTTPS alternative is laboratory evidence. Production V16.4.3
+and V16.2.3 still need an approved destination, data/retention policy, real
+identity and read/write permissions, broad event coverage, and live correlation.
+Run limited to the experimental logging route, with no app release or VPS change.

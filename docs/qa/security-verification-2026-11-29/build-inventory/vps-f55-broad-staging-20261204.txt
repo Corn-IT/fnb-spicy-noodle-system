@@ -1,0 +1,25 @@
+Ubuntu broad security update staging | 2026-12-04, approximately 05:54–05:57 +07
+Authorized AZVPS VNC | Ubuntu 24.04 LTS AMD64 | POS 1d910d2
+Post-F-55 running kernel 6.8.0-151-generic.
+Staging uses signed APT indexes for the Ubuntu Noble sources. Each of the
+239 installed package upgrades was pinned to a newer trusted noble-security version.
+APT simulation with no removals exited 0: 239 upgrades, 6 additions, 0 removals,
+134 not upgraded. The package solver can resolve dependencies using the official
+Ubuntu configured suites. No demonstrated package from an external repository.
+Six additions: python3-dateutil, python3-jmespath, python3-botocore, python3-s3transfer,
+python3-boto3, python3-packaging.
+Scope includes libc6 2.39-0ubuntu8.12, systemd 255.4-1ubuntu8.18, netplan
+1.0-2ubuntu1.2, cloud-init 25.1.4-0ubuntu0~24.04.1 and linux-firmware.
+Do not infer that existing provider snapshots contain this release.
+
+APT retrieved 245 archives, 802 MB, then completed with exit 0 in download-only
+mode. Separate cache /var/cache/fnb-f55-broad, approximately 766 MiB on disk.
+After download, root filesystem had 7.0 GiB free. APT projected 280 MB of
+additional disk usage from the installation.
+Exact package-name and version list from dpkg-deb matched the simulated plan.
+All 245 SHA256 checks succeeded. The private checksum manifest is in
+/root/fnb-f55-20261204/broad/SHA256SUMS, with SHA256
+f8ce1abfa92f2d051af860a381d502aa3038a1e4467512aad5c595ef0efde266.
+APT download-only with network downloads disabled used the complete cache, exit 0.
+dpkg status checksum matched before and after staging. No system installation or reboot
+was executed during the broad staging run. Review current authorization and preflight.

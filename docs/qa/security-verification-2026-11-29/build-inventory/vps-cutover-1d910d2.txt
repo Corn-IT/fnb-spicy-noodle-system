@@ -1,0 +1,47 @@
+VPS cutover evidence | 04/12/2026 +07 | AZVPS VNC
+Release 1d910d2 | baseline 302ea41 | cutover approximately 02:36
+API linux/amd64 sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+Caddy linux/amd64 sha256:36e8d22dcf2a10b68ff757c96fca1f9cfac3db187bb8ec0546d744e188b8bab4
+Transfer archive verified SHA256 ef18d5982abe230362f5a8d64c7848b16f84febe352434c199235d54539687dc
+Seven API and eight Caddy baseline compressed OCI layer blobs checked against their
+content digests. Reconstructed images loaded and both running IDs match manifest.
+
+Transferring through VNC direct typing proved unreliable for large data. Direct
+TLS transfer on a temporary source-allowlisted port timed out. The temporary UFW
+rule and TLS material were removed. A short-lived upload route on the existing
+HTTPS service delivered the digest-pinned delta after a verified preliminary dump.
+The file in receiver tmpfs was copied out with docker exec. The route and receiver
+were cleaned up. Public POST to the removed route returned 405 instead of 201.
+
+PREFLIGHT_OK
+The full Compose configs differed only on API and Caddy image fields.
+BACKUP_ARCHIVE_VERIFIED
+BACKUP_RESTORE_COUNTS_VERIFIED
+Restored in an isolated temporary PostgreSQL container with no network. Row counts
+for users, orders, audit_logs and migration history matched. This is a POS logical
+backup with configuration and image pointers, plus immutable images already retained
+on the host. Only one final POS backup archive remained. Preliminary dump removed.
+
+Retained file /root/fnb-pos-backups/fnb-pos-before-1d910d2.tar.gz
+Mode 0600; size 433362 bytes; SHA256 850e5791845fc4f5939a839d5c4466cc2e65150ca91c9ffd98c356c826c51481
+
+F14_FOUR_PASSWORD_ONLY_AND_ONE_TOTP_F50_SSH_POLICY_VERIFIED (pre and post)
+Observed one enrolled Super Admin; the four active regular accounts matched the
+password-only ID list. Effective SSH policy keeps root password login and disables
+keyboard-interactive authentication. User login flows were previously tested in lab.
+
+F54_NORMAL_PARSER_REJECTION_AND_AUDIT_MATCHED
+One controlled normal HTTP parser rejection returned 400 matched one audit row,
+with a normalized diagnostic and a fixed client message. Detected transient TLS
+handshake failure during startup; retry succeeded before verification completed.
+Independent HTTPS from workstation: 12/12 normal requests across HTTP/1.1 and HTTP/2.
+Both: health 200, MDM unauthenticated 401, two internal routes 404, homepage 200,
+service worker 200. No HTTP/3 advertisement.
+
+F-56 scoped Postgres grant metadata and read under runtime role verified after deploy.
+Effective privileges: SELECT=true INSERT=true UPDATE=false DELETE=false.
+Read-only SELECT on audit_logs executed under fnb_runtime. Parser control wrote
+one new IAM audit row through the deployed API.
+PostgreSQL and ClamAV IDs unchanged, same migration fingerprint for all 27 migrations.
+ClamAV PONG, business bot running, daily/weekly/alert timers active.
+RELEASE_COMPLETED

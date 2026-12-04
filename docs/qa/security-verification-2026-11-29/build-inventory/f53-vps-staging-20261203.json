@@ -1,0 +1,163 @@
+{
+  "stagedAt": "2026-12-03T09:24:40+07:00",
+  "baseRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4",
+  "frontendRevision": "ae47cb017430c7b4f43961a23d4a4cc078738b8e",
+  "frontendBuild": "pnpm frozen lockfile on host; static assets copied onto original Caddy images",
+  "vpsCaddy": {
+    "tag": "fnb-pos-caddy:f53-ae47cb017430-amd64",
+    "loadedImageId": "sha256:fcd6dc498c42fdba5c38824e327b018f8e17de1f14f418484665089a0495f7ae",
+    "architecture": "linux/amd64",
+    "archiveSha256": "01e7421746c3d3557a4b862bb57a24784170bed16a0377db04f3f93c80ff0a7a",
+    "indexSha256": "11d733b1befd94fdb2456a6555f452b47f0400604670b1459b171db438eb6cc9",
+    "workerSha256": "5f2a8fbccff0e4bb650f0300638317f1274cb9955bc06aa34feccccc28ed5360",
+    "assetManifestSha256": "be86a513d55c8bd7349516004a421dedcf56b1751a7e65dbc5668a26c3d4d9b5",
+    "assetFilesCrossCheckedWithLab": 120
+  },
+  "checks": {
+    "typecheck": "passed",
+    "lint": "passed",
+    "vitestPassed": 1372,
+    "firefoxMozillaAutopush": "passed",
+    "playwrightMock": {
+      "passed": 317,
+      "skipped": 8,
+      "failed": 0,
+      "finishedAt": "2026-12-03T09:57:53+07:00"
+    }
+  },
+  "deployment": {
+    "cutoverScriptSha256": "a58f16c1d8cf1b02176ce9943a59151a00ea54ae273ae023b337893fa3e3bd9b",
+    "timer": "fnb-pos-cutover-20261203.timer",
+    "service": "fnb-pos-cutover-20261203.service",
+    "scheduledAt": "2026-12-03T22:31:00+07:00",
+    "observed": "active and waiting",
+    "observedAt": "2026-12-03T09:32:00+07:00",
+    "scheduleCancellation": {
+      "verifiedAt": "2026-12-03T15:34:23+07:00",
+      "timer": "inactive",
+      "service": "inactive",
+      "matchingTimersListed": 0,
+      "cutoverScriptChecksumMatched": true,
+      "productionHealth": "ok; database connected",
+      "publicWorkerMatchesCandidate": false
+    },
+    "preflight": "Caddy valid in network-disabled container; current MFA and four password-only account settings matched; early execution refused",
+    "finalBackup": "pending at cutover",
+    "productionVerification": "pending",
+    "publicObservation": {
+      "checkedAt": "2026-12-03T14:23:58+07:00",
+      "health": "ok; database connected",
+      "publicWorkerSha256": "e7192cad32a462a880b00c53fc601b11476e2d1d9be085e46d3c4a4184307273",
+      "workerMatchesCandidate": false,
+      "consoleAccess": "AZVPS portal session expired during follow-up"
+    },
+    "externalBaseline": {
+      "checkedAt": "2026-12-03T14:28:05+07:00",
+      "matchesCandidate": false,
+      "directlyReferencedAssetsServed": 20,
+      "directlyReferencedAssetsMatchingCandidate": 3,
+      "protocols": {
+        "1.1": {
+          "/": {
+            "status": 200,
+            "protocol": "1.1",
+            "tlsVerificationCode": 0,
+            "contentType": "text/html",
+            "sha256": "2445c0b82568621ef8f2427e1c828b9f293fdf8ba05e356fcd6b5ea8636d4eac"
+          },
+          "/sw.js": {
+            "status": 200,
+            "protocol": "1.1",
+            "tlsVerificationCode": 0,
+            "contentType": "text/javascript",
+            "sha256": "e7192cad32a462a880b00c53fc601b11476e2d1d9be085e46d3c4a4184307273"
+          },
+          "/api/v1/health": {
+            "status": 200,
+            "protocol": "1.1",
+            "tlsVerificationCode": 0,
+            "contentType": "application/json",
+            "sha256": "2e0255a58f7e477320e1fedcbc04ffa7569827cdb846bfc66548f6d6ee3f39ae",
+            "health": {
+              "status": "ok",
+              "database": "connected"
+            }
+          },
+          "/api/v1/mdm/lookup": {
+            "status": 401,
+            "protocol": "1.1",
+            "tlsVerificationCode": 0,
+            "contentType": "application/json",
+            "sha256": "cbc97e1309fd4759a676cbe8de0cc5439dc0f2bf7ef38b4725c658527d30df54"
+          },
+          "/internal/metrics": {
+            "status": 200,
+            "protocol": "1.1",
+            "tlsVerificationCode": 0,
+            "contentType": "text/html",
+            "sha256": "2445c0b82568621ef8f2427e1c828b9f293fdf8ba05e356fcd6b5ea8636d4eac",
+            "matchesIndex": true
+          },
+          "/internal/biz/overview": {
+            "status": 200,
+            "protocol": "1.1",
+            "tlsVerificationCode": 0,
+            "contentType": "text/html",
+            "sha256": "2445c0b82568621ef8f2427e1c828b9f293fdf8ba05e356fcd6b5ea8636d4eac",
+            "matchesIndex": true
+          }
+        },
+        "2": {
+          "/": {
+            "status": 200,
+            "protocol": "2",
+            "tlsVerificationCode": 0,
+            "contentType": "text/html",
+            "sha256": "2445c0b82568621ef8f2427e1c828b9f293fdf8ba05e356fcd6b5ea8636d4eac"
+          },
+          "/sw.js": {
+            "status": 200,
+            "protocol": "2",
+            "tlsVerificationCode": 0,
+            "contentType": "text/javascript",
+            "sha256": "e7192cad32a462a880b00c53fc601b11476e2d1d9be085e46d3c4a4184307273"
+          },
+          "/api/v1/health": {
+            "status": 200,
+            "protocol": "2",
+            "tlsVerificationCode": 0,
+            "contentType": "application/json",
+            "sha256": "0ffc3f49b7607ef39462a2f222cb4486a648273d296f14a2a07f9a91e5cc08fe",
+            "health": {
+              "status": "ok",
+              "database": "connected"
+            }
+          },
+          "/api/v1/mdm/lookup": {
+            "status": 401,
+            "protocol": "2",
+            "tlsVerificationCode": 0,
+            "contentType": "application/json",
+            "sha256": "36188827f071c0bee2feda1ea4b14f75296532c42404417e3b4082b73f57a053"
+          },
+          "/internal/metrics": {
+            "status": 200,
+            "protocol": "2",
+            "tlsVerificationCode": 0,
+            "contentType": "text/html",
+            "sha256": "2445c0b82568621ef8f2427e1c828b9f293fdf8ba05e356fcd6b5ea8636d4eac",
+            "matchesIndex": true
+          },
+          "/internal/biz/overview": {
+            "status": 200,
+            "protocol": "2",
+            "tlsVerificationCode": 0,
+            "contentType": "text/html",
+            "sha256": "2445c0b82568621ef8f2427e1c828b9f293fdf8ba05e356fcd6b5ea8636d4eac",
+            "matchesIndex": true
+          }
+        }
+      }
+    }
+  }
+}

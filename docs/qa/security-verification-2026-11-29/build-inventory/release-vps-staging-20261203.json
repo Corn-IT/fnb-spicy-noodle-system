@@ -1,0 +1,65 @@
+{
+  "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4",
+  "platform": "linux/amd64",
+  "stagedAt": "2026-12-03T03:25:30+07:00",
+  "bundleBytes": 689887232,
+  "bundleSha256": "10df09a7865b9ae9092ed05627e4599029c3bbf899f35e19b78222c24c2dd135",
+  "previousServingApi": "sha256:40f7dfb4f3849de4da638619f27c34a3e8cc4d226a4db8a1e3324a1efc763776",
+  "images": [
+    {
+      "image": "fnb-pos-api:1ddbfd275c18-20261202T175137Z-29146",
+      "buildImageId": "sha256:8c67193c2c275f4f3d1c04561481758225d816b2e7ee49a9b52d264ae0d87abe",
+      "archiveDescriptor": "sha256:8c67193c2c275f4f3d1c04561481758225d816b2e7ee49a9b52d264ae0d87abe",
+      "platformManifestDigest": "sha256:fc47c40f9a9e4388996588fb9427a28c2b501cbe41a0646d36ad089cc491608f",
+      "configDigest": "sha256:6ef296418ce7e0465a216dd6ad00460fcd695d8714c507af5798fd6300a30d65",
+      "vpsLoadedImageId": "sha256:8c67193c2c275f4f3d1c04561481758225d816b2e7ee49a9b52d264ae0d87abe"
+    },
+    {
+      "image": "fnb-pos-postgres:1ddbfd275c18-amd64",
+      "buildImageId": "sha256:82016bfb7cfe5c897c5376ac065bd597cad12454b0193fab750e928ec6e038e0",
+      "archiveDescriptor": "sha256:5e476fb5f743b215486739855d74429c0e3143ec3828c2a000beba23c1c09b1d",
+      "platformManifestDigest": "sha256:5e476fb5f743b215486739855d74429c0e3143ec3828c2a000beba23c1c09b1d",
+      "configDigest": "sha256:5465cd987b113691c9eb4916d49603d067efde3f714279d3173a1f95f03e1663",
+      "vpsLoadedImageId": "sha256:5e476fb5f743b215486739855d74429c0e3143ec3828c2a000beba23c1c09b1d"
+    },
+    {
+      "image": "fnb-pos-caddy:1ddbfd275c18-amd64",
+      "buildImageId": "sha256:3f833e398f0b40ddf2f52492c82c5aae5729fff6aee74a2f870b4d3b51b46473",
+      "archiveDescriptor": "sha256:03255a7dcd9708c9ead2f8085cb5640b8359d9b851e165267e0a6dc564386e99",
+      "platformManifestDigest": "sha256:03255a7dcd9708c9ead2f8085cb5640b8359d9b851e165267e0a6dc564386e99",
+      "configDigest": "sha256:3e3a783dfeb06934093d4270e43cbb746b7d74e6fd4a24e2198348131ab8dfda",
+      "vpsLoadedImageId": "sha256:03255a7dcd9708c9ead2f8085cb5640b8359d9b851e165267e0a6dc564386e99"
+    },
+    {
+      "image": "fnb-pos-maintenance:1ddbfd275c18-amd64",
+      "buildImageId": "sha256:22e462e2376b66d5ebf09e6a0e4407cffbd4c7cbd324cbfa9d2517461f693a33",
+      "archiveDescriptor": "sha256:b9f8d369077ffce6e1daf0997ee3bbda0a2731f041bb35de9892fdacddc7868a",
+      "platformManifestDigest": "sha256:b9f8d369077ffce6e1daf0997ee3bbda0a2731f041bb35de9892fdacddc7868a",
+      "configDigest": "sha256:6999e26a9ce75b570575e38fe670092b4706639f5a27f269f2c1ddf476eaaeac",
+      "vpsLoadedImageId": "sha256:b9f8d369077ffce6e1daf0997ee3bbda0a2731f041bb35de9892fdacddc7868a"
+    }
+  ],
+  "businessWorker": {
+    "image": "fnb-pos-business:1ddbfd275c18-amd64",
+    "vpsBuiltImageId": "sha256:2347d321a6487449302266d99351e51199c10986288c20ca5f97509dac984fb5",
+    "platform": "linux/amd64",
+    "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4",
+    "builtAtObserved": "2026-12-03T06:59:05+07:00"
+  },
+  "scanner": {
+    "image": "clamav/clamav:1.4.7@sha256:55e069d518bf0306ed598f1b8a3c686ec48dfa58361af2515ecc95df1ae0e9a8",
+    "vpsLoadedImageId": "sha256:55e069d518bf0306ed598f1b8a3c686ec48dfa58361af2515ecc95df1ae0e9a8",
+    "platform": "linux/amd64"
+  },
+  "previewScript": {
+    "archive": "cutover-preview.gz",
+    "sha256": "442d9fd995145b542a55da2c27c3f33a4c01b4366fb895caea7fe3aa75d2d752",
+    "preflightObservedAt": "2026-12-03T07:25:14+07:00"
+  },
+  "publishScript": {
+    "archive": "cutover-publish.gz",
+    "archiveSha256": "fd14fd30ce7f91f3b28a9153e4d9ed4d5ca68b8c025aa137b8b207cf811f9bbb",
+    "scriptSha256": "4ca539b0b5d44188924879da8fed927db6adbf660685809c1b91544f5c57a160",
+    "configAndGuardObservedAt": "2026-12-03T07:34:49+07:00"
+  }
+}

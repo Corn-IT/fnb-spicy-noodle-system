@@ -1,0 +1,12 @@
+F-54 worktree candidate 0f107cce62e2c549eb73e31658af7049bc2b0522
+Docker Linux AMD64, loopback only, no external network, no real credentials or database.
+Caddy from release 302ea41, configuration uses loopback upstream and temporary CA.
+NestJS fixture uses candidate filter, interceptor, middleware and AuditLogService with an in-memory write sink.
+
+HTTPS 200: Caddy response, API log and telemetry agree on request ID and route template.
+HTTPS 503: Caddy response, API error and warning payload agree on request ID; production details absent.
+HTTPS 400: Caddy response, API log and IAM audit writer agree on request ID; synthetic input absent from checked sinks.
+
+Focused Vitest: 38 passed. Complete suite: shared 105, API 621, web 665.
+Recursive typecheck and lint: all three packages passed.
+Seed case initially exceeded 5 seconds under emulation. Complete rerun used --testTimeout=20000 in the isolated lab.

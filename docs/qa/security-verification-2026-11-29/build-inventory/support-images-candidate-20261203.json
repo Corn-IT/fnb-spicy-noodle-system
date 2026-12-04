@@ -1,0 +1,32 @@
+{
+  "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4",
+  "platform": "linux/amd64",
+  "images": [
+    {
+      "image": "fnb-pos-postgres:1ddbfd275c18-amd64",
+      "imageId": "sha256:82016bfb7cfe5c897c5376ac065bd597cad12454b0193fab750e928ec6e038e0",
+      "architecture": "amd64",
+      "os": "linux",
+      "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4"
+    },
+    {
+      "image": "fnb-pos-caddy:1ddbfd275c18-amd64",
+      "imageId": "sha256:3f833e398f0b40ddf2f52492c82c5aae5729fff6aee74a2f870b4d3b51b46473",
+      "architecture": "amd64",
+      "os": "linux",
+      "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4"
+    },
+    {
+      "image": "fnb-pos-maintenance:1ddbfd275c18-amd64",
+      "imageId": "sha256:22e462e2376b66d5ebf09e6a0e4407cffbd4c7cbd324cbfa9d2517461f693a33",
+      "architecture": "amd64",
+      "os": "linux",
+      "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4"
+    }
+  ],
+  "archive": {
+    "name": "support-images.tar.gz",
+    "bytes": 524429174,
+    "sha256": "19950cfcb0228faec6f87c416d1dc8e47cf2921be727b0b4a616f02088e19d0c"
+  }
+}

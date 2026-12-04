@@ -1,0 +1,32 @@
+Ubuntu host F-55 pre-install evidence | 04/12/2026 between 02:51 and 02:55 +07
+VPS POS 1d910d2 | Authorized AZVPS VNC | Ubuntu 24.04 LTS, amd64.
+
+The Ubuntu Noble deb822 entries use the AZVPS Ubuntu mirror and
+/usr/share/keyrings/ubuntu-archive-keyring.gpg. APT refreshed just the Ubuntu
+sources with signature verification and update error mode 'any'. Exit 0.
+Scope: openssh-server, openssl, libssl3t64 and linux-image-generic with their
+dependencies. APT simulation: 10 upgrades, 7 additional packages, zero removals.
+The plan projected 306 MB additional installed space. / and /boot shared the
+same partition with 8.3 GiB available at precheck. dpkg --audit was empty.
+
+OpenSSH Server: installed 1:9.6p1-3ubuntu13; candidate 1:9.6p1-3ubuntu13.20.
+OpenSSL and libssl3t64: installed 3.0.13-0ubuntu3; candidate 3.0.13-0ubuntu3.18.
+Kernel image meta: installed 6.8.0-31.31; candidate 6.8.0-151.151.
+Current running kernel 6.8.0-31-generic. Its vmlinuz and initrd exist.
+Ubuntu USN-9466-1 matches the refreshed OpenSSL candidate.
+Candidate versions need revalidation at installation.
+
+17 archives, 198 MB, downloaded into /var/cache/fnb-f55-20261204 in download-only
+mode. dpkg-deb metadata names and versions exactly matched apt simulation.
+17 per-file SHA256 validations passed. Manifest stored privately in
+/root/fnb-f55-20261204/SHA256SUMS.
+SHA256 of manifest: fa6838bfc3c98ba45bf0232293ecb352929daf361f5191578aae69762c3b4642.
+Download-only test with downloads disabled returned 0 using the staged cache.
+SHA-256 of /var/lib/dpkg/status remained unchanged and the running kernel was
+still 6.8.0-31-generic. No install or reboot.
+
+Independent trusted APT inventory: 249 installed package names with a newer
+trusted Ubuntu noble-security version. 239 outside the scoped staging set.
+Counts are package names, not CVEs or findings. Recount after maintenance.
+Docker enabled and active. Three FNB report/alert timers active.
+Effective SSH exceptions matched F-50. Public HTTPS health 200 / DB connected.

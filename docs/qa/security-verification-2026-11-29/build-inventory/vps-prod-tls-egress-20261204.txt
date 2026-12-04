@@ -1,0 +1,13 @@
+Production runtime evidence via AZVPS VNC, 04/12/2026 approximately 01:10–01:13 (+07).
+Build: deployed 302ea4129080 API and business worker. Tests were standard TLS handshakes only. No provider HTTP request, business payload, token, raw subscription URL or PII was included.
+
+Production PostgreSQL Web Push aggregate: 5 registrations total. 4 for web.push.apple.com, 1 for fcm.googleapis.com. The DBHub database used for schema reconnaissance had only 21 migrations and was excluded as evidence of the deployed application.
+
+Node API socket, with current runtime trust environment: authorized=true and TLSv1.3 for api.telegram.org, generativelanguage.googleapis.com, translate.googleapis.com, fcm.googleapis.com and web.push.apple.com.
+No NODE_TLS_REJECT_UNAUTHORIZED=0, NODE_EXTRA_CA_CERTS, tested HTTPS proxy override or NODE_USE_ENV_PROXY was present in the tested Node runtime.
+
+Business worker Python default context: CERT_REQUIRED, hostname checking enabled, no urllib proxy key. Both api.telegram.org and generativelanguage.googleapis.com validated with TLSv1.3.
+Same worker's actual readonly libpq path reported ssl=true and TLSv1.3 from pg_stat_ssl for its own PID. The source invokes psql with PGSSLMODE=verify-full and the mounted PostgreSQL CA.
+Ubuntu Python negotiated TLSv1.3 for api.telegram.org with CERT_REQUIRED and hostname checking. None of the sampled TLS/proxy overrides were present in the running Telegram service environment.
+No populated FNB_R2_* key was found in the active runtime .env.
+FreshClam version/signature observed: 1.4.7/28200. No positive or negative certificate verification test of the live FreshClam updater was performed.

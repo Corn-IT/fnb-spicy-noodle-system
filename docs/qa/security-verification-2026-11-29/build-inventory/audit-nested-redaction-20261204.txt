@@ -1,0 +1,25 @@
+Che dữ liệu nhạy cảm trong metadata audit lồng mảng | 04/12/2026 (+07)
+
+Worktree codex/pos-security-release-20261203, nền 1d910d2b795fbf7a0a3f3d00b932fa352a13f83d.
+SHA-256 redact.util.ts: ec4188ab41abe55856a2b9fd078abe6649514949c9955a12799a4bce64cc2250
+SHA-256 audit-log.service.spec.ts: f025eaa0f15f0c0ae106264906fb373ba68467c22c174f5df1b746aaef611373
+
+Trước sửa, cả hai ca mới thất bại vì fixture còn trường nhạy cảm sau khi xử lý.
+Hàm cũ bỏ qua phần tử mảng và so tên trường theo dạng chữ thường chính xác.
+Hàm mới duyệt mảng với giới hạn độ sâu, giữ cấu trúc và nội dung audit thông
+thường, và nhận diện tên trường snake_case trong metadata.
+
+OPS-AUDIT-REDACTION-ARRAY-WRITE | Đạt | AuditLogService.record chuyển metadata đã
+che vào Prisma auditLog.create giả. Nội dung chuyển trạng thái còn nguyên.
+OPS-AUDIT-REDACTION-ARRAY-READ | Đạt | AuditLogService.list che cùng nhóm trường
+khi trả bản ghi cũ lấy từ DB giả. Nội dung chuyển trạng thái còn nguyên.
+
+Fixture dùng giá trị giả cho hash, mã phiên refresh, CCCD và khóa VAPID.
+Phép thử xác nhận hai ranh giới của service trên Prisma giả. Chưa có bằng
+chứng nhật ký VPS từng chứa các trường fixture ở dạng này. Việc che khi đọc
+bản ghi cũ diễn ra ở API, nội dung trong DB vẫn theo lifecycle của kho audit.
+
+Vitest audit và security: 61/61 ca, 8 tệp.
+pnpm -r typecheck: đạt. pnpm -r lint: đạt. pnpm -r test: 1.393/1.393 đạt.
+Số ca: shared 105, API 623, web 665. Chạy trong snapshot worktree, cấm mạng ngoài.
+Bản sửa đã được kiểm trong worktree và đang chờ phát hành.

@@ -1,0 +1,31 @@
+Combined release proof | 2026-12-04 +07:00
+Worktree head 1d910d2b795fbf7a0a3f3d00b932fa352a13f83d
+VPS baseline 302ea4129080bbfc094b329a315ab9cdc7845342
+Archive fnb-pos-hardening-1d910d2-linux-amd64.tar.gz
+Size 154110952 bytes
+SHA-256 31fbe36db11d5cc9903ec1958e3f690581bbf73b65053508af053e91f63f9fb4
+Verified the outer archive checksum and exact allowlist of 15 regular files.
+All 14 listed member checksums passed after independent extraction.
+The one-shot ACL patch matches the lab-tested bytes; the complete provisioning
+script matches the file in commit 1d910d2. Both image archives reloaded in Docker.
+API linux/amd64 manifest sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+Caddy linux/amd64 manifest sha256:36e8d22dcf2a10b68ff757c96fca1f9cfac3db187bb8ec0546d744e188b8bab4
+The release and rollback overlays match the prior verified ones byte for byte.
+
+Isolated AMD64 lab | baseline -> one-shot F-56 -> candidate API/Caddy -> baseline API/Caddy
+27/27 migrations applied on Postgres over TLS.
+Base image: created five isolated sessions, including one TOTP Super Admin.
+Pre-change backup restored independently. User, audit and migration row counts match.
+Packaged change refuses the wrong database. The baseline grants stayed unchanged.
+Exact packaged ACL transaction passed twice on the original running database.
+candidate: all five pre-existing access tokens and browser refresh cookies still work.
+rollback: all five pre-existing access tokens and browser refresh cookies still work.
+rollback: the preference written on the candidate is still present.
+Both images rolled back with the tightened privileges still active and audit readable.
+PostgreSQL, ClamAV, DB volume, migration fingerprint and TLS CA remained identical.
+
+Production status
+Lab evidence only for the new bundle. POS stays on 302ea41 pending cutover.
+F-55 Ubuntu upgrade/reboot is a separate maintenance step.
+F-14 test fixtures mirror one TOTP Super Admin and four password-only staff.
+The artifact has no SSH configuration. F-50 needs live verification after cutover.

@@ -1,0 +1,47 @@
+F-55 targeted Ubuntu update and reboot evidence, 04/12/2026 +07
+Host Ubuntu 24.04 LTS AMD64, POS release 1d910d2, maintenance via AZVPS VNC.
+Maintenance started after the owner confirmed the POS remained closed until 09:00.
+
+Backup
+Final file /root/fnb-pos-backups/fnb-pos-before-f55-20261204.tar.gz.
+SHA256 18b19a453ec39be1e564fc4d929f7f9015ea057b69f1c712c2a09a7f2f3a3bf1.
+Mode 0600, 464940 bytes. Hash verified after reboot. Private archive includes
+live PostgreSQL dump/globals, POS configuration, host SSH/GRUB/APT settings and image IDs.
+Restored dump into PostgreSQL without network, with counts matching users, orders,
+audit_logs and migration metadata prior to package changes. Checked every member
+and retained only this single final POS archive. Temporary copies removed.
+
+Install and recovery
+Downloaded 17 checked packages from previously staged Noble APT cache. First apt-get
+foreground-resumed process was stuck in wait_woken after its dpkg child became a
+zombie. Observed no live dpkg/child unpack before terminating apt-get with SIGTERM.
+Initial status 143. dpkg audit listed unpacked packages pending configuration.
+Detached dpkg --configure -a exited 0. dpkg --audit clean, apt-get check passed.
+Both old and new kernel/initrd appear in a GRUB configuration that passed syntax check.
+sshd -t passed pre and post. No automatic update settings changed.
+
+Reboot and availability
+Boot ID changed. Kernel now 6.8.0-151-generic (meta 6.8.0-151.151).
+openssh-server 1:9.6p1-3ubuntu13.20, openssl/libssl3t64 3.0.13-0ubuntu3.18.
+HTTPS first measured unavailable 05:48:39, health with connected DB 05:48:57.
+VNC login passed after reboot. SSH socket active and TCP/22 listening on both
+IP families. Effective policy permitrootlogin yes, passwordauthentication yes,
+kbdinteractiveauthentication no. No external password login attempted.
+Docker active. POS API, PostgreSQL, ClamAV healthy, Caddy started.
+No failed systemd units at check. Business and host Telegram bots plus daily,
+weekly and alert timers active. ClamAV PONG and 27 migrations still applied.
+
+POS evidence
+API sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+Caddy sha256:36e8d22dcf2a10b68ff757c96fca1f9cfac3db187bb8ec0546d744e188b8bab4
+PostgreSQL sha256:84a926f062967fdee086f04007b79d73a9e1227a3a566c71b1223a3708a03198
+ClamAV sha256:aeeebd86da02eb71d724edbbe860191630b94e701aa4de9a5d42acf0de5044da
+Public HTTP/1.1 and HTTP/2 independently: 12/12. Health 200, unauthenticated MDM 401,
+two internal paths 404, homepage and service worker 200. No Alt-Svc HTTP/3.
+One active Super Admin with TOTP and four active regular accounts without TOTP,
+matching the expected population and size of the password-only ID list.
+PostgreSQL audit runtime INSERT true, UPDATE false, DELETE false.
+
+Residual
+239 installed package names still show a newer trusted Ubuntu noble-security version.
+Both APT periodic settings remain 0. These remain in broad update and V15.2.1 scope.

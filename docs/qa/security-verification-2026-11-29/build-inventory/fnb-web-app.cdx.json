@@ -1,0 +1,2837 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:41267715-c935-4ac7-ae9b-4185b784e04c",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T12:46:15.622Z",
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "pnpm",
+          "version": "12.18.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "web-app",
+      "version": "0.1.0",
+      "purl": "pkg:npm/%40fnb/web-app@0.1.0",
+      "bom-ref": "pkg:npm/%40fnb/web-app@0.1.0",
+      "group": "@fnb"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "react-dialog",
+      "version": "1.3.1",
+      "purl": "pkg:npm/%40radix-ui/react-dialog@1.3.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-dialog@1.3.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "fb4138aaf553c23016adaf6c12127ef414ecbc7134d33914b8dc3554687b4be19cd7775f624f92d4f55075c8560e3f976078406a2ed9ec8a735d50c21ac0e996"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aria-hidden",
+      "version": "1.2.6",
+      "purl": "pkg:npm/aria-hidden@1.2.6",
+      "bom-ref": "pkg:npm/aria-hidden@1.2.6",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/aria-hidden/-/aria-hidden-1.2.6.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "8a4dd9802f5d63f95855533ef8e212b1a6037a0d6d6f456d3f9b8bde8ba1d64a0639a50c0cfa5b1487a2e099058a659414f9fdd2c6cc34c5d000854e96760a24"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tslib",
+      "version": "2.9.1",
+      "purl": "pkg:npm/tslib@2.9.1",
+      "bom-ref": "pkg:npm/tslib@2.9.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "6b8531f552ae20c1ec392ec435b12aea12b66466084f6ed1b65d04e1e0fd2aac3184a89078c644ffdc5bdc8758c166923b220140b1318508170d3628882c6758"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-id",
+      "version": "1.1.4",
+      "purl": "pkg:npm/%40radix-ui/react-id@1.1.4",
+      "bom-ref": "pkg:npm/%40radix-ui/react-id@1.1.4",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-id/-/react-id-1.1.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "4cc429da5940f91627ec97239eb327cfbc0de29715b6d3d99d1668e763cb42ca0b54accd955c1478799f78f81381196e5c5be50f7183e60e4c3955532423b4a8"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "version": "19.3.1",
+      "purl": "pkg:npm/react@19.3.1",
+      "bom-ref": "pkg:npm/react@19.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react/-/react-19.3.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "40d85676dee7ae05565901b9f10b86b004778efdc76dee266f8bf3ef0d9cb271dabdc89926075ad423cd6a5745e9e571bfdd2e7778d45e92a51cbebd80edfccb"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-layout-effect",
+      "version": "1.1.4",
+      "purl": "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-layout-effect/-/react-use-layout-effect-1.1.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2b6d03911914c039f11183013dc83763abe82e4132e69e50426b336602e780a2a20bb773051fda12e2b7c35aa5c762560d4347e8596e6a161d811dc13fe41b63"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-primitive",
+      "version": "2.2.0",
+      "purl": "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1c24d23cc36abf9e50934217e207896e9c976b39aaba57229b0bb28f14e42a2dbdbfe4196c6d99868f419db06ae184b63c5f8a94d6f6097a0bcfaeae5266e592"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "version": "19.3.1",
+      "purl": "pkg:npm/react-dom@19.3.1",
+      "bom-ref": "pkg:npm/react-dom@19.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "6346c0473e77961102d4d302012b34fe3f9f681ff3aaddd1f21a6f8357bcfbad59549e142f451d0b87016d77d931c22e86b7e07882d32def9978109abd03ed29"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scheduler",
+      "version": "0.28.0",
+      "purl": "pkg:npm/scheduler@0.28.0",
+      "bom-ref": "pkg:npm/scheduler@0.28.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "8eea2b7c2988908c3cb53fa9e415d29ba3c98d017fc9c11898acb3511088b7f45a64884bf8fba56d0f58bb6cf51dd3890dda834e5c40d7ec4a0661d726c73303"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-slot",
+      "version": "1.5.0",
+      "purl": "pkg:npm/%40radix-ui/react-slot@1.5.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-slot@1.5.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "b7261df5d74f5c0cac01b75b0fd798c60c29092bfa7f73e772a55234a405491e6570954bcf771bfe900d0e862b2e21c1a57bfbb24a2bb725201945ac62e3cf15"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-compose-refs",
+      "version": "1.1.5",
+      "purl": "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+      "bom-ref": "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-compose-refs/-/react-compose-refs-1.1.5.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "fb8f0f6c001bab77627632716be39a598d99c2000ab0d8911b27872accdb959310fa472977da40693d7570c9061227b4bec3a2dd075e4c4e9de457b71a7eb590"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-controllable-state",
+      "version": "1.3.0",
+      "purl": "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "4c070123b6f0da58d809bbf8fb3b9349deb3202bbca51b7a483376bc9fd9d3a2b631787a23d59815efc0f68be5143b51e475471a6e620f10e80019bffbe75b2a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "primitive",
+      "version": "1.2.0",
+      "purl": "pkg:npm/%40radix-ui/primitive@1.2.0",
+      "bom-ref": "pkg:npm/%40radix-ui/primitive@1.2.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/primitive/-/primitive-1.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "280058f9530844f24bf95cb3bffdf7e451215d70ffc43bfc04c6f5925e3cfda5c964c1f42ed1c24f1e606b9467c5a10fde7647b664cb7f53fdbda9e6157e3a6f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-effect-event",
+      "version": "0.0.5",
+      "purl": "pkg:npm/%40radix-ui/react-use-effect-event@0.0.5",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-effect-event@0.0.5",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-effect-event/-/react-use-effect-event-0.0.5.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "edcb2114bf07192ffb1c48871fef642fd1c1c29dac6bdc97d7c2a7c1e93a2985a65f033ba5e80c82d6b6017310288fabab72677d28fdc7cc18a85313746d4982"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-portal",
+      "version": "1.2.0",
+      "purl": "pkg:npm/%40radix-ui/react-portal@1.2.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-portal@1.2.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "4ad5fbc579da454e3556f16d326f73961546cfc5c5e869965935dfb6441a63eb6a5646ecfd1f54980a7998bcc71daa64e6133d44c650bceff7bacc883ff838da"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-focus-guards",
+      "version": "1.2.0",
+      "purl": "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-focus-guards/-/react-focus-guards-1.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "30f9b94748911940eb0e73cdc662c192ff97ee93785cacedf8c6d6244b8942c1f73451f8a26adba57a6e73260208a4d2b7e9dafd9c46844590ad64d9d36f3970"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-presence",
+      "version": "1.1.11",
+      "purl": "pkg:npm/%40radix-ui/react-presence@1.1.11",
+      "bom-ref": "pkg:npm/%40radix-ui/react-presence@1.1.11",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.11.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "67bfdab6591a6f7e99f219be57ccd873bf6bd16fad88e075a34b6e9f5072f7827269d91e90b426b440270523fd5ca5c1350b12b684ad4b8fa05f5d09a52e5a90"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-remove-scroll",
+      "version": "2.7.2",
+      "purl": "pkg:npm/react-remove-scroll@2.7.2",
+      "bom-ref": "pkg:npm/react-remove-scroll@2.7.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-remove-scroll/-/react-remove-scroll-2.7.2.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "22a6fd3630824ede877febce74d21919d4e21f5412aabdbb1ff124f6cbff6bdee07ee788ff9875b37c918b59e783331468e393a229f9748d5d5ca757885faed1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "use-callback-ref",
+      "version": "1.3.3",
+      "purl": "pkg:npm/use-callback-ref@1.3.3",
+      "bom-ref": "pkg:npm/use-callback-ref@1.3.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/use-callback-ref/-/use-callback-ref-1.3.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "8d02f79519e871a16dbb7574d094e8633ff8424356b30c628c368254d6518914cedc74032ec76ed59b66214bd5e323e9fabbd69b98f4cb44c6fd2eb572e8a34e"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-remove-scroll-bar",
+      "version": "2.3.8",
+      "purl": "pkg:npm/react-remove-scroll-bar@2.3.8",
+      "bom-ref": "pkg:npm/react-remove-scroll-bar@2.3.8",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-remove-scroll-bar/-/react-remove-scroll-bar-2.3.8.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "f6bfb28bdfa6814df700a723e886d3f684423bbf16ae24a3eadfdc17c0d605927d68e18f393103bdd503cf51702a29bb4175b0987aad7479d125f840c441b8e9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-style-singleton",
+      "version": "2.2.3",
+      "purl": "pkg:npm/react-style-singleton@2.2.3",
+      "bom-ref": "pkg:npm/react-style-singleton@2.2.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-style-singleton/-/react-style-singleton-2.2.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "6fa8d2bf1bd59f2a6d0222e36e458b13f94e9d1e257d3b43025f9e502ed1672f9041673ac11cc8576084eb106e3260f1736a888a1b430990f934f38597b7d105"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "get-nonce",
+      "version": "1.0.1",
+      "purl": "pkg:npm/get-nonce@1.0.1",
+      "bom-ref": "pkg:npm/get-nonce@1.0.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/get-nonce/-/get-nonce-1.0.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1498584680da89ab5f12450af072a589c9aeff7486143e75ab78ad2831a8493cac4090677ce7315391b19e113513ab2807be8c6d3d0c06d9ca26e5f2031fbde9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "use-sidecar",
+      "version": "1.1.3",
+      "purl": "pkg:npm/use-sidecar@1.1.3",
+      "bom-ref": "pkg:npm/use-sidecar@1.1.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/use-sidecar/-/use-sidecar-1.1.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "15e770d1a66f921ca7a0f625039597acc080326fa7496759b7a973250ece93c4ba43e56c1e61e94569dd55127c05ed196e47cf7392d1607fb95ebcd770478b45"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "detect-node-es",
+      "version": "1.1.0",
+      "purl": "pkg:npm/detect-node-es@1.1.0",
+      "bom-ref": "pkg:npm/detect-node-es@1.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/detect-node-es/-/detect-node-es-1.1.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ca9766254fd36c16f2d83c626eebfb64b5b706cd5012633b9c78c400d7e88492ef1345d5ba38ac9f5a8f25c67183ea83b9cb2bf9b3fa7cb0f5acf4b702127b11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dismissable-layer",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2887c3700b31fa8572945678c6bc952aeb0952b2cb8534267e7256e24c24e0a9b99b2be11c2ae3d38867596502d7aebec43e031dd1fcb501b2970617d61ebe3e"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-callback-ref",
+      "version": "1.1.5",
+      "purl": "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-callback-ref/-/react-use-callback-ref-1.1.5.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "6391817f834a7800e85c8d607a232532e3285114f793d322cf3cca8466ff9b9e47f786868a0674d4f22992fb0eea530bd77040e976005d227a8336bbbd39f99f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-context",
+      "version": "1.3.0",
+      "purl": "pkg:npm/%40radix-ui/react-context@1.3.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-context@1.3.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-context/-/react-context-1.3.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "bf901812870c21291b27ed5f4d7cd9a6216fecd46bdc3d968986cb20a7fe164989f1590fe9de74dde5769f7e0c16eb2c1d7635a5ca2adf27c98901fbedd73832"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-focus-scope",
+      "version": "1.3.1",
+      "purl": "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ba078c85b5ede32e52d93d469c8a9b58328437deb63c3c275f57cdd1e28e3a07f97fadc38769a7f05d455324a5816d2217a1a256c445df60f3b832164d4c9026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "clsx",
+      "version": "2.1.1",
+      "purl": "pkg:npm/clsx@2.1.1",
+      "bom-ref": "pkg:npm/clsx@2.1.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "7989b441606d52b0566561b4777f3a386030d7a67df793e2395a3607b6e35926c779d1a5e5ed1959aabae6438681448d7ac1080e407d2126d383f24af5d84264"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dropdown-menu",
+      "version": "2.2.1",
+      "purl": "pkg:npm/%40radix-ui/react-dropdown-menu@2.2.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-dropdown-menu@2.2.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-dropdown-menu/-/react-dropdown-menu-2.2.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "5ec1dc9981b601caa7bd3aab3975d670cae1aae10896ab9c8b3b831f5315fea3115be0e776904232f35e4d15cec6a986d47e63f3d33ff88d3fdf865d77ecc371"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-menu",
+      "version": "2.2.1",
+      "purl": "pkg:npm/%40radix-ui/react-menu@2.2.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-menu@2.2.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-menu/-/react-menu-2.2.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1b7e01b14f744818f97e8629cfca50aaafd0d0395fcb297a2a2b5611f4705c2d10bdfc2158d0304b8f4358fdbead12748b0bf6d19d90c7b4a4f93d376c6a3924"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-popper",
+      "version": "1.4.0",
+      "purl": "pkg:npm/%40radix-ui/react-popper@1.4.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-popper@1.4.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-popper/-/react-popper-1.4.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "c82591bcb786bfd3f3dfe79fc07a863e9ef4999e7aaf791f220415179e8e8f66806b8b8ffd36fe204e7dc0d71cfbbe7cadcb6a6c22b1e0b6caf0823fafb067d1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-arrow",
+      "version": "1.1.17",
+      "purl": "pkg:npm/%40radix-ui/react-arrow@1.1.17",
+      "bom-ref": "pkg:npm/%40radix-ui/react-arrow@1.1.17",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-arrow/-/react-arrow-1.1.17.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ebb8e3715bf18d70824ad9d35b767e33b8e668532e311eccd898290f31f8c3b25246b8a49b38637d880fff4f4409bf27ef0867b2087589f27e21ef7aa848fea5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-rect",
+      "version": "1.1.4",
+      "purl": "pkg:npm/%40radix-ui/react-use-rect@1.1.4",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-rect@1.1.4",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-rect/-/react-use-rect-1.1.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "71238287a2659267e32f235c2e2bb69c1e2ffa79be76467e4392875a4feca28e14ed92e211014a1caf7f626b411e37c211a538dc804a40e738fee26609a8824d"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "rect",
+      "version": "1.1.3",
+      "purl": "pkg:npm/%40radix-ui/rect@1.1.3",
+      "bom-ref": "pkg:npm/%40radix-ui/rect@1.1.3",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/rect/-/rect-1.1.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "26dc9947e9aa80189b4e8f3179adc1e99466cd988cfd879506d5246aceb332e5e30257c81485b6160a9e33d78bcaf11a617ebabebe8324c2bee14e8b5742a137"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "version": "2.1.9",
+      "purl": "pkg:npm/%40floating-ui/react-dom@2.1.9",
+      "bom-ref": "pkg:npm/%40floating-ui/react-dom@2.1.9",
+      "group": "@floating-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.9.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2438c41460a9226c43080ec924abe203433df91b6625d8f49bf35553920c8012be026668b80410efffb618b1f41975d8d18330f685cf07c84a75b3d883940b62"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dom",
+      "version": "1.8.0",
+      "purl": "pkg:npm/%40floating-ui/dom@1.8.0",
+      "bom-ref": "pkg:npm/%40floating-ui/dom@1.8.0",
+      "group": "@floating-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "c974abcde1d905365a74b3a57f28429091cd78b2671d19d1227c1d678d0bed989a02dac1c28625b03ad7defe7307552d93b08b7f370e5675555a85c4932ec27a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "core",
+      "version": "1.8.0",
+      "purl": "pkg:npm/%40floating-ui/core@1.8.0",
+      "bom-ref": "pkg:npm/%40floating-ui/core@1.8.0",
+      "group": "@floating-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "d02219e62b69b3ff31ec11bc744221b39dc1bc2507d8f0a8a20b5a930453badf80ae6e7cb09a2827402e6612f0d87258211e5c30b34f0524bbdbcb0f868da485"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "utils",
+      "version": "0.2.12",
+      "purl": "pkg:npm/%40floating-ui/utils@0.2.12",
+      "bom-ref": "pkg:npm/%40floating-ui/utils@0.2.12",
+      "group": "@floating-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1e90a8f2d996ccb55a779b36775f44840cf9ceaaeb43ab3af6a77a9a83cc42f90eb92c034f562045f59256e7387a79eaae0bf7387a6988e18c43ba02d77c88c3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-size",
+      "version": "1.1.5",
+      "purl": "pkg:npm/%40radix-ui/react-use-size@1.1.5",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-size@1.1.5",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-size/-/react-use-size-1.1.5.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "57531c0d090c1b3822bf0a9dbbbbbde803ecee88b426f8fd2d3ce0ab7596ac366ac56740a94f72667650aa4e4e8b318547c6da75443066cae56a8ecc3a559838"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-direction",
+      "version": "1.2.0",
+      "purl": "pkg:npm/%40radix-ui/react-direction@1.2.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-direction@1.2.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-direction/-/react-direction-1.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "16d440e766bfafe2ca4ad153fa778b526fbcbd27bbc1bce46d0186794f22c458b00bc354d7812fa2af404c40aa2f77866dc533251e1fc9f0382a42bfaba75faa"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-roving-focus",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40radix-ui/react-roving-focus@1.2.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-roving-focus@1.2.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-roving-focus/-/react-roving-focus-1.2.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "530ada391cd551e10f31c9613b5a74bf3d2a23e4db7432cef62f8588eaa12721cac1da42442724f72544b1c52700c2330a2b8da106bc0f803d6c8a4e3d71ade9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-collection",
+      "version": "1.2.0",
+      "purl": "pkg:npm/%40radix-ui/react-collection@1.2.0",
+      "bom-ref": "pkg:npm/%40radix-ui/react-collection@1.2.0",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-collection/-/react-collection-1.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "fb2890cea71ced2cbbff9b348eb3028e93d1141df9dfc54dad73d67532d9844fd209f804c2ce1a23a94758dfefbdc9f28479dd44e581cea9aa078401ac84d9f5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-use-is-hydrated",
+      "version": "0.1.3",
+      "purl": "pkg:npm/%40radix-ui/react-use-is-hydrated@0.1.3",
+      "bom-ref": "pkg:npm/%40radix-ui/react-use-is-hydrated@0.1.3",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-is-hydrated/-/react-use-is-hydrated-0.1.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ba63bf689fbcd82a4e9e10d95136c82c241fee453f8348affa81acfd0f23c3b2248560736843f8b00dbaf0f8450094c57ad6f0a7720273a92da48e13aadc5c23"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-checkbox",
+      "version": "1.4.1",
+      "purl": "pkg:npm/%40radix-ui/react-checkbox@1.4.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-checkbox@1.4.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-checkbox/-/react-checkbox-1.4.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "296b70861fbdf0c2f7b1e67dbcef72458d8ec1a406f747428830318e948d63601a6771e293707476c93a9b420bcb0a3f9e8dc0f7f4a8cda7723cc3707954fccb"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-popover",
+      "version": "1.3.1",
+      "purl": "pkg:npm/%40radix-ui/react-popover@1.3.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-popover@1.3.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-popover/-/react-popover-1.3.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "64dc6f5d1c795b65a8b387d70976f996976a3746797217fe992b4e50e4ebe2293b77eeb6311be87bdaf3080fde18d837ea5c57a92aca10a9b0b9911c52b22cb7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "socket.io-client",
+      "version": "4.8.4",
+      "purl": "pkg:npm/socket.io-client@4.8.4",
+      "bom-ref": "pkg:npm/socket.io-client@4.8.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/socket.io-client/-/socket.io-client-4.8.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ef08ca02f55760e26c6e65209166e784f0f86c5a64aab511d3ef973a3a46166a83aaca95d4223ddd54eb69e1312f1a63c44aab5a016849166ed628632d67e400"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "component-emitter",
+      "version": "3.1.2",
+      "purl": "pkg:npm/%40socket.io/component-emitter@3.1.2",
+      "bom-ref": "pkg:npm/%40socket.io/component-emitter@3.1.2",
+      "group": "@socket.io",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@socket.io/component-emitter/-/component-emitter-3.1.2.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "f410b1170bdb1a0fd1b192bdb635ddf2ce147304743167854355c428841556f00627220d76ba8a31c4d1c8ba0af11b1ed468f32d5f5cc23595d6895745611754"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "socket.io-parser",
+      "version": "4.2.7",
+      "purl": "pkg:npm/socket.io-parser@4.2.7",
+      "bom-ref": "pkg:npm/socket.io-parser@4.2.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/socket.io-parser/-/socket.io-parser-4.2.7.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "207fe249e3bd4fa833d4a90595e1835a41bd377765e235d5614b4c848a87d7431dd2db4c7abf2750d5a23f50cab8daf26c3db106b8b12c97420bd27a102a1892"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "debug",
+      "version": "4.4.3",
+      "purl": "pkg:npm/debug@4.4.3",
+      "bom-ref": "pkg:npm/debug@4.4.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "446c305a7c10be455f6af295b76d8518bc3ec5849dcc04709b4aeee83853540dee994e6165cdbc57790ee2cb6062bcab4e52e9baf808f468a28e5b408cd6dca8"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.3",
+      "purl": "pkg:npm/ms@2.1.3",
+      "bom-ref": "pkg:npm/ms@2.1.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "e85973b9b4cb646dc9d9afcd542025784863ceae68c601f268253dc985ef70bb2fa1568726afece715c8ebf5d73fab73ed1f7100eb479d23bfb57b45dd645394"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "engine.io-client",
+      "version": "6.6.7",
+      "purl": "pkg:npm/engine.io-client@6.6.7",
+      "bom-ref": "pkg:npm/engine.io-client@6.6.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/engine.io-client/-/engine.io-client-6.6.7.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1b202f98f03b827442a4341b600080cbbf4b8387b07afae668fcf2499cf4395be0c997378047cb2ea3d3624f3054149c8ce12933d64ee0aaf2c85a5522d8c610"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "8.21.3",
+      "purl": "pkg:npm/ws@8.21.3",
+      "bom-ref": "pkg:npm/ws@8.21.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ws/-/ws-8.21.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "db4d5367f90f5b1a0faff38a5a3aae651d5258a5dcbf1747f9ed71af1f3d6f761b9b32cc1422df9da1b51c52205b324e11667b32fa4afbea1d66e7e0611e7447"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "engine.io-parser",
+      "version": "5.2.3",
+      "purl": "pkg:npm/engine.io-parser@5.2.3",
+      "bom-ref": "pkg:npm/engine.io-parser@5.2.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/engine.io-parser/-/engine.io-parser-5.2.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1ea0f7c9305f9c1c48adb9ccd43a03e8f72af0d1029e1f1de00b35420874cf91a0de345122a8a3babcb408bde086efde740ae9518898a90883510048b389e9dd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "xmlhttprequest-ssl",
+      "version": "2.1.2",
+      "purl": "pkg:npm/xmlhttprequest-ssl@2.1.2",
+      "bom-ref": "pkg:npm/xmlhttprequest-ssl@2.1.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/xmlhttprequest-ssl/-/xmlhttprequest-ssl-2.1.2.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "4c453e9c95545270380982452ef2b95fd00e787e0abc3be121f9b4bd5d4669046d7219c6d2180ae69f21c3fc63bfc72e9d6602b223c2483cce6cfca1130ab729"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "shared",
+      "version": "0.1.0",
+      "purl": "pkg:npm/%40fnb/shared@0.1.0",
+      "bom-ref": "pkg:npm/%40fnb/shared@0.1.0",
+      "group": "@fnb"
+    },
+    {
+      "type": "library",
+      "name": "zustand",
+      "version": "5.1.0",
+      "purl": "pkg:npm/zustand@5.1.0",
+      "bom-ref": "pkg:npm/zustand@5.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/zustand/-/zustand-5.1.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "72225994fe3c3353d341b550abcd421951711d32e964dac58caab08ed094df8016b974d94ff8eb177a7df9f23ce027f579208c2daa71a81cbf48d4dfc0e06ea8"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "use-sync-external-store",
+      "version": "1.7.0",
+      "purl": "pkg:npm/use-sync-external-store@1.7.0",
+      "bom-ref": "pkg:npm/use-sync-external-store@1.7.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/use-sync-external-store/-/use-sync-external-store-1.7.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "e8bf847a280731085d6883cd20550ac1f5894b058543c8096c9d832ceb39b0321e813c11f5f471be7337b9c8872a3219845cfe280bf67a6856311bc398c718f0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-query",
+      "version": "5.106.1",
+      "purl": "pkg:npm/%40tanstack/react-query@5.106.1",
+      "bom-ref": "pkg:npm/%40tanstack/react-query@5.106.1",
+      "group": "@tanstack",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/react-query/-/react-query-5.106.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "3910ef246fc349f9a514bf6543c183904d158ed41b2de44363b04bf318ca9101462df8c519f35636eb5e5a03ea03680f2602cbb967d0ec85f4165b07089ae2ca"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "query-core",
+      "version": "5.106.1",
+      "purl": "pkg:npm/%40tanstack/query-core@5.106.1",
+      "bom-ref": "pkg:npm/%40tanstack/query-core@5.106.1",
+      "group": "@tanstack",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-5.106.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "7ab62ffd400275d71d82338bda2c6615d2bab4efc054179471308eb57d8de75c99a4343653b289fb1801fdb08d7ec177ba80834ea1871046c3885b083bd61499"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-select",
+      "version": "2.4.1",
+      "purl": "pkg:npm/%40radix-ui/react-select@2.4.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-select@2.4.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-select/-/react-select-2.4.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "f3cf19c16d0c77a1b2a6dbaa6000515fd9cb2a0a187dca280b2041bd5697e49a777bef09a768b8668fd4cb9d079be62c9f625f968417b2d5b8537eb0f2d795b6"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-visually-hidden",
+      "version": "1.2.13",
+      "purl": "pkg:npm/%40radix-ui/react-visually-hidden@1.2.13",
+      "bom-ref": "pkg:npm/%40radix-ui/react-visually-hidden@1.2.13",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-visually-hidden/-/react-visually-hidden-1.2.13.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "7de8a388dd683e4e2b724e2ef439bdb6c538993e96a7da1e10485acf559412cd55baa2dff31cec146f9093eb96aba4e7307f4ef9644409183435fb723fd13817"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "number",
+      "version": "1.1.3",
+      "purl": "pkg:npm/%40radix-ui/number@1.1.3",
+      "bom-ref": "pkg:npm/%40radix-ui/number@1.1.3",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/number/-/number-1.1.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "46869dd9b89d0f4baeff50460ce58d74f234ea0d25211cba205f4665c22b0cad8a188b5fa2bf0843041afb23361118073353261f16b1a53ce4d3f269e3694d7c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cmdk",
+      "version": "1.1.1",
+      "purl": "pkg:npm/cmdk@1.1.1",
+      "bom-ref": "pkg:npm/cmdk@1.1.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/cmdk/-/cmdk-1.1.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "56cbfb9056979bea6d1c3319ee2cda46c3fbd0682b5bd341346b30b7d39969504b944d123690eaf1ebbf5465f217dafb3346b32b75b2ece9585ecbb260b1731e"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "qrcode",
+      "version": "1.5.4",
+      "purl": "pkg:npm/qrcode@1.5.4",
+      "bom-ref": "pkg:npm/qrcode@1.5.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/qrcode/-/qrcode-1.5.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "d5c6bbd59822bba3918c7a85043a6748c4d1d91793a17e25d40bb55452f255e05315abf3427bf9271305af7ba41d52a94ab480d8c0a4d253494b292351fcfb66"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "yargs",
+      "version": "15.4.1",
+      "purl": "pkg:npm/yargs@15.4.1",
+      "bom-ref": "pkg:npm/yargs@15.4.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/yargs/-/yargs-15.4.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "69e3dbc4399c616fbe3daa81b09f8761417009dbf82d5bdd9e1072efc139ecf228afcfce56f84cac00c51440e1f031c3151bff3bd8b794f86c10d8ceed05f4f8"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "require-main-filename",
+      "version": "2.0.0",
+      "purl": "pkg:npm/require-main-filename@2.0.0",
+      "bom-ref": "pkg:npm/require-main-filename@2.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/require-main-filename/-/require-main-filename-2.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "34a37990c0f294aba577160b4947eb6e8e53bb387885dfb613c34f3d7d36999b67d55b911104e861efd9765272f89dee0a97da886174e5eec1f16d225db4079a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "find-up",
+      "version": "4.1.0",
+      "purl": "pkg:npm/find-up@4.1.0",
+      "bom-ref": "pkg:npm/find-up@4.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/find-up/-/find-up-4.1.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "3e93b001d43f6255d0daf8fc6b787c222a43b98462df071e550406616c4d20d71cab8d009f0ec196c11708c6edd59b7e38b03a16af6cb88a48583d0eb2721297"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "locate-path",
+      "version": "5.0.0",
+      "purl": "pkg:npm/locate-path@5.0.0",
+      "bom-ref": "pkg:npm/locate-path@5.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/locate-path/-/locate-path-5.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "b7b870f6923e5afbb03495f0939cd51e9ca122ace0daa4e592524e7f4995c4649b7b7169d9589e65c76e3588da2c3a32ea9f6e1a94041961bced6a4c2a536af2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "p-locate",
+      "version": "4.1.0",
+      "purl": "pkg:npm/p-locate@4.1.0",
+      "bom-ref": "pkg:npm/p-locate@4.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/p-locate/-/p-locate-4.1.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "47bf5967fd30031286bb7a18325cfc8f2fe46e1b0dad2ed2299ecfc441c1809e7e1769ad156d9f2b670eb4187570762442c6f3155ec8f84a1129ee98b74a0aec"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "p-limit",
+      "version": "2.3.0",
+      "purl": "pkg:npm/p-limit@2.3.0",
+      "bom-ref": "pkg:npm/p-limit@2.3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/p-limit/-/p-limit-2.3.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ffff3c985592271f25c42cf07400014c92f6332581d76f9e218ecc0cbd92a8b98091e294f6ac51bd6b92c938e6dc5526a4110cb857dc90022a11a546503c5beb"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "p-try",
+      "version": "2.2.0",
+      "purl": "pkg:npm/p-try@2.2.0",
+      "bom-ref": "pkg:npm/p-try@2.2.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/p-try/-/p-try-2.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "4789cf0154c053407d0f7e7f1a4dee25fffb5d86d0732a2148a76f03121148d821165e1eef5855a069c1350cfd716697c4ed88d742930bede331dbefa0ac3a75"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "path-exists",
+      "version": "4.0.0",
+      "purl": "pkg:npm/path-exists@4.0.0",
+      "bom-ref": "pkg:npm/path-exists@4.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/path-exists/-/path-exists-4.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "6a4f50cb943b8d86f65b071ecb9169be0d8aa0073f64884b48b392066466ca03ec1b091556dd1f65ad2aaed333fa6ead2530077d943c167981e0c1b82d6cbbff"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "set-blocking",
+      "version": "2.0.0",
+      "purl": "pkg:npm/set-blocking@2.0.0",
+      "bom-ref": "pkg:npm/set-blocking@2.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/set-blocking/-/set-blocking-2.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2a22814bc0275861322f3a1f15f9af2b0a5d3f3aa2cb5e8bbd07cadf2bff7d51fb063d77ff097725247527eadf81113dabbc5424ae2abe04bcada48e78b51e87"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "require-directory",
+      "version": "2.1.1",
+      "purl": "pkg:npm/require-directory@2.1.1",
+      "bom-ref": "pkg:npm/require-directory@2.1.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "7c6c4423bfb0b06f71aef763b2b9662f6d8e3134e21d1c0032ba2211e320abc833a0b0bf3d0afb46c4434932d483f6d9019b45f9354890773aff84482abba2f9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "which-module",
+      "version": "2.0.1",
+      "purl": "pkg:npm/which-module@2.0.1",
+      "bom-ref": "pkg:npm/which-module@2.0.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/which-module/-/which-module-2.0.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "881759e7b443be7391f4018184c2f6bc565fee1f2f9818e1a1a66a3832411561d5b4a90398ab876a2ddcc793e054cad7e580cda76ec0a1f61b03072d492faf85"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "string-width",
+      "version": "4.2.3",
+      "purl": "pkg:npm/string-width@4.2.3",
+      "bom-ref": "pkg:npm/string-width@4.2.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "c0ac90450a63274b08a7ad84ad265d1ac8cc256b1aa79a1136284786ee86ec954effd8c807a5327af2feb57b8eaab9e0f23fdcc4a4d6c96530bd24eb8a2673fe"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "is-fullwidth-code-point",
+      "version": "3.0.0",
+      "purl": "pkg:npm/is-fullwidth-code-point@3.0.0",
+      "bom-ref": "pkg:npm/is-fullwidth-code-point@3.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "cf29a6e7ebbeb02b125b20fda8d69e8d5dc316f84229c94a762cd868952e1c0f3744b8dbee74ae1a775d0871afd2193e298ec130096c59e2b851e83a115e9742"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "emoji-regex",
+      "version": "8.0.0",
+      "purl": "pkg:npm/emoji-regex@8.0.0",
+      "bom-ref": "pkg:npm/emoji-regex@8.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "3128d8cdc58d380d1ec001e9cf4331a5816fc20eb28f2d4d1b7c6d7a8ab3eb8e150a8fd13e09ebd7f186b7e89cde2253cd0f04bb74dd335e126b09d5526184e8"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "purl": "pkg:npm/strip-ansi@6.0.1",
+      "bom-ref": "pkg:npm/strip-ansi@6.0.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "637f153d21dcaa416b0a916743dbee4979aabaebf9a1738aa46793e9a1abaf7a3719cf409556ba2417d448e0a76f1186645fbfd28a08ecaacfb944b3b54754e4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "purl": "pkg:npm/ansi-regex@5.0.1",
+      "bom-ref": "pkg:npm/ansi-regex@5.0.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "aae2505e54d25062f62c7f52517a3c570b18e2ca1a9e1828e8b3529bce04d4b05c13cb373b4c29762473c91f73fd9649325316bf7eea38e6fda5d26531410a15"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "decamelize",
+      "version": "1.2.0",
+      "purl": "pkg:npm/decamelize@1.2.0",
+      "bom-ref": "pkg:npm/decamelize@1.2.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/decamelize/-/decamelize-1.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "cf64be5bd5fbde10145248be37ef596b694196e9fcf738a03b21abb1ac7e29443ac0a5b86685a91180641a1423c008e30c2916c6163454a12193cc3363b17970"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "y18n",
+      "version": "4.0.3",
+      "purl": "pkg:npm/y18n@4.0.3",
+      "bom-ref": "pkg:npm/y18n@4.0.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/y18n/-/y18n-4.0.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "24a86a4cec12aea340d4d639952ced2751ab06252874b326219b8b88368c449fa2b4577e001544f170633af2162fead2a8d0c2ef82c24859a56ff538519e2125"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "purl": "pkg:npm/get-caller-file@2.0.5",
+      "bom-ref": "pkg:npm/get-caller-file@2.0.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/get-caller-file/-/get-caller-file-2.0.5.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "0f214fdc133fdd81d340e0942ffc343991d1d25a4a786af1a2d70759ca8d11d9e5b6a1705d57e110143de1e228df801f429a34ac6922e1cc8889fb58d3a87616"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cliui",
+      "version": "6.0.0",
+      "purl": "pkg:npm/cliui@6.0.0",
+      "bom-ref": "pkg:npm/cliui@6.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/cliui/-/cliui-6.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "b7ac1b82da025ef033b2ded0817c4962a3edd2eb047db81075fb443db2cbfdcbefe873c4e5582fa82b80203474360539d9db3aac5c2aae06a434bac712309bad"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wrap-ansi",
+      "version": "6.2.0",
+      "purl": "pkg:npm/wrap-ansi@6.2.0",
+      "bom-ref": "pkg:npm/wrap-ansi@6.2.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-6.2.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "afa94f7011b1657948732984bbb227c43321756d0a0f1a4b82814b720b9ab3109a27f48e219c0835ab4af4a63fb5ff99ae5cb038a5345038f70135d405fc495c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ansi-styles",
+      "version": "4.3.0",
+      "purl": "pkg:npm/ansi-styles@4.3.0",
+      "bom-ref": "pkg:npm/ansi-styles@4.3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "cdb07dac22404f5adb8e25436f686a2851cd60bc60b64f0d511c59dc86700f717a36dc5b5d94029e74a2d4b931f880e885d3e5169db6db05402c885e64941212"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "color-convert",
+      "version": "2.0.1",
+      "purl": "pkg:npm/color-convert@2.0.1",
+      "bom-ref": "pkg:npm/color-convert@2.0.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "4511023ec8fb8aeff16f9a0a61cb051d2a6914d9ec8ffe763954d129be333f9a275f0545df3566993a0d70e7c60be0910e97cafd4e7ce1f320dfc64709a12529"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "color-name",
+      "version": "1.1.4",
+      "purl": "pkg:npm/color-name@1.1.4",
+      "bom-ref": "pkg:npm/color-name@1.1.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "74ecbedc0b96ddadb035b64722e319a537208c6b8b53fb812ffb9b71917d3976c3a3c7dfe0ef32569e417f479f4bcb84a18a39ab8171edd63d3a04065e002c40"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "yargs-parser",
+      "version": "18.1.3",
+      "purl": "pkg:npm/yargs-parser@18.1.3",
+      "bom-ref": "pkg:npm/yargs-parser@18.1.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/yargs-parser/-/yargs-parser-18.1.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "a39d23d09793a32ff82ba39971a4265ba9725d72a1abb72c4445dc0f0936a2614f244c1434e56d24abe60ebf442357c025953265c445ee4c460569915ee76b09"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "camelcase",
+      "version": "5.3.1",
+      "purl": "pkg:npm/camelcase@5.3.1",
+      "bom-ref": "pkg:npm/camelcase@5.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/camelcase/-/camelcase-5.3.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2f6f124c1d7bd27c164badd48ed944384ddd95d400a5a257664388d6e3057f37f7ad1b8f7a01da1deb3279ef98c50f96e92bd10d057a52b74e751891d79df026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pngjs",
+      "version": "5.0.0",
+      "purl": "pkg:npm/pngjs@5.0.0",
+      "bom-ref": "pkg:npm/pngjs@5.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pngjs/-/pngjs-5.0.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "e34416e586a504d7d0a39c916268b0ed8cfa4ca295af787af7bd01d9813eddf429b1672b6e3d4fcc9831789d7d0d142384c6ca3c8b8c63cac569773c9a8a2557"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dijkstrajs",
+      "version": "1.0.3",
+      "purl": "pkg:npm/dijkstrajs@1.0.3",
+      "bom-ref": "pkg:npm/dijkstrajs@1.0.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/dijkstrajs/-/dijkstrajs-1.0.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "aa24a5981abdf8109d080fcbe3a770f14cbdde6968c6c3d26f09e6e72aca9f6bcc3e2cbc2b202c91317acee57f8f904cb263866433ececa8d4fa68dbebbd247c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lucide-react",
+      "version": "1.70.0",
+      "purl": "pkg:npm/lucide-react@1.70.0",
+      "bom-ref": "pkg:npm/lucide-react@1.70.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.70.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "8024cf3cdd4c950501b5481db14bfed020148fe5fc8627d1522441c38139bfb96f0c8388a71d0465ecdd1903128a64bca4a03a7acbee96526e6f8198af49821c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-tabs",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40radix-ui/react-tabs@1.2.1",
+      "bom-ref": "pkg:npm/%40radix-ui/react-tabs@1.2.1",
+      "group": "@radix-ui",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-tabs/-/react-tabs-1.2.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "851a0996875efa183964d951fb7b647e4525888c9b753a43e65900bc743dc9a5ec7867fb5d53bd21bd863c420eb9a2496e8ed85986cda430d17e8f0385febfc4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "class-variance-authority",
+      "version": "0.7.1",
+      "purl": "pkg:npm/class-variance-authority@0.7.1",
+      "bom-ref": "pkg:npm/class-variance-authority@0.7.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/class-variance-authority/-/class-variance-authority-0.7.1.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "29afbd4ebbadbfb1bc33a593e927a2456cfbf762b9a84a881841b35ca84013ac4e58063aa4f1fc53ef48637a0232fea4a9398bb2fed787fdb0d918a091e3ccb2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-table",
+      "version": "8.21.3",
+      "purl": "pkg:npm/%40tanstack/react-table@8.21.3",
+      "bom-ref": "pkg:npm/%40tanstack/react-table@8.21.3",
+      "group": "@tanstack",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/react-table/-/react-table-8.21.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "e6734c4d21133f8ca419e826564863712f2d4cb5ba565e1ac5f10640ddefd3374761b2b851fa2a7cf0a17254eb2781282bd4329ea02ef6851ff15126ae96795b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "table-core",
+      "version": "8.21.3",
+      "purl": "pkg:npm/%40tanstack/table-core@8.21.3",
+      "bom-ref": "pkg:npm/%40tanstack/table-core@8.21.3",
+      "group": "@tanstack",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/table-core/-/table-core-8.21.3.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "95d6571213816fc22cef12ecd357d1dd811cdc31118b3e6c8a58fcb671a4159cadb7569b12f97f1a1526084d0f30b68c3d36b7264e076ca9919479aefa009fb6"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-router-dom",
+      "version": "6.30.6",
+      "purl": "pkg:npm/react-router-dom@6.30.6",
+      "bom-ref": "pkg:npm/react-router-dom@6.30.6",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-router-dom/-/react-router-dom-6.30.6.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "d111ca673ef0c1f7ef914fb6305553d8d9e32b8e2cb0b115fa6d02009692d8ab26a2baf08fb5b11f4d233b448e096dbafed20d5272474e85db943b37dc8dfc61"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-router",
+      "version": "6.30.6",
+      "purl": "pkg:npm/react-router@6.30.6",
+      "bom-ref": "pkg:npm/react-router@6.30.6",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-router/-/react-router-6.30.6.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "e477caee4e629bb2d3381d04a824267efcb80b5dc6f764ac8f55539a8b932b7009bf28ca4e716e095d2f70c003fc94be242e03bc320146b9407892058e1e555a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "router",
+      "version": "1.23.4",
+      "purl": "pkg:npm/%40remix-run/router@1.23.4",
+      "bom-ref": "pkg:npm/%40remix-run/router@1.23.4",
+      "group": "@remix-run",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@remix-run/router/-/router-1.23.4.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "abb8f981e2bbc6cdd4252766f7f8b2b5435c9419cb998c7512749e0855c73debad76a80831e15e1ed519812dc48652b1741100bbc3b0b490b098bac4ce94aced"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tailwind-merge",
+      "version": "3.7.0",
+      "purl": "pkg:npm/tailwind-merge@3.7.0",
+      "bom-ref": "pkg:npm/tailwind-merge@3.7.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tailwind-merge/-/tailwind-merge-3.7.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "5cf3d4c8073e72fb29cf79474dc47f4203df5b603496fff140d2235f71c684b47e36ada51da2eae4cb537ac1e7f0652bdd6dc382e4f6293e71dcd56046d63098"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "4.6.7",
+      "purl": "pkg:npm/zod@4.6.7",
+      "bom-ref": "pkg:npm/zod@4.6.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "83c5b60f6914e9af2e9ed734e777d7d6e5412b333bcaa0315bfdf3c24f37fba472176f9228eb95f9cd30043854c335753da19aa66647fab99c5333dffb7086c2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "binding-win32-x64-msvc",
+      "version": "1.3.0",
+      "purl": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.3.0",
+      "bom-ref": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.3.0",
+      "group": "@rolldown",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.3.0.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "1e096153350fb97353185b7967025a95212f6af8454a5fa7c6940cf6eae4ce4b7eda8188d594b0832cad93d686c35e7fd249354c21cf739ee7bf70dd886f3fc9"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/%40floating-ui/core@1.8.0",
+      "dependsOn": [
+        "pkg:npm/%40floating-ui/utils@0.2.12"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40floating-ui/dom@1.8.0",
+      "dependsOn": [
+        "pkg:npm/%40floating-ui/core@1.8.0",
+        "pkg:npm/%40floating-ui/utils@0.2.12"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40floating-ui/react-dom@2.1.9",
+      "dependsOn": [
+        "pkg:npm/%40floating-ui/dom@1.8.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40floating-ui/utils@0.2.12",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40fnb/shared@0.1.0",
+      "dependsOn": [
+        "pkg:npm/zod@4.6.7"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40fnb/web-app@0.1.0",
+      "dependsOn": [
+        "pkg:npm/%40fnb/shared@0.1.0",
+        "pkg:npm/%40radix-ui/react-checkbox@1.4.1",
+        "pkg:npm/%40radix-ui/react-dialog@1.3.1",
+        "pkg:npm/%40radix-ui/react-dropdown-menu@2.2.1",
+        "pkg:npm/%40radix-ui/react-popover@1.3.1",
+        "pkg:npm/%40radix-ui/react-select@2.4.1",
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/%40radix-ui/react-tabs@1.2.1",
+        "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.3.0",
+        "pkg:npm/%40tanstack/react-query@5.106.1",
+        "pkg:npm/%40tanstack/react-table@8.21.3",
+        "pkg:npm/class-variance-authority@0.7.1",
+        "pkg:npm/clsx@2.1.1",
+        "pkg:npm/cmdk@1.1.1",
+        "pkg:npm/lucide-react@1.70.0",
+        "pkg:npm/qrcode@1.5.4",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react-router-dom@6.30.6",
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/socket.io-client@4.8.4",
+        "pkg:npm/tailwind-merge@3.7.0",
+        "pkg:npm/zod@4.6.7",
+        "pkg:npm/zustand@5.1.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/number@1.1.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/primitive@1.2.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-arrow@1.1.17",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-checkbox@1.4.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-presence@1.1.11",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/%40radix-ui/react-use-size@1.1.5",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-collection@1.2.0",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-context@1.3.0",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-dialog@1.3.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+        "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+        "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-portal@1.2.0",
+        "pkg:npm/%40radix-ui/react-presence@1.1.11",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/aria-hidden@1.2.6",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react-remove-scroll@2.7.2",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-direction@1.2.0",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+        "pkg:npm/%40radix-ui/react-use-effect-event@0.0.5",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-dropdown-menu@2.2.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-menu@2.2.1",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-id@1.1.4",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-menu@2.2.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-collection@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-direction@1.2.0",
+        "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+        "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+        "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-popper@1.4.0",
+        "pkg:npm/%40radix-ui/react-portal@1.2.0",
+        "pkg:npm/%40radix-ui/react-presence@1.1.11",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-roving-focus@1.2.1",
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+        "pkg:npm/aria-hidden@1.2.6",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react-remove-scroll@2.7.2",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-popover@1.3.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+        "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+        "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-popper@1.4.0",
+        "pkg:npm/%40radix-ui/react-portal@1.2.0",
+        "pkg:npm/%40radix-ui/react-presence@1.1.11",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/aria-hidden@1.2.6",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react-remove-scroll@2.7.2",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-popper@1.4.0",
+      "dependsOn": [
+        "pkg:npm/%40floating-ui/react-dom@2.1.9",
+        "pkg:npm/%40radix-ui/react-arrow@1.1.17",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/%40radix-ui/react-use-rect@1.1.4",
+        "pkg:npm/%40radix-ui/react-use-size@1.1.5",
+        "pkg:npm/%40radix-ui/rect@1.1.3",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-portal@1.2.0",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-presence@1.1.11",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-roving-focus@1.2.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-collection@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-direction@1.2.0",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/%40radix-ui/react-use-is-hydrated@0.1.3",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-select@2.4.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/number@1.1.3",
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-collection@1.2.0",
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-direction@1.2.0",
+        "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.1",
+        "pkg:npm/%40radix-ui/react-focus-guards@1.2.0",
+        "pkg:npm/%40radix-ui/react-focus-scope@1.3.1",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-popper@1.4.0",
+        "pkg:npm/%40radix-ui/react-portal@1.2.0",
+        "pkg:npm/%40radix-ui/react-presence@1.1.11",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-slot@1.5.0",
+        "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/%40radix-ui/react-visually-hidden@1.2.13",
+        "pkg:npm/aria-hidden@1.2.6",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react-remove-scroll@2.7.2",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-slot@1.5.0",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-tabs@1.2.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-context@1.3.0",
+        "pkg:npm/%40radix-ui/react-direction@1.2.0",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-presence@1.1.11",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/%40radix-ui/react-roving-focus@1.2.1",
+        "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.5",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.0",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/primitive@1.2.0",
+        "pkg:npm/%40radix-ui/react-use-effect-event@0.0.5",
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-effect-event@0.0.5",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-is-hydrated@0.1.3",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-rect@1.1.4",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/rect@1.1.3",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-use-size@1.1.5",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.4",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/react-visually-hidden@1.2.13",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40radix-ui/rect@1.1.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40remix-run/router@1.23.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.3.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40socket.io/component-emitter@3.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40tanstack/query-core@5.106.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40tanstack/react-query@5.106.1",
+      "dependsOn": [
+        "pkg:npm/%40tanstack/query-core@5.106.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40tanstack/react-table@8.21.3",
+      "dependsOn": [
+        "pkg:npm/%40tanstack/table-core@8.21.3",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40tanstack/table-core@8.21.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/ansi-regex@5.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/ansi-styles@4.3.0",
+      "dependsOn": [
+        "pkg:npm/color-convert@2.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/aria-hidden@1.2.6",
+      "dependsOn": [
+        "pkg:npm/tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/camelcase@5.3.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/class-variance-authority@0.7.1",
+      "dependsOn": [
+        "pkg:npm/clsx@2.1.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/cliui@6.0.0",
+      "dependsOn": [
+        "pkg:npm/string-width@4.2.3",
+        "pkg:npm/strip-ansi@6.0.1",
+        "pkg:npm/wrap-ansi@6.2.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/clsx@2.1.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/cmdk@1.1.1",
+      "dependsOn": [
+        "pkg:npm/%40radix-ui/react-compose-refs@1.1.5",
+        "pkg:npm/%40radix-ui/react-dialog@1.3.1",
+        "pkg:npm/%40radix-ui/react-id@1.1.4",
+        "pkg:npm/%40radix-ui/react-primitive@2.2.0",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/color-convert@2.0.1",
+      "dependsOn": [
+        "pkg:npm/color-name@1.1.4"
+      ]
+    },
+    {
+      "ref": "pkg:npm/color-name@1.1.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/debug@4.4.3",
+      "dependsOn": [
+        "pkg:npm/ms@2.1.3"
+      ]
+    },
+    {
+      "ref": "pkg:npm/decamelize@1.2.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/detect-node-es@1.1.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/dijkstrajs@1.0.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/emoji-regex@8.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/engine.io-client@6.6.7",
+      "dependsOn": [
+        "pkg:npm/%40socket.io/component-emitter@3.1.2",
+        "pkg:npm/debug@4.4.3",
+        "pkg:npm/engine.io-parser@5.2.3",
+        "pkg:npm/ws@8.21.3",
+        "pkg:npm/xmlhttprequest-ssl@2.1.2"
+      ]
+    },
+    {
+      "ref": "pkg:npm/engine.io-parser@5.2.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/find-up@4.1.0",
+      "dependsOn": [
+        "pkg:npm/locate-path@5.0.0",
+        "pkg:npm/path-exists@4.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/get-caller-file@2.0.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/get-nonce@1.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/is-fullwidth-code-point@3.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/locate-path@5.0.0",
+      "dependsOn": [
+        "pkg:npm/p-locate@4.1.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/lucide-react@1.70.0",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/ms@2.1.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/p-limit@2.3.0",
+      "dependsOn": [
+        "pkg:npm/p-try@2.2.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/p-locate@4.1.0",
+      "dependsOn": [
+        "pkg:npm/p-limit@2.3.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/p-try@2.2.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/path-exists@4.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/pngjs@5.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/qrcode@1.5.4",
+      "dependsOn": [
+        "pkg:npm/dijkstrajs@1.0.3",
+        "pkg:npm/pngjs@5.0.0",
+        "pkg:npm/yargs@15.4.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react-dom@19.3.1",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/scheduler@0.28.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react-remove-scroll-bar@2.3.8",
+      "dependsOn": [
+        "pkg:npm/react-style-singleton@2.2.3",
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react-remove-scroll@2.7.2",
+      "dependsOn": [
+        "pkg:npm/react-remove-scroll-bar@2.3.8",
+        "pkg:npm/react-style-singleton@2.2.3",
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/tslib@2.9.1",
+        "pkg:npm/use-callback-ref@1.3.3",
+        "pkg:npm/use-sidecar@1.1.3"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react-router-dom@6.30.6",
+      "dependsOn": [
+        "pkg:npm/%40remix-run/router@1.23.4",
+        "pkg:npm/react-dom@19.3.1",
+        "pkg:npm/react-router@6.30.6",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react-router@6.30.6",
+      "dependsOn": [
+        "pkg:npm/%40remix-run/router@1.23.4",
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react-style-singleton@2.2.3",
+      "dependsOn": [
+        "pkg:npm/get-nonce@1.0.1",
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/react@19.3.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/require-directory@2.1.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/require-main-filename@2.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/scheduler@0.28.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/set-blocking@2.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/socket.io-client@4.8.4",
+      "dependsOn": [
+        "pkg:npm/%40socket.io/component-emitter@3.1.2",
+        "pkg:npm/debug@4.4.3",
+        "pkg:npm/engine.io-client@6.6.7",
+        "pkg:npm/socket.io-parser@4.2.7"
+      ]
+    },
+    {
+      "ref": "pkg:npm/socket.io-parser@4.2.7",
+      "dependsOn": [
+        "pkg:npm/%40socket.io/component-emitter@3.1.2",
+        "pkg:npm/debug@4.4.3"
+      ]
+    },
+    {
+      "ref": "pkg:npm/string-width@4.2.3",
+      "dependsOn": [
+        "pkg:npm/emoji-regex@8.0.0",
+        "pkg:npm/is-fullwidth-code-point@3.0.0",
+        "pkg:npm/strip-ansi@6.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/strip-ansi@6.0.1",
+      "dependsOn": [
+        "pkg:npm/ansi-regex@5.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/tailwind-merge@3.7.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/tslib@2.9.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/use-callback-ref@1.3.3",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/use-sidecar@1.1.3",
+      "dependsOn": [
+        "pkg:npm/detect-node-es@1.1.0",
+        "pkg:npm/react@19.3.1",
+        "pkg:npm/tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/use-sync-external-store@1.7.0",
+      "dependsOn": [
+        "pkg:npm/react@19.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/which-module@2.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/wrap-ansi@6.2.0",
+      "dependsOn": [
+        "pkg:npm/ansi-styles@4.3.0",
+        "pkg:npm/string-width@4.2.3",
+        "pkg:npm/strip-ansi@6.0.1"
+      ]
+    },
+    {
+      "ref": "pkg:npm/ws@8.21.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/xmlhttprequest-ssl@2.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/y18n@4.0.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/yargs-parser@18.1.3",
+      "dependsOn": [
+        "pkg:npm/camelcase@5.3.1",
+        "pkg:npm/decamelize@1.2.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/yargs@15.4.1",
+      "dependsOn": [
+        "pkg:npm/cliui@6.0.0",
+        "pkg:npm/decamelize@1.2.0",
+        "pkg:npm/find-up@4.1.0",
+        "pkg:npm/get-caller-file@2.0.5",
+        "pkg:npm/require-directory@2.1.1",
+        "pkg:npm/require-main-filename@2.0.0",
+        "pkg:npm/set-blocking@2.0.0",
+        "pkg:npm/string-width@4.2.3",
+        "pkg:npm/which-module@2.0.1",
+        "pkg:npm/y18n@4.0.3",
+        "pkg:npm/yargs-parser@18.1.3"
+      ]
+    },
+    {
+      "ref": "pkg:npm/zod@4.6.7",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/zustand@5.1.0",
+      "dependsOn": [
+        "pkg:npm/use-sync-external-store@1.7.0"
+      ]
+    }
+  ]
+}

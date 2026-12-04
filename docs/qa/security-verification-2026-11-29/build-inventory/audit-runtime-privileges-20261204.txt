@@ -1,0 +1,29 @@
+F-56: audit_logs runtime privileges | ASVS 5.0.0 V16.4.2 (DB table only)
+VPS 302ea4129080 | 2026-12-04T02:09:32+07:00 | VNC, SQL catalog read only
+PGOPTIONS: default_transaction_read_only=on, statement_timeout=4000
+PostgreSQL has_table_privilege for fnb_runtime on public.audit_logs:
+SELECT=t INSERT=t UPDATE=t DELETE=t TRUNCATE=f TRIGGER=f REFERENCES=f
+Table owner postgres. Runtime role rolsuper=f, rolinherit=f. No business rows read.
+
+Lab | PostgreSQL 16 with 27 applied migrations on isolated Docker network
+Fix: 1d910d2b795fbf7a0a3f3d00b932fa352a13f83d
+Provision SQL SHA256: 39db39c47b7a42f5fc2f2bf2e12b21bb07e648986a3a20dbb10afb95faa5d2f3
+Baseline provision reproduced the catalog grant set using only effective privilege metadata.
+Provision pass 1 and independent rerun:
+SELECT=t INSERT=t UPDATE=f DELETE=f TRUNCATE=f TRIGGER=f REFERENCES=f
+Control table orders: SELECT/INSERT/UPDATE/DELETE=t.
+Migration metadata table _prisma_migrations: SELECT/INSERT/UPDATE/DELETE=f.
+
+Functional isolation lab | API 0f107cc, Caddy c25707f, patched AMD64 ClamAV
+HTTPS health 200 and database connected. RBAC audit list as Super Admin returned
+expected IAM rows, including LOGIN events. A synthetic request rejected under the
+documented parser contract produced exactly one audit row with the response request ID.
+Four in-scope staff logged in/refreshed; the extra fixture without MFA was denied.
+Super Admin needed a fresh TOTP; a reused one was denied. ClamAV responded to ping
+and accepted a valid profile PNG. Backup and restore with synthetic fixtures passed.
+
+Repository regression | disposable source snapshot, installed dependencies, offline
+pnpm -r typecheck, pnpm -r test and pnpm -r lint exited 0.
+Vitest: shared 105, API 621, web 665. Total 1,391 passed.
+The change has not been applied to the VPS. This evidence covers DB runtime permissions.
+A logically separate log collection destination remains under V16.4.3.

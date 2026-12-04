@@ -1,0 +1,65 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:06152e79-affa-4046-93e5-dd270282c629",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T12:46:15.624Z",
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "pnpm",
+          "version": "12.18.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "shared",
+      "version": "0.1.0",
+      "purl": "pkg:npm/%40fnb/shared@0.1.0",
+      "bom-ref": "pkg:npm/%40fnb/shared@0.1.0",
+      "group": "@fnb"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "4.6.7",
+      "purl": "pkg:npm/zod@4.6.7",
+      "bom-ref": "pkg:npm/zod@4.6.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "83c5b60f6914e9af2e9ed734e777d7d6e5412b333bcaa0315bfdf3c24f37fba472176f9228eb95f9cd30043854c335753da19aa66647fab99c5333dffb7086c2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/%40fnb/shared@0.1.0",
+      "dependsOn": [
+        "pkg:npm/zod@4.6.7"
+      ]
+    },
+    {
+      "ref": "pkg:npm/zod@4.6.7",
+      "dependsOn": []
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+Observed 2026-12-03T22:52:11+07:00
+Immutable AMD64 worker sha256:b9f32bd147a675a9576d2243fbcc1c4401226409bc245052dff1323318c00edc
+Docker none network with fixture HTTPS at 127.0.0.1 and DNS resolution limited to fixture names; no external service or credentials. Read-only root filesystem and fixture volume, 1 CPU, 128 MiB RAM, 24 PID cap, 30 s wall clock. Normal urllib TLS with local CA.
+flow,peer,http_requests,verification_observation,result
+telegram,valid,1,0,PASS
+gemini-generate,valid,1,0,PASS
+gemini-metadata,valid,1,0,PASS
+telegram,wrong-host,0,62,PASS
+gemini-generate,wrong-host,0,62,PASS
+gemini-metadata,wrong-host,0,CERTIFICATE_VERIFY_FAILED,PASS
+telegram,untrusted,0,18,PASS
+gemini-generate,untrusted,0,18,PASS
+gemini-metadata,untrusted,0,CERTIFICATE_VERIFY_FAILED,PASS
+telegram,expired,0,10,PASS
+gemini-generate,expired,0,10,PASS
+gemini-metadata,expired,0,CERTIFICATE_VERIFY_FAILED,PASS

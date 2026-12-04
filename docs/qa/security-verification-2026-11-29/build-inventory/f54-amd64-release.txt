@@ -1,0 +1,18 @@
+F-54 isolated production-mode test, candidate 0f107cce62e2c549eb73e31658af7049bc2b0522
+AMD64 image sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+API archive SHA-256 f4414139a662bb7b7733b47b97770f3e61760dcf10eaabab049087cf0479f988
+Base API sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c
+Verified seven base layers and runtime settings. One layer with three compiled files.
+Verified 726 CycloneDX component identities and versions match the baseline.
+
+27/27 migrations applied on Postgres over TLS.
+PONG
+Worker semantic catalog readable
+Password-only exception: four listed staff login, refresh and read their profile.
+Super Admin TOTP: denied without code, accepted fresh code, denied reused code. Staff outside list denied.
+Profile PNG accepted through API and the patched ClamAV Unix socket.
+Production HTTPS health and database connected.
+Parser rejection returns a fixed 400 and matching request ID.
+Exactly one IAM denial in PostgreSQL matched the HTTPS response request ID.
+API request template and parser diagnostic contain no fixture input in API or proxy logs.
+Backup and restore of isolated fixture verified.

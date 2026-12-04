@@ -1,0 +1,147 @@
+Bằng chứng VPS đã lọc cho bản 302ea4129080, 03/12/2026 (+07:00).
+
+Gói và cấu hình
+/root/fnb-pos-302ea4129080-linux-amd64.tar.gz: OK
+RELEASE.md: OK
+manifest.json: OK
+source.tar.gz: OK
+compose.release.json: OK
+compose.workers-release.json: OK
+api/SHA256SUMS: OK
+api/api-release.json: OK
+api/api-build-metadata.json: OK
+api/api-image.tar: OK
+api/api.sbom.cdx.json: OK
+api/compose.api-release.yml: OK
+support/images.tar: OK
+evidence/api-server.apk.txt: OK
+evidence/business-build.json: OK
+evidence/business.apk.txt: OK
+evidence/caddy-build.json: OK
+evidence/caddy.apk.txt: OK
+evidence/clamav.apk.txt: OK
+evidence/db-maintenance.apk.txt: OK
+evidence/lint.log: OK
+evidence/maintenance-build.json: OK
+evidence/package-preflight.log: OK
+evidence/postgres-build.json: OK
+evidence/postgres.apk.txt: OK
+evidence/previous-full-playwright.log: OK
+evidence/runtime-smoke.log: OK
+evidence/typecheck.log: OK
+evidence/verify-image-archives.py: OK
+evidence/vitest.log: OK
+evidence/worker-tests.log: OK
+STAGED_CHECKSUM_AND_IMAGES_VERIFIED
+
+Preflight
+CUTOVER_PREFLIGHT_OK time_vn=2235 volume=separate preview=loopback
+CUTOVER_PUBLIC_CONFIG_OK
+F14_LIVE_CONFIG_MATCHED
+F50_EXCEPTION_CONFIRMED
+
+Lượt xem trước đầu tiên
+FINAL_BACKUP_SHA256 63bc59ca6bfe2671b8f8fc1a125057126bf9f446500897faf4c69306e3c5f8c1  /root/fnb-pos-backups/fnb-pos-before-302ea4129080.tar.gz
+unknown flag: --no-build
+ORIGINAL_STACK_RESTORED
+
+Khôi phục, migration và đối chiếu
+FINAL_BACKUP_SHA256 a9ec8327268c58ab0011ce3b3c2c8e523c54b67641c043e1229d179abad83b84  /root/fnb-pos-backups/fnb-pos-before-302ea4129080.tar.gz
+Applying migration `20261202000000_bind_split_payment_quote`
+Applying migration `20261202010000_bind_table_qr_transfer_grants`
+Applying migration `20261202020000_remove_unconfigured_vietqr_default`
+Applying migration `20261202030000_track_staff_session_activity`
+Applying migration `20261202040000_bind_cash_drawer_to_payment`
+All migrations have been successfully applied.
+CUTOVER_PREVIEW_READY_DB_MATCHED
+
+Mở công khai
+WORKER_READY bot
+WORKER_READY daily
+WORKER_READY weekly
+WORKER_READY alert
+CUTOVER_PUBLIC_READY api=sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c postgres=sha256:84a926f062967fdee086f04007b79d73a9e1227a3a566c71b1223a3708a03198 caddy=sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5 volume=fnb-pos-release-302ea4129080-retry-pgdata
+F50_EXCEPTION_CONFIRMED
+
+Giám sát
+MONITORING_RESTARTED_AND_METRICS_OK
+
+Runtime và ngoại lệ
+2026-12-03T22:38:58+07:00
+/fnb-pos-api-server-1 sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c running healthy restart=unless-stopped
+/fnb-pos-postgres-1 sha256:84a926f062967fdee086f04007b79d73a9e1227a3a566c71b1223a3708a03198 running healthy restart=unless-stopped
+/fnb-pos-caddy-1 sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5 running  restart=unless-stopped
+/fnb-pos-clamav-1 sha256:aeeebd86da02eb71d724edbbe860191630b94e701aa4de9a5d42acf0de5044da running healthy restart=unless-stopped
+ClamAV 1.4.7/28200/Thu Dec  3 06:26:44 2026
+busybox-1.37.0-r32
+libcrypto3-3.5.10-r0
+libssl3-3.5.10-r0
+MIGRATIONS_APPLIED=27
+F14_FOUR_ACTIVE_REGULAR_PASSWORD_ONLY_ONE_SUPER_ADMIN_ENROLLED
+F50_SSH_ROOT_PASSWORD_YES_KBDINTERACTIVE_NO
+fnb-daily-biz-report.timer active
+fnb-weekly-biz-report.timer active
+fnb-biz-alert-probe.timer active
+
+Quyền, PostgreSQL và worker
+db_runtime_tls13_connections=5
+db_runtime_role_restricted=true
+db_runtime_migration_table_read=false
+db_runtime_schema_create=false
+db_runtime_orders_write=true
+api_db_sslmode=require
+api_db_sslaccept=strict
+api_db_dsn_ca_parameter=true
+api_internal_ca_file_available=true
+/fnb-pos-api-server-1 privileged=false log_driver=json-file
+/fnb-pos-postgres-1 privileged=false log_driver=json-file
+/fnb-pos-caddy-1 privileged=false log_driver=json-file
+/fnb-pos-clamav-1 privileged=false log_driver=json-file
+worker_bot_no_public_port_no_privileged=true
+worker_daily_no_public_port_no_privileged=true
+worker_weekly_no_public_port_no_privileged=true
+worker_alert_no_public_port_no_privileged=true
+BOUNDARY_OBSERVATIONS_COMPLETE
+
+Một archive POS
+THREE_ROLLBACK_IMAGES_MATCHED
+RETAINED_BACKUP_SHA256 7339c5089bc3a6a378129e2ffae10a3ef1563207c7c43c3cd437e072027cb1a3  /root/fnb-pos-backups/fnb-pos-before-302ea4129080.tar.gz
+RETAINED_BACKUP_MODE=600 BYTES=352354981
+OLD_POS_BACKUP_FILES_REMOVED=6 PREDEPLOY_BACKUP_DIRS_REMOVED=5
+BACKUP_RETENTION_VERIFIED
+
+Mạng và health cuối
+2026-12-03T22:43:15+07:00
+/fnb-pos-caddy-1 fnb-pos_fnb_ingress fnb-pos_fnb_proxy
+/fnb-pos-api-server-1 fnb-pos_fnb_internal fnb-pos_fnb_proxy
+/fnb-pos-postgres-1 fnb-pos_fnb_internal
+/fnb-pos-clamav-1 fnb-pos_fnb_media_updates
+fnb-pos_fnb_internal driver=bridge internal=false
+fnb-pos_fnb_proxy driver=bridge internal=true
+fnb-pos_fnb_ingress driver=bridge internal=false
+fnb-pos_fnb_media_updates driver=bridge internal=false
+fnb-pos_fnb_biz_outbound driver=bridge internal=false
+BIZ_BOT_IMAGE=fnb-pos-business:302ea4129080-amd64 STATUS=Up 3 minutes
+HOST_NON_LOOPBACK_TCP_PORTS=22,80,443
+Default: deny (incoming), allow (outgoing), deny (routed)
+22/tcp                     ALLOW IN    Anywhere
+80/tcp                     ALLOW IN    Anywhere
+443/tcp                    ALLOW IN    Anywhere
+443/udp                    ALLOW IN    Anywhere
+22/tcp (v6)                ALLOW IN    Anywhere (v6)
+80/tcp (v6)                ALLOW IN    Anywhere (v6)
+443/tcp (v6)               ALLOW IN    Anywhere (v6)
+443/udp (v6)               ALLOW IN    Anywhere (v6)
+RETAINED_POS_ARCHIVE_COUNT=1
+HTTPS_HEALTH_DATABASE_OK_AFTER_CLEANUP
+
+HTTPS từ máy khách
+/ 200
+/api/v1/health 200, database connected
+/api/v1/mdm/lookup 401 khi chưa đăng nhập
+/internal/metrics 404
+/api/v1/internal/biz/overview 404
+http://pos.anvattran.com/ 308 sang HTTPS
+/sw.js 200 và SHA-256 khớp lab: 5f2a8fbccff0e4bb650f0300638317f1274cb9955bc06aa34feccccc28ed5360
+Engine.IO mở handshake bình thường và quảng bá WebSocket upgrade
+HTTPS có CSP, HSTS, nosniff, Referrer-Policy và Permissions-Policy

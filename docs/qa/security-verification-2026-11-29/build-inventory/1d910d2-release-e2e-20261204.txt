@@ -1,0 +1,34 @@
+Kiểm chứng hồi quy bản phát hành POS 1d910d2 | 04/12/2026 (+07)
+
+Checkout 1d910d2b795fbf7a0a3f3d00b932fa352a13f83d.
+API linux/amd64 sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+Caddy linux/amd64 sha256:36e8d22dcf2a10b68ff757c96fca1f9cfac3db187bb8ec0546d744e188b8bab4
+Hai image ID khớp hồ sơ build-inventory/hardening-joint-cutover-20261204.txt.
+
+API và PostgreSQL chạy trong mạng Docker cô lập. Chỉ Caddy có cổng loopback.
+PostgreSQL khởi tạo mới, 27 migration, 30 bàn demo, không có đơn trước ca.
+Health HTTPS trả ok và database connected với CA lab được xác minh.
+Playwright 1.65.1 chạy Chromium và ghim khóa công khai của chứng chỉ Caddy lab.
+Fixture dùng TOTP riêng cho Superadmin và tài khoản demo cho hai vai trò thường.
+Không dùng tài khoản, DB, thiết bị hoặc đích gửi thông báo production.
+
+RELEASE-1D910-PLAYWRIGHT | Đạt | 1/1 kịch bản Playwright @real, 11 giây.
+Lệnh: pnpm --filter @fnb/web-app e2e:real --config playwright.release-lab.config.ts --project chromium-desktop
+Cấu hình tạm lấy project Chromium từ config gốc và bổ sung pin chứng chỉ lab.
+Spec: apps/web-app/e2e/store-settings-global-real.spec.ts
+SHA-256 spec: bd3b509c1b25217814064ac1e5c82e6f8706abf650d77e411d991620de55f544
+Kiểm đăng nhập, đọc cấu hình qua API, bảng QR và frame Socket.io thực.
+Kiểm cập nhật cấu hình, nhận lại sau offline, yêu cầu thiếu quyền trả 403,
+yêu cầu với bản sửa cũ trả 409, xử lý xung đột trong giao diện, đồng bộ cấu
+hình in giữa tab và quyền chỉnh cấu hình sau khi chuyển tài khoản.
+Checksum metadata cấu hình trước và sau khôi phục trùng khi bỏ updatedAt.
+PostgreSQL ghi 16 dòng audit qua suite với quyền INSERT, không có UPDATE/DELETE
+cho fnb_runtime trên bảng audit. Đếm và phân quyền được kiểm trên DB mới.
+
+RELEASE-1D910-WORKERS-PYTHON | Đạt | 70/70, 2.337 giây, Python 3.9.6.
+Lệnh: python3 -B -m unittest discover -s scripts/monitoring -v
+Source monitoring của bản phát hành trùng snapshot test. Lượt chạy host dùng
+fixture Python và môi trường trống, không đọc thông tin xác thực tích hợp thật.
+
+Sau kiểm, container, mạng và volume của lab đã được dọn. Bằng chứng này không
+bao phủ máy in, két, OS notification history hoặc đường truyền provider thật.

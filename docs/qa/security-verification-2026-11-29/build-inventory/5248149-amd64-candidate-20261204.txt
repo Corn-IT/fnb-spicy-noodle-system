@@ -1,0 +1,45 @@
+Gói ứng viên AMD64 cho POS | 04/12/2026 (+07)
+
+Nhánh codex/pos-security-release-20261203
+5248149d22afff9d5f92a49d4e57483785213bbc: che metadata audit lồng mảng.
+1f8803d: đối chiếu SHA-256 của bản sao lưu ngoài VPS sau khi đọc lại.
+1d910d2: mốc đang phục vụ trên VPS, dùng image API nền phía dưới.
+
+Artifact fnb-pos-5248149-linux-amd64.tar.gz, 122413105 byte.
+SHA-256 d5f5e1533b02c8e4ffa801cb5dc2d9eeedcb262b75789eaf411377d57c3a12fe
+Image tag fnb-pos-api:5248149d22af-20261204T003049Z-audit
+Image ID sha256:04d5a13157a5aa9a6f6a6af8ee582efb3b250ad412473be68cea2678fa75cd49
+Manifest linux/amd64 sha256:1add8a945d6e55a80cdf22646eca84ab8c7d969a240ddeef89bc0161f5638b2f
+Baseline image ID sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+
+Build snapshot đối chiếu 293 tệp với git archive. Shared và API biên dịch
+trong snapshot cách ly. So 142 tệp JavaScript biên dịch của API với image
+nền. Chỉ dist/common/security/redact.util.js khác.
+Gói giữ 8 layer nền. Layer bổ sung chỉ chứa tệp JavaScript vừa đối chiếu.
+Cấu hình runtime của API khớp nền. Nhãn OCI revision khớp commit ứng viên.
+SBOM Syft 1.57.2 đối chiếu đủ 726 danh tính và phiên bản thành phần với nền.
+Archive chứa image API, SBOM, manifest, Compose đổi và quay lui API cùng
+script backup. Đã giải nén archive, xác minh 8 checksum và nạp lại đúng
+image ID. Script backup khớp blob của commit và đúng SHA-256 đã kiểm trong
+lab R2, 34792b498e1309b9aec72c0cc9fb88adede25881caade1d9da37a0f43f3b7a27.
+
+Lab linux/amd64 dùng API ứng viên, Caddy image đang phục vụ, PostgreSQL mới
+có 27 migration, 30 bàn demo và 0 đơn. Chỉ Caddy công bố cổng loopback.
+Health HTTPS kiểm với CA lab. ClamAV chạy qua Unix socket của fixture.
+AuditLogService biên dịch ghi trường đã che vào PostgreSQL và che khi trả
+bản ghi cũ. So trực tiếp với DB xác nhận bản ghi cũ giữ nguyên tại kho.
+Playwright @real chạy Chromium và đạt 1/1 kịch bản. Phép thử gồm đăng nhập,
+QR, WSS, đồng bộ sau mất mạng, 403/409 và quyền cấu hình in giữa tài khoản.
+Metadata cấu hình trước và sau restore trùng khi không tính updatedAt.
+Quyền audit của fnb_runtime có SELECT/INSERT và loại UPDATE/DELETE.
+
+Kiểm lại sau khi load từ archive. Qua HTTPS thật, tài khoản demo được sửa
+hồ sơ thấy metadata đã che và dữ liệu thay đổi trạng thái. AdminView chỉ có
+quyền xem nhận metadata rỗng. Playwright @real đạt lại 1/1, 21,6 giây.
+Quay lui API về đúng image nền trong lab. Caddy vẫn dùng cùng CA lab.
+Health HTTPS báo ok và database connected. PostgreSQL giữ 27 migration,
+20 bản ghi audit và 0 đơn trước và sau quay lui. Dọn container, volume và
+mạng fixture sau khi đo.
+
+Khi chạy các ca lab trên, VPS phục vụ bản 1d910d2. Bản 5248149 được chuyển
+sang VPS lúc 08h08, truy vết trong vps-cutover-5248149-20261204.txt.

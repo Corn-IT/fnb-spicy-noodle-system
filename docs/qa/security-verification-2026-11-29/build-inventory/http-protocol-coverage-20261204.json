@@ -1,0 +1,182 @@
+{
+  "observedAt": "2026-12-04T00:53:51+07:00",
+  "host": "pos.anvattran.com",
+  "method": "Conventional unauthenticated GET over HTTPS. Curl enforced selected ALPN and verified certificates. HTTP/3 advertisement observed from header only.",
+  "rows": [
+    {
+      "case": "HOME",
+      "protocol": "1.1",
+      "status": 200,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "text/html; charset=utf-8",
+      "responseBytes": 1433,
+      "requestIdPresent": false,
+      "h3Advertised": true,
+      "stableAssetSha256": "74539334949e181a4ede0b810499aa0aa84878fc31aa8ee640c8796740a45e84"
+    },
+    {
+      "case": "HEALTH",
+      "protocol": "1.1",
+      "status": 200,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "application/json; charset=utf-8",
+      "responseBytes": 101,
+      "requestIdPresent": true,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "MDM",
+      "protocol": "1.1",
+      "status": 401,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "application/json; charset=utf-8",
+      "responseBytes": 187,
+      "requestIdPresent": true,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "METRICS",
+      "protocol": "1.1",
+      "status": 404,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "",
+      "responseBytes": 0,
+      "requestIdPresent": false,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "REPORTS",
+      "protocol": "1.1",
+      "status": 404,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "application/json; charset=utf-8",
+      "responseBytes": 142,
+      "requestIdPresent": true,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "SW",
+      "protocol": "1.1",
+      "status": 200,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "text/javascript; charset=utf-8",
+      "responseBytes": 10470,
+      "requestIdPresent": false,
+      "h3Advertised": true,
+      "stableAssetSha256": "5f2a8fbccff0e4bb650f0300638317f1274cb9955bc06aa34feccccc28ed5360"
+    },
+    {
+      "case": "HOME",
+      "protocol": "2",
+      "status": 200,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "text/html; charset=utf-8",
+      "responseBytes": 1433,
+      "requestIdPresent": false,
+      "h3Advertised": true,
+      "stableAssetSha256": "74539334949e181a4ede0b810499aa0aa84878fc31aa8ee640c8796740a45e84"
+    },
+    {
+      "case": "HEALTH",
+      "protocol": "2",
+      "status": 200,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "application/json; charset=utf-8",
+      "responseBytes": 101,
+      "requestIdPresent": true,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "MDM",
+      "protocol": "2",
+      "status": 401,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "application/json; charset=utf-8",
+      "responseBytes": 187,
+      "requestIdPresent": true,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "METRICS",
+      "protocol": "2",
+      "status": 404,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "",
+      "responseBytes": 0,
+      "requestIdPresent": false,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "REPORTS",
+      "protocol": "2",
+      "status": 404,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "application/json; charset=utf-8",
+      "responseBytes": 142,
+      "requestIdPresent": true,
+      "h3Advertised": true,
+      "stableAssetSha256": ""
+    },
+    {
+      "case": "SW",
+      "protocol": "2",
+      "status": 200,
+      "peer": "103.252.136.192",
+      "tlsVerified": true,
+      "contentType": "text/javascript; charset=utf-8",
+      "responseBytes": 10470,
+      "requestIdPresent": false,
+      "h3Advertised": true,
+      "stableAssetSha256": "5f2a8fbccff0e4bb650f0300638317f1274cb9955bc06aa34feccccc28ed5360"
+    }
+  ],
+  "apiParserVersions": {
+    "node": "24.23.0",
+    "llhttp": "9.4.4",
+    "nghttp2": "1.71.0",
+    "nest": "11.2.8",
+    "express": "5.2.1"
+  },
+  "caddyRelease": {
+    "caddy": "2.11.9",
+    "go": "1.27.3",
+    "quic-go": "0.63.0"
+  },
+  "forcedHttp3": "Chromium ERR_QUIC_PROTOCOL_ERROR from test network",
+  "browserFallback": "Chromium normal made two secure h2 health requests with HTTP 200",
+  "deployedTransport": "Caddy reaches API over HTTPS with the internal CA. Observed DNS A and client peer both match the VPS.",
+  "candidate": {
+    "sourceRevision": "c25707f4e084ad15bd4f5d17ca5ae99c47b3b419",
+    "platform": "linux/amd64",
+    "tag": "fnb-pos-caddy:c25707f4e084-amd64",
+    "buildImageId": "sha256:3cf119d0885e240b7b70b6e1932ee1b3afa8a1f34b73de915637c27cdddf5b36",
+    "platformManifest": "sha256:36e8d22dcf2a10b68ff757c96fca1f9cfac3db187bb8ec0546d744e188b8bab4",
+    "imageConfig": "sha256:ead499725a0bbf07f3b915af160de1b679bdfe01b98f324b554f529dc0179a20",
+    "baseImageId": "sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5",
+    "sameFilesystemAsTested": true,
+    "caddyfileSha256": "3fadb356b20e11c3b38b1a8b9e7e20df0d7357fc0c3118ae709c3b7e00ec07db"
+  },
+  "candidateLab": [
+    "27/27 migrations applied on Postgres over TLS.",
+    "TLS 1.1: Health 200, MDM 401, internal 404/404, no HTTP/3 advertisement.",
+    "TLS h2: Health 200, MDM 401, internal 404/404, no HTTP/3 advertisement."
+  ]
+}

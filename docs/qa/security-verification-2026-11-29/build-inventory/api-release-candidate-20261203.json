@@ -1,0 +1,16 @@
+{
+  "sourceRevision": "1ddbfd275c18f4d967f165733af9eb16cc716be4",
+  "lockfileSha256": "58a31845f027abcfc295c66ce204264d8bf049c7643f5117bf81277803fd0e9c",
+  "createdAt": "2026-12-02T17:51:37Z",
+  "buildId": "20261202T175137Z-29146",
+  "platform": "linux/amd64",
+  "image": "fnb-pos-api:1ddbfd275c18-20261202T175137Z-29146",
+  "localImageId": "sha256:8c67193c2c275f4f3d1c04561481758225d816b2e7ee49a9b52d264ae0d87abe",
+  "buildkitDigest": "sha256:8c67193c2c275f4f3d1c04561481758225d816b2e7ee49a9b52d264ae0d87abe",
+  "sha256": {
+    "api-image.tar": "86a36186d6e4e6ab99c8ac4edd006c8d0210c175b695699865a96f17c2730f7a",
+    "api.sbom.cdx.json": "3b13f80ca5c6c6155f92701607c53ed3088a096eb3eb62abc9b9f8041edbc977",
+    "api-build-metadata.json": "bab7c75bbc6451def1a792a670b9439d62a80fd4db56799c77cc004737d3ce38",
+    "compose.api-release.yml": "6056a9df16a8974286092e743ddf9bd31f3b3f16fc537df3c49688a8a331b0a9"
+  }
+}

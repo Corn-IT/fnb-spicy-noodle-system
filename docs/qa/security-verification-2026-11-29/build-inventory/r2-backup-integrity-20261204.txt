@@ -1,0 +1,31 @@
+Sao lưu PostgreSQL ra kho đối tượng và khôi phục | 04/12/2026 (+07)
+Mã nguồn: 1d910d2b795fbf7a0a3f3d00b932fa352a13f83d + bản sửa scripts/backup.sh trong worktree
+SHA-256 script đã kiểm: 34792b498e1309b9aec72c0cc9fb88adede25881caade1d9da37a0f43f3b7a27
+Lab linux/amd64: PostgreSQL 16.16, pg_dump 16.16, AWS CLI 2.34.63.
+Hai PostgreSQL riêng và đích S3 giả lập qua HTTPS. Mạng Docker nội bộ,
+không công bố cổng và không dùng credential, endpoint hoặc dữ liệu thật.
+Bản gốc ở commit trên báo thành công khi HeadObject khớp kích thước trong ca
+dữ liệu trả về khi đọc đã bị đổi một byte. Bản mới tải đối tượng và kiểm SHA-256.
+
+R2-LAB-01 | Đạt | Tải lên, tải lại, so SHA-256, trả mã 0 và kiểm gzip.
+Khôi phục đúng đối tượng đã kiểm vào PostgreSQL riêng bằng psql -v ON_ERROR_STOP=1.
+Bản nén 12558 byte, SHA-256 399669d95b9f9493c00be756dd9b808a34d2b83b9b4c22a9df5b81472b1229fd.
+Đối chiếu nguồn và bản restore: 27 migration, 6 tài khoản giả, 5 audit log, 1 đơn
+mang về đã trả tiền mặt 31000.25, 0.00 chuyển khoản và hai dòng kiểm số tiền
+15000.25 và 7500.00. Trạng thái và ghi chú tiếng Việt trùng khớp.
+
+R2-LAB-02 | Đạt | Đọc lại một byte khác, cùng kích thước. Lỗi so SHA-256.
+R2-LAB-03 | Đạt | Đích trả 403 cho PUT. Lỗi tải lên.
+R2-LAB-04 | Đạt | PUT/HEAD thành công, GET trả 403. Lỗi tải lại.
+R2-LAB-05 | Đạt | Đối tượng biến mất sau PUT được chấp nhận. Lỗi tải lại.
+R2-LAB-06 | Đạt | Dữ liệu đọc về thiếu byte cuối. Lỗi so SHA-256.
+R2-LAB-07 | Đạt | Tên kho đối tượng không khớp chứng chỉ. Lỗi tải lên.
+R2-LAB-08 | Đạt | Tên PostgreSQL không khớp chứng chỉ. Lỗi pg_dump.
+Bảy ca lỗi trả mã 1, không in Backup complete và không còn thư mục tạm
+của job. Container, volume dữ liệu và mạng fixture được dọn sau phép thử.
+
+Hồi quy worktree: sh -n, git diff --check, pnpm -r typecheck và pnpm -r lint đạt.
+pnpm -r test: 105 shared + 621 API + 665 web = 1391 ca đạt.
+Phạm vi: fixture S3 trong lab, đối tượng đơn phần nhỏ, build công cụ riêng.
+Bằng chứng môi trường thực của INFRA-R2 còn thiếu: đích, quyền, lịch,
+retention và khôi phục thử từ đích. Thay đổi nằm ở worktree.

@@ -1,0 +1,894 @@
+{
+  "observedAt": "2026-12-03T22:48:24+07:00",
+  "sourceRevision": "302ea4129080bbfc094b329a315ab9cdc7845342",
+  "feeds": {
+    "main": {
+      "url": "https://secdb.alpinelinux.org/v3.24/main.json",
+      "sha256": "caacd53f921197b9e46d16bfadd0ac466c310a97e637ec89bd6f2a5d98845dcc"
+    },
+    "community": {
+      "url": "https://secdb.alpinelinux.org/v3.24/community.json",
+      "sha256": "23a8e5e08a4dc6e38db12ec62f328ecadf41f62d1477236aff303aced37143f6"
+    }
+  },
+  "platform": "linux/amd64",
+  "method": "Read installed APK database from stopped containers. Compare package origin and version to published fixes with apk version -t. Excludes vendored dependencies, ecosystems other than APK, advisories without listed fixes and undisclosed vulnerabilities.",
+  "images": {
+    "api-server": {
+      "id": "sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c",
+      "tag": "fnb-pos-api:302ea4129080-20261203T135512Z-10352",
+      "packages": {
+        "alpine-baselayout": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-baselayout-data": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-keys": {
+          "version": "2.6-r0",
+          "origin": "alpine-keys"
+        },
+        "alpine-release": {
+          "version": "3.24.4-r0",
+          "origin": "alpine-base"
+        },
+        "apk-tools": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "busybox": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "busybox-binsh": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "ca-certificates-bundle": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "libapk": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "libatomic": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libcrypto3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libgcc": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libssl3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libstdc++": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "musl": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "musl-utils": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "openssl": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "scanelf": {
+          "version": "1.3.9-r1",
+          "origin": "pax-utils"
+        },
+        "ssl_client": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "zlib": {
+          "version": "1.4-r0",
+          "origin": "zlib"
+        }
+      },
+      "platformManifestDigest": "sha256:c91f613ac4c34ec1b11025b42fd5ef743cf117917fad8da002dc2cdc9b88c727",
+      "configDigest": "sha256:b3b23c598f9a529f2397096d521b75bd1a95933c8e6bfa930f45a124c8b9a618",
+      "comparisonCount": 209,
+      "belowPublishedFix": {},
+      "vpsStagedImageId": "sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c",
+      "vpsEvidence": "Runtime image ID verified directly"
+    },
+    "db-maintenance": {
+      "id": "sha256:af653cc3fa56b32bdaad4057c788abc94456c9539d5169845500c6b56fd19d20",
+      "tag": "fnb-pos-maintenance:302ea4129080-amd64",
+      "packages": {
+        "alpine-baselayout": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-baselayout-data": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-keys": {
+          "version": "2.6-r0",
+          "origin": "alpine-keys"
+        },
+        "alpine-release": {
+          "version": "3.24.4-r0",
+          "origin": "alpine-base"
+        },
+        "apk-tools": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "busybox": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "busybox-binsh": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "ca-certificates-bundle": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "libapk": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "libatomic": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libcrypto3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libgcc": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libssl3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libstdc++": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "musl": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "musl-utils": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "openssl": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "scanelf": {
+          "version": "1.3.9-r1",
+          "origin": "pax-utils"
+        },
+        "ssl_client": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "zlib": {
+          "version": "1.4-r0",
+          "origin": "zlib"
+        }
+      },
+      "platformManifestDigest": "sha256:af653cc3fa56b32bdaad4057c788abc94456c9539d5169845500c6b56fd19d20",
+      "configDigest": "sha256:26f5f8a1b58b9f9526f23f9095830b9caba74fcf7f82571399e8e12f3a3064cd",
+      "comparisonCount": 209,
+      "belowPublishedFix": {},
+      "vpsStagedImageId": "sha256:af653cc3fa56b32bdaad4057c788abc94456c9539d5169845500c6b56fd19d20",
+      "vpsEvidence": "Staged digest plus executed maintenance job"
+    },
+    "postgres": {
+      "id": "sha256:84a926f062967fdee086f04007b79d73a9e1227a3a566c71b1223a3708a03198",
+      "tag": "fnb-pos-postgres:302ea4129080-amd64",
+      "packages": {
+        ".postgresql-rundeps": {
+          "version": "20261118.213249",
+          "origin": ".postgresql-rundeps"
+        },
+        "alpine-baselayout": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-baselayout-data": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-keys": {
+          "version": "2.6-r0",
+          "origin": "alpine-keys"
+        },
+        "alpine-release": {
+          "version": "3.24.4-r0",
+          "origin": "alpine-base"
+        },
+        "apk-tools": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "bash": {
+          "version": "5.3.9-r1",
+          "origin": "bash"
+        },
+        "busybox": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "busybox-binsh": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "ca-certificates-bundle": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "gdbm": {
+          "version": "1.26-r0",
+          "origin": "gdbm"
+        },
+        "icu-data-full": {
+          "version": "78.1-r0",
+          "origin": "icu"
+        },
+        "icu-libs": {
+          "version": "78.1-r0",
+          "origin": "icu"
+        },
+        "keyutils-libs": {
+          "version": "1.6.3-r4",
+          "origin": "keyutils"
+        },
+        "krb5-conf": {
+          "version": "1.0-r2",
+          "origin": "krb5-conf"
+        },
+        "krb5-libs": {
+          "version": "1.22.3-r0",
+          "origin": "krb5"
+        },
+        "libapk": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "libcom_err": {
+          "version": "1.47.4-r0",
+          "origin": "e2fsprogs"
+        },
+        "libcrypto3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libedit": {
+          "version": "20260508.3.1-r1",
+          "origin": "libedit"
+        },
+        "libffi": {
+          "version": "3.5.2-r1",
+          "origin": "libffi"
+        },
+        "libgcc": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libldap": {
+          "version": "2.6.15-r0",
+          "origin": "openldap"
+        },
+        "libncursesw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libsasl": {
+          "version": "2.1.28-r9",
+          "origin": "cyrus-sasl"
+        },
+        "libssl3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libstdc++": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libuuid": {
+          "version": "2.42.3-r1",
+          "origin": "util-linux"
+        },
+        "libverto": {
+          "version": "0.3.2-r2",
+          "origin": "libverto"
+        },
+        "libxml2": {
+          "version": "2.13.9-r5",
+          "origin": "libxml2"
+        },
+        "libxslt": {
+          "version": "1.1.43-r4",
+          "origin": "libxslt"
+        },
+        "llvm21-libs": {
+          "version": "21.1.8-r1",
+          "origin": "llvm21"
+        },
+        "lz4-libs": {
+          "version": "1.10.0-r1",
+          "origin": "lz4"
+        },
+        "musl": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "musl-utils": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "ncurses-terminfo-base": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "nss_wrapper": {
+          "version": "1.1.12-r1",
+          "origin": "nss_wrapper"
+        },
+        "readline": {
+          "version": "8.3.3-r1",
+          "origin": "readline"
+        },
+        "scanelf": {
+          "version": "1.3.9-r1",
+          "origin": "pax-utils"
+        },
+        "ssl_client": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "tzdata": {
+          "version": "2026f-r0",
+          "origin": "tzdata"
+        },
+        "xz-libs": {
+          "version": "5.8.4-r0",
+          "origin": "xz"
+        },
+        "zlib": {
+          "version": "1.4-r0",
+          "origin": "zlib"
+        },
+        "zstd": {
+          "version": "1.5.7-r2",
+          "origin": "zstd"
+        },
+        "zstd-libs": {
+          "version": "1.5.7-r2",
+          "origin": "zstd"
+        }
+      },
+      "platformManifestDigest": "sha256:84a926f062967fdee086f04007b79d73a9e1227a3a566c71b1223a3708a03198",
+      "configDigest": "sha256:f50ab687e3818694b74c2fd7752db60675639db2fb6b0c6e869bb3656a00db71",
+      "comparisonCount": 256,
+      "belowPublishedFix": {},
+      "vpsStagedImageId": "sha256:84a926f062967fdee086f04007b79d73a9e1227a3a566c71b1223a3708a03198",
+      "vpsEvidence": "Runtime image ID verified directly"
+    },
+    "caddy": {
+      "id": "sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5",
+      "tag": "fnb-pos-caddy:302ea4129080-amd64",
+      "packages": {
+        "alpine-baselayout": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-baselayout-data": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-keys": {
+          "version": "2.6-r0",
+          "origin": "alpine-keys"
+        },
+        "alpine-release": {
+          "version": "3.24.4-r0",
+          "origin": "alpine-base"
+        },
+        "apk-tools": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "brotli-libs": {
+          "version": "1.2.1-r0",
+          "origin": "brotli"
+        },
+        "busybox": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "busybox-binsh": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "c-ares": {
+          "version": "1.34.9-r0",
+          "origin": "c-ares"
+        },
+        "ca-certificates": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "ca-certificates-bundle": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "curl": {
+          "version": "8.23.0-r0",
+          "origin": "curl"
+        },
+        "libapk": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "libcap": {
+          "version": "2.78-r0",
+          "origin": "libcap"
+        },
+        "libcap-getcap": {
+          "version": "2.78-r0",
+          "origin": "libcap"
+        },
+        "libcap-setcap": {
+          "version": "2.78-r0",
+          "origin": "libcap"
+        },
+        "libcap-utils": {
+          "version": "2.78-r0",
+          "origin": "libcap"
+        },
+        "libcap2": {
+          "version": "2.78-r0",
+          "origin": "libcap"
+        },
+        "libcrypto3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libcurl": {
+          "version": "8.23.0-r0",
+          "origin": "curl"
+        },
+        "libidn2": {
+          "version": "2.3.8-r0",
+          "origin": "libidn2"
+        },
+        "libpsl": {
+          "version": "0.21.5-r3",
+          "origin": "libpsl"
+        },
+        "libssl3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libunistring": {
+          "version": "1.4.2-r0",
+          "origin": "libunistring"
+        },
+        "mailcap": {
+          "version": "2.1.54-r0",
+          "origin": "mailcap"
+        },
+        "musl": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "musl-utils": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "nghttp2-libs": {
+          "version": "1.70.0-r0",
+          "origin": "nghttp2"
+        },
+        "scanelf": {
+          "version": "1.3.9-r1",
+          "origin": "pax-utils"
+        },
+        "ssl_client": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "zlib": {
+          "version": "1.4-r0",
+          "origin": "zlib"
+        },
+        "zstd-libs": {
+          "version": "1.5.7-r2",
+          "origin": "zstd"
+        }
+      },
+      "platformManifestDigest": "sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5",
+      "configDigest": "sha256:5918f0b4acbe5f9f48d866c75caff2bdd0464b973e6479ec117afc5a5717c76f",
+      "comparisonCount": 296,
+      "belowPublishedFix": {},
+      "vpsStagedImageId": "sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5",
+      "vpsEvidence": "Runtime image ID verified directly"
+    },
+    "business": {
+      "id": "sha256:b9f32bd147a675a9576d2243fbcc1c4401226409bc245052dff1323318c00edc",
+      "tag": "fnb-pos-business:302ea4129080-amd64",
+      "packages": {
+        "alpine-baselayout": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-baselayout-data": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-keys": {
+          "version": "2.6-r0",
+          "origin": "alpine-keys"
+        },
+        "alpine-release": {
+          "version": "3.24.4-r0",
+          "origin": "alpine-base"
+        },
+        "apk-tools": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "busybox": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "busybox-binsh": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "ca-certificates": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "ca-certificates-bundle": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "gdbm": {
+          "version": "1.26-r0",
+          "origin": "gdbm"
+        },
+        "libapk": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "libbz2": {
+          "version": "1.0.8-r6",
+          "origin": "bzip2"
+        },
+        "libcrypto3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libexpat": {
+          "version": "2.11.0-r0",
+          "origin": "expat"
+        },
+        "libffi": {
+          "version": "3.8.2-r0",
+          "origin": "libffi"
+        },
+        "libgcc": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libncursesw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libpanelw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libpq": {
+          "version": "18.7-r0",
+          "origin": "postgresql18"
+        },
+        "libssl3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libstdc++": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "lz4-libs": {
+          "version": "1.10.0-r1",
+          "origin": "lz4"
+        },
+        "mpdecimal": {
+          "version": "4.0.1-r0",
+          "origin": "mpdecimal"
+        },
+        "musl": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "musl-utils": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "ncurses-terminfo-base": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "postgresql-common": {
+          "version": "1.3-r0",
+          "origin": "postgresql-common"
+        },
+        "postgresql18-client": {
+          "version": "18.7-r0",
+          "origin": "postgresql18"
+        },
+        "pyc": {
+          "version": "3.14.10-r2",
+          "origin": "python3"
+        },
+        "python3": {
+          "version": "3.14.10-r2",
+          "origin": "python3"
+        },
+        "python3-ndbm": {
+          "version": "3.14.10-r3",
+          "origin": "python3-extra"
+        },
+        "python3-pyc": {
+          "version": "3.14.10-r2",
+          "origin": "python3"
+        },
+        "python3-pycache-pyc0": {
+          "version": "3.14.10-r2",
+          "origin": "python3"
+        },
+        "readline": {
+          "version": "8.3.3-r1",
+          "origin": "readline"
+        },
+        "scanelf": {
+          "version": "1.3.9-r1",
+          "origin": "pax-utils"
+        },
+        "sqlite-libs": {
+          "version": "3.53.4-r0",
+          "origin": "sqlite"
+        },
+        "ssl_client": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "tzdata": {
+          "version": "2026f-r0",
+          "origin": "tzdata"
+        },
+        "xz-libs": {
+          "version": "5.8.4-r0",
+          "origin": "xz"
+        },
+        "zlib": {
+          "version": "1.4-r0",
+          "origin": "zlib"
+        },
+        "zstd-libs": {
+          "version": "1.6.0-r1",
+          "origin": "zstd"
+        }
+      },
+      "platformManifestDigest": "sha256:b9f32bd147a675a9576d2243fbcc1c4401226409bc245052dff1323318c00edc",
+      "configDigest": "sha256:8427b211ebc7bb1e5840bc2487b1b27d8782018dffbb9d430537e493fe5cf4b7",
+      "comparisonCount": 326,
+      "belowPublishedFix": {},
+      "vpsStagedImageId": "sha256:b9f32bd147a675a9576d2243fbcc1c4401226409bc245052dff1323318c00edc",
+      "vpsEvidence": "Staged digest plus running worker tag"
+    },
+    "clamav": {
+      "id": "sha256:61b0cc614ee5efb626a208f0f8c2bef4a4fe320b932c4604a5938c56e700aad2",
+      "tag": "fnb-pos-clamav:1.4.7-patched-apk-20261203",
+      "packages": {
+        "alpine-baselayout": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-baselayout-data": {
+          "version": "3.7.2-r1",
+          "origin": "alpine-baselayout"
+        },
+        "alpine-keys": {
+          "version": "2.6-r0",
+          "origin": "alpine-keys"
+        },
+        "alpine-release": {
+          "version": "3.24.4-r0",
+          "origin": "alpine-base"
+        },
+        "apk-tools": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "brotli-libs": {
+          "version": "1.2.1-r0",
+          "origin": "brotli"
+        },
+        "busybox": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "busybox-binsh": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "c-ares": {
+          "version": "1.34.9-r0",
+          "origin": "c-ares"
+        },
+        "ca-certificates-bundle": {
+          "version": "20261020-r0",
+          "origin": "ca-certificates"
+        },
+        "json-c": {
+          "version": "0.18-r1",
+          "origin": "json-c"
+        },
+        "libapk": {
+          "version": "3.0.9-r0",
+          "origin": "apk-tools"
+        },
+        "libbz2": {
+          "version": "1.0.8-r6",
+          "origin": "bzip2"
+        },
+        "libcrypto3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libcurl": {
+          "version": "8.23.0-r0",
+          "origin": "curl"
+        },
+        "libformw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libgcc": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libidn2": {
+          "version": "2.3.8-r0",
+          "origin": "libidn2"
+        },
+        "libmenuw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libmilter": {
+          "version": "1.0.2-r11",
+          "origin": "libmilter"
+        },
+        "libncursesw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libpanelw": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "libpsl": {
+          "version": "0.21.5-r3",
+          "origin": "libpsl"
+        },
+        "libssl3": {
+          "version": "3.5.10-r0",
+          "origin": "openssl"
+        },
+        "libstdc++": {
+          "version": "15.2.0-r5",
+          "origin": "gcc"
+        },
+        "libunistring": {
+          "version": "1.4.2-r0",
+          "origin": "libunistring"
+        },
+        "musl": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "musl-fts": {
+          "version": "1.2.7-r7",
+          "origin": "musl-fts"
+        },
+        "musl-utils": {
+          "version": "1.2.6-r3",
+          "origin": "musl"
+        },
+        "ncurses-libs": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "ncurses-terminfo-base": {
+          "version": "6.6_p20260516-r0",
+          "origin": "ncurses"
+        },
+        "nghttp2-libs": {
+          "version": "1.70.0-r0",
+          "origin": "nghttp2"
+        },
+        "pcre2": {
+          "version": "10.49-r0",
+          "origin": "pcre2"
+        },
+        "scanelf": {
+          "version": "1.3.9-r1",
+          "origin": "pax-utils"
+        },
+        "ssl_client": {
+          "version": "1.37.0-r32",
+          "origin": "busybox"
+        },
+        "tini": {
+          "version": "0.19.0-r3",
+          "origin": "tini"
+        },
+        "tzdata": {
+          "version": "2026f-r0",
+          "origin": "tzdata"
+        },
+        "zlib": {
+          "version": "1.4-r0",
+          "origin": "zlib"
+        },
+        "zstd-libs": {
+          "version": "1.6.0-r1",
+          "origin": "zstd"
+        }
+      },
+      "platformManifestDigest": "sha256:aeeebd86da02eb71d724edbbe860191630b94e701aa4de9a5d42acf0de5044da",
+      "configDigest": "sha256:495694a79c87b93488f1af9e71a7719deaff7983410479129718209aace0e940",
+      "comparisonCount": 280,
+      "belowPublishedFix": {},
+      "vpsStagedImageId": "sha256:aeeebd86da02eb71d724edbbe860191630b94e701aa4de9a5d42acf0de5044da",
+      "vpsEvidence": "Runtime image ID verified directly"
+    }
+  },
+  "releaseApiNodeRuntime": {
+    "node": "24.23.0",
+    "openssl": "3.5.9",
+    "zlib": "1.3.2.1-motley-9f9f52c",
+    "sharedOpenSSL": false,
+    "sharedZlib": false
+  },
+  "nodeAdvisory": {
+    "latest24AtCutoff": "24.23.0",
+    "upcomingSecurityReleaseDate": "2026-12-09",
+    "sources": [
+      "https://nodejs.org/dist/latest-v24.x/",
+      "https://nodejs.org/en/blog/vulnerability/december-2026-security-releases",
+      "https://openssl-library.org/news/openssl-3.5-notes/index.html"
+    ]
+  }
+}

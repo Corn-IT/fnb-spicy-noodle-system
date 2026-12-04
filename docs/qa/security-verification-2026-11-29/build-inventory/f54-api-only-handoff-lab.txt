@@ -1,0 +1,11 @@
+F-54 API-only upgrade and rollback rehearsal, 04/12/2026, Docker internal lab.
+Origin: Caddy HTTPS with isolated CA. DB: PostgreSQL over TLS. Credentials and cookies synthetic.
+Base API sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c
+Candidate API sha256:c76fa90bb89858b2c517fb78cda56b494ae745db471a324b595f97e09b956ee1
+
+27/27 migrations applied on Postgres over TLS.
+Base image: created five isolated sessions, including one TOTP Super Admin.
+candidate: all five pre-existing access tokens and browser refresh cookies still work.
+rollback: all five pre-existing access tokens and browser refresh cookies still work.
+rollback: the preference written on the candidate is still present.
+Caddy, PostgreSQL, ClamAV, DB volume and complete migration fingerprint stayed identical through both cutovers.

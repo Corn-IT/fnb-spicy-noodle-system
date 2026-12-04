@@ -1,0 +1,20 @@
+Joint API + Caddy release evidence, 04/12/2026
+Packaged API 0f107cce62e2c549eb73e31658af7049bc2b0522 with Caddy c25707f4e084ad15bd4f5d17ca5ae99c47b3b419
+Archive SHA-256 159b0c1cc7e3a4930a45c0ecd41a0fa6aebfc520a51d445c36dcaf3c879c9c9a
+Archive extraction and all member checksums verified. Both AMD64 images loaded from their component archives.
+Compose all profiles: only API and Caddy image fields differ. The rollback overlay resolves exactly to the baseline config.
+Combined production-mode lab with internal Docker network, synthetic users and lab CA.
+
+27/27 migrations applied on Postgres over TLS.
+PONG
+Worker semantic catalog readable
+TLS 1.1: Health 200, MDM 401, internal 404/404, no HTTP/3 advertisement.
+TLS h2: Health 200, MDM 401, internal 404/404, no HTTP/3 advertisement.
+Password-only exception: four listed staff login, refresh and read their profile.
+Super Admin TOTP: denied without code, accepted fresh code, denied reused code. Staff outside list denied.
+Profile PNG accepted through API and the patched ClamAV Unix socket.
+Production HTTPS health and database connected.
+Parser rejection returns a fixed 400 and matching request ID.
+Exactly one IAM denial in PostgreSQL matched the HTTPS response request ID.
+API request template and parser diagnostic contain no fixture input in API or proxy logs.
+Backup and restore of isolated fixture verified.

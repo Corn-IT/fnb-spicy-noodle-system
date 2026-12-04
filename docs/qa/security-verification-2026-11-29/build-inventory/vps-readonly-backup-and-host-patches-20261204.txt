@@ -1,0 +1,19 @@
+Đối chiếu chỉ đọc qua portal AZVPS và VNC, 04/12/2026 khoảng 01:03–01:06 +07.
+
+API 302ea4129080: sha256:6d7261c2f7c8c946e6094caaef6de10fa7198b9f441f38f9789c5ebe69aef45c
+Caddy 302ea4129080: sha256:80aef005f388c44a32c94426c5e85d501892441406791a99ea1dab3bccf104d5
+Caddy publishes 80/tcp and 443/tcp for IPv4 and IPv6. No UDP mapping shown.
+API, PostgreSQL and ClamAV healthy. Caddy and business worker running. Root partition: 8.1 GiB available.
+SSH effective state: PermitRootLogin yes, PasswordAuthentication yes, KbdInteractiveAuthentication no.
+
+Guest POS archive: one file, mode 0600, 352354981 bytes. SHA-256 7339c5089bc3a6a378129e2ffae10a3ef1563207c7c43c3cd437e072027cb1a3.
+Provider panel: six visible recovery points, from 28/11/2026 14:40 through 03/12/2026 14:03 as displayed. Provider schedules the backups. Restore target, storage location and retention of this specific service were not established.
+Panel restore, package install, config modification and reboot were not invoked.
+
+Installed Ubuntu 24.04 LTS host packages and candidates from its existing APT cache:
+- openssh-server: 1:9.6p1-3ubuntu13 -> 1:9.6p1-3ubuntu13.20 (USN-8928-1)
+- openssl/libssl3t64: 3.0.13-0ubuntu3 -> 3.0.13-0ubuntu3.16 (USN-8847-1)
+- linux-image-generic: 6.8.0-31.31 -> 6.8.0-151.151 (USN-9173-1); active kernel 6.8.0-31-generic.
+The scoped apt-get -s plan on existing indexes reported 10 upgrades, 7 additions and 0 removals. Recompute after a current index refresh in the maintenance window.
+apt-daily-upgrade.timer active and last trigger 2026-12-03 06:52:57 +07. The journal shows the units finishing, but does not demonstrate package upgrades.
+apt-config dump: Update-Package-Lists=0 and Unattended-Upgrade=0. /etc/apt/apt.conf.d/20auto-upgrades lines 1–2 disable both and override the index refresh value from 10periodic.
