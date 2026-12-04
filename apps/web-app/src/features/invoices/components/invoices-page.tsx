@@ -130,7 +130,7 @@ export function InvoicesPage() {
           <button
             type="button"
             onClick={() => setSelectedOrderId(row.original.orderId)}
-            className="pr-2 font-mono font-semibold text-accent-text hover:underline whitespace-nowrap"
+            className="inline-flex min-h-9 2xl:min-h-0 items-center pr-2 font-mono font-semibold text-accent-text hover:underline whitespace-nowrap"
           >
             {row.original.orderCode}
           </button>
@@ -350,7 +350,7 @@ export function InvoicesPage() {
                   type="button"
                   size="sm"
                   data-testid={`review-payment-btn-${item.orderId}`}
-                  className="h-7 bg-amber-600 px-2 text-xs text-white hover:bg-amber-700 font-medium active:scale-95 shrink-0"
+                  className="h-9 2xl:h-7 bg-amber-600 px-2 text-xs text-white hover:bg-amber-700 font-medium active:scale-95 shrink-0"
                   onClick={() => setReviewTarget(item)}
                   title="Duyệt hoặc từ chối yêu cầu sửa PTTT"
                 >

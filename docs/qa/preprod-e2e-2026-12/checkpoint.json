@@ -1,6 +1,7 @@
 {
   "branch": "qa/full-e2e-preprod",
   "startedAt": "2026-12-04T18:35:00+07:00",
+  "finishedAt": "2026-12-04T21:25:00+07:00",
   "currentWave": 10,
   "currentModule": "Gate",
   "modules": {
@@ -28,8 +29,8 @@
     "M18": "PASS",
     "M19": "FAIL->FIXED",
     "Matrix": "FAIL->FIXED",
-    "Gate": "IN_PROGRESS"
+    "Gate": "FAIL->FIXED"
   },
-  "defectsFixed": 41,
+  "defectsFixed": 43,
   "defectsEscalated": 0
 }
