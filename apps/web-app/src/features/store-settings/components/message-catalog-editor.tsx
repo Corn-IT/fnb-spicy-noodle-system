@@ -684,7 +684,7 @@ export function MessageCatalogEditor({
                         disabled={disabled}
                         data-testid={`msg-var-${item.key}-${variableName}`}
                         onClick={() => handleInsertVariable(item, variableName)}
-                        className="inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-text hover:bg-muted disabled:opacity-50"
+                        className="inline-flex min-h-9 xl:min-h-0 items-center rounded border border-border bg-background px-2 py-1 xl:px-1.5 xl:py-0.5 font-mono text-[11px] font-semibold text-accent-text hover:bg-muted disabled:opacity-50"
                       >
                         {`{${variableName}}`}
                       </button>
