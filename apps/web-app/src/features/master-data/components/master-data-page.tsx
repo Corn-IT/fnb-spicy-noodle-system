@@ -466,7 +466,7 @@ export function MasterDataPage() {
                 e.stopPropagation();
                 void handleToggleStatus(item);
               }}
-              className="inline-flex min-h-9 items-center rounded-md focus:outline-none focus:ring-2 focus:ring-ring active:scale-95 transition-transform disabled:opacity-60 lg:min-h-0"
+              className="inline-flex min-h-9 items-center rounded-md focus:outline-none focus:ring-2 focus:ring-ring active:scale-95 transition-transform disabled:opacity-60 2xl:min-h-0"
             >
               <Badge
                 variant={item.isActive ? 'success' : 'secondary'}

@@ -152,7 +152,7 @@ export function Toaster() {
           <button
             type="button"
             onClick={() => dismissToast(item.id)}
-            className="pointer-events-auto inline-flex h-10 w-10 xl:h-7 xl:w-7 shrink-0 items-center justify-center rounded-lg text-current opacity-70 transition-opacity hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
+            className="pointer-events-auto inline-flex h-10 w-10 2xl:h-7 2xl:w-7 shrink-0 items-center justify-center rounded-lg text-current opacity-70 transition-opacity hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
             aria-label="Đóng thông báo"
           >
             <X className="h-4 w-4 shrink-0" />

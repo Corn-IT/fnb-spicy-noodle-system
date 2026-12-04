@@ -558,7 +558,7 @@ export function AppShell() {
         >
           <Outlet />
           {showFloatingPet && !isPosLiveBoardRoute && !isPosTouchRoute ? (
-            <div className="h-20 shrink-0" aria-hidden="true" />
+            <div className="h-28 shrink-0" aria-hidden="true" />
           ) : null}
         </main>
       </div>

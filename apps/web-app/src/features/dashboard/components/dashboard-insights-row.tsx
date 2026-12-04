@@ -90,7 +90,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                   behavior: 'smooth',
                 })
               }
-              className="inline-flex min-h-9 items-center px-2 text-xs font-semibold text-accent-text hover:underline xl:min-h-0 xl:px-0"
+              className="inline-flex min-h-9 items-center px-2 text-xs font-semibold text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
             >
               Xem tất cả món ↓
             </button>
@@ -104,7 +104,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 type="button"
                 onClick={() => setStationTab(tab.key)}
                 className={cn(
-                  'min-h-9 rounded-md border px-3 py-1.5 text-[11px] font-medium transition-colors xl:min-h-0 xl:px-2 xl:py-1',
+                  'min-h-9 rounded-md border px-3 py-1.5 text-[11px] font-medium transition-colors 2xl:min-h-0 2xl:px-2 2xl:py-1',
                   stationTab === tab.key
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-muted/30 text-muted-foreground hover:text-foreground',
@@ -323,7 +323,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 <button
                   type="button"
                   onClick={() => navigate('/schedules')}
-                  className="text-[11px] font-medium text-accent-text hover:underline"
+                  className="inline-flex min-h-9 items-center px-1.5 text-[11px] font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
                 >
                   Lịch →
                 </button>
@@ -370,7 +370,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 <button
                   type="button"
                   onClick={() => navigate('/payroll')}
-                  className="text-[11px] font-medium text-accent-text hover:underline"
+                  className="inline-flex min-h-9 items-center px-1.5 text-[11px] font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
                 >
                   Bảng lương →
                 </button>
@@ -400,7 +400,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
               <button
                 type="button"
                 onClick={() => navigate('/inventory')}
-                className="text-xs font-medium text-accent-text hover:underline"
+                className="inline-flex min-h-9 items-center px-1.5 text-xs font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
               >
                 Kho hàng →
               </button>
@@ -451,7 +451,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
               <button
                 type="button"
                 onClick={() => navigate('/invoices')}
-                className="text-xs font-medium text-accent-text hover:underline"
+                className="inline-flex min-h-9 items-center px-1.5 text-xs font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
               >
                 Hoá đơn →
               </button>

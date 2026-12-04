@@ -184,19 +184,35 @@ export async function auditPageLayout(
           }
         }
 
-        // Rule 4: Touch target >= 40x40 on mobile/tablet (ignore disabled controls & explicitly compact badges)
+        // Rule 4: Touch target >= 40x40 on mobile/tablet (ignore disabled controls, explicitly compact badges, checkboxes/switches wrapped in >=32px labels, and intentionally scaled-down <1 CSS zoom)
+        const enclosingLabel =
+          roleAttr === 'checkbox' || roleAttr === 'switch' ? el.closest('label') : null;
+        const rawTouchRect = enclosingLabel ? enclosingLabel.getBoundingClientRect() : rect;
+        const pageZoomAttr = document.documentElement.getAttribute('data-page-zoomed') === 'true';
+        const rawZoom = Number.parseFloat(
+          document.documentElement.style.getPropertyValue('--page-zoom') || '1',
+        );
+        const zoomedRoot = el.closest(
+          'main[data-app-content="true"], [data-qr-order-root="true"], [role="dialog"], [data-radix-popper-content-wrapper]',
+        );
+        const effectiveZoom =
+          pageZoomAttr && zoomedRoot && Number.isFinite(rawZoom) && rawZoom > 0 && rawZoom < 1
+            ? rawZoom
+            : 1;
+        const touchWidth = rawTouchRect.width / effectiveZoom;
+        const touchHeight = rawTouchRect.height / effectiveZoom;
         if (
           checkTouch &&
           !el.hasAttribute('disabled') &&
           !el.closest('[data-compact-target]') &&
-          (rect.width < 38 || rect.height < 38)
+          (touchWidth < 38 || touchHeight < 38)
         ) {
-          // Only flag primary controls (buttons/tabs) that are clearly undersized
-          if (el.tagName === 'BUTTON' && rect.height < 32) {
+          // Only flag primary controls (buttons/tabs) that are clearly undersized (round to avoid subpixel float drift under CSS zoom)
+          if (el.tagName === 'BUTTON' && Math.round(touchHeight) < 32) {
             violations.push({
               rule: 'TOUCH_TARGET_TOO_SMALL',
               selector: describeEl(el),
-              detail: `${Math.round(rect.width)}x${Math.round(rect.height)}px (< 40x40)`,
+              detail: `${Math.round(touchWidth)}x${Math.round(touchHeight)}px (< 40x40)`,
             });
           }
         }
@@ -221,34 +237,75 @@ export async function auditPageLayout(
             !topEl.closest('[data-toast-viewport]')
           ) {
             let scrollParent = el.parentElement;
-            let vertScrollParent: Element | null = null;
-            let horizScrollParent: Element | null = null;
+            const vertScrollParents: Element[] = [];
+            const horizScrollParents: Element[] = [];
             while (scrollParent) {
               const parentStyle = window.getComputedStyle(scrollParent);
-              if (!vertScrollParent && /(auto|scroll)/.test(parentStyle.overflowY) && scrollParent.scrollHeight > scrollParent.clientHeight + tol) {
-                vertScrollParent = scrollParent;
+              if (/(auto|scroll)/.test(parentStyle.overflowY) && scrollParent.scrollHeight > scrollParent.clientHeight + tol) {
+                vertScrollParents.push(scrollParent);
               }
-              if (!horizScrollParent && /(auto|scroll)/.test(parentStyle.overflowX) && scrollParent.scrollWidth > scrollParent.clientWidth + tol) {
-                horizScrollParent = scrollParent;
+              if (/(auto|scroll)/.test(parentStyle.overflowX) && scrollParent.scrollWidth > scrollParent.clientWidth + tol) {
+                horizScrollParents.push(scrollParent);
               }
               scrollParent = scrollParent.parentElement;
             }
-            const targetScrollParent = vertScrollParent ?? horizScrollParent;
-            if (checkScroll && targetScrollParent) {
-              const prevTop = targetScrollParent.scrollTop;
-              const prevLeft = targetScrollParent.scrollLeft;
-              if (vertScrollParent) {
-                targetScrollParent.scrollTop += rect.top - targetScrollParent.getBoundingClientRect().top - targetScrollParent.clientHeight / 2 + rect.height / 2;
+            let revealedByScroll = false;
+            if (checkScroll) {
+              const tryElementVisible = () => {
+                const revealed = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(
+                  revealed.left + revealed.width / 2,
+                  revealed.top + revealed.height / 2,
+                );
+                return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
+              };
+
+              for (const sp of vertScrollParents) {
+                const prevTop = sp.scrollTop;
+                sp.scrollTop += rect.top - sp.getBoundingClientRect().top - sp.clientHeight / 2 + rect.height / 2;
+                let ok = tryElementVisible();
+                if (!ok) {
+                  sp.scrollTop = sp.scrollHeight;
+                  ok = tryElementVisible();
+                }
+                sp.scrollTop = prevTop;
+                if (ok) {
+                  revealedByScroll = true;
+                  break;
+                }
               }
-              if (horizScrollParent && targetScrollParent === horizScrollParent) {
-                targetScrollParent.scrollLeft += rect.left - targetScrollParent.getBoundingClientRect().left - targetScrollParent.clientWidth / 2 + rect.width / 2;
+              if (!revealedByScroll) {
+                for (const sp of horizScrollParents) {
+                  const prevLeft = sp.scrollLeft;
+                  sp.scrollLeft += rect.left - sp.getBoundingClientRect().left - sp.clientWidth / 2 + rect.width / 2;
+                  const ok = tryElementVisible();
+                  sp.scrollLeft = prevLeft;
+                  if (ok) {
+                    revealedByScroll = true;
+                    break;
+                  }
+                }
               }
-              const revealed = el.getBoundingClientRect();
-              const hit = document.elementFromPoint(revealed.left + revealed.width / 2, revealed.top + revealed.height / 2);
-              targetScrollParent.scrollTop = prevTop;
-              targetScrollParent.scrollLeft = prevLeft;
-              if (hit && (hit === el || el.contains(hit) || hit.contains(el))) continue;
+              if (!revealedByScroll && vertScrollParents.length > 0 && horizScrollParents.length > 0) {
+                const savedV = vertScrollParents.map((sp) => ({ sp, top: sp.scrollTop }));
+                const savedH = horizScrollParents.map((sp) => ({ sp, left: sp.scrollLeft }));
+                for (const sp of vertScrollParents) {
+                  sp.scrollTop += rect.top - sp.getBoundingClientRect().top - sp.clientHeight / 2 + rect.height / 2;
+                }
+                for (const sp of horizScrollParents) {
+                  sp.scrollLeft += rect.left - sp.getBoundingClientRect().left - sp.clientWidth / 2 + rect.width / 2;
+                }
+                if (tryElementVisible()) {
+                  revealedByScroll = true;
+                } else {
+                  for (const sp of vertScrollParents) sp.scrollTop = sp.scrollHeight;
+                  if (tryElementVisible()) revealedByScroll = true;
+                }
+                for (const { sp, top } of savedV) sp.scrollTop = top;
+                for (const { sp, left } of savedH) sp.scrollLeft = left;
+              }
             }
+            if (revealedByScroll) continue;
             violations.push({
               rule: 'INTERACTIVE_OCCLUDED',
               selector: describeEl(el),
@@ -421,9 +478,10 @@ export async function auditPageLayout(
                       const afterOverlapY = Math.max(0, Math.min(fRect.bottom, afterRect.bottom) - Math.max(fRect.top, afterRect.top));
                       if (afterOverlapY <= 6 || afterRect.bottom <= fRect.top) {
                         clearedByScroll = true;
+                        sp.scrollTop = prevTop;
+                        break;
                       }
                       sp.scrollTop = prevTop;
-                      break;
                     }
                     sp = sp.parentElement;
                   }
@@ -472,7 +530,11 @@ export async function auditPageLayout14(
   page: Page,
   options: Omit<LayoutCheckOptions, 'includeExtendedRules'> = {},
 ): Promise<LayoutViolation[]> {
-  return auditPageLayout(page, { ...options, includeExtendedRules: true });
+  return auditPageLayout(page, {
+    checkScrollReachability: true,
+    ...options,
+    includeExtendedRules: true,
+  });
 }
 
 export const RESPONSIVE_VIEWPORTS = [

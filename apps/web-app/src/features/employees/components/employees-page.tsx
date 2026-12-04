@@ -323,7 +323,7 @@ export function EmployeesPage() {
                 e.stopPropagation();
                 setStatusTarget({ employee: row.original, isActive: isDeleted });
               }}
-              className="inline-flex min-h-9 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-0"
+              className="inline-flex min-h-9 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring 2xl:min-h-0"
             >
               {badge}
             </button>

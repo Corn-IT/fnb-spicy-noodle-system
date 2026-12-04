@@ -478,7 +478,7 @@ export function DiscountsPage() {
                   disabled={!rowState.canToggleStatus || toggleStatusMutation.isPending}
                   onClick={() => void handleToggleActive(item)}
                   className={cn(
-                    'inline-flex min-h-9 xl:min-h-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'inline-flex min-h-9 2xl:min-h-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     rowState.canToggleStatus && !toggleStatusMutation.isPending
                       ? 'cursor-pointer hover:brightness-95 active:scale-[0.98]'
                       : 'pointer-events-none opacity-80',

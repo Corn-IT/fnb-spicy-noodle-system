@@ -115,7 +115,7 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Tạm tính bàn mở:{' '}
-                <strong className="text-foreground">
+                <strong className="whitespace-nowrap text-foreground">
                   {openOrders ? formatVnd(openOrders.totalOpenAmount) : '—'}
                 </strong>
               </p>
@@ -141,7 +141,10 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
             <div>
               <p className="text-xs font-medium text-muted-foreground">Tiền mặt két (H.I.6)</p>
               <p className="text-[11px] text-muted-foreground">
-                Đầu ca {cashDrawer ? formatVnd(cashDrawer.openingBudget) : '—'}
+                Đầu ca{' '}
+                <span className="whitespace-nowrap">
+                  {cashDrawer ? formatVnd(cashDrawer.openingBudget) : '—'}
+                </span>
               </p>
             </div>
           </div>
@@ -168,7 +171,7 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
               <button
                 type="button"
                 onClick={() => navigate('/cashflow')}
-                className="mt-1.5 text-left text-[11px] font-medium text-accent-text underline-offset-2 hover:underline"
+                className="mt-1 inline-flex min-h-9 items-center px-1.5 text-left text-[11px] font-medium text-accent-text underline-offset-2 hover:underline 2xl:mt-1.5 2xl:min-h-0 2xl:px-0"
               >
                 Vào Kết ca để nhập số thực đếm →
               </button>
@@ -246,7 +249,7 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
               <button
                 type="button"
                 onClick={() => navigate('/payment-qr')}
-                className="mt-1.5 text-left text-[11px] font-medium text-accent-text underline-offset-2 hover:underline"
+                className="mt-1 inline-flex min-h-9 items-center px-1.5 text-left text-[11px] font-medium text-accent-text underline-offset-2 hover:underline 2xl:mt-1.5 2xl:min-h-0 2xl:px-0"
               >
                 Xem trạng thái TK VietQR →
               </button>

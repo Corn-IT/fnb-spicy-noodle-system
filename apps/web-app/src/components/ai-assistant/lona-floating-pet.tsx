@@ -482,7 +482,7 @@ export function LonaFloatingPet() {
                 event.stopPropagation();
                 openDrawerWithPrompt(currentSuggestion.prompt);
               }}
-              className="flex w-full items-start gap-2 rounded-2xl py-2.5 pl-3 pr-10 xl:pr-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+              className="flex w-full items-start gap-2 rounded-2xl py-2.5 pl-3 pr-10 2xl:pr-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
             >
               <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span className="min-w-0 flex-1">
@@ -505,7 +505,7 @@ export function LonaFloatingPet() {
                 setBubbleCycleVisible(false);
                 setIsHovered(false);
               }}
-              className="absolute right-1 top-1 xl:right-1.5 xl:top-1.5 flex h-9 w-9 xl:h-6 xl:w-6 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+              className="absolute right-1 top-1 2xl:right-1.5 2xl:top-1.5 flex h-9 w-9 2xl:h-6 2xl:w-6 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
             >
               <X className="h-3 w-3" />
             </button>

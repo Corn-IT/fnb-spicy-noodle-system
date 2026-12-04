@@ -274,7 +274,7 @@ export function LoginPage() {
                     clearAuthNotice();
                   }}
                   className={cn(
-                    '-mr-1.5 -mt-1.5 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg sm:mr-0 sm:mt-0 sm:min-h-7 sm:min-w-7',
+                    '-mr-1.5 -mt-1.5 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg sm:mr-0 sm:mt-0 xl:min-h-7 xl:min-w-7',
                     isSecurityKick
                       ? 'text-rose-700 hover:bg-rose-500/20 dark:text-rose-300'
                       : 'text-amber-700 hover:bg-amber-500/20 dark:text-amber-300',

@@ -343,7 +343,7 @@ function TouchBoardCard({
       data-overdue={isOverdue ? 'true' : undefined}
       onClick={onSelect}
       className={cn(
-        'relative flex min-h-36 flex-col justify-between gap-2 overflow-hidden rounded-2xl border-2 p-4 text-left shadow-xs transition-transform active:scale-[0.97]',
+        'relative flex w-full min-h-36 flex-col items-stretch justify-between gap-2 overflow-hidden rounded-2xl border-2 p-4 text-left shadow-xs transition-transform active:scale-[0.97]',
         tone === 'available' &&
           'border-emerald-600/60 bg-emerald-50 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/45 dark:text-emerald-100',
         tone === 'pending' &&
@@ -354,8 +354,8 @@ function TouchBoardCard({
           'animate-pulse border-red-200 bg-red-700 text-white ring-4 ring-red-500/70',
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0">
+      <div className="flex w-full items-start justify-between gap-2">
+        <span className="min-w-0 flex-1">
           {eyebrow ? (
             <span className="flex items-center gap-1 text-xs font-extrabold uppercase tracking-wide opacity-80">
               {eyebrow}
@@ -375,7 +375,7 @@ function TouchBoardCard({
       {tone === 'available' ? (
         <span className="text-base font-semibold opacity-75">Bàn trống</span>
       ) : (
-        <div className="flex items-end justify-between gap-2">
+        <div className="flex w-full items-end justify-between gap-2">
           <span className="text-xl font-extrabold tabular-nums leading-none">{amount}</span>
           {elapsed ? (
             <span className="flex shrink-0 items-center gap-1 text-base font-bold tabular-nums opacity-90">

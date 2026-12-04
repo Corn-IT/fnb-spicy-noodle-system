@@ -120,7 +120,7 @@ export function DashboardChartsRow({ data }: DashboardChartsRowProps) {
                 type="button"
                 onClick={() => setViewMode('payment')}
                 className={cn(
-                  'rounded-md px-2.5 py-1 font-medium transition-colors',
+                  'min-h-9 2xl:min-h-0 rounded-md px-2.5 py-1 font-medium transition-colors',
                   viewMode === 'payment'
                     ? 'bg-background text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -132,7 +132,7 @@ export function DashboardChartsRow({ data }: DashboardChartsRowProps) {
                 type="button"
                 onClick={() => setViewMode('channel')}
                 className={cn(
-                  'rounded-md px-2.5 py-1 font-medium transition-colors',
+                  'min-h-9 2xl:min-h-0 rounded-md px-2.5 py-1 font-medium transition-colors',
                   viewMode === 'channel'
                     ? 'bg-background text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -387,7 +387,7 @@ export function DashboardChartsRow({ data }: DashboardChartsRowProps) {
               <button
                 type="button"
                 onClick={() => navigate('/payment-qr')}
-                className="text-[11px] font-medium text-accent-text hover:underline"
+                className="inline-flex min-h-9 items-center px-1.5 text-[11px] font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
               >
                 Quản lý →
               </button>
