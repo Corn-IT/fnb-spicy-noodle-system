@@ -181,6 +181,37 @@ function lightenForDark(hsl: HslColor): HslColor {
   };
 }
 
+/**
+ * Ensures dark-mode foreground accent tokens (`--accent-text`, `--price`) meet WCAG AA
+ * contrast (>= 6.0:1 on dark card surfaces so nested badges/muted surfaces stay >= 4.5:1)
+ * while preserving explicit user dark overrides.
+ */
+function ensureDarkTextContrast(hsl: HslColor, minCardRatio = 6.0): HslColor {
+  const candidate: HslColor = { ...hsl };
+  while (
+    candidate.l < 88 &&
+    computeHslContrastRatio(formatHslVar(candidate), CARD_SURFACE_HSL.dark) < minCardRatio
+  ) {
+    candidate.l = Number(Math.min(88, candidate.l + 2).toFixed(1));
+  }
+  return candidate;
+}
+
+/**
+ * Ensures light-mode foreground accent tokens (`--accent-text`, `--price`) meet WCAG AA
+ * even on tinted table rows/muted badges (>= 5.4:1 on white card) when derived automatically.
+ */
+function ensureLightTextContrast(hsl: HslColor, minCardRatio = 6.0): HslColor {
+  const candidate: HslColor = { ...hsl };
+  while (
+    candidate.l > 22 &&
+    computeHslContrastRatio(formatHslVar(candidate), CARD_SURFACE_HSL.light) < minCardRatio
+  ) {
+    candidate.l = Number(Math.max(22, candidate.l - 2).toFixed(1));
+  }
+  return candidate;
+}
+
 function resolveTokenPairHsl(
   fallbackVars: { light: string; dark: string },
   override?: ColorOverride | null,
@@ -196,7 +227,7 @@ function resolveTokenPairHsl(
   if (override.dark) {
     darkVar = formatHslVar(hexToHsl(override.dark));
   } else if (lightHsl) {
-    darkVar = formatHslVar(lightenForDark(lightHsl));
+    darkVar = formatHslVar(ensureDarkTextContrast(lightenForDark(lightHsl)));
   }
 
   return {
@@ -240,7 +271,10 @@ export function buildStoreThemeVariables(
   const lightPrimary = formatHslVar(lightHsl);
   const darkPrimary = formatHslVar(lightenForDark(lightHsl));
 
-  const fallbackPair = { light: lightPrimary, dark: darkPrimary };
+  const fallbackPair = {
+    light: formatHslVar(ensureLightTextContrast(lightHsl)),
+    dark: formatHslVar(ensureDarkTextContrast(lightenForDark(lightHsl))),
+  };
   const primaryFgFallbackPair = {
     light: pickAccessibleForeground(lightPrimary),
     dark: pickAccessibleForeground(darkPrimary),

@@ -435,7 +435,7 @@ export function DiscountFormDrawer({
                     data-testid={`discount-scope-${item.key}`}
                     onClick={() => setScope(item.key)}
                     className={cn(
-                      'rounded-lg border px-2 py-2 text-xs font-semibold transition-colors disabled:opacity-60',
+                      'min-h-10 2xl:min-h-0 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors disabled:opacity-60',
                       scope === item.key
                         ? 'border-primary bg-primary/10 text-accent-text'
                         : 'border-border bg-background text-muted-foreground hover:bg-muted',
@@ -622,7 +622,7 @@ export function DiscountFormDrawer({
                     disabled={isSubmitting}
                     onClick={() => toggleWeekday(wd.value)}
                     className={cn(
-                      'rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors',
+                      'min-h-10 min-w-10 2xl:min-h-0 2xl:min-w-0 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors',
                       selected
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-border bg-background text-muted-foreground hover:bg-muted',

@@ -161,7 +161,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
       <DropdownMenuContent
         align="end"
         data-testid="mobile-alerts-popover"
-        className="w-[330px] max-w-[calc(100vw-1rem)] p-3 space-y-3"
+        className="w-[330px] max-w-[calc(100vw-1rem)] max-h-[82dvh] overflow-y-auto overscroll-contain p-3 space-y-3"
       >
         <DropdownMenuLabel className="flex items-center justify-between p-0">
           <span className="flex items-center gap-1.5 text-sm font-bold text-foreground">
@@ -227,7 +227,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
               variant={voiceEnabled ? 'default' : 'outline'}
               data-testid="mobile-alerts-voice-toggle"
               onClick={toggleVoice}
-              className="h-7 shrink-0 px-2.5 text-xs font-semibold"
+              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold"
             >
               {voiceEnabled ? 'Đang bật' : 'Đã tắt'}
             </Button>
@@ -248,7 +248,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
                 onClick={() => {
                   void activateAudioNow({ playTestChime: true, storeName: settings.storeName });
                 }}
-                className="h-7 shrink-0 px-2.5 text-[11px] font-semibold"
+                className="h-10 2xl:h-7 shrink-0 px-2.5 text-[11px] font-semibold"
               >
                 {needsAudioTap ? 'Kích hoạt ngay' : 'Thử tiếng'}
               </Button>
@@ -284,7 +284,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
               onClick={() => {
                 void toggleKeepAlive();
               }}
-              className="h-7 shrink-0 px-2.5 text-xs font-semibold"
+              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold"
             >
               {keepAliveEnabled ? 'Bật' : 'Tắt'}
             </Button>
@@ -333,7 +333,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
               onClick={() => {
                 void togglePush();
               }}
-              className="h-7 shrink-0 px-2.5 text-xs font-semibold"
+              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold"
             >
               {pushBusy ? 'Đang xử lý...' : pushSubscribed ? 'Đang bật' : 'Bật Push'}
             </Button>
@@ -357,7 +357,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
                 onClick={() => {
                   void sendTestPush(5);
                 }}
-                className="h-7 w-full gap-1.5 text-[11px] font-semibold"
+                className="h-10 2xl:h-7 w-full gap-1.5 text-[11px] font-semibold"
               >
                 <Send className="h-3 w-3" />
                 <span>

@@ -343,7 +343,7 @@ function TouchBoardCard({
       data-overdue={isOverdue ? 'true' : undefined}
       onClick={onSelect}
       className={cn(
-        'relative flex w-full min-h-36 flex-col items-stretch justify-between gap-2 overflow-hidden rounded-2xl border-2 p-4 text-left shadow-xs transition-transform active:scale-[0.97]',
+        'relative flex w-full min-h-36 flex-col items-stretch justify-between gap-2 overflow-hidden rounded-2xl border-2 p-3 min-[900px]:p-4 text-left shadow-xs transition-transform active:scale-[0.97]',
         tone === 'available' &&
           'border-emerald-600/60 bg-emerald-50 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/45 dark:text-emerald-100',
         tone === 'pending' &&
@@ -361,9 +361,9 @@ function TouchBoardCard({
               {eyebrow}
             </span>
           ) : null}
-          <span className="block truncate text-2xl font-extrabold leading-tight">{title}</span>
+          <span className="block truncate text-lg min-[900px]:text-2xl font-extrabold leading-tight">{title}</span>
         </span>
-        {badge ? <BellRing className="h-6 w-6 shrink-0 animate-bounce" /> : null}
+        {badge ? <BellRing className="h-5 w-5 min-[900px]:h-6 min-[900px]:w-6 shrink-0 animate-bounce" /> : null}
       </div>
 
       {badge ? (

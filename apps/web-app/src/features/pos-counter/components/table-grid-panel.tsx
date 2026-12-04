@@ -232,7 +232,7 @@ export function TableGridPanel({
                   key={table.id}
                   type="button"
                   onClick={() => onSelectTable(table)}
-                  className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
+                  className="inline-flex min-h-10 2xl:min-h-0 items-center gap-1 rounded-md bg-red-600 px-3 2xl:px-2 py-1.5 2xl:py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
                 >
                   <span>{table.name}</span>
                   <span className="opacity-90">({alert.elapsedMinutes}p)</span>
@@ -243,7 +243,7 @@ export function TableGridPanel({
                   key={`tw-${order.orderId}`}
                   type="button"
                   onClick={() => onSelectTakeawayOrder(order)}
-                  className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
+                  className="inline-flex min-h-10 2xl:min-h-0 items-center gap-1 rounded-md bg-red-600 px-3 2xl:px-2 py-1.5 2xl:py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
                 >
                   <span>{label}</span>
                   <span className="opacity-90">({alert.elapsedMinutes}p)</span>

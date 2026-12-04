@@ -80,7 +80,7 @@ export function ProductBasicInfoSection({
             <button
               type="button"
               onClick={onOpenStationManager}
-              className="text-xs font-bold text-accent-text hover:underline"
+              className="inline-flex min-h-9 2xl:min-h-0 items-center text-xs font-bold text-accent-text hover:underline"
             >
               Quản lý khu vực bếp
             </button>
@@ -118,7 +118,7 @@ export function ProductBasicInfoSection({
             <button
               type="button"
               onClick={onOpenCategoryManager}
-              className="text-xs font-bold text-accent-text hover:underline"
+              className="inline-flex min-h-9 2xl:min-h-0 items-center text-xs font-bold text-accent-text hover:underline"
             >
               Quản lý danh mục con
             </button>

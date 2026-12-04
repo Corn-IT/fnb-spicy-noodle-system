@@ -77,7 +77,8 @@ export function DashboardAlertsStrip({ alerts }: DashboardAlertsStripProps) {
                   </Badge>
                 </div>
                 <p className="text-[11px] leading-snug text-muted-foreground break-words">
-                  {item.orderCode} · Tạm tính {formatVnd(item.totalAmount)}
+                  {item.orderCode} · Tạm tính{' '}
+                  <span className="whitespace-nowrap">{formatVnd(item.totalAmount)}</span>
                   {isOverdue ? ' · Quá 3 phút chờ duyệt' : ''}
                 </p>
               </div>

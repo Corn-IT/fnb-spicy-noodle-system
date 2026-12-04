@@ -46,10 +46,10 @@ import {
 } from './touch-routes';
 
 const FEATURED_CARD_STYLES: Record<NonNullable<TouchRouteMeta['featuredTone']>, string> = {
-  blue: 'border-blue-500/30 bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm hover:from-blue-500 hover:to-blue-700',
-  sky: 'border-sky-500/30 bg-gradient-to-br from-sky-600 to-cyan-700 text-white shadow-sm hover:from-sky-500 hover:to-cyan-700',
-  amber: 'border-amber-500/30 bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm hover:from-amber-400 hover:to-orange-600',
-  emerald: 'border-emerald-500/30 bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-sm hover:from-emerald-500 hover:to-teal-700',
+  blue: 'border-blue-500/30 bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-sm hover:from-blue-700 hover:to-blue-800',
+  sky: 'border-sky-600/30 bg-gradient-to-br from-sky-700 to-cyan-800 text-white shadow-sm hover:from-sky-800 hover:to-cyan-900',
+  amber: 'border-amber-600/30 bg-gradient-to-br from-amber-700 to-orange-700 text-white shadow-sm hover:from-amber-800 hover:to-orange-800',
+  emerald: 'border-emerald-600/30 bg-gradient-to-br from-emerald-700 to-teal-800 text-white shadow-sm hover:from-emerald-800 hover:to-teal-900',
 };
 
 const DRIVER_BADGE_LABELS: Record<string, string> = {

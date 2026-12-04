@@ -282,7 +282,7 @@ export function QrSecurityConfigDialog({
                   onClick={() => setWifiProtectionEnabled((prev) => !prev)}
                   className={cn(
                     'shrink-0 min-w-[92px] font-bold',
-                    wifiProtectionEnabled && 'bg-emerald-600 hover:bg-emerald-700 text-white',
+                    wifiProtectionEnabled && 'bg-emerald-700 hover:bg-emerald-800 text-white',
                   )}
                 >
                   {wifiProtectionEnabled ? 'Đang BẬT' : 'Đang TẮT'}
@@ -368,7 +368,7 @@ export function QrSecurityConfigDialog({
                       size="sm"
                       data-testid="add-current-ip-btn"
                       onClick={handleAddDetectedIp}
-                      className="h-7 px-2 text-xs font-semibold text-accent-text"
+                      className="h-9 2xl:h-7 px-2 text-xs font-semibold text-accent-text"
                     >
                       <Globe className="h-3.5 w-3.5 mr-1" />
                       + Lấy IP mạng hiện tại
@@ -416,7 +416,7 @@ export function QrSecurityConfigDialog({
                   onClick={() => setGeoProtectionEnabled((prev) => !prev)}
                   className={cn(
                     'shrink-0 min-w-[92px] font-bold',
-                    geoProtectionEnabled && 'bg-sky-600 hover:bg-sky-700 text-white',
+                    geoProtectionEnabled && 'bg-sky-700 hover:bg-sky-800 text-white',
                   )}
                 >
                   {geoProtectionEnabled ? 'Đang BẬT' : 'Đang TẮT'}
@@ -494,9 +494,9 @@ export function QrSecurityConfigDialog({
                           type="button"
                           onClick={() => setGeoRadiusMeters(preset)}
                           className={cn(
-                            'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                            'min-h-9 2xl:min-h-0 rounded-md border px-2.5 2xl:px-2 py-1 2xl:py-0.5 text-[11px] font-semibold transition-colors',
                             geoRadiusMeters === preset
-                              ? 'border-sky-600 bg-sky-600 text-white'
+                              ? 'border-sky-700 bg-sky-700 text-white'
                               : 'border-border bg-background hover:bg-muted',
                           )}
                         >

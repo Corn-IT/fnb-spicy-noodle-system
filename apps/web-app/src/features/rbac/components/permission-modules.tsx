@@ -140,7 +140,7 @@ export function PermissionMatrixChecklist({
             <div className="flex items-center justify-between gap-2 border-b pb-1.5">
               <h3 className="text-sm font-semibold text-foreground">{mod.label}</h3>
               {!disabled && onToggleModule && editablePerms.length > 1 ? (
-                <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground select-none">
+                <label className="flex min-h-9 2xl:min-h-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground select-none">
                   <Checkbox
                     checked={allChecked ? true : allEditableChecked}
                     onCheckedChange={(checked) => onToggleModule(mod.key, Boolean(checked))}
@@ -156,7 +156,7 @@ export function PermissionMatrixChecklist({
                 return (
                   <label
                     key={perm.key}
-                    className={`flex items-center gap-1.5 text-xs select-none ${
+                    className={`flex min-h-9 2xl:min-h-0 items-center gap-1.5 text-xs select-none ${
                       isItemDisabled ? 'cursor-not-allowed text-muted-foreground' : 'cursor-pointer'
                     }`}
                     data-testid={`${testIdPrefix}-${mod.key}-${perm.key}`}

@@ -15,7 +15,9 @@ export interface LayoutViolation {
     | 'ICON_BUTTON_MISSING_A11Y_LABEL'
     | 'RAW_KEY_OR_UNLOCALIZED_LEAK'
     | 'FLOATING_WIDGET_OCCLUSION'
-    | 'CONTRAST_OR_INVISIBLE_TEXT';
+    | 'CONTRAST_OR_INVISIBLE_TEXT'
+    | 'LOW_COLOR_CONTRAST'
+    | 'CHART_SVG_LABEL_OVERLAP';
   selector: string;
   detail: string;
 }
@@ -31,6 +33,10 @@ export interface LayoutCheckOptions {
   includeExtendedRules?: boolean;
   /** Allow raw enum keys on specific pages (e.g. error gallery or settings code editor). */
   allowRawKeyLeak?: boolean;
+  /** Enable Rule 15: WCAG AA color contrast verification. */
+  checkContrast?: boolean;
+  /** Enable Rule 16: SVG / Dashboard chart axis label overlap & clipping check. */
+  checkSvgCharts?: boolean;
 }
 
 /**
@@ -60,10 +66,15 @@ export async function auditPageLayout(
     checkScrollReachability = false,
     includeExtendedRules = false,
     allowRawKeyLeak = false,
+    checkContrast = false,
+    checkSvgCharts = false,
   } = options;
 
   return page.evaluate(
-    ({ checkTouch, tol, checkScroll, extended, allowRawKeys }) => {
+    async ({ checkTouch, tol, checkScroll, extended, allowRawKeys, checkContrast, checkSvgCharts }) => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
       const violations: LayoutViolation[] = [];
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -98,8 +109,10 @@ export async function auditPageLayout(
         });
       }
 
-      // Determine if a modal dialog is open; if so, scope occlusion checks to the topmost dialog
-      const visibleDialogs = Array.from(document.querySelectorAll('[role="dialog"]')).filter(isVisible);
+      // Determine if a modal dialog or popover overlay is open; if so, scope interactive/occlusion checks to the topmost overlay
+      const visibleDialogs = Array.from(
+        document.querySelectorAll('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'),
+      ).filter(isVisible);
       const topDialog = visibleDialogs.length > 0 ? visibleDialogs[visibleDialogs.length - 1] : null;
 
       // Rule 2 & 3 & 4 & 6 on interactive / text elements
@@ -514,6 +527,165 @@ export async function auditPageLayout(
         }
       }
 
+      // Rule 15: WCAG AA Contrast Ratio across visible interactive controls & headings
+      if (checkContrast) {
+        const probeCanvas = document.createElement('canvas');
+        probeCanvas.width = 1;
+        probeCanvas.height = 1;
+        const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+        const toRgba = (cssColor: string): [number, number, number, number] | null => {
+          const m = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+%?))?\s*\)/i);
+          if (m) {
+            const aRaw = m[4];
+            const alpha = aRaw === undefined ? 1 : aRaw.endsWith('%') ? parseFloat(aRaw) / 100 : parseFloat(aRaw);
+            return [Math.round(parseFloat(m[1])), Math.round(parseFloat(m[2])), Math.round(parseFloat(m[3])), alpha];
+          }
+          if (!probeCtx || !cssColor || cssColor === 'transparent') return null;
+          probeCtx.clearRect(0, 0, 1, 1);
+          probeCtx.fillStyle = 'rgba(0,0,0,0)';
+          probeCtx.fillStyle = cssColor;
+          probeCtx.fillRect(0, 0, 1, 1);
+          const data = probeCtx.getImageData(0, 0, 1, 1).data;
+          return [data[0], data[1], data[2], data[3] / 255];
+        };
+        const blend = (
+          fg: [number, number, number, number],
+          bg: [number, number, number],
+        ): [number, number, number] => [
+          Math.round(fg[0] * fg[3] + bg[0] * (1 - fg[3])),
+          Math.round(fg[1] * fg[3] + bg[1] * (1 - fg[3])),
+          Math.round(fg[2] * fg[3] + bg[2] * (1 - fg[3])),
+        ];
+        const relLum = ([r, g, b]: [number, number, number]) => {
+          const lin = [r, g, b].map((c) => {
+            const s = c / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+        };
+        const baseRgb: [number, number, number] = document.documentElement.classList.contains('dark')
+          ? [9, 9, 11]
+          : [255, 255, 255];
+
+        const contrastSelectors = 'button:not([disabled]), [role="tab"], h1, h2, h3, [role="alert"]';
+        for (const el of Array.from(document.querySelectorAll(contrastSelectors))) {
+          if (!isVisible(el)) continue;
+          if (el.getAttribute('aria-disabled') === 'true') continue;
+          const text = (el.textContent ?? '').trim();
+          if (!text) continue;
+          const st = window.getComputedStyle(el);
+          if (parseFloat(st.opacity) < 0.75) continue;
+          const fgRgba = toRgba(st.color);
+          if (!fgRgba || fgRgba[3] < 0.5) continue;
+
+          // Collect ancestor backgrounds from root down to el (including CSS linear-gradient stops)
+          const layers: Array<[number, number, number, number]> = [];
+          let cur: Element | null = el;
+          while (cur) {
+            const curStyle = window.getComputedStyle(cur);
+            const bg = toRgba(curStyle.backgroundColor);
+            if (bg && bg[3] > 0.02) layers.unshift(bg);
+            const bgImg = curStyle.backgroundImage;
+            if (bgImg && bgImg !== 'none' && bgImg.includes('gradient(')) {
+              // Extract top-most CSS background layer (up to first top-level comma) so border-box conic borders don't mask padding-box fills
+              let depth = 0;
+              let firstLayerEnd = bgImg.length;
+              for (let k = 0; k < bgImg.length; k += 1) {
+                if (bgImg[k] === '(') depth += 1;
+                else if (bgImg[k] === ')') depth -= 1;
+                else if (bgImg[k] === ',' && depth === 0) {
+                  firstLayerEnd = k;
+                  break;
+                }
+              }
+              const firstLayer = bgImg.slice(0, firstLayerEnd);
+              const stops = firstLayer.match(/rgba?\([^)]+\)/gi);
+              if (stops && stops.length > 0) {
+                const parsedStops = stops
+                  .map((s) => toRgba(s))
+                  .filter((c): c is [number, number, number, number] => Boolean(c && c[3] > 0.05));
+                if (parsedStops.length > 0) {
+                  const fgLumApprox = relLum([fgRgba[0], fgRgba[1], fgRgba[2]]);
+                  let worstStop = parsedStops[0]!;
+                  let worstStopRatio = Infinity;
+                  for (const stop of parsedStops) {
+                    const sLum = relLum([stop[0], stop[1], stop[2]]);
+                    const r = (Math.max(fgLumApprox, sLum) + 0.05) / (Math.min(fgLumApprox, sLum) + 0.05);
+                    if (r < worstStopRatio) {
+                      worstStopRatio = r;
+                      worstStop = stop;
+                    }
+                  }
+                  layers.unshift(worstStop);
+                }
+              }
+            }
+            cur = cur.parentElement;
+          }
+          let bgRgb: [number, number, number] = [...baseRgb];
+          for (const layer of layers) {
+            bgRgb = blend(layer, bgRgb);
+          }
+          const fgRgb = blend(fgRgba, bgRgb);
+          const l1 = relLum(fgRgb);
+          const l2 = relLum(bgRgb);
+          const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          const fontSize = parseFloat(st.fontSize) || 14;
+          const fontWeight = parseInt(st.fontWeight, 10) || 400;
+          const isLarge = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 600);
+          const minRequired = isLarge ? 3.0 : 4.5;
+          if (ratio < minRequired) {
+            violations.push({
+              rule: 'LOW_COLOR_CONTRAST',
+              selector: describeEl(el),
+              detail: `WCAG contrast ${ratio.toFixed(2)}:1 < ${minRequired}:1 (fg=${st.color}, bg=rgb(${bgRgb.join(',')}))`,
+            });
+          }
+        }
+      }
+
+      // Rule 16: Dashboard / SVG Chart axis tick & legend label overlap or clipping
+      if (checkSvgCharts) {
+        for (const chartContainer of Array.from(document.querySelectorAll('.h-56, .recharts-wrapper'))) {
+          if (!isVisible(chartContainer)) continue;
+          const cRect = chartContainer.getBoundingClientRect();
+          const axisLabels = Array.from(
+            chartContainer.querySelectorAll('button > span.absolute, svg text, .recharts-cartesian-axis-tick text'),
+          ).filter((node) => isVisible(node) && (node.textContent ?? '').trim().length > 0);
+          const boxes = axisLabels.map((node) => ({
+            el: node,
+            rect: node.getBoundingClientRect(),
+            text: (node.textContent ?? '').trim(),
+          }));
+          for (let i = 0; i < boxes.length; i += 1) {
+            const a = boxes[i]!;
+            if (a.rect.left < cRect.left - 8 || a.rect.right > cRect.right + 8) {
+              violations.push({
+                rule: 'CHART_SVG_LABEL_OVERLAP',
+                selector: describeEl(a.el),
+                detail: `Chart label "${a.text}" clipped outside chart container`,
+              });
+              break;
+            }
+            for (let j = i + 1; j < boxes.length; j += 1) {
+              const b = boxes[j]!;
+              if (Math.abs(a.rect.top - b.rect.top) < 8) {
+                const overlapW = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+                if (overlapW > 2) {
+                  violations.push({
+                    rule: 'CHART_SVG_LABEL_OVERLAP',
+                    selector: describeEl(a.el),
+                    detail: `Chart labels "${a.text}" & "${b.text}" overlap by ${Math.round(overlapW)}px`,
+                  });
+                  i = boxes.length;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+
       return violations;
     },
     {
@@ -522,6 +694,8 @@ export async function auditPageLayout(
       checkScroll: checkScrollReachability,
       extended: includeExtendedRules,
       allowRawKeys: allowRawKeyLeak,
+      checkContrast,
+      checkSvgCharts,
     },
   );
 }
@@ -532,6 +706,19 @@ export async function auditPageLayout14(
 ): Promise<LayoutViolation[]> {
   return auditPageLayout(page, {
     checkScrollReachability: true,
+    ...options,
+    includeExtendedRules: true,
+  });
+}
+
+export async function auditPageLayout16(
+  page: Page,
+  options: Omit<LayoutCheckOptions, 'includeExtendedRules'> = {},
+): Promise<LayoutViolation[]> {
+  return auditPageLayout(page, {
+    checkScrollReachability: true,
+    checkContrast: true,
+    checkSvgCharts: true,
     ...options,
     includeExtendedRules: true,
   });

@@ -299,9 +299,9 @@ export function ModifierSelectorSheet({
                                       }))
                                     }
                                     className={cn(
-                                      'rounded px-1.5 py-0.5 text-[10px] font-semibold border transition-colors',
+                                      'min-h-10 2xl:min-h-0 rounded px-2.5 2xl:px-1.5 py-1.5 2xl:py-0.5 text-[11px] 2xl:text-[10px] font-semibold border transition-colors',
                                       subInfo.substituteModifier?.id === candidate.id
-                                        ? 'border-amber-600 bg-amber-600 text-white'
+                                        ? 'border-amber-700 bg-amber-700 text-white'
                                         : 'border-border bg-background text-muted-foreground hover:text-foreground',
                                     )}
                                   >

@@ -144,7 +144,7 @@ export function ProductModifierGroupsSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-xs font-semibold"
+            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
             onClick={addPresetDrinkSizeGroup}
           >
             <Layers className="h-3.5 w-3.5 text-sky-600" />
@@ -154,7 +154,7 @@ export function ProductModifierGroupsSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-xs font-semibold"
+            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
             onClick={addPresetSpiceGroup}
           >
             <Flame className="h-3.5 w-3.5 text-accent-text" />
@@ -164,7 +164,7 @@ export function ProductModifierGroupsSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-xs font-semibold"
+            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
             onClick={addPresetDefaultGarnishGroup}
           >
             <CheckSquare className="h-3.5 w-3.5 text-emerald-600" />
@@ -174,7 +174,7 @@ export function ProductModifierGroupsSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-xs font-semibold"
+            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
             onClick={addPresetMainIngredientSubstitutionGroup}
           >
             <RefreshCw className="h-3.5 w-3.5 text-blue-600" />
@@ -184,7 +184,7 @@ export function ProductModifierGroupsSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-xs font-semibold"
+            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
             onClick={addPresetExtraToppingGroup}
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-500" />

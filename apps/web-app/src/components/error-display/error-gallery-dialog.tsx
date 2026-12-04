@@ -57,7 +57,7 @@ export function ErrorGalleryDialog({
                     variant={isSelected ? 'default' : 'outline'}
                     data-testid={`error-gallery-chip-${entry.key}`}
                     onClick={() => setSelectedKey(entry.key)}
-                    className={cn('h-9 xl:h-8 px-2.5 font-mono text-xs')}
+                    className={cn('h-10 2xl:h-8 px-2.5 font-mono text-xs')}
                   >
                     {entry.key}
                   </Button>
@@ -72,7 +72,7 @@ export function ErrorGalleryDialog({
                 variant={audience === 'staff' ? 'default' : 'ghost'}
                 data-testid="error-gallery-audience-staff"
                 onClick={() => setAudience('staff')}
-                className="h-9 xl:h-7 px-3 text-xs"
+                className="h-10 2xl:h-7 px-3 text-xs"
               >
                 Nhân viên POS
               </Button>
@@ -82,7 +82,7 @@ export function ErrorGalleryDialog({
                 variant={audience === 'guest' ? 'default' : 'ghost'}
                 data-testid="error-gallery-audience-guest"
                 onClick={() => setAudience('guest')}
-                className="h-9 xl:h-7 px-3 text-xs"
+                className="h-10 2xl:h-7 px-3 text-xs"
               >
                 Khách QR (Mobile)
               </Button>

@@ -54,7 +54,12 @@ export async function setUiTheme(page: Page, theme: 'light' | 'dark'): Promise<v
     if (parsed.state) parsed.state = state;
     else parsed = state;
     localStorage.setItem('fnb-ui-preferences', JSON.stringify(parsed));
-    document.documentElement.classList.toggle('dark', targetTheme === 'dark');
+    const root = document.documentElement;
+    root.classList.toggle('dark', targetTheme === 'dark');
+    // Remove inline CSS color tokens so CSS :root / .dark palette (and WCAG contrast) applies immediately
+    for (const prop of ['--primary', '--primary-foreground', '--ring', '--accent-text', '--price']) {
+      root.style.removeProperty(prop);
+    }
   }, theme);
   await page.waitForTimeout(200);
 }
