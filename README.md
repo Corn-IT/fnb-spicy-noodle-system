@@ -178,15 +178,7 @@ Khi triển khai lên máy chủ VPS Production:
    unset FNB_MFA_ENCRYPTION_KEY
    ```
 
-   Với tài khoản hiện có hoặc được tạo sau trong POS, cấp MFA qua console quản trị bằng image bảo trì. Lệnh dùng DSN TLS trong `.env.maintenance`. Nạp khóa mã hóa MFA của API từ kho bí mật vào môi trường shell trước khi chạy. Để người dùng giữ mã thiết lập riêng cho tài khoản của mình và xác nhận bằng ứng dụng xác thực trong terminal riêng.
-
-   ```bash
-   docker compose --profile maintenance run --rm -e FNB_MFA_ENCRYPTION_KEY --entrypoint node db-maintenance \\
-     --import tsx prisma/provision-mfa.ts <username>
-   unset FNB_MFA_ENCRYPTION_KEY
-   ```
-
-   Khi cần khôi phục đăng nhập tạm thời, `FNB_TEMP_PASSWORD_ONLY_USER_IDS` trong `.env.production` nhận tối đa bốn ID tài khoản, phân cách bằng dấu phẩy. Ngoại lệ chỉ áp dụng cho tài khoản thường chưa được cấp MFA khi đăng nhập mới bằng mật khẩu hợp lệ. Khi cấp MFA, tài khoản tự ngừng đủ điều kiện. Khi kết thúc giai đoạn tạm thời, xóa biến này khỏi cấu hình và khởi động lại API.
+   Tài khoản hiện có giữ trạng thái MFA khi chạy migration. Tài khoản mới do POS tạo bắt đầu với MFA tắt. Người dùng tự bật trong **Hồ sơ → Bảo mật**. Bản này xác định MFA theo cấu hình của từng tài khoản và bỏ biến `FNB_TEMP_PASSWORD_ONLY_USER_IDS`.
 
 5. Khởi động API và Caddy. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
 
@@ -258,13 +250,23 @@ Socket.io đối chiếu Origin với cùng danh sách ở transport và namespa
 
 Lần chuyển đầu tiên sang cơ chế này làm hết hiệu lực JWT staff và mã phiên mang về đã phát. Mã QR đã in vẫn dùng được. Chuyển bản và xoay khóa trong cửa sổ bảo trì, xử lý xong các đơn mang về đang mở trước khi đổi khóa QR hoặc issuer. Dừng các replica cũ, cập nhật thống nhất giá trị mới, khởi động lại và kiểm login, refresh, WSS, menu công khai và gửi đơn mang về. Nhân viên đăng nhập lại sau khi thay khóa staff hoặc issuer. Khóa cũ hết hiệu lực ngay khi replica mới phục vụ. Nếu cần thu hồi riêng tài khoản, dùng chức năng thu hồi phiên.
 
-### Cấp và khôi phục MFA cho nhân viên
+### Bật và khôi phục xác thực hai bước
 
-Production yêu cầu ứng dụng xác thực cho mọi tài khoản nhân viên. Tạo khóa mã hóa bằng `openssl rand -hex 32`, lưu trong kho bí mật và cung cấp qua `FNB_MFA_ENCRYPTION_KEY`. Giữ một bản sao bảo mật của khóa riêng với bản sao PostgreSQL để phục hồi seed đã mã hóa. Đồng bộ giờ máy POS, điện thoại và máy chủ.
+Trong **Hồ sơ → Bảo mật**, nhập mật khẩu hiện tại, quét QR hoặc nhập khóa vào ứng dụng xác thực, rồi xác nhận bằng mã 6 chữ số. POS hiển thị tám mã dự phòng một lần. Tài khoản đã bật từ console có thể cấp mã dự phòng ở cùng mục bằng mật khẩu hiện tại và một mã TOTP mới. Lưu các mã dự phòng riêng với thiết bị dùng để đăng nhập.
 
-Dùng console quản trị riêng với nhân viên đã được xác minh danh tính. Chạy lệnh cấp MFA ở bước 4, đưa khóa thiết lập trực tiếp vào ứng dụng xác thực của nhân viên và nhập mã hiện tại vào console để xác nhận. Không sao chép khóa thiết lập hoặc mã xác thực vào chat, ticket, ảnh chụp hay phiên terminal có ghi lại nội dung. Sau khi cấp, chờ mã tiếp theo để đăng nhập. Phiên chỉ có mật khẩu cần đăng nhập lại khi bật bản production mới.
+Khi mất thiết bị, chọn **Dùng mã dự phòng** trên màn hình đăng nhập. Mật khẩu và một mã dùng một lần hợp lệ cho phép vào POS ngay. Trong vòng 10 phút, dùng mật khẩu hiện tại để thiết lập lại ứng dụng xác thực trong **Hồ sơ → Bảo mật**, kể cả sau khi dùng mã dự phòng cuối. Xác nhận ứng dụng mới sẽ thay toàn bộ mã dự phòng cũ. Tắt MFA hoặc cấp lại bộ mã dự phòng yêu cầu mật khẩu và mã TOTP mới. Các thay đổi có hiệu lực khi hoàn tất và xoay phiên hiện tại. Super Admin cần bật MFA và nhập mã TOTP chưa dùng để đổi tên đăng nhập, đổi nhân sự liên kết hoặc đặt lại mật khẩu của tài khoản khác.
 
-Khi mất thiết bị xác thực, xác minh lại danh tính theo quy trình quản trị. Dừng dịch vụ API trước khi chạy lại lệnh cấp với `--replace` để ngắt các socket đang mở. Lệnh thu hồi phiên và đăng ký Web Push cũ. Khởi động dịch vụ API khi đã cấp xong. Nếu mất khóa mã hóa MFA, đặt khóa mới và cấp lại MFA cho mọi tài khoản trước khi mở truy cập.
+Production cần `FNB_MFA_ENCRYPTION_KEY` (32 byte hex từ `openssl rand -hex 32`). Lưu khóa trong kho bí mật, giữ bản sao riêng với bản sao PostgreSQL và đồng bộ giờ máy chủ, máy POS và điện thoại.
+
+Nếu người dùng mất cả thiết bị lẫn mã dự phòng, xác minh danh tính theo quy trình quản trị trước khi hỗ trợ qua console bảo trì. Dừng API để ngắt các socket đang mở. Nạp khóa của API đích vào shell và chạy lệnh sau bằng terminal riêng, dùng DSN TLS của môi trường bảo trì. Người dùng đưa khóa thiết lập trực tiếp vào ứng dụng rồi xác nhận trên terminal riêng. Chạy lại dịch vụ API sau khi hoàn tất, đăng nhập bằng mã mới và tạo lại mã dự phòng trong Hồ sơ.
+
+```bash
+docker compose --profile maintenance run --rm -e FNB_MFA_ENCRYPTION_KEY --entrypoint node db-maintenance \
+  --import tsx prisma/provision-mfa.ts <username> --replace
+unset FNB_MFA_ENCRYPTION_KEY
+```
+
+Nếu mất khóa mã hóa MFA, đặt khóa mới và cấp lại cho các tài khoản đã bật MFA trước khi mở lại truy cập. Giữ khóa thiết lập và mã xác thực ngoài chat, ticket, ảnh chụp, nhật ký và terminal có ghi lại nội dung.
 
 ### Chính sách mật khẩu tài khoản POS
 

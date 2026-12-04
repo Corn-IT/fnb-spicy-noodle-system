@@ -2,6 +2,10 @@
 
 **Trạng thái VPS ngày 04/12/2026.** API và web POS chạy bản `2d64a5a`. F-55 đã khắc phục và kiểm chứng sau reboot. F-14/F-50 giữ nguyên ngoại lệ vận hành và tạm dừng xử lý. 10 ca thiếu bằng chứng tiếp tục tạm dừng. [Kết quả F-55](SECURITY-DEPLOYMENT-2026-12-03.md#hoàn-tất-f-55-tại-2d64a5a) · [Sổ kiểm chứng](SECURITY-DEPLOYMENT-2026-12-03.csv)
 
+**F-14 trên nhánh MFA tự quản.** Chủ tài khoản có thể bật hoặc tắt trong Hồ sơ, kể cả Super Admin. Khi bật, POS yêu cầu TOTP hoặc mã dự phòng dùng một lần khi đăng nhập. Super Admin vẫn phải bật MFA và dùng TOTP mới khi đặt lại mật khẩu, đổi tên đăng nhập hoặc đổi nhân sự liên kết. Trạng thái MFA hiện có được giữ qua migration. Đăng nhập chỉ bằng mật khẩu khi chưa bật MFA tiếp tục là ngoại lệ so với ASVS 5.0.0 L2 V6.3.3. Nội dung này áp dụng cho ứng viên trong worktree. Trạng thái VPS nằm ở dòng trên.
+
+Lab HTTPS chạy API ở chế độ production với PostgreSQL cô lập. Đã kiểm tra migration trên DB mới và DB có tài khoản đã bật MFA, luồng bật MFA và đăng nhập bằng mã dự phòng trên Desktop và Touch, cùng ca đổi phiên khi phản hồi HTTP đến trễ. Kiểm thử tự động bao phủ tiêu thụ mã đúng một lần, thiết lập lại sau khi dùng mã cuối, bảo toàn MFA khi đặt lại mật khẩu và `Cache-Control: no-store` trên phản hồi chứa dữ liệu thiết lập.
+
 Ngày 30/11/2026. Nhánh `codex/remediate-high-security-findings` bắt đầu từ commit `76ea610c9765e77d1c2387390de191c7cf14096f`. Báo cáo và CSV gốc giữ kết quả tại thời điểm đánh giá. Bảng dưới đây ghi kết quả kiểm chứng bản sửa trong workspace và lab.
 
 Ngày 01/12/2026, chủ hệ thống xác nhận VPS đang phục vụ POS và cửa sổ đóng hệ thống bắt đầu sau 22:30 giờ Việt Nam. Các ghi nhận mô tả “VPS thử” dưới đây thuộc đợt triển khai trước thời điểm thông báo. Lượt kiểm chứng hiện tại dùng HTTPS chỉ đọc trên POS đang vận hành và chạy các thao tác ghi trên lab. Xem [lượt kiểm chứng trên bản hiện tại](#lượt-kiểm-chứng-trên-bản-hiện-tại).

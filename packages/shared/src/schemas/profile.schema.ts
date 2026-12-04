@@ -153,6 +153,45 @@ export const RevokeOwnSessionSchema = z.object({
 }).strict();
 export type RevokeOwnSessionInput = z.infer<typeof RevokeOwnSessionSchema>;
 
+export const RecoveryCodeSchema = z.string().trim().toUpperCase().regex(
+  /^[0-9A-F]{8}(?:-[0-9A-F]{8}){3}$/,
+  'Mã dự phòng phải gồm bốn nhóm, mỗi nhóm tám ký tự',
+);
+
+export const ProfileMfaStatusSchema = z.object({
+  enabled: z.boolean(),
+  recoveryCodesRemaining: z.number().int().nonnegative(),
+  recoveryExpiresAt: IsoDateTimeSchema.nullable(),
+});
+export type ProfileMfaStatus = z.infer<typeof ProfileMfaStatusSchema>;
+
+export const StartMfaSetupSchema = z.object({
+  currentPassword: LoginPasswordSchema,
+  replace: z.boolean(),
+  totpCode: TotpCodeSchema.optional(),
+}).strict();
+export type StartMfaSetupInput = z.infer<typeof StartMfaSetupSchema>;
+
+export const MfaSetupSchema = z.object({
+  challenge: z.string().length(64),
+  setupKey: z.string().regex(/^[A-Z2-7]{32}$/),
+  otpAuthUri: z.string().startsWith('otpauth://totp/'),
+  expiresAt: IsoDateTimeSchema,
+});
+export type MfaSetup = z.infer<typeof MfaSetupSchema>;
+
+export const ConfirmMfaSetupSchema = z.object({
+  challenge: z.string().regex(/^[a-f0-9]{64}$/),
+  newTotpCode: TotpCodeSchema,
+}).strict();
+export type ConfirmMfaSetupInput = z.infer<typeof ConfirmMfaSetupSchema>;
+
+export const ManageMfaSchema = z.object({
+  currentPassword: LoginPasswordSchema,
+  totpCode: TotpCodeSchema,
+}).strict();
+export type ManageMfaInput = z.infer<typeof ManageMfaSchema>;
+
 const MasterDataReferenceSchema = z.object({ id: IdSchema, name: z.string().min(1) }).nullable();
 
 export const EmployeeProfileSchema = z.object({

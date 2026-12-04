@@ -4,7 +4,7 @@ import {
   type AuthResponse,
   type LoginRequest,
 } from '@fnb/shared';
-import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { apiClient } from '@/lib/api-client';
 import { changeBrowserSession } from '@/lib/browser-session-lock';
@@ -45,7 +45,16 @@ export async function loginWithCredentials(input: LoginRequest): Promise<LoginAp
 }
 
 export function useLoginMutation() {
-  return useMutation({
-    mutationFn: loginWithCredentials,
-  });
+  const [isPending, setIsPending] = useState(false);
+
+  async function mutateAsync(input: LoginRequest) {
+    setIsPending(true);
+    try {
+      return await loginWithCredentials(input);
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  return { mutateAsync, isPending };
 }

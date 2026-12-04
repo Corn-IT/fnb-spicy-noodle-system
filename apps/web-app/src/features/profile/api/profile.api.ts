@@ -1,5 +1,11 @@
 import {
   ChangePasswordSchema,
+  MfaChangeResponseSchema,
+  MfaSetupSchema,
+  type ConfirmMfaSetupInput,
+  type ManageMfaInput,
+  type MfaChangeResponse,
+  type StartMfaSetupInput,
   type AuthResponse,
   type ChangePasswordInput,
   type ChangePasswordResponse,
@@ -140,6 +146,49 @@ export function changeMyPassword(input: ChangePasswordInput): Promise<ChangePass
 
 export function useChangePasswordMutation() {
   return useMutation({ mutationFn: changeMyPassword });
+}
+
+export function startMyMfaSetup(input: StartMfaSetupInput) {
+  return applyInCurrentSession(async () => MfaSetupSchema.parse(
+    await apiClient.post('/api/v1/profile/mfa/setup', input, { skipAuthRefresh: true }),
+  ), () => undefined);
+}
+
+export function changeMyMfa(
+  change: { kind: 'confirm'; input: ConfirmMfaSetupInput } |
+    { kind: 'disable' | 'recovery-codes'; input: ManageMfaInput },
+  queryClient: QueryClient,
+) {
+  return changeBrowserSession(async (options) => {
+    const result = await applyInCurrentSession(async () => MfaChangeResponseSchema.parse(
+      await apiClient.post<MfaChangeResponse>(`/api/v1/profile/mfa/${change.kind}`, change.input, {
+        ...options,
+        skipAuthRefresh: true,
+      }),
+    ), ({ accessToken, user, mfa }) => {
+      const current = useAuthStore.getState();
+      if (current.user?.id !== user.id) throw new DOMException('Session changed', 'AbortError');
+      current.setAuth({
+        accessToken,
+        user: {
+          id: user.id,
+          employeeId: user.employeeId,
+          username: user.username,
+          fullName: user.employee.fullName,
+          avatarUrl: user.employee.avatarUrl,
+          isSuperAdmin: user.isSuperAdmin,
+          permissions: user.permissions,
+        },
+      });
+      publishAuthSessionEvent('active');
+      void queryClient.cancelQueries({ queryKey: PROFILE_QUERY_KEY }, { revert: false });
+      queryClient.setQueryData<JoinedUserProfile>(PROFILE_QUERY_KEY, (profile) => profile?.id === user.id
+        ? { ...profile, mfa, session: profile.session ? { ...profile.session, requiresTotpToRevoke: mfa.enabled } : profile.session }
+        : profile);
+      void queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+    });
+    return { recoveryCodes: result.recoveryCodes, revision: useAuthStore.getState().sessionRevision };
+  });
 }
 
 export function revokeMySession(input: RevokeOwnSessionInput, queryClient: QueryClient): Promise<void> {

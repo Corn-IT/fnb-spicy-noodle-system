@@ -11,8 +11,8 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 
 ## 1. Authentication (JWT) & Single-Session Policy
 
-- **Login:** `POST /api/v1/auth/login` (`{ username, password, totpCode?, force? }`) → `{ accessToken, user }` và cookie làm mới HttpOnly. Trong production, chỉ cấp phiên theo chính sách MFA của tài khoản.
-- **MFA:** Cấp lại tại console quản trị sau khi xác minh danh tính ngoài ứng dụng. Lưu seed mã hóa bằng khóa riêng, cấm ghi seed và mã TOTP vào log. Mã đã dùng, thiếu MFA hoặc chưa thiết lập trả `401`. Phiên cũ không có xác nhận MFA không được truy cập, refresh hoặc kết nối Socket.io khi bật chính sách MFA.
+- **Login:** `POST /api/v1/auth/login` (`{ username, password, totpCode?, recoveryCode?, force? }`) → `{ accessToken, user, recoveryExpiresAt? }` và cookie làm mới HttpOnly. Tài khoản đã bật MFA cần đúng một yếu tố thứ hai.
+- **MFA:** Người dùng tự bật hoặc tắt cho tài khoản của mình trong Hồ sơ. Thiết lập cần mật khẩu và xác nhận TOTP của ứng dụng mới. Tắt hoặc cấp lại mã dự phòng cần mật khẩu và TOTP hiện tại chưa dùng. Đăng nhập bằng mã dự phòng hợp lệ cấp phiên POS và cho phép thay ứng dụng trong 10 phút sau khi xác minh lại mật khẩu. Chỉ lưu seed đã mã hóa và hash mã dự phòng. Giữ seed và mã thô ngoài log, cache và hồ sơ trả về. Với tài khoản đã bật MFA, mã thiếu, sai hoặc đã dùng trả `401` khi đăng nhập. Phiên không có xác nhận MFA bị từ chối trên REST, refresh và Socket.io.
 - **Single-Session (`active_session_id`):**
   - Nếu tài khoản đang có kết nối socket online (`isSessionOnline(activeSessionId)`) và `force !== true` → trả `409 Conflict` (`AUTH_SESSION_CONFLICT_ONLINE`).
   - Khi đăng nhập thành công (`force: true` hoặc phiên cũ offline): sinh `active_session_id` mới, lưu IP/thiết bị/User-Agent, phát `session:revoked` tới room `user_session_{oldSid}` để đá phiên cũ tức thì và ghi `AuditLog`.
@@ -61,7 +61,7 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 - `GET/POST/PUT/DELETE /api/v1/mdm` → `mdm:view|create|update|delete`.
 - `GET /api/v1/users` → `rbac:view` (ẩn IP/thiết bị phiên đối với non-SuperAdmin).
 - `POST /api/v1/users`, `PUT /api/v1/users/:id`, `PUT /api/v1/users/:id/permissions`, `POST /api/v1/users/:id/reset-password`, `GET /api/v1/users/:id/session-history`, `POST /api/v1/users/:id/revoke-session` → **`@SuperAdminOnly()`**.
-- Khi MFA bật, đổi tên đăng nhập, đổi nhân sự liên kết và đặt lại mật khẩu qua `/users` cần mã TOTP chưa dùng của Super Admin đang thao tác. Xác minh phiên, tiêu thụ mã và ghi thay đổi trong cùng giao dịch. Phiên hợp lệ thiếu mã hoặc mã sai nhận `403`. Phiên hết hiệu lực nhận `401`.
+- Trong production, đổi tên đăng nhập, đổi nhân sự liên kết và đặt lại mật khẩu qua `/users` yêu cầu Super Admin bật MFA và nhập mã TOTP chưa dùng. Xác minh phiên, tiêu thụ mã và ghi thay đổi trong cùng giao dịch. Phiên hợp lệ chưa bật MFA, thiếu mã hoặc mã sai nhận `403`. Phiên hết hiệu lực nhận `401`.
 - `GET /api/v1/audit-logs/:module` → `JwtAuthGuard` + quyền `view` của module tương ứng (riêng `RBAC` chỉ Super Admin; IP/thiết bị chỉ trả cho Super Admin).
 - `GET/PUT/PATCH/DELETE /api/v1/profile/*` & `GET /api/v1/store-messages` → `AuthenticatedOnly`.
 - `GET /api/v1/profile` trả thông tin phiên hiện tại của chính tài khoản, không trả SID. `POST /api/v1/profile/session/revoke` chỉ thu hồi phiên được xác thực của chính người dùng. Yêu cầu mật khẩu hiện tại và mã TOTP chưa dùng nếu phiên thuộc chính sách MFA. Thu hồi thành công vô hiệu REST, refresh, Socket.io và thông báo của phiên cũ, đồng thời giữ `ui_preferences`.

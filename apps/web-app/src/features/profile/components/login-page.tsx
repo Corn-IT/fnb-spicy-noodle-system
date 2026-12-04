@@ -50,6 +50,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const loginMutation = useLoginMutation();
+  const loginPending = React.useRef(false);
   const { settings } = useStoreSettings();
   const logoUrl = buildStoreAssetUrl(StoreAssetKind.LOGO, settings.assets.logo);
 
@@ -61,6 +62,8 @@ export function LoginPage() {
   const [password, setPassword] = React.useState('');
   const [totpCode, setTotpCode] = React.useState('');
   const [showTotp, setShowTotp] = React.useState(false);
+  const [useRecovery, setUseRecovery] = React.useState(false);
+  const [recoveryCode, setRecoveryCode] = React.useState('');
   const [formError, setFormError] = React.useState<string | null>(null);
   const [pendingConflict, setPendingConflict] = React.useState<{
     details: ActiveSessionConflictDetails;
@@ -114,16 +117,22 @@ export function LoginPage() {
   }, [currentUser, currentAccessToken, activeAuthNotice, navigate, resolveDestination]);
 
   const executeLogin = async (payload: LoginRequest) => {
+    if (loginPending.current) return;
+    loginPending.current = true;
     setFormError(null);
     try {
-      await loginMutation.mutateAsync(payload);
+      const result = await loginMutation.mutateAsync(payload);
       setPendingConflict(null);
       setPassword('');
       setTotpCode('');
+      setRecoveryCode('');
       notify('profile.loginSuccess', {
         variant: 'success',
         vars: { username: payload.username },
       });
+      if (result?.recoveryExpiresAt) {
+        notify('profile.recoveryLoginReminder', { duration: 10_000 });
+      }
       navigate(resolveDestination(), { replace: true });
     } catch (err) {
       if (!payload.force && err instanceof ApiClientError && err.code === ErrorCodes.AUTH_SESSION_CONFLICT_ONLINE) {
@@ -139,6 +148,7 @@ export function LoginPage() {
           (err.code === ErrorCodes.AUTH_MFA_REQUIRED || err.code === ErrorCodes.AUTH_MFA_INVALID)) {
         setShowTotp(true);
         setTotpCode('');
+        setRecoveryCode('');
       }
       setPendingConflict(null);
       setFormError(
@@ -146,6 +156,8 @@ export function LoginPage() {
           ? err.message
           : 'Tên đăng nhập hoặc mật khẩu không chính xác',
       );
+    } finally {
+      loginPending.current = false;
     }
   };
 
@@ -153,7 +165,9 @@ export function LoginPage() {
     event.preventDefault();
     setFormError(null);
 
-    const parsed = LoginRequestSchema.safeParse({ username, password, ...(totpCode ? { totpCode } : {}) });
+    if (loginMutation.isPending) return;
+    const factor = useRecovery ? { recoveryCode } : totpCode ? { totpCode } : {};
+    const parsed = LoginRequestSchema.safeParse({ username, password, ...factor });
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
       setFormError(
@@ -199,7 +213,9 @@ export function LoginPage() {
                     ? '401 — Mật khẩu vừa được thay đổi'
                     : authNoticeMeta?.reason === 'ACCOUNT_DISABLED'
                       ? '401 — Tài khoản vừa bị tạm khoá'
-                      : '401 — Phiên đăng nhập đã bị Quản trị viên thu hồi'
+                      : authNoticeMeta?.reason === 'MFA_CHANGED'
+                        ? '401 — Cài đặt xác thực hai bước vừa thay đổi'
+                        : '401 — Phiên đăng nhập đã bị Quản trị viên thu hồi'
                   : activeAuthNotice === 'SESSION_EXPIRED'
                     ? '401 — Phiên đăng nhập đã hết hạn hoặc bị thu hồi'
                     : '401 — Yêu cầu đăng nhập để tiếp tục';
@@ -212,7 +228,9 @@ export function LoginPage() {
                     ? `Mật khẩu tài khoản vừa được cập nhật${kickedTime ? ` lúc ${kickedTime}` : ''}. Vui lòng đăng nhập lại bằng mật khẩu mới.`
                     : authNoticeMeta?.reason === 'ACCOUNT_DISABLED'
                       ? `Tài khoản hiện đang tạm ngưng hoạt động${kickedTime ? ` (từ lúc ${kickedTime})` : ''}. Vui lòng liên hệ Quản lý để được kiểm tra.`
-                      : `Phiên làm việc trên máy này đã bị Quản trị viên chấm dứt từ xa${kickedTime ? ` lúc ${kickedTime}` : ''}. Vui lòng đăng nhập lại hoặc liên hệ Quản lý.`
+                      : authNoticeMeta?.reason === 'MFA_CHANGED'
+                        ? 'Vui lòng đăng nhập lại theo cài đặt xác thực hai bước hiện tại của tài khoản.'
+                        : `Phiên làm việc trên máy này đã bị Quản trị viên chấm dứt từ xa${kickedTime ? ` lúc ${kickedTime}` : ''}. Vui lòng đăng nhập lại hoặc liên hệ Quản lý.`
                   : activeAuthNotice === 'SESSION_EXPIRED'
                     ? auth401Def.defaultDescription
                     : `Bạn cần đăng nhập tài khoản nhân viên trước khi mở ${typeof requestedPathForNotice === 'string' && requestedPathForNotice.startsWith('/') ? requestedPathForNotice : 'trang nội bộ'}. Đăng nhập xong hệ thống sẽ tự chuyển lại.`;
@@ -288,6 +306,8 @@ export function LoginPage() {
                 onChange={(e) => {
                   setUsername(e.target.value);
                   setTotpCode('');
+                  setRecoveryCode('');
+                  setUseRecovery(false);
                   setShowTotp(false);
                 }}
                 className="pl-9 h-11 lg:h-9"
@@ -316,18 +336,29 @@ export function LoginPage() {
 
           {showTotp ? (
             <div className="space-y-1.5">
-              <label htmlFor="login-totp" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Mã xác thực 6 chữ số
+              <label htmlFor="login-factor" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {useRecovery ? 'Mã dự phòng' : 'Mã xác thực 6 chữ số'}
               </label>
               <Input
-                id="login-totp"
-                name="totpCode"
-                autoComplete="one-time-code"
-                inputMode="numeric"
+                id="login-factor"
+                name={useRecovery ? 'recoveryCode' : 'totpCode'}
+                autoComplete={useRecovery ? 'off' : 'one-time-code'}
+                inputMode={useRecovery ? 'text' : 'numeric'}
+                maxLength={useRecovery ? 35 : undefined}
                 className="h-11 lg:h-9"
-                value={totpCode}
-                onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                value={useRecovery ? recoveryCode : totpCode}
+                onChange={(event) => useRecovery
+                  ? setRecoveryCode(event.target.value)
+                  : setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
               />
+              <Button type="button" variant="link" className="min-h-11 px-0" disabled={loginMutation.isPending} onClick={() => {
+                setUseRecovery(!useRecovery);
+                setTotpCode('');
+                setRecoveryCode('');
+                setFormError(null);
+              }}>
+                {useRecovery ? 'Dùng ứng dụng xác thực' : 'Dùng mã dự phòng'}
+              </Button>
             </div>
           ) : null}
 

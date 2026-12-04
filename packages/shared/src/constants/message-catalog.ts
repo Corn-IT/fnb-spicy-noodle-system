@@ -2347,6 +2347,14 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     variables: ['username'],
   }),
   defineMessage({
+    key: 'profile.recoveryLoginReminder',
+    module: 'PROFILE',
+    kind: 'toast',
+    label: 'Đăng nhập bằng mã dự phòng',
+    defaultTitle: 'Đã đăng nhập bằng mã dự phòng',
+    defaultDescription: 'Vào Hồ sơ → Bảo mật để thiết lập lại ứng dụng xác thực.',
+  }),
+  defineMessage({
     key: 'profile.saveSuccess',
     module: 'PROFILE',
     kind: 'toast',
@@ -2478,7 +2486,7 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     module: 'SYSTEM_ERROR',
     kind: 'error',
     label: 'Tài khoản cần thiết lập xác thực hai bước (AUTH_MFA_SETUP_REQUIRED)',
-    defaultTitle: 'Tài khoản chưa được thiết lập xác thực hai bước. Vui lòng liên hệ người quản trị.',
+    defaultTitle: 'Vui lòng bật xác thực hai bước trong Hồ sơ → Bảo mật trước khi tiếp tục.',
   }),
   defineMessage({
     key: `error.${ErrorCodes.AUTH_ORIGIN_NOT_ALLOWED}`,

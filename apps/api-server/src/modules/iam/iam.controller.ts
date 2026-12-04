@@ -63,7 +63,7 @@ export class IamController {
     const clientMeta = request ? extractClientMeta(request) : undefined;
     const result = await this.iamService.login(body, clientMeta);
     setRefreshCookie(response, result.refreshToken, this.config);
-    return { accessToken: result.accessToken, user: result.user };
+    return { accessToken: result.accessToken, user: result.user, ...(result.recoveryExpiresAt ? { recoveryExpiresAt: result.recoveryExpiresAt } : {}) };
   }
 
   @Post('refresh')
@@ -83,7 +83,7 @@ export class IamController {
     }
     const result = await this.iamService.refreshAccessToken(refreshToken);
     setRefreshCookie(response, result.refreshToken, this.config);
-    return { accessToken: result.accessToken, user: result.user };
+    return { accessToken: result.accessToken, user: result.user, ...(result.recoveryExpiresAt ? { recoveryExpiresAt: result.recoveryExpiresAt } : {}) };
   }
 
   @Post('session/activity')

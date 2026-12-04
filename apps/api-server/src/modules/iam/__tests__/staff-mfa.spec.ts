@@ -1,9 +1,11 @@
+import { createHmac } from 'node:crypto';
 import type { ExecutionContext } from '@nestjs/common';
 import { ErrorCodes } from '@fnb/shared';
 import bcrypt from 'bcryptjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { decryptTotpSeed, encodeTotpSeed, encryptTotpSeed, matchingTotpStep } from '../helpers/iam-totp';
+import { hashRecoveryCode } from '../helpers/iam-mfa-session.helper';
 import { IamService } from '../iam.service';
 
 const KEY = 'a1'.repeat(32);
@@ -17,6 +19,8 @@ function makeServices(online = false) {
     passwordHash: bcrypt.hashSync(PASSWORD, 4), permissions: {}, uiPreferences: {},
     activeSessionId: 'existing-session', activeSessionMfaVerified: online, activeSessionAt: new Date(0),
     mfaSecretEncrypted: encryptTotpSeed(RFC_SEED, KEY, 1) as string | null,
+    mfaRecoveryCodeHashes: [] as string[],
+    mfaPendingSecretEncrypted: null as string | null,
     mfaLastUsedStep: null as number | null, mfaAttemptWindowAt: null as Date | null, mfaFailedAttempts: 0,
     employee: { fullName: 'Nhân viên thử', shortName: 'Thử', isDeleted: false, avatarUrl: null, position: null, specialty: null },
   };
@@ -26,7 +30,9 @@ function makeServices(online = false) {
     dbUser = { ...dbUser, ...data };
     return { ...dbUser };
   });
-  const transaction = { user: { findUnique, update }, $queryRaw: vi.fn(async () => [{ id: 1 }]) };
+  const transaction = { user: { findUnique, update }, $queryRaw: vi.fn(async () => [{ id: 1 }]),
+    pushSubscription: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+  };
   let lastLock: Promise<unknown> = Promise.resolve();
   const prisma = { ...transaction, $transaction: vi.fn((work: (tx: typeof transaction) => Promise<unknown>) => {
     const next = lastLock.then(() => work(transaction));
@@ -37,7 +43,7 @@ function makeServices(online = false) {
     signAsync: vi.fn(async (payload: Record<string, unknown>) => JSON.stringify(payload)),
     verifyAsync: vi.fn(async (token: string) => JSON.parse(token)),
   };
-  const gateway = { isSessionOnline: vi.fn(() => online), emitSessionRevoked: vi.fn() };
+  const gateway = { isSessionOnline: vi.fn(() => online), emitSessionRevoked: vi.fn(), disconnectRotatedSession: vi.fn() };
   const config = { get: (name: string) => name === 'mfaEncryptionKey' ? KEY : '7d' };
   const audit = { record: vi.fn(async () => undefined) };
   const iam = new IamService(prisma as never, jwt as never, config as never, audit as never, gateway as never);
@@ -84,46 +90,49 @@ describe('staff multifactor authentication', () => {
     await expect(iam.refreshAccessToken(signed.refreshToken)).resolves.toHaveProperty('accessToken');
   });
 
-  it('allows only fresh password sessions for listed, unenrolled non-admin accounts', async () => {
+  it.each([false, true])('accepts password-only sessions for unenrolled accounts (Super Admin: %s)', async (isSuperAdmin) => {
     const { iam, jwt, prisma, update, dbUser } = makeServices();
-    await update({ data: { mfaSecretEncrypted: null } });
-    vi.stubEnv('FNB_TEMP_PASSWORD_ONLY_USER_IDS', '11');
-    await expect(iam.login(CREDENTIALS)).rejects.toMatchObject({
-      response: { code: ErrorCodes.AUTH_MFA_SETUP_REQUIRED },
-    });
-
-    vi.stubEnv('FNB_TEMP_PASSWORD_ONLY_USER_IDS', '1');
-    const oldRefresh = JSON.stringify({ sub: 1, tokenType: 'refresh', sid: 'existing-session' });
-    await expect(iam.refreshAccessToken(oldRefresh)).rejects.toMatchObject({
-      response: { code: ErrorCodes.AUTH_SESSION_REVOKED },
-    });
+    await update({ data: { mfaSecretEncrypted: null, isSuperAdmin } });
     await expect(iam.login({ ...CREDENTIALS, password: 'incorrect-password' })).rejects.toMatchObject({
       response: { code: ErrorCodes.AUTH_CREDENTIALS_INVALID },
     });
-
     const signed = await iam.login(CREDENTIALS);
-    expect(dbUser()).toMatchObject({ activeSessionMfaVerified: false, activeSessionId: expect.stringMatching(/^pwd-only-/) });
-    const request = { headers: { authorization: `Bearer ${signed.accessToken}` } };
-    const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+    expect(dbUser()).toMatchObject({ activeSessionMfaVerified: false, activeSessionId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    const context = { switchToHttp: () => ({ getRequest: () => ({ headers: { authorization: `Bearer ${signed.accessToken}` } }) }) } as unknown as ExecutionContext;
     await expect(new JwtAuthGuard(jwt as never, prisma as never).canActivate(context)).resolves.toBe(true);
     await expect(iam.refreshAccessToken(signed.refreshToken)).resolves.toHaveProperty('accessToken');
-
-    vi.stubEnv('FNB_TEMP_PASSWORD_ONLY_USER_IDS', '');
-    await expect(iam.refreshAccessToken(signed.refreshToken)).rejects.toMatchObject({
-      response: { code: ErrorCodes.AUTH_SESSION_REVOKED },
-    });
   });
 
-  it('keeps the allowlist from overriding an enrolled account or Super Admin', async () => {
-    vi.stubEnv('FNB_TEMP_PASSWORD_ONLY_USER_IDS', '1');
-    const { iam, update } = makeServices();
-    await expect(iam.login(CREDENTIALS)).rejects.toMatchObject({
-      response: { code: ErrorCodes.AUTH_MFA_REQUIRED },
+  it('keeps the last backup code until takeover is accepted, then permits exactly one login', async () => {
+    const { iam, update, dbUser } = makeServices(true);
+    const recoveryCode = '89ABCDE0-89ABCDE0-89ABCDE0-89ABCDE0';
+    const hashes = [hashRecoveryCode(1, recoveryCode)];
+    await update({ data: { activeSessionAt: new Date(), mfaRecoveryCodeHashes: hashes } });
+    await expect(iam.login({ ...CREDENTIALS, recoveryCode })).rejects.toMatchObject({
+      response: { code: ErrorCodes.AUTH_SESSION_CONFLICT_ONLINE },
     });
-    await update({ data: { isSuperAdmin: true, mfaSecretEncrypted: null } });
-    await expect(iam.login(CREDENTIALS)).rejects.toMatchObject({
-      response: { code: ErrorCodes.AUTH_MFA_SETUP_REQUIRED },
-    });
+    expect(dbUser().mfaRecoveryCodeHashes).toEqual(hashes);
+    const attempts = await Promise.allSettled([
+      iam.login({ ...CREDENTIALS, recoveryCode, force: true }),
+      iam.login({ ...CREDENTIALS, recoveryCode, force: true }),
+    ]);
+    const accepted = attempts.filter((attempt) => attempt.status === 'fulfilled');
+    expect(accepted).toHaveLength(1);
+    const session = accepted[0]!.value;
+    expect(session).toMatchObject({ recoveryExpiresAt: new Date(Date.now() + 600_000).toISOString() });
+    expect(dbUser()).toMatchObject({ activeSessionMfaVerified: true, mfaRecoveryCodeHashes: [] });
+
+    const actor = { ...session.user, sessionId: dbUser().activeSessionId };
+    const setup = await iam.startMfaSetup(actor, { currentPassword: PASSWORD, replace: true });
+    const seed = decryptTotpSeed(dbUser().mfaPendingSecretEncrypted!, KEY, actor.id);
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    const digest = createHmac('sha1', seed).update(counter).digest();
+    const value = (digest.readUInt32BE(digest[digest.length - 1]! & 15) & 0x7fffffff) % 1_000_000;
+    const result = await iam.confirmMfaSetup(actor, { challenge: setup.challenge, newTotpCode: String(value).padStart(6, '0') });
+    expect(result.mfa).toEqual({ enabled: true, recoveryCodesRemaining: 8, recoveryExpiresAt: null });
+    expect(dbUser().activeSessionId).not.toBe(actor.sessionId);
+    expect(dbUser().mfaRecoveryCodeHashes).toEqual(result.recoveryCodes!.map((code) => hashRecoveryCode(actor.id, code)));
   });
 
   it('asks for takeover confirmation after MFA and consumes the code only with a started session', async () => {
@@ -164,18 +173,13 @@ describe('staff multifactor authentication', () => {
     expect(dbUser().mfaFailedAttempts).toBe(0);
   });
 
-  it('fails closed for unenrolled staff and commits at most one concurrent login per code', async () => {
-    const { iam, update, transaction } = makeServices();
-    await update({ data: { mfaSecretEncrypted: null } });
-    await expect(iam.login({ ...CREDENTIALS, totpCode: '287082' })).rejects.toMatchObject({
-      response: { code: ErrorCodes.AUTH_MFA_SETUP_REQUIRED },
-    });
-    await update({ data: { mfaSecretEncrypted: encryptTotpSeed(RFC_SEED, KEY, 1) } });
+  it('commits at most one concurrent login per authenticator code', async () => {
+    const { iam, transaction } = makeServices();
     const responses = await Promise.allSettled([
       iam.login({ ...CREDENTIALS, totpCode: '287082' }),
       iam.login({ ...CREDENTIALS, totpCode: '287082' }),
     ]);
     expect(responses.map((item) => item.status).sort()).toEqual(['fulfilled', 'rejected']);
-    expect(transaction.$queryRaw).toHaveBeenCalledTimes(3);
+    expect(transaction.$queryRaw).toHaveBeenCalledTimes(2);
   });
 });

@@ -38,6 +38,7 @@ import {
 } from '@/features/profile/api/profile.api';
 import { AvatarCropDialog } from '@/features/profile/components/avatar-crop-dialog';
 import { PersonalPreferencesCard } from '@/features/profile/components/personal-preferences-card';
+import { ProfileMfa } from './profile-mfa';
 import { ProfileSessionRevoke } from '@/features/profile/components/profile-session-revoke';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { resolvePublicAssetUrl } from '@/utils/asset-url';
@@ -97,17 +98,18 @@ export function ProfilePage() {
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
+  const savedEmployee = profile?.employee;
   React.useEffect(() => {
-    if (profile?.employee) {
-      setFullName(profile.employee.fullName ?? '');
-      setPhone(profile.employee.phone ?? '');
-      setAddress(profile.employee.address ?? '');
-      setBankName(profile.employee.bankName ?? '');
-      setBankAccountNo(profile.employee.bankAccountNo ?? '');
-      setBankAccountName(profile.employee.bankAccountName ?? '');
-      setAvatarUrl(profile.employee.avatarUrl ?? '');
+    if (savedEmployee) {
+      setFullName(savedEmployee.fullName ?? '');
+      setPhone(savedEmployee.phone ?? '');
+      setAddress(savedEmployee.address ?? '');
+      setBankName(savedEmployee.bankName ?? '');
+      setBankAccountNo(savedEmployee.bankAccountNo ?? '');
+      setBankAccountName(savedEmployee.bankAccountName ?? '');
+      setAvatarUrl(savedEmployee.avatarUrl ?? '');
     }
-  }, [profile]);
+  }, [savedEmployee]);
 
   const handleSelectAvatarFile = (file: File | null | undefined) => {
     if (!file) return;
@@ -635,6 +637,8 @@ export function ProfilePage() {
           </p>
         )}
       </section>
+
+      {profile?.mfa ? <ProfileMfa key={profile.id} status={profile.mfa} /> : null}
 
       <PersonalPreferencesCard />
 

@@ -5,7 +5,6 @@ import {
   RevokedSessionNoticeSchema,
   type RevokedSessionNotice,
 } from '@fnb/shared';
-import { requiresMfa } from '../../config/env.config';
 
 export interface SessionRecordLike {
   id?: number;
@@ -30,18 +29,13 @@ export function staffSessionDeadline(user: SessionRecordLike): number | null {
   return Math.min(startedAt + absoluteMs, activityAt + idleMs);
 }
 
-export function allowsTemporaryPasswordOnly(user: SessionRecordLike): boolean {
-  return user.id !== undefined && user.isSuperAdmin === false && user.mfaSecretEncrypted === null
-    && (process.env.FNB_TEMP_PASSWORD_ONLY_USER_IDS ?? '').split(',').includes(String(user.id));
-}
-
-export function newStaffSessionId(passwordOnly = false): string {
-  return passwordOnly ? `${PASSWORD_ONLY_PREFIX}${randomUUID()}` : randomUUID();
+export function newStaffSessionId(): string {
+  return randomUUID();
 }
 
 export function satisfiesStaffSessionMfa(user: SessionRecordLike): boolean {
-  if (user.activeSessionId?.startsWith(PASSWORD_ONLY_PREFIX)) return allowsTemporaryPasswordOnly(user);
-  return !requiresMfa() || user.activeSessionMfaVerified === true;
+  return !user.mfaSecretEncrypted ||
+    (!user.activeSessionId?.startsWith(PASSWORD_ONLY_PREFIX) && user.activeSessionMfaVerified === true);
 }
 
 export function extractTokenSessionId(payload: { sid?: unknown }): string | null {
@@ -67,6 +61,8 @@ export function buildRevokedSessionException(rawNotice?: unknown): UnauthorizedE
   const reasonMessage =
     notice?.reason === 'PASSWORD_CHANGED'
       ? 'Mật khẩu tài khoản vừa được thay đổi. Vui lòng đăng nhập lại.'
+      : notice?.reason === 'MFA_CHANGED'
+        ? 'Cài đặt xác thực hai bước vừa thay đổi. Vui lòng đăng nhập lại.'
       : notice?.reason === 'ACCOUNT_DISABLED'
         ? 'Tài khoản vừa bị tạm khoá bởi Quản trị viên.'
         : notice?.reason === 'ADMIN_REVOKED'

@@ -97,6 +97,17 @@ describe('IAM and MDM HTTP integration', () => {
     update: vi.fn(async () => records[0]),
     softDisable: vi.fn(async () => records[0]),
   };
+  const mfaSetup = {
+    challenge: 'a'.repeat(64), setupKey: 'ABCDEFGHIJKLMNOP234567ABCDEFGHIJ',
+    otpAuthUri: 'otpauth://totp/FnB:fixture?secret=ABCDEFGHIJKLMNOP234567ABCDEFGHIJ',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  };
+  const mfaChange = {
+    ...loginResult,
+    refreshToken: 'rotated-cookie',
+    mfa: { enabled: true, recoveryCodesRemaining: 1, recoveryExpiresAt: null },
+    recoveryCodes: ['89ABCDE0-89ABCDE0-89ABCDE0-89ABCDE0'],
+  };
   const iamService = {
     login: vi.fn(async () => loginResult),
     refreshAccessToken: vi.fn(async () => loginResult),
@@ -104,6 +115,8 @@ describe('IAM and MDM HTTP integration', () => {
     createUser: vi.fn(async () => adminUser),
     updateUserAccount: vi.fn(async () => adminUser),
     updateUserPermissions: vi.fn(async () => adminUser),
+    startMfaSetup: vi.fn(async () => mfaSetup),
+    confirmMfaSetup: vi.fn(async () => mfaChange),
     getProfile: vi.fn(async () => profile),
     updateProfile: vi.fn(async () => profile),
     updateUiPreferences: vi.fn(async () => authUser.uiPreferences),
@@ -242,6 +255,34 @@ describe('IAM and MDM HTTP integration', () => {
     const logoutResponse = await fetch(`${baseUrl}/api/v1/auth/logout`, { method: 'POST' });
     expect(logoutResponse.status).toBe(204);
     expect(logoutResponse.headers.get('set-cookie')).toContain('refreshToken=;');
+  });
+
+  it('protects MFA secrets with no-store and returns a rotated refresh cookie only after confirmation', async () => {
+    const headers = { authorization: 'Bearer cashier', 'content-type': 'application/json' };
+    const setupPath = `${baseUrl}/api/v1/profile/mfa/setup`;
+    const setupBody = { currentPassword: 'synthetic-password', replace: false };
+    const foreign = await fetch(setupPath, {
+      method: 'POST', headers: { ...headers, origin: 'https://other.example' }, body: JSON.stringify(setupBody),
+    });
+    expect(foreign.status).toBe(403);
+    expect(iamService.startMfaSetup).not.toHaveBeenCalled();
+
+    const setupResponse = await fetch(setupPath, { method: 'POST', headers, body: JSON.stringify(setupBody) });
+    expect(setupResponse.status).toBe(200);
+    expect(setupResponse.headers.get('cache-control')).toBe('no-store');
+    expect(setupResponse.headers.get('set-cookie')).toBeNull();
+    await expect(setupResponse.json()).resolves.toEqual(mfaSetup);
+    expect(iamService.startMfaSetup).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), setupBody);
+
+    const confirmed = await fetch(`${baseUrl}/api/v1/profile/mfa/confirm`, {
+      method: 'POST', headers, body: JSON.stringify({ challenge: mfaSetup.challenge, newTotpCode: '123456' }),
+    });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.headers.get('cache-control')).toBe('no-store');
+    expect(confirmed.headers.get('set-cookie')).toMatch(/refreshToken=rotated-cookie.*HttpOnly/i);
+    await expect(confirmed.json()).resolves.toEqual({
+      accessToken: mfaChange.accessToken, user: authUser, mfa: mfaChange.mfa, recoveryCodes: mfaChange.recoveryCodes,
+    });
   });
 
   it('serves all authenticated profile routes and forwards the authenticated user id', async () => {

@@ -127,4 +127,22 @@ describe('LoginPage return navigation', () => {
     ]);
     expect(await screen.findByRole('heading', { name: 'Màn hình POS' })).toBeInTheDocument();
   });
+
+  it('immediately opens POS with a recovery code and sends only the selected factor', async () => {
+    mutateAsyncMock.mockRejectedValueOnce(new ApiClientError({
+      statusCode: 401, error: 'Unauthorized', code: ErrorCodes.AUTH_MFA_REQUIRED, message: 'Nhập mã xác thực',
+    })).mockResolvedValueOnce({ recoveryExpiresAt: '2026-12-04T03:42:00.000Z' });
+    renderLogin();
+    await submitLogin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Dùng mã dự phòng' }));
+    expect(screen.queryByLabelText('Mã xác thực 6 chữ số')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Mã dự phòng'), { target: { value: '89abcde0-89abcde0-89abcde0-89abcde0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập Quầy POS' }));
+
+    expect(await screen.findByRole('heading', { name: 'Màn hình POS' })).toBeInTheDocument();
+    expect(mutateAsyncMock).toHaveBeenLastCalledWith({
+      username: 'cashier01', password: 'Password@123', recoveryCode: '89ABCDE0-89ABCDE0-89ABCDE0-89ABCDE0',
+    });
+  });
+
 });

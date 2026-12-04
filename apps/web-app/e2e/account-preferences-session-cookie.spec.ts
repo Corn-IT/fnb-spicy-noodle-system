@@ -10,9 +10,9 @@ const labPage = `<!doctype html><script type="module">
   window.__vite_plugin_react_preamble_installed__ = true;
 </script><script type="module">
   import { loginWithCredentials } from '/src/features/profile/api/auth.api.ts';
-  import { changeMyPassword, revokeMySession } from '/src/features/profile/api/profile.api.ts';
+  import { changeMyMfa, changeMyPassword, revokeMySession } from '/src/features/profile/api/profile.api.ts';
   import { executeCleanLogout } from '/src/components/layout/top-navbar.tsx';
-  import { bootstrapAuthSession, refreshAccessToken } from '/src/lib/api-client.ts';
+  import { apiClient, bootstrapAuthSession, refreshAccessToken } from '/src/lib/api-client.ts';
   import { env } from '/src/config/env.ts';
   import { queryClient } from '/src/providers/query-provider.tsx';
   import { useAuthStore } from '/src/stores/auth.store.ts';
@@ -22,6 +22,10 @@ const labPage = `<!doctype html><script type="module">
     refresh: refreshAccessToken,
     password: () => changeMyPassword({ currentPassword: 'lab-passphrase-only',
       newPassword: 'willow frames the meadow', confirmPassword: 'willow frames the meadow' }).then(() => true),
+    activity: () => apiClient.post('/api/v1/auth/session/activity').then(() => 'ok', (error) => error.name),
+    username: () => useAuthStore.getState().user?.username,
+    mfa: () => changeMyMfa({ kind: 'recovery-codes', input: {
+      currentPassword: 'lab-passphrase-only', totpCode: '123456' } }, queryClient).then(() => true),
     logout: () => executeCleanLogout(queryClient),
     revoke: () => revokeMySession({ currentPassword: 'lab-passphrase-only' }, queryClient),
     restore: async () => { await bootstrapAuthSession(); return useAuthStore.getState().user?.username; },
@@ -51,6 +55,9 @@ declare global {
       login: (username: string) => Promise<boolean>;
       refresh: () => Promise<string | null>;
       password: () => Promise<boolean>;
+      mfa: () => Promise<boolean>;
+      activity: () => Promise<string>;
+      username: () => string | undefined;
       logout: () => Promise<boolean>;
       revoke: () => Promise<void>;
       restore: () => Promise<string | undefined>;
@@ -59,7 +66,7 @@ declare global {
 }
 
 test.describe('Browser session cookies on a shared terminal', () => {
-  for (const scenario of ['refresh', 'password', 'logout', 'revoke', 'login', 'refresh-timeout'] as const) {
+  for (const scenario of ['refresh', 'password', 'mfa', 'logout', 'revoke', 'login', 'refresh-timeout'] as const) {
     test(`preserves the new account while processing ${scenario} from the earlier session`, async ({ context, page, baseURL }) => {
       const origin = new URL(baseURL!).origin;
       test.skip(!['127.0.0.1', 'localhost'].includes(new URL(origin).hostname), 'Requires the loopback browser lab.');
@@ -87,7 +94,7 @@ test.describe('Browser session cookies on a shared terminal', () => {
           return;
         }
         response.setHeader('cache-control', 'no-store');
-        const operation = path.split('/').at(-1);
+        const operation = path.startsWith('/api/v1/profile/mfa/') ? 'mfa' : path.split('/').at(-1);
         const cookie = request.headers.cookie;
         const bearer = request.headers.authorization;
         let loginUser: string | undefined;
@@ -95,6 +102,13 @@ test.describe('Browser session cookies on a shared terminal', () => {
           let body = '';
           for await (const chunk of request) body += String(chunk);
           loginUser = JSON.parse(body).username;
+        }
+        if (operation === 'activity' && scenario === 'mfa') {
+          response.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({
+            statusCode: 401, error: 'Unauthorized', code: 'AUTH_SESSION_REVOKED', message: 'Fixture session rotated',
+            details: { reason: 'MFA_CHANGED', at: new Date().toISOString() },
+          }));
+          return;
         }
         const account = loginUser === 'beta' || cookie?.includes('refreshToken=beta') ? 'beta' : 'alpha';
         if (!loginUser && !cookie && !bearer) {
@@ -120,7 +134,14 @@ test.describe('Browser session cookies on a shared terminal', () => {
         const cookieHeader = signsOut ? 'refreshToken=; Max-Age=0' : 'refreshToken=' + account;
         response.setHeader('set-cookie', cookieHeader + '; Path=/api/v1/auth; HttpOnly; SameSite=Strict');
         if (signsOut) response.writeHead(204).end();
-        else response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...authReply(account), message: 'Done' }));
+        else response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          ...authReply(account),
+          message: 'Done',
+          ...(operation === 'mfa' ? {
+            mfa: { enabled: true, recoveryCodesRemaining: 1, recoveryExpiresAt: null },
+            recoveryCodes: ['89ABCDE0-89ABCDE0-89ABCDE0-89ABCDE0'],
+          } : {}),
+        }));
       });
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
       const address = server.address();
@@ -136,8 +157,14 @@ test.describe('Browser session cookies on a shared terminal', () => {
         const previousOperation = page.evaluate((operation) => operation === 'login'
           ? window.cookieLab.login('alpha') : window.cookieLab[operation](), delayed);
         await Promise.race([started.promise, previousOperation.then(() => { throw new Error('The earlier response was not held by the lab'); })]);
+        const activity = scenario === 'mfa' ? page.evaluate(() => window.cookieLab.activity()) : undefined;
+        if (activity) {
+          await secondTab.waitForFunction(async () => (await navigator.locks.query()).pending?.some((lock) => lock.name === 'fnb-pos-auth-cookie'));
+          expect(await page.evaluate(() => window.cookieLab.username())).toBe('alpha');
+        }
         const nextOperation = secondTab.evaluate(() => window.cookieLab.login('beta'));
-        await secondTab.waitForFunction(async () => (await navigator.locks.query()).pending?.some((lock) => lock.name === 'fnb-pos-auth-cookie'));
+        const pendingCount = activity ? 2 : 1;
+        await secondTab.waitForFunction(async (count) => (await navigator.locks.query()).pending?.filter((lock) => lock.name === 'fnb-pos-auth-cookie').length === count, pendingCount);
         expect(received).toEqual(['alpha-pending']);
         if (expires) {
           await page.clock.fastForward(15_001);
@@ -148,9 +175,10 @@ test.describe('Browser session cookies on a shared terminal', () => {
           expect(received).toEqual(['alpha-pending', 'beta-login', 'alpha-responds']);
         } else {
           const queuedLogout = page.evaluate(() => window.cookieLab.logout());
-          await secondTab.waitForFunction(async () => (await navigator.locks.query()).pending?.filter((lock) => lock.name === 'fnb-pos-auth-cookie').length === 2);
+          await secondTab.waitForFunction(async (count) => (await navigator.locks.query()).pending?.filter((lock) => lock.name === 'fnb-pos-auth-cookie').length === count, pendingCount + 1);
           release.resolve();
           await Promise.all([previousOperation, nextOperation]);
+          if (activity) expect(await activity).toBe('AbortError');
           expect(await queuedLogout).toBe(false);
           expect(received).toEqual(['alpha-pending', 'alpha-responds', 'beta-login']);
         }

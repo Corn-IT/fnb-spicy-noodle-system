@@ -107,8 +107,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code === ErrorCodes.VALIDATION_FAILED ||
       !request.__routeHandler && (statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE) ||
       !request.__routeHandler && statusCode === HttpStatus.TOO_MANY_REQUESTS ||
-      isServerError && sessionEvent !== 'REFRESH' ||
-      !request.__routeHandler && sessionEvent === 'ADMIN_REVOKE' && (statusCode === 401 || statusCode === 403)
+      isServerError && sessionEvent !== 'REFRESH' && sessionEvent !== 'MFA_PROFILE' ||
+      !request.__routeHandler && (sessionEvent === 'ADMIN_REVOKE' || sessionEvent === 'MFA_PROFILE') && (statusCode === 401 || statusCode === 403)
     )) {
       const failure = statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE
         ? { outcome: 'DENIED' as const, reason: 'INVALID_REQUEST_BODY' }

@@ -590,7 +590,7 @@ describe('IamService', () => {
       permissions, uiPreferences: { theme: 'dark' },
       employee: { id: 2, fullName: 'Cashier One', shortName: 'C.One', avatarUrl: null, isDeleted: false, position: null, specialty: null },
     };
-    const prisma = { user: { findUnique: vi.fn().mockResolvedValue(user) } };
+    const prisma = withTransaction({ user: { findUnique: vi.fn().mockResolvedValue(user), update: vi.fn() } });
     const jwt = { signAsync: vi.fn().mockResolvedValueOnce('access').mockResolvedValueOnce('refresh') };
     const service = new IamService(prisma as never, jwt as never, { get: vi.fn().mockReturnValue('7d') } as never);
 

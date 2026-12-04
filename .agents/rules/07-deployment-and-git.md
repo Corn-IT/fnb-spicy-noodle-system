@@ -72,7 +72,7 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` trước khi merge vào `main`.
 2. Chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
 3. Chỉ seed một lần trên DB mới hoàn toàn. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
-4. Cấp MFA từng tài khoản staff qua console quản trị trước khi chuyển traffic. Cấu hình `FNB_MFA_ENCRYPTION_KEY` cho API và chuẩn bị đăng nhập lại các phiên cũ.
+4. Giữ `FNB_MFA_ENCRYPTION_KEY` hiện hành cho API để đọc các seed đã mã hóa. Kiểm tra tài khoản đã bật MFA và tài khoản chưa bật sau migration. Tài khoản tự quản lý MFA trong Hồ sơ.
 5. Khởi động API và Caddy. Kiểm tra `/api/v1/health` trả `200 OK` với `"status":"ok","database":"connected"`.
 
 

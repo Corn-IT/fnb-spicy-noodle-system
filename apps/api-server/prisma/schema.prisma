@@ -71,7 +71,12 @@ model User {
   activeSessionAt     DateTime?        @map("active_session_at") @db.Timestamptz(6)
   activeSessionActivityAt DateTime?    @map("active_session_activity_at") @db.Timestamptz(6)
   activeSessionMfaVerified Boolean     @default(false) @map("active_session_mfa_verified")
+  activeSessionRecoveryExpiresAt DateTime? @map("active_session_recovery_expires_at") @db.Timestamptz(6)
   mfaSecretEncrypted  String?          @map("mfa_secret_encrypted") @db.Text
+  mfaRecoveryCodeHashes String[]       @default([]) @map("mfa_recovery_code_hashes")
+  mfaPendingSecretEncrypted String?   @map("mfa_pending_secret_encrypted") @db.Text
+  mfaPendingSessionId String?          @map("mfa_pending_session_id") @db.VarChar(64)
+  mfaPendingExpiresAt DateTime?        @map("mfa_pending_expires_at") @db.Timestamptz(6)
   mfaLastUsedStep     Int?             @map("mfa_last_used_step")
   mfaFailedAttempts   Int              @default(0) @map("mfa_failed_attempts")
   mfaAttemptWindowAt  DateTime?        @map("mfa_attempt_window_at") @db.Timestamptz(6)

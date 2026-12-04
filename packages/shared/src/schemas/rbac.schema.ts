@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, PaginationFields } from './common.schema';
-import { EmployeeProfileSchema, ProfileSessionInfoSchema, UiPreferencesSchema } from './profile.schema';
+import { EmployeeProfileSchema, ProfileMfaStatusSchema, ProfileSessionInfoSchema, RecoveryCodeSchema, UiPreferencesSchema } from './profile.schema';
 import { LoginPasswordSchema, NewPasswordSchema, TotpCodeSchema } from './password.schema';
 
 export const ModulePermissionsSchema = z.object({
@@ -302,7 +302,11 @@ export const LoginRequestSchema = z.object({
   password: LoginPasswordSchema,
   force: z.boolean().optional(),
   totpCode: TotpCodeSchema.optional(),
-}).strict();
+  recoveryCode: RecoveryCodeSchema.optional(),
+}).strict().refine(({ totpCode, recoveryCode }) => !totpCode || !recoveryCode, {
+  message: 'Chỉ nhập một mã xác thực hoặc mã dự phòng',
+  path: ['recoveryCode'],
+});
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 export const ActiveSessionConflictDetailsSchema = z.object({
@@ -315,6 +319,7 @@ export const SessionRevokeReasonSchema = z.enum([
   'NEW_LOGIN',
   'ADMIN_REVOKED',
   'PASSWORD_CHANGED',
+  'MFA_CHANGED',
   'ACCOUNT_DISABLED',
   'LOGGED_OUT',
   'SESSION_TIMEOUT',
@@ -408,14 +413,22 @@ export const ProfileResponseSchema = z.object({
   uiPreferences: UiPreferencesSchema,
   employee: EmployeeProfileSchema,
   session: ProfileSessionInfoSchema.optional(),
+  mfa: ProfileMfaStatusSchema.optional(),
 });
 export type ProfileResponse = z.infer<typeof ProfileResponseSchema>;
 
 export const AuthResponseSchema = z.object({
   accessToken: z.string().min(1),
   user: AuthUserSchema,
+  recoveryExpiresAt: IsoDateTimeSchema.optional(),
 });
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
+
+export const MfaChangeResponseSchema = AuthResponseSchema.extend({
+  mfa: ProfileMfaStatusSchema,
+  recoveryCodes: z.array(RecoveryCodeSchema).optional(),
+});
+export type MfaChangeResponse = z.infer<typeof MfaChangeResponseSchema>;
 
 export const ChangePasswordResponseSchema = AuthResponseSchema.extend({
   message: z.string().min(1),

@@ -9,11 +9,14 @@ import {
   type AuthPrincipal,
   type AuthUser,
   type ChangePasswordInput,
+  type ConfirmMfaSetupInput,
   type CreateUserInput,
   type LoginRequest,
+  type ManageMfaInput,
   type ProfileResponse,
   type ResetUserPasswordInput,
   type RevokeOwnSessionInput,
+  type StartMfaSetupInput,
   type UiPreferences,
   type UpdatePermissionsInput,
   type UpdateProfileInput,
@@ -50,6 +53,7 @@ import {
   revokeUserSessionHelper,
 } from './helpers/iam-session.helper';
 import type { IamRuntimeDeps, LoginResult } from './helpers/iam-shared.helper';
+import { confirmMfaSetupHelper, manageMfaHelper, startMfaSetupHelper } from './helpers/iam-profile-mfa.helper';
 import {
   createUserHelper,
   listUsersHelper,
@@ -139,6 +143,22 @@ export class IamService {
 
   async getProfile(userId: number): Promise<ProfileResponse> {
     return getProfileHelper(this.deps, userId);
+  }
+
+  startMfaSetup(actor: AuthPrincipal, input: StartMfaSetupInput) {
+    return startMfaSetupHelper(this.deps, actor, input);
+  }
+
+  confirmMfaSetup(actor: AuthPrincipal, input: ConfirmMfaSetupInput) {
+    return confirmMfaSetupHelper(this.deps, actor, input);
+  }
+
+  disableMfa(actor: AuthPrincipal, input: ManageMfaInput) {
+    return manageMfaHelper(this.deps, actor, input, 'DISABLE');
+  }
+
+  regenerateMfaRecoveryCodes(actor: AuthPrincipal, input: ManageMfaInput) {
+    return manageMfaHelper(this.deps, actor, input, 'REGENERATE_CODES');
   }
 
   async updateProfile(userId: number, input: UpdateProfileInput): Promise<ProfileResponse> {

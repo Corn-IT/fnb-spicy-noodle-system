@@ -21,7 +21,6 @@ import { type ClientMeta } from '../../../common/security/client-info.util';
 import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../../common/security/password-hash';
 import { STAFF_REFRESH_AUDIENCE } from '../../../common/security/token-keys';
 import {
-  allowsTemporaryPasswordOnly,
   assertActiveSessionMatches,
   buildRevokedSessionException,
   extractTokenSessionId,
@@ -29,8 +28,7 @@ import {
   staffSessionDeadline,
   satisfiesStaffSessionMfa,
 } from '../../../common/security/session-validation.util';
-import { requiresMfa } from '../../../config/env.config';
-import { verifyMfaForSession } from './iam-mfa-session.helper';
+import { CLEAR_PENDING_MFA, RECOVERY_WINDOW_MS, RESET_MFA_ATTEMPTS, verifyCurrentTotp, verifyRecoveryCode } from './iam-mfa-session.helper';
 import { recordSessionAudit, sessionAuditFailure, sessionAuditMetadata } from '../../../common/audit/session-audit.util';
 import {
   ALL_SESSION_HISTORY_ACTIONS,
@@ -51,7 +49,7 @@ import {
 } from './iam-shared.helper';
 
 type StartSessionResult =
-  | { user: UserWithEmployee; previousSessionId: string | null; sessionId: string; now: Date }
+  | { result: LoginResult; user: UserWithEmployee; previousSessionId: string | null; sessionId: string; now: Date }
   | { exception: HttpException; failedCode?: true };
 
 async function startSession(
@@ -60,16 +58,18 @@ async function startSession(
   user: UserWithEmployee,
   input: LoginRequest,
   meta: ClientMeta,
-  enforceMfa: boolean,
 ): Promise<StartSessionResult> {
   const now = new Date();
-  const passwordOnly = enforceMfa && allowsTemporaryPasswordOnly(user);
-  const sessionId = newStaffSessionId(passwordOnly);
-  let verifiedStep: number | null = null;
-  if (enforceMfa && !passwordOnly) {
-    const verification = await verifyMfaForSession(tx, user, input, deps.config.get('mfaEncryptionKey'), now);
+  const sessionId = newStaffSessionId();
+  let totpStep: number | undefined;
+  let remainingHashes: string[] | undefined;
+  if (user.mfaSecretEncrypted) {
+    const verification = input.recoveryCode
+      ? await verifyRecoveryCode(tx, user, input.recoveryCode, now)
+      : await verifyCurrentTotp(tx, user, input.totpCode, deps.config.get('mfaEncryptionKey'), now);
     if ('exception' in verification) return verification;
-    verifiedStep = verification.step;
+    if (typeof verification.value === 'number') totpStep = verification.value;
+    else remainingHashes = verification.value;
   }
 
   const previousSessionId = extractTokenSessionId({ sid: user.activeSessionId });
@@ -86,31 +86,35 @@ async function startSession(
     }) };
   }
 
-  if (enforceMfa || typeof tx.user?.update === 'function') {
-    const revokedNotice: RevokedSessionNotice | null = previousSessionId
-      ? { reason: 'NEW_LOGIN', at: now.toISOString() }
-      : null;
-    await tx.user.update({
-      where: { id: user.id },
-      data: {
-        activeSessionId: sessionId,
-        activeSessionIp: meta.ipAddress,
-        activeSessionDevice: meta.deviceLabel,
-        activeSessionAgent: meta.userAgent,
-        activeSessionAt: now,
-        activeSessionActivityAt: now,
-        activeSessionMfaVerified: verifiedStep !== null,
-        ...(verifiedStep !== null ? {
-          mfaLastUsedStep: verifiedStep,
-          mfaFailedAttempts: 0,
-          mfaAttemptWindowAt: null,
-        } : {}),
-        lastRevokedNotice: (revokedNotice ?? Prisma.DbNull) as Prisma.InputJsonValue,
-      },
-    });
-  }
+  const recoveryExpiry = remainingHashes ? new Date(now.getTime() + RECOVERY_WINDOW_MS) : null;
+  const revokedNotice: RevokedSessionNotice | null = previousSessionId
+    ? { reason: 'NEW_LOGIN', at: now.toISOString() }
+    : null;
+  const result = {
+    ...(await issueTokens(deps, user, sessionId)),
+    user: toAuthUser(user),
+    ...(recoveryExpiry ? { recoveryExpiresAt: recoveryExpiry.toISOString() } : {}),
+  };
+  await tx.user.update({
+    where: { id: user.id },
+    data: {
+      activeSessionId: sessionId,
+      activeSessionIp: meta.ipAddress,
+      activeSessionDevice: meta.deviceLabel,
+      activeSessionAgent: meta.userAgent,
+      activeSessionAt: now,
+      activeSessionActivityAt: now,
+      activeSessionMfaVerified: Boolean(user.mfaSecretEncrypted),
+      activeSessionRecoveryExpiresAt: recoveryExpiry,
+      ...CLEAR_PENDING_MFA,
+      ...(user.mfaSecretEncrypted ? RESET_MFA_ATTEMPTS : {}),
+      ...(totpStep === undefined ? {} : { mfaLastUsedStep: totpStep }),
+      ...(remainingHashes === undefined ? {} : { mfaRecoveryCodeHashes: remainingHashes }),
+      lastRevokedNotice: (revokedNotice ?? Prisma.DbNull) as Prisma.InputJsonValue,
+    },
+  });
 
-  return { user, previousSessionId, sessionId, now };
+  return { result, user, previousSessionId, sessionId, now };
 }
 
 export async function loginHelper(
@@ -140,24 +144,22 @@ export async function loginHelper(
     await recordFailedLoginAttempt(deps, candidate, meta, 'INVALID_PASSWORD');
     throw invalidCredentials();
   }
-  const attempt = requiresMfa()
-    ? await deps.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM users WHERE id = ${candidate.id} FOR UPDATE`;
-        const latest = await findUserWithEmployee(tx, candidate.id);
-        if (!latest?.isActive || latest.employee.isDeleted || latest.passwordHash !== candidate.passwordHash) {
-          return { exception: invalidCredentials() };
-        }
-        return startSession(deps, tx, latest, input, meta, true);
-      })
-    : await startSession(deps, deps.prisma, candidate, input, meta, false);
+  const attempt = await deps.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${candidate.id} FOR UPDATE`;
+    const latest = await findUserWithEmployee(tx, candidate.id);
+    if (!latest?.isActive || latest.employee.isDeleted || latest.passwordHash !== candidate.passwordHash
+      || latest.username !== candidate.username) {
+      return { exception: invalidCredentials() };
+    }
+    return startSession(deps, tx, latest, input, meta);
+  });
   if ('exception' in attempt) {
     const reason = attempt.failedCode ? 'INVALID_MFA_CODE' : sessionAuditFailure(attempt.exception).reason;
     await recordFailedLoginAttempt(deps, candidate, meta, reason);
     throw attempt.exception;
   }
-  const { user, previousSessionId, sessionId, now } = attempt;
-  const publicUser = toAuthUser(user);
-  const tokens = await issueTokens(deps, user, sessionId);
+  const { user, previousSessionId, sessionId, now, result } = attempt;
+  const loginFactor = result.recoveryExpiresAt ? 'RECOVERY_CODE' : user.mfaSecretEncrypted ? 'TOTP' : 'PASSWORD';
 
   if (previousSessionId) {
     const noticePayload: RevokedSessionNotice = {
@@ -180,6 +182,7 @@ export async function loginHelper(
       metadata: {
         targetUserId: user.id,
         targetUsername: user.username,
+        loginFactor,
         ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'SESSION_REPLACED', sessionId, previousSessionId),
         previousIp: user.activeSessionIp ?? null,
         previousDevice: user.activeSessionDevice ?? null,
@@ -204,12 +207,13 @@ export async function loginHelper(
       metadata: {
         targetUserId: user.id,
         targetUsername: user.username,
+        loginFactor,
         ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'AUTHENTICATED', sessionId),
       },
     });
   }
 
-  return { ...tokens, user: publicUser };
+  return result;
 }
 
 async function verifyRefreshClaims(
@@ -248,7 +252,12 @@ export async function refreshAccessTokenHelper(
     assertActiveSessionMatches(user, tokenSid);
     const activeSid = tokenSid ?? (user.activeSessionId?.trim() || randomUUID());
 
-    const result = { ...(await issueTokens(deps, user, activeSid)), user: toAuthUser(user) };
+    const result = {
+      ...(await issueTokens(deps, user, activeSid)),
+      user: toAuthUser(user),
+      ...(user.activeSessionRecoveryExpiresAt
+        ? { recoveryExpiresAt: user.activeSessionRecoveryExpiresAt.toISOString() } : {}),
+    };
     await recordSessionAudit(deps.auditLogService, 'REFRESH', 'SUCCEEDED', 'SESSION_RENEWED', { actor, sessionId: activeSid });
     return result;
   } catch (error) {
@@ -375,18 +384,20 @@ export async function revokeOwnSessionHelper(
     assertActiveSessionMatches(user, sessionId, now.getTime());
 
     let mfaStep: number | undefined;
-    if (requiresMfa() && !allowsTemporaryPasswordOnly(user)) {
-      const verification = await verifyMfaForSession(tx, user, input, deps.config.get('mfaEncryptionKey'), now);
+    if (user.mfaSecretEncrypted) {
+      const verification = await verifyCurrentTotp(tx, user, input.totpCode, deps.config.get('mfaEncryptionKey'), now);
       if ('exception' in verification) {
         const exception = verification.exception;
         return { exception: exception.getStatus() === HttpStatus.UNAUTHORIZED
           ? new ForbiddenException(exception.getResponse()) : exception };
       }
-      mfaStep = verification.step;
+      mfaStep = verification.value;
     }
     const at = now.toISOString();
     await tx.user.update({ where: { id: user.id }, data: {
       activeSessionId: null,
+      activeSessionRecoveryExpiresAt: null,
+      ...CLEAR_PENDING_MFA,
       lastRevokedNotice: { reason: 'LOGGED_OUT', at },
       ...(mfaStep === undefined ? {} : { mfaLastUsedStep: mfaStep, mfaFailedAttempts: 0, mfaAttemptWindowAt: null }),
     } });

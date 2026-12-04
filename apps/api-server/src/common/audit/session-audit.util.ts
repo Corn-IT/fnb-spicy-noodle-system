@@ -4,7 +4,7 @@ import { ErrorCodes } from '@fnb/shared';
 import type { ClientMeta } from '../security/client-info.util';
 import type { AuditActor, AuditLogService } from './audit-log.service';
 
-export type SessionAuditEvent = 'LOGIN' | 'REFRESH' | 'LOGOUT' | 'ADMIN_REVOKE';
+export type SessionAuditEvent = 'LOGIN' | 'REFRESH' | 'LOGOUT' | 'ADMIN_REVOKE' | 'MFA_PROFILE';
 type SessionAuditOutcome = 'SUCCEEDED' | 'DENIED' | 'NOOP' | 'ERROR';
 
 const trustedDenialReasons = new Set<string>([
@@ -29,6 +29,7 @@ const sessionActions: Record<SessionAuditEvent, string> = {
   REFRESH: 'Làm mới phiên',
   LOGOUT: 'Yêu cầu đăng xuất',
   ADMIN_REVOKE: 'Yêu cầu thu hồi phiên',
+  MFA_PROFILE: 'Quản lý xác thực hai bước',
 };
 
 export function getHttpSessionAuditEvent(method: string, path: string): SessionAuditEvent | undefined {
@@ -37,6 +38,10 @@ export function getHttpSessionAuditEvent(method: string, path: string): SessionA
     case '/api/v1/auth/login': return 'LOGIN';
     case '/api/v1/auth/refresh': return 'REFRESH';
     case '/api/v1/auth/logout': return 'LOGOUT';
+    case '/api/v1/profile/mfa/setup':
+    case '/api/v1/profile/mfa/confirm':
+    case '/api/v1/profile/mfa/disable':
+    case '/api/v1/profile/mfa/recovery-codes': return 'MFA_PROFILE';
     default: return /^\/api\/v1\/users\/\d+\/revoke-session\/?(?:\?|$)/i.test(path) ? 'ADMIN_REVOKE' : undefined;
   }
 }

@@ -46,6 +46,13 @@ const makeUserRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+function withLoginTransaction<T extends object>(tx: T) {
+  return Object.assign(tx, {
+    $queryRaw: vi.fn().mockResolvedValue([{ id: 1 }]),
+    $transaction: vi.fn(async (work: (client: T) => unknown) => work(tx)),
+  });
+}
+
 describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
   describe('client-info normalization & device parsing', () => {
     it('normalizes the address resolved by Express and uses the socket when no Express IP exists', () => {
@@ -88,7 +95,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       let dbUser = makeUserRow();
       const auditRecords: Array<Record<string, unknown>> = [];
 
-      const prisma = {
+      const prisma = withLoginTransaction({
         user: {
           findUnique: vi.fn().mockImplementation(async ({ where }: { where: { id?: number; username?: string } }) => {
             if (where.username && where.username !== dbUser.username) return null;
@@ -113,7 +120,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
             return { id: auditRecords.length, ...data };
           }),
         },
-      };
+      });
 
       const signAsync = vi.fn().mockImplementation(async (payload: Record<string, unknown>) =>
         JSON.stringify(payload),
@@ -263,7 +270,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       let dbUser = makeUserRow();
       const auditRecords: Array<Record<string, unknown>> = [];
 
-      const prisma = {
+      const prisma = withLoginTransaction({
         user: {
           findUnique: vi.fn().mockImplementation(async ({ where }: { where: { id?: number; username?: string } }) => {
             if (where.username && where.username !== dbUser.username) return null;
@@ -281,7 +288,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
             return { id: auditRecords.length, ...data };
           }),
         },
-      };
+      });
 
       const jwtService = {
         signAsync: vi.fn().mockImplementation(async (payload: Record<string, unknown>) => JSON.stringify(payload)),
@@ -383,6 +390,8 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
         activeSessionId: 'sid-cashier-active',
         activeSessionIp: '192.168.1.33',
         activeSessionDevice: 'Windows · Edge',
+        mfaSecretEncrypted: 'fixture-encrypted-seed',
+        mfaRecoveryCodeHashes: ['fixture-recovery-hash'],
       });
 
       const prisma = {
@@ -455,6 +464,9 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       targetUser.activeSessionId = 'sid-cashier-2';
       await service.resetUserPassword(5, { newPassword: 'cobalt hills at midday' }, adminActor);
       expect(targetUser.activeSessionId).toBeNull();
+      expect(targetUser).toMatchObject({
+        mfaSecretEncrypted: 'fixture-encrypted-seed', mfaRecoveryCodeHashes: ['fixture-recovery-hash'],
+      });
       expect(socketEmissions).toContainEqual({
         room: SocketRooms.userSession('sid-cashier-2'),
         event: SocketEvents.SESSION_REVOKED,
@@ -655,18 +667,17 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
 
     it.each([
       { name: 'development', nodeEnv: 'test', passwordOnly: false },
-      { name: 'MFA', nodeEnv: 'production', passwordOnly: false },
-      { name: 'staff password-only exception', nodeEnv: 'production', passwordOnly: true },
+      { name: 'MFA enabled', nodeEnv: 'production', passwordOnly: false },
+      { name: 'legacy password-only session', nodeEnv: 'production', passwordOnly: true },
     ])('disconnects the replaced socket and renews the browser session after a password change ($name)', async ({ nodeEnv, passwordOnly }) => {
       vi.stubEnv('NODE_ENV', nodeEnv);
-      vi.stubEnv('FNB_TEMP_PASSWORD_ONLY_USER_IDS', passwordOnly ? '1' : '');
       onTestFinished(() => vi.unstubAllEnvs());
       const previousSid = passwordOnly ? 'pwd-only-fixture-session' : 'fixture-session';
       let dbUser = makeUserRow({
         activeSessionId: previousSid,
         activeSessionMfaVerified: nodeEnv === 'production' && !passwordOnly,
         isSuperAdmin: !passwordOnly,
-        mfaSecretEncrypted: null,
+        mfaSecretEncrypted: nodeEnv === 'production' && !passwordOnly ? 'fixture-encrypted-seed' : null,
         activeSessionIp: '192.168.1.10',
         activeSessionDevice: 'Windows · Chrome',
         activeSessionAt: new Date(),
@@ -731,7 +742,8 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       expect(res.refreshToken).toBeTruthy();
       const issuedClaims = JSON.parse(res.accessToken!) as { sid: string };
       expect(issuedClaims.sid).not.toBe(previousSid);
-      expect(issuedClaims.sid.startsWith('pwd-only-')).toBe(passwordOnly);
+      expect(issuedClaims.sid).toMatch(/^[0-9a-f-]{36}$/);
+      expect(dbUser).toMatchObject({ activeSessionMfaVerified: nodeEnv === 'production' && !passwordOnly });
       expect(dbUser.activeSessionId).toBe(issuedClaims.sid);
       expect(socketRoom).toHaveBeenCalledWith(SocketRooms.userSession(previousSid));
       expect(disconnectSockets).toHaveBeenCalledExactlyOnceWith(true);

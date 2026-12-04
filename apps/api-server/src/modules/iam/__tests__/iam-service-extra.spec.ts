@@ -522,12 +522,12 @@ describe('IamService additional failure and success paths', () => {
     const isSessionOnline = vi.fn(() => true);
 
     const svc = new IamService(
-      {
+      withTransaction({
         user: { findUnique: userFindUnique, update: userUpdate },
         employee: { update: empUpdate },
         masterData: { upsert: masterUpsert, updateMany: masterUpdateMany, findUnique: masterFindUnique },
         pushSubscription: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-      } as never,
+      }) as never,
       { signAsync: vi.fn().mockResolvedValue('jwt-token') } as never,
       { get: vi.fn().mockReturnValue('7d') } as never,
       { record: auditRecord } as never,

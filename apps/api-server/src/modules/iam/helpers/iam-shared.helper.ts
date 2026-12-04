@@ -16,7 +16,9 @@ import {
   UserPermissionsSchema,
   sanitizeNavGroupOrder,
   sanitizeNavOrder,
+  type AuthResponse,
   type AuthUser,
+  type ProfileMfaStatus,
   type ProfileResponse,
   type SessionHistoryEventType,
   type UiPreferences,
@@ -27,9 +29,8 @@ import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { getRequestContext } from '../../../common/context/request-context';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { type ClientMeta } from '../../../common/security/client-info.util';
-import { allowsTemporaryPasswordOnly } from '../../../common/security/session-validation.util';
 import { STAFF_ACCESS_AUDIENCE, STAFF_REFRESH_AUDIENCE } from '../../../common/security/token-keys';
-import { requiresMfa, type EnvConfig } from '../../../config/env.config';
+import type { EnvConfig } from '../../../config/env.config';
 import { PosSocketGateway } from '../../../gateways/pos-socket.gateway';
 import { sessionAuditMetadata } from '../../../common/audit/session-audit.util';
 
@@ -73,7 +74,7 @@ export type UserWithEmployee = Prisma.UserGetPayload<{
   include: { employee: { include: { position: true; specialty: true } } };
 }>;
 
-export type LoginResult = { accessToken: string; refreshToken: string; user: AuthUser };
+export type LoginResult = AuthResponse & { refreshToken: string };
 export type RefreshClaims = { sub?: unknown; tokenType?: unknown; sid?: unknown };
 
 export interface IamRuntimeDeps {
@@ -266,6 +267,14 @@ export function toUserAdmin(deps: IamRuntimeDeps, user: UserWithEmployee): UserA
   });
 }
 
+export function toMfaStatus(user: Pick<User, 'mfaSecretEncrypted' | 'mfaRecoveryCodeHashes' | 'activeSessionRecoveryExpiresAt'>): ProfileMfaStatus {
+  return {
+    enabled: Boolean(user.mfaSecretEncrypted),
+    recoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
+    recoveryExpiresAt: user.activeSessionRecoveryExpiresAt?.toISOString() ?? null,
+  };
+}
+
 export function toProfile(user: UserWithEmployee): ProfileResponse {
   return ProfileResponseSchema.parse({
     id: user.id,
@@ -290,8 +299,9 @@ export function toProfile(user: UserWithEmployee): ProfileResponse {
       ipAddress: user.activeSessionIp ?? null,
       deviceLabel: user.activeSessionDevice ?? null,
       startedAt: user.activeSessionAt ? user.activeSessionAt.toISOString() : null,
-      ...(requiresMfa() && !allowsTemporaryPasswordOnly(user) ? { requiresTotpToRevoke: true } : {}),
+      ...(user.mfaSecretEncrypted ? { requiresTotpToRevoke: true } : {}),
     },
+    mfa: toMfaStatus(user),
   });
 }
 

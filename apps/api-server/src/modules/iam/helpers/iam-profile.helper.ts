@@ -27,7 +27,7 @@ import {
   type SupportedImageMime,
 } from '../../../common/utils/image-binary.util';
 import { generateShortName } from '../../../common/utils/short-name.util';
-import { requiresMfa } from '../../../config/env.config';
+import { CLEAR_PENDING_MFA } from './iam-mfa-session.helper';
 import {
   MAX_AVATAR_BYTES,
   SYSTEM_CONFIG_CATEGORY,
@@ -240,9 +240,7 @@ export async function changePasswordHelper(
     include: { employee: { include: { position: true, specialty: true } } },
   });
   if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
-  const enforceMfa = requiresMfa();
-  if (enforceMfa) assertActiveSessionMatches(user, actorSessionId ?? null);
-  const passwordOnly = enforceMfa && user.activeSessionMfaVerified !== true;
+  if (actorSessionId || user.mfaSecretEncrypted) assertActiveSessionMatches(user, actorSessionId ?? null);
   if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
     throw new UnprocessableEntityException({
       code: ErrorCodes.VALIDATION_FAILED,
@@ -258,13 +256,13 @@ export async function changePasswordHelper(
   const passwordHash = await hashNewPassword(deps.prisma, parsed.data.newPassword, 'newPassword', [user.username, user.employee?.fullName ?? '']);
   const meta = resolveClientMeta(clientMeta);
   const now = new Date();
-  if (enforceMfa) assertActiveSessionMatches(user, actorSessionId ?? null, now.getTime());
+  if (actorSessionId) assertActiveSessionMatches(user, actorSessionId, now.getTime());
   const startedAt = user.activeSessionAt ?? now;
   const previousSessionId =
     typeof user.activeSessionId === 'string' && user.activeSessionId.trim().length > 0
       ? user.activeSessionId.trim()
       : null;
-  const newSessionId = newStaffSessionId(passwordOnly);
+  const newSessionId = newStaffSessionId();
   const isRevokingOtherSession = Boolean(
     previousSessionId && actorSessionId && previousSessionId !== actorSessionId,
   );
@@ -283,14 +281,15 @@ export async function changePasswordHelper(
     activeSessionAgent: meta.userAgent,
     ...(user.activeSessionAt ? {} : { activeSessionAt: startedAt }),
     activeSessionActivityAt: now,
-    activeSessionMfaVerified: enforceMfa && !passwordOnly,
+    activeSessionMfaVerified: Boolean(user.mfaSecretEncrypted) && user.activeSessionMfaVerified,
+    activeSessionRecoveryExpiresAt: null,
+    ...CLEAR_PENDING_MFA,
     lastRevokedNotice: (notice ?? Prisma.DbNull) as Prisma.InputJsonValue,
   };
-  if (enforceMfa) {
+  if (actorSessionId) {
     const result = await deps.prisma.user.updateMany({
       where: { id: userId, isActive: true, passwordHash: user.passwordHash,
-        activeSessionId: actorSessionId, activeSessionMfaVerified: !passwordOnly,
-        ...(passwordOnly ? { isSuperAdmin: false, mfaSecretEncrypted: null } : {}) },
+        activeSessionId: actorSessionId },
       data,
     });
     if (result.count !== 1) throw buildRevokedSessionException();

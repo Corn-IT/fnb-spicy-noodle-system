@@ -15,7 +15,7 @@ import {
 } from '@/components/layout/resizable-sidebar';
 import { TopNavbar, executeCleanLogout } from '@/components/layout/top-navbar';
 import { Toaster, useToastStore } from '@/components/ui/toast';
-import { ProfilePage, type JoinedUserProfile } from '@/features/profile';
+import { PROFILE_QUERY_KEY, ProfilePage, type JoinedUserProfile } from '@/features/profile';
 import { apiClient, bootstrapAuthSession } from '@/lib/api-client';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
@@ -654,6 +654,14 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       fireEvent.change(phoneInput, { target: { value: '0988777666' } });
       fireEvent.change(addressInput, { target: { value: '456 Võ Văn Ngân, Thủ Đức' } });
       fireEvent.change(bankNoInput, { target: { value: '999988887777' } });
+
+      await act(async () => {
+        queryClient.setQueryData<JoinedUserProfile>(PROFILE_QUERY_KEY, (profile) => profile && {
+          ...profile, mfa: { enabled: true, recoveryCodesRemaining: 8, recoveryExpiresAt: null },
+        });
+      });
+      expect(await screen.findByText('Đang bật')).toBeInTheDocument();
+      expect(bankNoInput).toHaveValue('999988887777');
 
       fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi Hồ sơ/i }));
 

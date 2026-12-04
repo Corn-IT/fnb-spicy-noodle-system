@@ -215,10 +215,11 @@ export class RateLimitGuard implements CanActivate {
         ? `user:${request.user.id}`
         : extractBearerTokenFingerprint(request.headers?.authorization) ?? `ip:${clientIp}`;
 
-    // Bound password verification across both self-service actions.
+    // Bound password and factor verification across self-service security actions.
     const profilePath = path.replace(/\/+$/, '').toLowerCase();
     if ((method === 'PATCH' && profilePath === '/api/v1/profile/password') ||
-        (method === 'POST' && profilePath === '/api/v1/profile/session/revoke')) {
+        (method === 'POST' && (profilePath === '/api/v1/profile/session/revoke' ||
+          profilePath.startsWith('/api/v1/profile/mfa/')))) {
       return [
         {
           key: `pwd-chg:actor:${actorKey}`,

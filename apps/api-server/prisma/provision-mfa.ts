@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { requirePostgresTls } from '../src/common/prisma/postgres-tls';
+import { CLEAR_PENDING_MFA } from '../src/modules/iam/helpers/iam-mfa-session.helper';
 import { encodeTotpSeed, encryptTotpSeed, generateTotpSeed, matchingTotpStep } from '../src/modules/iam/helpers/iam-totp';
 import { readSecret } from './secret-prompt';
 
@@ -48,11 +49,14 @@ async function provisionMfa(): Promise<void> {
         where: { id: user.id, mfaSecretEncrypted: user.mfaSecretEncrypted },
         data: {
           mfaSecretEncrypted: encryptTotpSeed(seed, key, user.id),
+          mfaRecoveryCodeHashes: [],
+          ...CLEAR_PENDING_MFA,
           mfaLastUsedStep: step,
           mfaAttemptWindowAt: null,
           mfaFailedAttempts: 0,
           activeSessionId: null,
           activeSessionMfaVerified: false,
+          activeSessionRecoveryExpiresAt: null,
           lastRevokedNotice: { reason: 'ADMIN_REVOKED', at: new Date().toISOString() },
         },
       });

@@ -28,8 +28,8 @@ import { assertActiveSessionMatches, buildRevokedSessionException } from '../../
 import { hashNewPassword } from '../../../common/security/staff-password-policy';
 import { compareUsersForDisplay } from '../../../common/utils/display-order.util';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../../common/utils/search-normalize.util';
-import { requiresMfa } from '../../../config/env.config';
-import { verifyMfaForSession } from './iam-mfa-session.helper';
+import { requiresAdminMfa } from '../../../config/env.config';
+import { CLEAR_PENDING_MFA, RESET_MFA_ATTEMPTS, verifyCurrentTotp } from './iam-mfa-session.helper';
 import {
   findUserWithEmployee,
   isUniqueConstraintError,
@@ -55,16 +55,15 @@ async function confirmAdminMfa(
     });
   }
 
-  const result = await verifyMfaForSession(tx, user, { totpCode }, deps.config.get('mfaEncryptionKey'), new Date());
+  const result = await verifyCurrentTotp(tx, user, totpCode, deps.config.get('mfaEncryptionKey'), new Date());
   if ('exception' in result) {
     return result.exception.getStatus() === HttpStatus.UNAUTHORIZED
       ? new ForbiddenException(result.exception.getResponse())
       : result.exception;
   }
   await tx.user.update({ where: { id: user.id }, data: {
-    mfaLastUsedStep: result.step,
-    mfaFailedAttempts: 0,
-    mfaAttemptWindowAt: null,
+    mfaLastUsedStep: result.value,
+    ...RESET_MFA_ATTEMPTS,
   } });
   return null;
 }
@@ -195,7 +194,7 @@ export async function updateUserAccountHelper(
   input: UpdateUserAccountInput,
   actor?: AuthPrincipal,
 ): Promise<UserAdminRecord> {
-  const confirmIdentityChange = requiresMfa() && (input.username !== undefined || input.employeeId !== undefined);
+  const confirmIdentityChange = requiresAdminMfa() && (input.username !== undefined || input.employeeId !== undefined);
   const runTx = async (tx: Prisma.TransactionClient | PrismaService) => {
     if (confirmIdentityChange) {
       if (!actor?.sessionId) throw buildRevokedSessionException();
@@ -562,7 +561,7 @@ export async function resetUserPasswordHelper(
   input: ResetUserPasswordInput,
   actor?: AuthPrincipal,
 ): Promise<{ message: string }> {
-  const reauthenticate = requiresMfa();
+  const reauthenticate = requiresAdminMfa();
   const runTx = async (tx: Prisma.TransactionClient) => {
     if (reauthenticate) {
       if (!actor?.sessionId) throw buildRevokedSessionException();
@@ -596,6 +595,8 @@ export async function resetUserPasswordHelper(
     await tx.user.update({ where: { id }, data: {
       passwordHash,
       activeSessionId: null,
+      activeSessionRecoveryExpiresAt: null,
+      ...CLEAR_PENDING_MFA,
       lastRevokedNotice: notice as Prisma.InputJsonValue,
     } });
     return { existing, notice };

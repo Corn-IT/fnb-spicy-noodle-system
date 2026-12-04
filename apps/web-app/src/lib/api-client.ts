@@ -439,7 +439,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   };
 
   const initialAuth = useAuthStore.getState();
-  const requestOwner = { revision: initialAuth.sessionRevision, userId: initialAuth.user?.id ?? null };
+  const requestOwner = {
+    revision: initialAuth.sessionRevision,
+    userId: initialAuth.user?.id ?? null,
+    marker: getBrowserSessionMarker(),
+  };
   const ownsRequest = () => {
     const current = useAuthStore.getState();
     return current.sessionRevision === requestOwner.revision && (current.user?.id ?? null) === requestOwner.userId;
@@ -489,7 +493,18 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       throw new DOMException('Session changed', 'AbortError');
     }
     if (directRevoke) {
-      useAuthStore.getState().clearAuth(directRevoke.noticeReason, directRevoke.meta);
+      const { noticeReason, meta } = directRevoke;
+      if (meta?.reason === 'MFA_CHANGED' && !sessionLockHeld) {
+        // The new SID may be committed while the MFA response and its cookie are still in flight.
+        await withBrowserSessionLock(async () => {
+          if (!ownsRequest() || getBrowserSessionMarker() !== requestOwner.marker) {
+            throw new DOMException('Session changed', 'AbortError');
+          }
+          useAuthStore.getState().clearAuth(noticeReason, meta);
+        }, rest.signal ?? undefined);
+      } else {
+        useAuthStore.getState().clearAuth(noticeReason, meta);
+      }
     } else {
       const refreshedToken = await waitForRefresh(rest.signal, sessionLockHeld);
       if (!ownsRequest() && useAuthStore.getState().user) {

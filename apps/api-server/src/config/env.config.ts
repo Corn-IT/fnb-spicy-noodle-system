@@ -15,7 +15,6 @@ const EnvironmentSchema = z.object({
   trustedProxyIp: z.union([z.ipv4(), z.ipv6()]).optional(),
   nodeEnv: z.enum(['development', 'production', 'test']),
   mfaEncryptionKey: z.string().regex(/^[0-9a-f]{64}$/i, 'FNB_MFA_ENCRYPTION_KEY must be a 32-byte hexadecimal key').optional(),
-  temporaryPasswordOnlyUserIds: z.string().regex(/^(?:[1-9]\d{0,9}(?:,[1-9]\d{0,9}){0,3})?$/),
 }).refine(({ nodeEnv, mfaEncryptionKey }) => nodeEnv !== 'production' || Boolean(mfaEncryptionKey), {
   path: ['mfaEncryptionKey'],
   message: 'FNB_MFA_ENCRYPTION_KEY is required in production',
@@ -26,7 +25,7 @@ const EnvironmentSchema = z.object({
 
 export type EnvConfig = z.infer<typeof EnvironmentSchema>;
 
-export function requiresMfa(): boolean {
+export function requiresAdminMfa(): boolean {
   return process.env.NODE_ENV === 'production' || process.env.nodeEnv === 'production'
     || Boolean(process.env.FNB_MFA_ENCRYPTION_KEY || process.env.mfaEncryptionKey);
 }
@@ -44,6 +43,5 @@ export function parseEnvConfig(environment: NodeJS.ProcessEnv): EnvConfig {
     trustedProxyIp: environment.FNB_TRUSTED_PROXY_IP?.trim() || undefined,
     nodeEnv: environment.NODE_ENV ?? 'development',
     mfaEncryptionKey: environment.FNB_MFA_ENCRYPTION_KEY || undefined,
-    temporaryPasswordOnlyUserIds: environment.FNB_TEMP_PASSWORD_ONLY_USER_IDS ?? '',
   });
 }

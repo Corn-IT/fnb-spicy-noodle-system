@@ -1,7 +1,9 @@
-import { MIN_NEW_PASSWORD_LENGTH, NewPasswordSchema } from '@fnb/shared';
+import { ErrorCodes, MIN_NEW_PASSWORD_LENGTH, NewPasswordSchema } from '@fnb/shared';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
 import * as React from 'react';
+import { Link } from 'react-router-dom';
 
+import { isPosTouchShellPath, TOUCH_PATHS } from '@/components/touch-shell/touch-routes';
 import { Skeleton } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,6 +18,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { ApiClientError } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
 
 import {
@@ -68,6 +71,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
   const [roleLabel, setRoleLabel] = React.useState('');
   const [isActive, setIsActive] = React.useState(true);
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [mfaSetupRequired, setMfaSetupRequired] = React.useState(false);
 
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
@@ -77,6 +81,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
   React.useEffect(() => {
     setAccountTotp('');
     setResetTotp('');
+    setMfaSetupRequired(false);
     if (open && user) {
       setEmployeeId(String(user.employee.id));
       setUsername(user.username);
@@ -125,6 +130,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
   const handleSave = async () => {
     if (isDisabled || !hasChanges) return;
     setFormError(null);
+    setMfaSetupRequired(false);
 
     if (!Number.isInteger(selectedEmployeeId) || selectedEmployeeId <= 0) {
       setFormError('Vui lòng chọn nhân sự liên kết.');
@@ -157,6 +163,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
       });
       onOpenChange(false);
     } catch (err) {
+      setMfaSetupRequired(err instanceof ApiClientError && err.code === ErrorCodes.AUTH_MFA_SETUP_REQUIRED);
       const resolved = resolveErrorMessage(
         'rbac.account.updateError',
         err,
@@ -176,6 +183,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
 
   const handleResetPassword = async () => {
     if (!canEdit) return;
+    setMfaSetupRequired(false);
     const parsedPassword = NewPasswordSchema.safeParse(newPassword);
     if (!parsedPassword.success) {
       notify('rbac.password.tooShort', {
@@ -197,6 +205,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
         vars: { username: user.username },
       });
     } catch (error) {
+      setMfaSetupRequired(error instanceof ApiClientError && error.code === ErrorCodes.AUTH_MFA_SETUP_REQUIRED);
       notify('rbac.password.resetError', {
         variant: 'destructive',
         vars: { reason: error instanceof Error ? error.message : '' },
@@ -226,6 +235,18 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
         </SheetHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 flex flex-col gap-4">
+          {mfaSetupRequired && (
+            <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">
+              Thao tác này cần ứng dụng xác thực.{' '}
+              <Link
+                className="font-semibold underline"
+                to={(isPosTouchShellPath(window.location.pathname) ? TOUCH_PATHS.PROFILE : '/profile') + '#profile-security'}
+                onClick={() => onOpenChange(false)}
+              >
+                Bật xác thực hai bước trong Hồ sơ
+              </Link>
+            </p>
+          )}
           {isSuperAdmin ? (
             <div
               className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
