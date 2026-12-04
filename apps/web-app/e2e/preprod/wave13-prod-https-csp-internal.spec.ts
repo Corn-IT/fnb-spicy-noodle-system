@@ -1,8 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
-import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { DEFAULT_DEMO_PASSWORD, setUiTheme, uiLogin } from '../utils/real-stack-helpers';
+import { DEFAULT_DEMO_PASSWORD, setUiTheme } from '../utils/real-stack-helpers';
 
 const HTTPS_ORIGIN = process.env.WAVE13_ORIGIN ?? 'https://127.0.0.1:8443';
 const DIRECT_API_TLS_ORIGIN = process.env.WAVE13_DIRECT_API ?? 'https://127.0.0.1:3101';

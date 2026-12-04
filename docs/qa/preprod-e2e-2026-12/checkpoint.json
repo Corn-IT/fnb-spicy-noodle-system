@@ -1,9 +1,9 @@
 {
   "branch": "qa/full-e2e-preprod",
   "startedAt": "2026-12-04T18:35:00+07:00",
-  "finishedAt": "2026-12-04T21:25:00+07:00",
-  "currentWave": 10,
-  "currentModule": "Gate",
+  "finishedAt": "2026-12-04T23:20:00+07:00",
+  "currentWave": 14,
+  "currentModule": "Closure-4",
   "modules": {
     "Setup": "PASS",
     "M0": "FAIL->FIXED",
@@ -29,8 +29,12 @@
     "M18": "PASS",
     "M19": "FAIL->FIXED",
     "Matrix": "FAIL->FIXED",
-    "Gate": "FAIL->FIXED"
+    "Gate": "FAIL->FIXED",
+    "Wave11": "FAIL->FIXED",
+    "Wave12": "FAIL->FIXED",
+    "Wave13": "PASS",
+    "Wave14": "PASS"
   },
-  "defectsFixed": 43,
+  "defectsFixed": 61,
   "defectsEscalated": 0
 }
