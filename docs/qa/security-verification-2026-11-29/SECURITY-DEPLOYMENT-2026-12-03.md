@@ -1,10 +1,10 @@
 # Báo cáo chuyển bản và kiểm chứng bảo mật POS ngày 03/12/2026
 
-**Cập nhật sáng 04/12/2026 (+07).** VPS chạy POS `5248149` từ 08h08. Đã kiểm image, hồi quy HTTPS và hai ngoại lệ F-14/F-50. VPS giữ đúng một archive POS chốt trước khi chuyển, đã đối chiếu checksum và khôi phục thử sang PostgreSQL riêng. Ba nhóm bản vá trọng điểm F-55 đã cài và kiểm sau reboot. Phần cập nhật Ubuntu còn lại, chính sách cập nhật và 10 ca thiếu bằng chứng vẫn đang mở. [Kết quả chuyển bản hiện hành](#chuyển-bản-5248149-trên-vps) · [Kết quả vá host](#cài-và-kiểm-lại-sau-reboot-ngày-04122026) · [Kiểm backup ngoài VPS](#kiểm-toàn-vẹn-và-khôi-phục-bản-sao-lưu-trong-lab)
+**Cập nhật ngày 04/12/2026 (+07).** VPS đã chạy image API và web POS từ commit `2d64a5a`. **F-55 đã khắc phục và kiểm chứng sau reboot.** Hai ngoại lệ F-14/F-50 và 10 ca thiếu bằng chứng đang tạm dừng theo quyết định vận hành. [Kết quả tại 2d64a5a](#hoàn-tất-f-55-tại-2d64a5a) · [10 ca tạm dừng](#10-ca-kiểm-chứng-tạm-dừng)
 
-**Mốc triển khai ngày 03/12.** Bản `302ea4129080bbfc094b329a315ab9cdc7845342` nhận lưu lượng lúc 22h38 giờ Việt Nam sau khi chuyển thủ công qua AZVPS VNC. Health HTTPS và kết nối PostgreSQL đạt sau khi cập nhật giám sát và dọn bản sao cũ. Bản kế tiếp `1d910d2` cùng nhánh `codex/pos-security-release-20261203` được triển khai sáng 04/12. [Mốc hiện hành](#chuyển-bản-vps-ngày-04122026)
+**Mốc triển khai ngày 03/12.** Bản `302ea4129080bbfc094b329a315ab9cdc7845342` nhận lưu lượng lúc 22h38 giờ Việt Nam sau khi chuyển thủ công qua AZVPS VNC. Health HTTPS và kết nối PostgreSQL đạt sau khi cập nhật giám sát và dọn bản sao cũ. Bản kế tiếp `1d910d2` cùng nhánh `codex/pos-security-release-20261203` được triển khai sáng 04/12. [Mốc triển khai trước đó](#chuyển-bản-vps-ngày-04122026)
 
-Trong **53 phát hiện** của đợt Pentest, **51 có bằng chứng khắc phục hoặc kiểm soát rủi ro**, gồm F-51 được đóng ở lần chuyển bản này. **F-14 và F-50 vẫn là hai ngoại lệ mức Cao** do chủ hệ thống giữ lại. Trong 12 ca thiếu bằng chứng ban đầu, `INFRA-DEPLOY` đạt cho quy trình phát hành thủ công và `ASVS-V12.3.2` đạt cho các kết nối TLS đang cấu hình. **10 ca trong nhóm này còn thiếu bằng chứng** để nghiệm thu toàn bộ phạm vi. Các phát hiện bổ sung F-54, F-55 và F-56 có trạng thái riêng ở các mục bên dưới. [Sổ phát hành](SECURITY-DEPLOYMENT-2026-12-03.csv) · [Báo cáo gốc](SECURITY-REPORT.md) · [Sổ gốc 4.353 dòng](SECURITY-LEDGER.csv)
+Trong **53 phát hiện** của đợt Pentest, **51 có bằng chứng khắc phục hoặc kiểm soát rủi ro**, gồm F-51 được đóng ở lần chuyển bản này. **F-14 và F-50 vẫn là hai ngoại lệ mức Cao**, tạm dừng xử lý theo quyết định của chủ hệ thống. Trong 12 ca thiếu bằng chứng ban đầu, `INFRA-DEPLOY` đạt cho quy trình phát hành thủ công và `ASVS-V12.3.2` đạt cho các kết nối TLS đang cấu hình. **10 ca trong nhóm này đang tạm dừng vì còn thiếu bằng chứng** để nghiệm thu toàn bộ phạm vi. Các phát hiện bổ sung F-54, F-55 và F-56 có trạng thái riêng ở các mục bên dưới. [Sổ phát hành](SECURITY-DEPLOYMENT-2026-12-03.csv) · [Báo cáo gốc](SECURITY-REPORT.md) · [Sổ gốc 4.353 dòng](SECURITY-LEDGER.csv)
 
 Sau khi phát hành `302ea41`, đợt kiểm bổ sung ghi nhận F-54 về chẩn đoán HTTP, F-55 về cập nhật hệ điều hành và F-56 về quyền nhật ký audit. [F-54](#f-54--giảm-dữ-liệu-nhạy-cảm-trong-log-và-cảnh-báo-lỗi-http) · [F-55](#f-55--bản-vá-bảo-mật-ubuntu-chưa-được-áp-dụng) · [F-56](#f-56--tài-khoản-db-của-api-có-quyền-sửa-và-xóa-nhật-ký-audit)
 
@@ -16,7 +16,7 @@ Sau khi phát hành `302ea41`, đợt kiểm bổ sung ghi nhận F-54 về ch�
 | Lab và ca âm trên đúng lớp | Có bằng chứng qua Caddy, NestJS, PostgreSQL, trình duyệt và Socket.io. Sổ có ca phiên, quyền, đối tượng QR, tranh chấp thanh toán, dữ liệu bị từ chối, giao dịch lỗi và phục hồi. Máy in và két trên lab dùng fixture. Các ca phải chạy trên thiết bị thật vẫn cần bằng chứng vận hành. [Kết quả gốc](SECURITY-REPORT.md#kết-quả-thực-thi) · [Hồi quy ứng viên ban đầu](SECURITY-REMEDIATION.md#hồi-quy-toàn-worktree-ngày-03122026) · [Hồi quy bản đang phục vụ](#hồi-quy-bản-1d910d2-trong-lab) |
 | Tác dụng phụ, nhật ký và phục hồi | Có đối chiếu DB, audit, sự kiện và restore trên lab. VPS có bằng chứng bản sao trước vá và hồi quy quyền audit. Hệ thống thu log thật và khôi phục từ kho sao lưu ngoài VPS vẫn cần bằng chứng riêng. [Quyền audit](#f-56--tài-khoản-db-của-api-có-quyền-sửa-và-xóa-nhật-ký-audit) · [Sao lưu từ kho đối tượng](#kiểm-toàn-vẹn-và-khôi-phục-bản-sao-lưu-trong-lab) |
 | Sổ ca và hướng sửa | Hai CSV có ID duy nhất và các cột về môi trường, build, fixture, kỳ vọng, kết quả, bằng chứng và chủ xử lý. Báo cáo có vị trí và hướng sửa cho F-01 đến F-56. Các dòng thất bại trước khi sửa được giữ để truy vết lần kiểm chứng lại. [Sổ gốc](SECURITY-LEDGER.csv) · [Sổ sau triển khai](SECURITY-DEPLOYMENT-2026-12-03.csv) · [Hướng sửa và hồi quy](SECURITY-REMEDIATION.md) |
-| Quyết định phát hành và đóng đợt kiểm chứng | **Chưa đạt điều kiện nghiệm thu toàn phạm vi.** F-14/F-50 giữ ngoại lệ vận hành theo yêu cầu của chủ hệ thống. F-55 đã vá phần ưu tiên và còn phần cập nhật Ubuntu mở rộng cùng chính sách cập nhật. Hai trong 12 ca bị chặn ban đầu đã đủ bằng chứng trong phạm vi hiện hành. Mười ca còn lại cần bằng chứng trong bảng bên dưới. [Bằng chứng F-55](#chuẩn-bị-đợt-bảo-mật-ubuntu-mở-rộng) · [Ca đang mở](#10-ca-còn-cần-bằng-chứng) |
+| Quyết định phát hành và đóng đợt kiểm chứng | **F-55 đã khắc phục tại `2d64a5a`.** Nghiệm thu toàn phạm vi đang tạm dừng với hai ngoại lệ F-14/F-50 và 10 ca còn thiếu bằng chứng. Hai trong 12 ca bị chặn ban đầu đã đủ bằng chứng. [Bằng chứng F-55](#hoàn-tất-f-55-tại-2d64a5a) · [Ca tạm dừng](#10-ca-kiểm-chứng-tạm-dừng) |
 
 ## Gói phát hành và sao lưu
 
@@ -59,7 +59,9 @@ Typecheck, lint và build đạt. Suite Vitest đạt **1.388 ca** trên 192 t�
 
 Lượt kiểm nguồn Cloudflare giữ trạng thái lịch sử `incomplete`. Các sửa và kiểm phòng thủ thực hiện sau lượt đó có bằng chứng riêng. Trong 15 mục lúc đó ghi `Chưa thực hiện`, đợt này bổ sung traceback bản dựng, khôi phục, migration/quyền DB và kiểm công khai/cấu hình worker. Cấu hình và header HTTP đã có quan sát VPS. Phân biên HTTP, độ bền toàn bộ các luồng realtime khi mất mạng, tải tài nguyên dài hạn, quyền CI bên ngoài và hành vi trên thiết bị thật còn giới hạn bằng chứng. Mục CI do hệ thống khác chạy nằm ngoài đường phát hành thủ công này.
 
-## 10 ca còn cần bằng chứng
+## 10 ca kiểm chứng tạm dừng
+
+Cả 10 ca trong bảng có trạng thái **Tạm dừng**. Yêu cầu bằng chứng của từng ca được giữ để tiếp tục khi chủ hệ thống yêu cầu. Phần xác nhận lịch vá Ubuntu thuộc F-55 đã đạt tại `2d64a5a`. Ca `ASVS-V15.2.1` vẫn tạm dừng vì còn thiếu thời hạn vá theo mức rủi ro, người duyệt ngoại lệ và bằng chứng quản lý vòng đời gói/image.
 
 | Case ID | Bằng chứng cần cung cấp để kiểm tiếp | Phụ trách |
 |---|---|---|
@@ -164,6 +166,8 @@ Hai image chạy cùng nhau qua HTTPS với PostgreSQL và ClamAV trong lab. Hea
 
 ### F-55 · Bản vá bảo mật Ubuntu chưa được áp dụng
 
+**Trạng thái hiện tại: Đã khắc phục.** Các kết quả có trạng thái mở ở dưới ghi lại thời điểm phát hiện và chuẩn bị. [Kết quả cuối tại 2d64a5a](#hoàn-tất-f-55-tại-2d64a5a)
+
 OpenSSH Server, OpenSSL/libssl và kernel của host đang cũ hơn bản vá Ubuntu đã công bố. Đây là vấn đề ở hệ điều hành VPS. Container POS đã cập nhật ở một lớp khác. Ưu tiên vận hành **Cao** do máy chủ nhận SSH công khai và cung cấp toàn bộ POS. Mức ảnh hưởng của từng advisory lên cấu hình thực tế chưa được kiểm riêng. [OpenSSH USN-8928-1](https://ubuntu.com/security/notices/USN-8928-1) · [OpenSSL USN-8847-1](https://ubuntu.com/security/notices/USN-8847-1) · [Kernel USN-9173-1](https://ubuntu.com/security/notices/USN-9173-1)
 
 | Thành phần | Đang chạy hoặc cài | Bản ứng viên trên cache đã kiểm |
@@ -202,6 +206,17 @@ Lượt APT đầu đứng lại sau khi `dpkg` con đã thoát và để lại 
 #### Chuẩn bị đợt bảo mật Ubuntu mở rộng
 
 Đã ghim phiên bản cho 239 gói theo chỉ mục `noble-security` có chữ ký. Mô phỏng APT bổ sung 6 phụ thuộc, không gỡ gói và để lại 134 mục ngoài giao dịch. Tải và đối chiếu **245/245 tệp** với tên, phiên bản và SHA-256. Cài đặt dự kiến tăng 280 MB dung lượng sau khi tải khoảng 802 MB gói nén. Phép kiểm chỉ dùng cache trả mã 0 và checksum danh mục gói đang cài không đổi. Kế hoạch có thay đổi hệ thống rộng, gồm `systemd`, `netplan`, `cloud-init`, libc và firmware. Đợt này ở bước chuẩn bị. [Bằng chứng kiểm gói](build-inventory/vps-f55-broad-staging-20261204.txt)
+
+#### Hoàn tất F-55 tại 2d64a5a
+
+Ngày 04/12/2026, đã hoàn tất phần vá Ubuntu còn lại và xác minh POS sau reboot. Image API và web POS đang chạy khớp commit `2d64a5a`. Cấu hình lịch vá đang áp dụng khớp bản trong repo. [Lịch vá được quản lý trong Git](../../../scripts/ubuntu-security/README.md)
+
+| Hạng mục | Kết quả kiểm chứng |
+|---|---|
+| Sao lưu trước bảo trì | Đã kiểm SHA-256 và khôi phục thử trên PostgreSQL cô lập. Số bản ghi ở các bảng chính và dấu vân tay migration khớp. Đã giữ đúng một archive mới. |
+| Bản vá Ubuntu | Đã cài 239 bản cập nhật bảo mật và 6 gói phụ thuộc. APT thoát mã 0, `dpkg --audit` trống và `apt-get check` đạt. Sau reboot, kiểm lại còn 0 gói đang cài có bản mới hơn trong kho Ubuntu `noble-security` đã xác minh. |
+| Lịch định kỳ | Làm mới danh sách gói lúc 03:15 và cài bản vá bảo mật lúc 03:45 hằng ngày theo giờ Việt Nam. Đã xác nhận hai timer hoạt động, đúng kho bảo mật và chạy thử `unattended-upgrade --dry-run` đạt. Tự reboot được tắt. |
+| POS và ngoại lệ vận hành | HTTPS đạt 12/12, PostgreSQL kết nối, ClamAV và dịch vụ báo cáo hoạt động. Cấu hình F-14 và F-50 khớp trước bảo trì. Hai ngoại lệ tiếp tục tạm dừng xử lý. |
 
 ## Đối chiếu TLS của tích hợp đang chạy ngày 04/12/2026
 
@@ -262,7 +277,7 @@ Gói `1d910d2` chuyển xong khoảng 02h36 (+07) qua VNC. Bản nén chuyển �
 
 Giai đoạn làm nóng Caddy có một lượt bắt tay TLS lỗi trước khi health ổn định. Retry thành công và các ca công khai độc lập sau chuyển đều đạt. Đường nhận gói HTTPS tạm đã được gỡ, container nhận đã dọn và cổng thử truyền tạm không còn trong firewall. [Biên bản VPS và checksum](build-inventory/vps-cutover-1d910d2.txt)
 
-**Còn lại để đóng Goal.** Bản vá trọng điểm F-55 đã qua kiểm trên VPS. Còn phần cập nhật Ubuntu ngoài nhóm vá và lịch cập nhật định kỳ. Hai ngoại lệ F-14/F-50 giữ theo quyết định vận hành. Mười ca thiếu bằng chứng vẫn gồm thiết bị và mạng quầy, chính sách dữ liệu và nhà cung cấp, sao lưu ngoài VPS, ranh giới HTTP và đích thu/giữ nhật ký. [Danh sách 10 ca](#10-ca-còn-cần-bằng-chứng)
+**Trạng thái Goal.** F-55 đã hoàn tất tại `2d64a5a`. Hai ngoại lệ F-14/F-50 và 10 ca thiếu bằng chứng tạm dừng theo quyết định vận hành. [Danh sách 10 ca](#10-ca-kiểm-chứng-tạm-dừng)
 
 ## Chuyển nhật ký bảo mật sang nơi thu tách biệt trên lab ngày 04/12/2026
 

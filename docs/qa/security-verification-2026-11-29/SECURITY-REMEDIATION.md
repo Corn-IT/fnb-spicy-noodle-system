@@ -1,6 +1,6 @@
 # Khắc phục và kiểm chứng bảo mật POS
 
-**Trạng thái VPS ngày 04/12/2026.** POS chạy bản `5248149` từ 08h08. Chi tiết về bản dựng, lần khôi phục thử, hai ngoại lệ F-14/F-50 và bằng chứng còn thiếu nằm trong [báo cáo nghiệm thu](SECURITY-DEPLOYMENT-2026-12-03.md#đối-chiếu-điều-kiện-nghiệm-thu).
+**Trạng thái VPS ngày 04/12/2026.** API và web POS chạy bản `2d64a5a`. F-55 đã khắc phục và kiểm chứng sau reboot. F-14/F-50 giữ nguyên ngoại lệ vận hành và tạm dừng xử lý. 10 ca thiếu bằng chứng tiếp tục tạm dừng. [Kết quả F-55](SECURITY-DEPLOYMENT-2026-12-03.md#hoàn-tất-f-55-tại-2d64a5a) · [Sổ kiểm chứng](SECURITY-DEPLOYMENT-2026-12-03.csv)
 
 Ngày 30/11/2026. Nhánh `codex/remediate-high-security-findings` bắt đầu từ commit `76ea610c9765e77d1c2387390de191c7cf14096f`. Báo cáo và CSV gốc giữ kết quả tại thời điểm đánh giá. Bảng dưới đây ghi kết quả kiểm chứng bản sửa trong workspace và lab.
 

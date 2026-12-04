@@ -1,6 +1,6 @@
 # Kiểm chứng bảo mật POS Mì Cay
 
-**Trạng thái VPS ngày 04/12/2026.** POS chạy bản `5248149` từ 08h08. Bản này bổ sung kiểm soát che metadata audit lồng mảng. Sao lưu trước chuyển và hồi quy HTTPS đạt. Ba nhóm cập nhật ưu tiên của F-55 đã được cài và kiểm sau reboot. Phần cập nhật Ubuntu còn lại, hai ngoại lệ F-14/F-50 và 10 ca thiếu bằng chứng vẫn mở. [Báo cáo nghiệm thu](SECURITY-DEPLOYMENT-2026-12-03.md#đối-chiếu-điều-kiện-nghiệm-thu) · [Sổ kiểm lại sau triển khai](SECURITY-DEPLOYMENT-2026-12-03.csv)
+**Trạng thái VPS ngày 04/12/2026.** API và web POS chạy bản `2d64a5a`. F-55 đã khắc phục và kiểm chứng sau reboot. F-14/F-50 giữ nguyên ngoại lệ vận hành và tạm dừng xử lý. 10 ca thiếu bằng chứng tiếp tục tạm dừng. [Kết quả F-55](SECURITY-DEPLOYMENT-2026-12-03.md#hoàn-tất-f-55-tại-2d64a5a) · [Sổ kiểm chứng](SECURITY-DEPLOYMENT-2026-12-03.csv)
 
 [Kết quả khắc phục mức Cao, kiểm chứng tại bản hiện tại và bằng chứng còn cần](SECURITY-REMEDIATION.md)
 
