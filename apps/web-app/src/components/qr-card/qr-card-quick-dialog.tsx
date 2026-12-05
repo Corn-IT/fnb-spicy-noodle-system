@@ -173,10 +173,10 @@ export function QrCardQuickDialog({ open, onOpenChange }: QrCardQuickDialogProps
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="w-[95vw] sm:max-w-4xl max-h-[90vh] overflow-y-auto"
+        className="flex w-[95vw] sm:max-w-4xl max-h-[90dvh] flex-col gap-0 overflow-hidden p-0"
         data-testid="qr-card-quick-dialog"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12 text-left">
           <DialogTitle className="flex items-center gap-2">
             <SlidersHorizontal className="h-5 w-5 text-accent-text" />
             <span>Tuỳ chỉnh Mẫu Thẻ Ảnh & Phiếu In Mã QR</span>
@@ -186,6 +186,8 @@ export function QrCardQuickDialog({ open, onOpenChange }: QrCardQuickDialogProps
             nhiệt 80mm). Đường dẫn /q/&lt;token&gt; luôn tự động khoá theo bàn.
           </DialogDescription>
         </DialogHeader>
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
 
         {!canUpdate ? (
           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
@@ -208,7 +210,7 @@ export function QrCardQuickDialog({ open, onOpenChange }: QrCardQuickDialogProps
               size="sm"
               variant="outline"
               onClick={() => void loadLatestSettings()}
-              className="h-7 gap-1 px-2 text-xs"
+              className="h-9 2xl:h-7 gap-1 px-2 text-xs"
             >
               <RefreshCw className="h-3 w-3" />
               <span>Tải lại mới nhất</span>
@@ -253,8 +255,9 @@ export function QrCardQuickDialog({ open, onOpenChange }: QrCardQuickDialogProps
             disabled={!canUpdate || isSaving}
           />
         )}
+        </div>
 
-        <DialogFooter className="gap-2 sm:justify-end">
+        <DialogFooter className="shrink-0 border-t bg-muted/20 px-5 py-3 gap-2 sm:justify-end">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Đóng
           </Button>

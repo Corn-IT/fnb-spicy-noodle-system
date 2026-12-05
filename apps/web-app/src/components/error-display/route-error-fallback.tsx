@@ -1,5 +1,6 @@
 import { useLocation, useRouteError } from 'react-router-dom';
 
+import { isGuestQrPathname } from '@/components/error-display/error-resolver';
 import { SystemErrorView } from '@/components/error-display/system-error-view';
 
 export interface NotFoundPageProps {
@@ -8,7 +9,7 @@ export interface NotFoundPageProps {
 
 export function NotFoundPage({ variant = 'section' }: NotFoundPageProps) {
   const location = useLocation();
-  const isGuestQrPath = location.pathname.startsWith('/qr');
+  const isGuestQrPath = isGuestQrPathname(location.pathname);
   const resolvedVariant = variant === 'guest' || isGuestQrPath ? 'guest' : variant;
 
   return (
@@ -39,7 +40,7 @@ export function AppShellRouteErrorElement() {
 export function RootRouteErrorElement() {
   const error = useRouteError();
   const location = useLocation();
-  const variant = location.pathname.startsWith('/qr') ? 'guest' : 'page';
+  const variant = isGuestQrPathname(location.pathname) ? 'guest' : 'page';
 
   return (
     <SystemErrorView

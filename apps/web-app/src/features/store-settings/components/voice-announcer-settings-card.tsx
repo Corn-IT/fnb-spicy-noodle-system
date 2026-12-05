@@ -360,7 +360,7 @@ export function VoiceAnnouncerSettingsCard({
                 data-testid={`voice-rate-preset-${preset.rate}`}
                 onClick={() => updateEngineConfig({ rate: preset.rate })}
                 className={cn(
-                  'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                  'min-h-9 2xl:min-h-0 rounded-md border px-2.5 py-1.5 2xl:px-2 2xl:py-0.5 text-[11px] font-semibold transition-colors',
                   Math.abs(engineConfig.rate - preset.rate) < 0.02
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-background text-muted-foreground hover:text-foreground',
@@ -407,7 +407,7 @@ export function VoiceAnnouncerSettingsCard({
               disabled={disabled}
               data-testid="voice-settings-chime-toggle-btn"
               onClick={() => updateEngineConfig({ chimeEnabled: !engineConfig.chimeEnabled })}
-              className="h-7 gap-1 px-2.5 text-[11px] font-semibold"
+              className="h-9 2xl:h-7 gap-1 px-2.5 text-[11px] font-semibold"
             >
               <Bell className="h-3 w-3" />
               <span>{engineConfig.chimeEnabled ? 'Chuông: Bật' : 'Chuông: Tắt'}</span>
@@ -433,7 +433,7 @@ export function VoiceAnnouncerSettingsCard({
               size="sm"
               data-testid="voice-settings-test-new-btn"
               onClick={() => handlePreviewVoice('NEW')}
-              className="h-7 gap-1 px-2.5 text-xs font-semibold"
+              className="h-9 2xl:h-7 gap-1 px-2.5 text-xs font-semibold"
             >
               <Play className="h-3 w-3 text-accent-text" />
               <span>Nghe thử</span>
@@ -465,7 +465,7 @@ export function VoiceAnnouncerSettingsCard({
                       `${newOrderTemplate}${newOrderTemplate.endsWith(' ') ? '' : ' '}{${token}}`,
                     )
                   }
-                  className="rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground hover:bg-muted"
+                  className="inline-flex min-h-9 2xl:min-h-0 items-center rounded border bg-muted/50 px-2 py-1 2xl:px-1.5 2xl:py-0.5 font-mono text-[10px] font-semibold text-foreground hover:bg-muted"
                 >
                   +{`{${token}}`}
                 </button>
@@ -500,7 +500,7 @@ export function VoiceAnnouncerSettingsCard({
               size="sm"
               data-testid="voice-settings-test-addon-btn"
               onClick={() => handlePreviewVoice('ADDON')}
-              className="h-7 gap-1 px-2.5 text-xs font-semibold"
+              className="h-9 2xl:h-7 gap-1 px-2.5 text-xs font-semibold"
             >
               <Play className="h-3 w-3 text-accent-text" />
               <span>Nghe thử</span>
@@ -532,7 +532,7 @@ export function VoiceAnnouncerSettingsCard({
                       `${addonOrderTemplate}${addonOrderTemplate.endsWith(' ') ? '' : ' '}{${token}}`,
                     )
                   }
-                  className="rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground hover:bg-muted"
+                  className="inline-flex min-h-9 2xl:min-h-0 items-center rounded border bg-muted/50 px-2 py-1 2xl:px-1.5 2xl:py-0.5 font-mono text-[10px] font-semibold text-foreground hover:bg-muted"
                 >
                   +{`{${token}}`}
                 </button>
@@ -576,7 +576,7 @@ export function VoiceAnnouncerSettingsCard({
               onClick={() =>
                 updateReminderConfig({ reminderEnabled: !reminderConfig.reminderEnabled })
               }
-              className="h-7 gap-1 px-2.5 text-[11px] font-semibold"
+              className="h-9 2xl:h-7 gap-1 px-2.5 text-[11px] font-semibold"
             >
               <span>{reminderConfig.reminderEnabled ? 'Nhắc lại: Bật' : 'Nhắc lại: Tắt'}</span>
             </Button>
@@ -589,7 +589,7 @@ export function VoiceAnnouncerSettingsCard({
               onClick={() =>
                 updateReminderConfig({ autoCancelEnabled: !reminderConfig.autoCancelEnabled })
               }
-              className="h-7 gap-1 px-2.5 text-[11px] font-semibold"
+              className="h-9 2xl:h-7 gap-1 px-2.5 text-[11px] font-semibold"
             >
               <span>
                 {reminderConfig.autoCancelEnabled ? 'Tự huỷ quá hạn: Bật' : 'Tự huỷ quá hạn: Tắt'}
@@ -698,7 +698,7 @@ export function VoiceAnnouncerSettingsCard({
                 size="sm"
                 data-testid="voice-settings-test-new-reminder-btn"
                 onClick={() => handlePreviewVoice('NEW', true)}
-                className="h-6 gap-1 px-2 text-[11px] font-semibold"
+                className="h-9 xl:h-6 gap-1 px-2.5 xl:px-2 text-[11px] font-semibold"
               >
                 <Play className="h-3 w-3 text-accent-text" />
                 <span>Nghe thử</span>
@@ -730,7 +730,7 @@ export function VoiceAnnouncerSettingsCard({
                 size="sm"
                 data-testid="voice-settings-test-addon-reminder-btn"
                 onClick={() => handlePreviewVoice('ADDON', true)}
-                className="h-6 gap-1 px-2 text-[11px] font-semibold"
+                className="h-9 xl:h-6 gap-1 px-2.5 xl:px-2 text-[11px] font-semibold"
               >
                 <Play className="h-3 w-3 text-accent-text" />
                 <span>Nghe thử</span>

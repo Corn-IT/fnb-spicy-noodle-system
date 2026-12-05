@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AppShellRouteErrorElement,
   ErrorGalleryDialog,
+  isGuestQrPathname,
   NotFoundPage,
   normalizeClientError,
   resolveStaffHomeDestination,
@@ -565,6 +566,78 @@ describe('System Error Display & Recovery Suite', () => {
       guestView.unmount();
     } finally {
       errSpy.mockRestore();
+    }
+  });
+
+  it('isolates short /q and /q/* guest QR routes cleanly and supports main-*.js + execCommand copy fallback (Wave 18C)', async () => {
+    expect(isGuestQrPathname('/q')).toBe(true);
+    expect(isGuestQrPathname('/q/ban01-k7m9')).toBe(true);
+    expect(isGuestQrPathname('/qr')).toBe(true);
+    expect(isGuestQrPathname('/qr/ban01-k7m9')).toBe(true);
+    expect(isGuestQrPathname('/qrst')).toBe(false);
+    expect(isGuestQrPathname('/pos')).toBe(false);
+
+    // 1. NotFoundPage at /q & /q/invalid/path stays in guest variant without POS text or staff links
+    const notFoundView = renderWithQueryAndRouter(<NotFoundPage />, ['/q/extra/segment']);
+    expect(screen.getByTestId('not-found-page')).toHaveAttribute('data-error-key', '404');
+    expect(screen.getByText(/Đường dẫn QR bàn bạn mở không hợp lệ hoặc thiếu mã bàn/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('error-home-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('error-back-btn')).not.toBeInTheDocument();
+    notFoundView.unmount();
+
+    // 2. RootRouteErrorElement at /q/:token renders guest UI without /login or staff back links
+    function CrashComponent(): React.ReactElement {
+      throw new Error('Chunk failure on /q route');
+    }
+    const shortQrRouter = createMemoryRouter(
+      [{ path: '/q/:token', errorElement: <RootRouteErrorElement />, element: <CrashComponent /> }],
+      { initialEntries: ['/q/ban01-k7m9'] },
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const rootView = render(
+        <QueryProvider>
+          <RouterProvider router={shortQrRouter} />
+        </QueryProvider>,
+      );
+      expect(await within(rootView.container).findByTestId('route-error-root')).toHaveAttribute('data-error-key', 'RUNTIME_CRASH');
+      expect(within(rootView.container).getByTestId('error-retry-btn')).toHaveTextContent('Tải lại thực đơn');
+      expect(within(rootView.container).queryByTestId('error-home-btn')).not.toBeInTheDocument();
+      rootView.unmount();
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    // 3. SystemErrorView detects main-*.js bundle and uses document.execCommand copy fallback
+    const script = document.createElement('script');
+    script.src = `${window.location.origin}/assets/main-prod-build.js`;
+    document.body.appendChild(script);
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    const execCommandMock = vi.fn(() => true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommandMock });
+
+    try {
+      renderWithQueryAndRouter(<SystemErrorView statusKeyOverride="500" previewMode />, ['/pos']);
+      fireEvent.click(screen.getByTestId('error-tech-details-toggle'));
+      expect(screen.getByText('main-prod-build.js')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('error-copy-trace-btn'));
+      await waitFor(() => {
+        expect(execCommandMock).toHaveBeenCalledWith('copy');
+        expect(screen.getByTestId('error-copy-trace-btn')).toHaveTextContent('Đã chép');
+      });
+    } finally {
+      script.remove();
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboardDescriptor);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>).clipboard;
+      }
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        value: originalExecCommand,
+      });
     }
   });
 });

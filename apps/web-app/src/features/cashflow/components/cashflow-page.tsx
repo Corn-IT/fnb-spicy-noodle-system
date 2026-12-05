@@ -413,7 +413,7 @@ export function CashflowPage() {
                 setCompensateAmount(Math.abs(item.discrepancyAmount));
                 setCompensateNote('Bù chênh lệch kết ca');
               }}
-              className="h-8 w-8 text-amber-600 hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-950/40"
+              className="h-10 w-10 2xl:h-8 2xl:w-8 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40"
             >
               <Pencil className="h-4 w-4" />
             </Button>

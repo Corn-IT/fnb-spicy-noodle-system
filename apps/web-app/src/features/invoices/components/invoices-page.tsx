@@ -113,6 +113,108 @@ export function InvoicesPage() {
     data?.summary?.totalDiscountAmount ??
     items.reduce((sum, item) => sum + (item.discountAmount ?? 0), 0);
 
+  const renderInvoiceActions = React.useCallback(
+    (item: InvoiceListItem) => (
+      <div
+        className="flex flex-wrap items-center gap-1 whitespace-nowrap"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-testid={`view-invoice-btn-${item.orderId}`}
+          className="h-9 w-9 lg:h-8 lg:w-8 active:scale-95 shrink-0"
+          onClick={() => setSelectedOrderId(item.orderId)}
+          title="Xem chi tiết hoá đơn"
+          aria-label="Xem chi tiết hoá đơn"
+        >
+          <Eye className="h-4 w-4 shrink-0" />
+        </Button>
+
+        {canEditPayment && item.status === 'PAID' ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-testid={`edit-payment-btn-${item.orderId}`}
+            className="h-9 w-9 lg:h-8 lg:w-8 active:scale-95 shrink-0"
+            onClick={() => setEditTarget(item)}
+            title="Chỉnh sửa phương thức thanh toán"
+            aria-label="Chỉnh sửa phương thức thanh toán"
+          >
+            <Pencil className="h-4 w-4 shrink-0" />
+          </Button>
+        ) : null}
+
+        {canApprovePayment && item.pendingPaymentEdit ? (
+          <Button
+            type="button"
+            size="sm"
+            data-testid={`review-payment-btn-${item.orderId}`}
+            className="h-9 2xl:h-7 bg-amber-700 px-2 text-xs text-white hover:bg-amber-800 font-medium active:scale-95 shrink-0"
+            onClick={() => setReviewTarget(item)}
+            title="Duyệt hoặc từ chối yêu cầu sửa PTTT"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Duyệt</span>
+          </Button>
+        ) : null}
+
+        {canVoidInvoices && item.status === 'PAID' ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-testid={`void-invoice-btn-${item.orderId}`}
+            className="h-9 w-9 lg:h-8 lg:w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/60 active:scale-95 shrink-0"
+            onClick={() => setVoidTarget(item)}
+            title="Huỷ hoá đơn (Void)"
+            aria-label="Huỷ hoá đơn (Void)"
+          >
+            <Ban className="h-4 w-4 shrink-0" />
+          </Button>
+        ) : null}
+      </div>
+    ),
+    [canEditPayment, canApprovePayment, canVoidInvoices],
+  );
+
+  const renderPaymentBadge = React.useCallback((item: InvoiceListItem) => {
+    const pm = item.paymentMethod;
+    const pending = item.pendingPaymentEdit;
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        {pm ? (
+          <span
+            data-testid={`payment-badge-${item.orderId}`}
+            className={cn(
+              'inline-flex items-center justify-center rounded-md px-2 py-0.5 text-[11px] font-bold leading-normal whitespace-nowrap text-center select-none',
+              pm === 'CASH' &&
+                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+              pm === 'TRANSFER' &&
+                'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+              pm === 'SPLIT' &&
+                'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200',
+            )}
+          >
+            {getPaymentMethodLabel(pm)}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
+        {pending ? (
+          <span
+            data-testid={`pending-payment-badge-${item.orderId}`}
+            className="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+          >
+            Chờ duyệt → {getPaymentMethodLabel(pending.paymentMethod)}
+          </span>
+        ) : null}
+      </div>
+    );
+  }, []);
+
   const columns = React.useMemo<ColumnDef<InvoiceListItem, unknown>[]>(
     () => [
       {
@@ -130,7 +232,7 @@ export function InvoicesPage() {
           <button
             type="button"
             onClick={() => setSelectedOrderId(row.original.orderId)}
-            className="pr-2 font-mono font-semibold text-accent-text hover:underline whitespace-nowrap"
+            className="inline-flex min-h-9 2xl:min-h-0 items-center pr-2 font-mono font-semibold text-accent-text hover:underline whitespace-nowrap"
           >
             {row.original.orderCode}
           </button>
@@ -233,41 +335,7 @@ export function InvoicesPage() {
         id: 'paymentMethod',
         header: 'Phương thức',
         size: 126,
-        cell: ({ row }) => {
-          const item = row.original;
-          const pm = item.paymentMethod;
-          const pending = item.pendingPaymentEdit;
-          return (
-            <div className="flex flex-col items-start gap-1">
-              {pm ? (
-                <span
-                  data-testid={`payment-badge-${item.orderId}`}
-                  className={cn(
-                    'inline-flex items-center justify-center rounded-md px-2 py-0.5 text-[11px] font-bold leading-normal whitespace-nowrap text-center select-none',
-                    pm === 'CASH' &&
-                      'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-                    pm === 'TRANSFER' &&
-                      'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
-                    pm === 'SPLIT' &&
-                      'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200',
-                  )}
-                >
-                  {getPaymentMethodLabel(pm)}
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              )}
-              {pending ? (
-                <span
-                  data-testid={`pending-payment-badge-${item.orderId}`}
-                  className="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200"
-                >
-                  Chờ duyệt → {getPaymentMethodLabel(pending.paymentMethod)}
-                </span>
-              ) : null}
-            </div>
-          );
-        },
+        cell: ({ row }) => renderPaymentBadge(row.original),
       },
       {
         id: 'status',
@@ -311,74 +379,12 @@ export function InvoicesPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 132,
-        minSize: 120,
-        cell: ({ row }) => {
-          const item = row.original;
-          return (
-            <div className="flex flex-wrap items-center gap-1 whitespace-nowrap">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-testid={`view-invoice-btn-${item.orderId}`}
-                className="h-8 w-8 active:scale-95 shrink-0"
-                onClick={() => setSelectedOrderId(item.orderId)}
-                title="Xem chi tiết hoá đơn"
-                aria-label="Xem chi tiết hoá đơn"
-              >
-                <Eye className="h-4 w-4 shrink-0" />
-              </Button>
-
-              {canEditPayment && item.status === 'PAID' ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-testid={`edit-payment-btn-${item.orderId}`}
-                  className="h-8 w-8 active:scale-95 shrink-0"
-                  onClick={() => setEditTarget(item)}
-                  title="Chỉnh sửa phương thức thanh toán"
-                  aria-label="Chỉnh sửa phương thức thanh toán"
-                >
-                  <Pencil className="h-4 w-4 shrink-0" />
-                </Button>
-              ) : null}
-
-              {canApprovePayment && item.pendingPaymentEdit ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  data-testid={`review-payment-btn-${item.orderId}`}
-                  className="h-7 bg-amber-600 px-2 text-xs text-white hover:bg-amber-700 font-medium active:scale-95 shrink-0"
-                  onClick={() => setReviewTarget(item)}
-                  title="Duyệt hoặc từ chối yêu cầu sửa PTTT"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>Duyệt</span>
-                </Button>
-              ) : null}
-
-              {canVoidInvoices && item.status === 'PAID' ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-testid={`void-invoice-btn-${item.orderId}`}
-                  className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/60 active:scale-95 shrink-0"
-                  onClick={() => setVoidTarget(item)}
-                  title="Huỷ hoá đơn (Void)"
-                  aria-label="Huỷ hoá đơn (Void)"
-                >
-                  <Ban className="h-4 w-4 shrink-0" />
-                </Button>
-              ) : null}
-            </div>
-          );
-        },
+        size: 140,
+        minSize: 128,
+        cell: ({ row }) => renderInvoiceActions(row.original),
       },
     ],
-    [page, limit, canEditPayment, canApprovePayment, canVoidInvoices],
+    [page, limit, renderPaymentBadge, renderInvoiceActions],
   );
 
   const handleExportExcel = async () => {
@@ -529,6 +535,87 @@ export function InvoicesPage() {
         isFetching={invoicesQuery.isFetching}
         isPlaceholderData={invoicesQuery.isPlaceholderData}
         emptyMessage="Không tìm thấy hoá đơn nào trong khoảng thời gian đã chọn."
+        renderMobileCard={(item, rowIndex) => {
+          const tableLabel =
+            item.tableLabel ??
+            (item.orderType === 'TAKEAWAY' && item.takeawayNumber !== null
+              ? formatTakeawayLabel(item.takeawayNumber, item.takeawayLabelFormat)
+              : 'Tại bàn');
+          const subtotal = item.subtotalAmount ?? item.totalAmount + (item.discountAmount ?? 0);
+          const discountAmount = item.discountAmount ?? 0;
+          const statusLabel =
+            item.status === 'PAID'
+              ? 'Đã thanh toán'
+              : item.status === 'SERVING'
+                ? 'Đang phục vụ'
+                : item.status === 'PENDING'
+                  ? 'Mới gọi món'
+                  : item.status;
+
+          return (
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/60">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderId(item.orderId)}
+                      className="inline-flex min-h-9 items-center font-mono text-sm font-bold text-accent-text hover:underline whitespace-nowrap"
+                    >
+                      {item.orderCode}
+                    </button>
+                    <Badge variant={item.orderType === 'TAKEAWAY' ? 'info' : 'secondary'}>
+                      {tableLabel}
+                    </Badge>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground tabular-nums">
+                    {formatDateTimeCell(item.paidAt ?? item.createdAt)}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge
+                    variant={
+                      item.status === 'PAID'
+                        ? 'success'
+                        : item.status === 'SERVING'
+                          ? 'warning'
+                          : 'secondary'
+                    }
+                  >
+                    {statusLabel}
+                  </Badge>
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
+                    #{(page - 1) * limit + rowIndex + 1}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {renderPaymentBadge(item)}
+                <div className="text-right">
+                  <div className="text-base font-extrabold text-price tabular-nums whitespace-nowrap">
+                    {item.totalAmount.toLocaleString('vi-VN')} đ
+                  </div>
+                  {discountAmount > 0 ? (
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                      Tiền hàng {subtotal.toLocaleString('vi-VN')} đ • Giảm -{discountAmount.toLocaleString('vi-VN')} đ
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {item.note ? (
+                <p className="text-xs text-muted-foreground break-words">
+                  <span className="font-medium text-foreground">Ghi chú:</span> {item.note}
+                </p>
+              ) : null}
+
+              <div className="flex items-center justify-end pt-2 border-t border-border/60">
+                {renderInvoiceActions(item)}
+              </div>
+            </div>
+          );
+        }}
         footerSummary={
           <div
             data-testid="invoices-footer-total"

@@ -115,16 +115,16 @@ export function EditInventoryImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="edit-import-dialog"
-        className="w-[calc(100vw-2rem)] sm:max-w-xl"
+        className="flex max-h-[90dvh] w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-xl"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle>Chỉnh sửa Phiếu Nhập hàng</DialogTitle>
           <DialogDescription>
             Cập nhật thông tin nguyên liệu, nhà cung cấp, đơn giá, số lượng hoặc nguồn tiền.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">
               Nhà cung cấp (MDM)
@@ -259,7 +259,7 @@ export function EditInventoryImportDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="shrink-0 gap-2 border-t pt-3">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ bỏ
           </Button>

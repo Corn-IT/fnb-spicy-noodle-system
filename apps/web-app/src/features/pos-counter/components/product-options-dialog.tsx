@@ -280,7 +280,7 @@ function ProductOptionsForm({
                         aria-pressed={isSelected}
                         onClick={() => handleToggleModifier(group, mod.id)}
                         className={cn(
-                          'flex w-full items-start justify-between gap-2 text-left touch-ui:min-h-11 touch-ui:items-center',
+                          'flex min-h-10 2xl:min-h-0 w-full items-center 2xl:items-start justify-between gap-2 text-left touch-ui:min-h-11 touch-ui:items-center',
                           isOutOfStock && 'cursor-not-allowed',
                         )}
                       >
@@ -360,9 +360,9 @@ function ProductOptionsForm({
                                     }))
                                   }
                                   className={cn(
-                                    'rounded px-1.5 py-0.5 text-[10px] font-semibold border transition-colors touch-ui:min-h-10 touch-ui:rounded-lg touch-ui:px-3 touch-ui:text-xs',
+                                    'min-h-10 2xl:min-h-0 rounded px-2 2xl:px-1.5 py-1 2xl:py-0.5 text-[10px] font-semibold border transition-colors touch-ui:min-h-10 touch-ui:rounded-lg touch-ui:px-3 touch-ui:text-xs',
                                     subInfo.substituteModifier?.id === candidate.id
-                                      ? 'border-amber-600 bg-amber-600 text-white'
+                                      ? 'border-amber-700 bg-amber-700 text-white'
                                       : 'border-border bg-background text-muted-foreground hover:text-foreground',
                                   )}
                                 >

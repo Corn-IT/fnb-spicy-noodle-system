@@ -5,6 +5,7 @@ import * as React from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { AiAssistantDrawer, LonaFloatingPet } from '@/components/ai-assistant';
+import { useHasActiveErrorView } from '@/components/error-display';
 import { CommandPalette } from '@/components/layout/command-palette';
 import {
   APP_NAVIGATION_ROUTES,
@@ -20,6 +21,7 @@ import {
   isPosTouchShellPath,
   TOUCH_PATHS,
 } from '@/components/touch-shell';
+import { useMediaQuery } from '@/components/touch-shell/use-media-query';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { useDisplayScale } from '@/hooks/use-display-scale';
@@ -144,9 +146,15 @@ export function AppShell() {
   const isPosTouchRoute =
     canReceivePosAlerts && isPosTouchShellPath(location.pathname);
   const path = location.pathname.toLowerCase().replace(/\/+$/, '');
-  // Menu and Touch subpages have a toolbar launcher, leaving their actions unobstructed.
-  const showFloatingPet = path !== '/menu'
-    && (!isPosTouchRoute || isPosLiveBoardRoute || path === TOUCH_PATHS.HUB);
+  const isTabletOrDesktopForPet = useMediaQuery('(min-width: 768px)');
+  const hasActiveErrorView = useHasActiveErrorView();
+  // Menu, Desktop POS (/pos), Touch Shell (/pos/touch*), active error screens, and phone screens (< 768px) use navbar/menu launchers so cards & bottom CTAs stay unobstructed.
+  const showFloatingPet =
+    isTabletOrDesktopForPet &&
+    !hasActiveErrorView &&
+    path !== '/menu' &&
+    path !== '/pos' &&
+    !isPosTouchRoute;
   useDisplayScale(location.pathname);
 
   const globalTableGridQuery = useQuery<PosTableGridResponse>({
@@ -537,7 +545,7 @@ export function AppShell() {
               navigate(firstOrderId ? `${base}?orderId=${firstOrderId}` : base);
             }}
             className={cn(
-              'flex w-full items-center justify-center gap-2 bg-red-600 px-3 py-1.5 text-center text-xs font-bold text-white shadow-xs transition-colors hover:bg-red-700 animate-pulse',
+              'flex min-h-10 2xl:min-h-0 w-full items-center justify-center gap-2 bg-red-600 px-3 py-2 2xl:py-1.5 text-center text-xs font-bold text-white shadow-xs transition-colors hover:bg-red-700 animate-pulse',
               isPosTouchRoute && 'min-h-12 py-2.5 text-sm',
             )}
           >
@@ -558,6 +566,9 @@ export function AppShell() {
           )}
         >
           <Outlet />
+          {showFloatingPet && !isPosLiveBoardRoute && !isPosTouchRoute ? (
+            <div className="h-28 shrink-0" aria-hidden="true" />
+          ) : null}
         </main>
       </div>
       {isPosTouchRoute ? null : (

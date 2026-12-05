@@ -18,6 +18,7 @@ import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 import { cn } from '@/utils/cn';
 
 const MOBILE_CARD_MEDIA_QUERY = '(max-width: 767px)';
+const TABLET_PORTRAIT_MEDIA_QUERY = '(min-width: 768px) and (max-width: 1023px)';
 
 function isActionColumnId(id: string, header: unknown): boolean {
   const normalizedId = id.toLowerCase();
@@ -63,7 +64,7 @@ export interface BaseTableProps<TData> {
   footerSummary?: React.ReactNode;
   pagination?: BaseTablePaginationProps;
   onRowClick?: (row: TData) => void;
-  /** Tuỳ chỉnh thẻ hiển thị trên Mobile (< 768px). Nếu bỏ trống, BaseTable tự dựng thẻ từ columns. */
+  /** Tuỳ chỉnh thẻ hiển thị trên Mobile (< 768px) & Tablet dọc (768px–1023px). Nếu bỏ trống, BaseTable tự dựng thẻ từ columns. */
   renderMobileCard?: (row: TData, index: number) => React.ReactNode;
   /** Tắt chế độ tự chuyển sang thẻ trên Mobile nếu bảng quá đơn giản */
   disableMobileCards?: boolean;
@@ -112,7 +113,7 @@ function TableBodyInner<TData>({
                   className={cn(
                     'px-3 py-2.5 text-sm text-foreground align-middle touch-ui:px-3.5 touch-ui:py-3.5 touch-ui:text-[15px]',
                     isStickyAction &&
-                      'md:sticky md:right-0 md:z-10 md:bg-card md:shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.12)]',
+                      'md:sticky md:right-0 md:z-10 md:border-l md:border-border/60 md:bg-card md:shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.12)]',
                   )}
                 >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -154,9 +155,26 @@ export function BaseTable<TData>({
   className,
 }: BaseTableProps<TData>) {
   const isMobileViewport = useMediaQuery(MOBILE_CARD_MEDIA_QUERY);
-  const [mobileViewMode, setMobileViewMode] = React.useState<'cards' | 'table'>('cards');
-  const showMobileCards = isMobileViewport && !disableMobileCards && mobileViewMode === 'cards';
-  const showMobileViewToggle = isMobileViewport && !disableMobileCards;
+  const isTabletPortrait = useMediaQuery(TABLET_PORTRAIT_MEDIA_QUERY);
+  const [viewOverride, setViewOverride] = React.useState<{
+    bucket: 'mobile' | 'tablet';
+    mode: 'cards' | 'table';
+  } | null>(null);
+  const cardViewportBucket: 'mobile' | 'tablet' | null = isMobileViewport
+    ? 'mobile'
+    : isTabletPortrait
+      ? 'tablet'
+      : null;
+  const defaultCardViewMode: 'cards' | 'table' =
+    isMobileViewport || (isTabletPortrait && columns.length >= 7) ? 'cards' : 'table';
+  const mobileViewMode: 'cards' | 'table' =
+    cardViewportBucket === null
+      ? 'table'
+      : viewOverride && viewOverride.bucket === cardViewportBucket
+        ? viewOverride.mode
+        : defaultCardViewMode;
+  const showMobileCards = cardViewportBucket !== null && !disableMobileCards && mobileViewMode === 'cards';
+  const showMobileViewToggle = cardViewportBucket !== null && !disableMobileCards;
 
   const savedWidths = useUiPreferencesStore(
     (state) => state.columnWidths[tableId],
@@ -313,7 +331,13 @@ export function BaseTable<TData>({
                 variant="outline"
                 size="sm"
                 data-testid="base-table-view-toggle"
-                onClick={() => setMobileViewMode((prev) => (prev === 'cards' ? 'table' : 'cards'))}
+                onClick={() => {
+                  if (!cardViewportBucket) return;
+                  setViewOverride({
+                    bucket: cardViewportBucket,
+                    mode: mobileViewMode === 'cards' ? 'table' : 'cards',
+                  });
+                }}
                 className="min-h-10 shrink-0 gap-1.5 px-3 text-xs font-semibold"
                 aria-label={mobileViewMode === 'cards' ? 'Chuyển sang xem dạng bảng' : 'Chuyển sang xem dạng thẻ'}
               >
@@ -338,13 +362,13 @@ export function BaseTable<TData>({
       {showMobileCards ? (
         <div
           data-testid="base-table-mobile-cards"
-          className="relative flex flex-col gap-2.5"
+          className="relative grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-3"
         >
           {!isLoading && (isFetching || isPlaceholderData) ? (
             <div
               aria-hidden="true"
               data-testid="base-table-fetching-bar"
-              className="pointer-events-none h-0.5 w-full overflow-hidden rounded-full bg-primary/15"
+              className="pointer-events-none h-0.5 w-full overflow-hidden rounded-full bg-primary/15 md:col-span-2"
             >
               <div className="animate-top-progress h-full w-1/2 rounded-r-full bg-primary" />
             </div>
@@ -362,7 +386,7 @@ export function BaseTable<TData>({
               </div>
             ))
           ) : data.length === 0 ? (
-            <div className="rounded-xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-sm">
+            <div className="rounded-xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-sm md:col-span-2">
               {emptyMessage}
             </div>
           ) : (
@@ -452,7 +476,7 @@ export function BaseTable<TData>({
           )}
 
           {footerSummary ? (
-            <div className="rounded-xl border bg-muted/40 px-3.5 py-2.5 text-sm font-semibold text-foreground">
+            <div className="rounded-xl border bg-muted/40 px-3.5 py-2.5 text-sm font-semibold text-foreground md:col-span-2">
               {footerSummary}
             </div>
           ) : null}
@@ -496,7 +520,7 @@ export function BaseTable<TData>({
                         className={cn(
                           'relative select-none whitespace-nowrap px-2.5 sm:px-3 py-2.5 sm:py-3 font-semibold text-xs touch-ui:px-3.5 touch-ui:py-3.5',
                           isStickyAction &&
-                            'md:sticky md:right-0 md:z-20 md:bg-muted/95 md:backdrop-blur-xs md:shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.12)]',
+                            'md:sticky md:right-0 md:z-20 md:border-l md:border-border/80 md:bg-muted md:shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.14)]',
                         )}
                       >
                         <div
@@ -588,7 +612,7 @@ export function BaseTable<TData>({
       )}
 
       {pagination ? (
-        <div className="flex min-w-0 flex-col flex-wrap gap-2.5 sm:flex-row sm:items-center sm:justify-between text-xs text-muted-foreground touch-ui:text-sm">
+        <div className="flex min-w-0 flex-col flex-wrap gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:pr-20 text-xs text-muted-foreground touch-ui:text-sm">
           <div>
             Hiển thị trang <span className="font-semibold text-foreground">{pagination.page}</span> /{' '}
             <span className="font-semibold text-foreground">

@@ -285,7 +285,7 @@ export function ProductFormDrawer({
           />
         </div>
 
-        <SheetFooter className="p-3.5 sm:p-4 bg-card border-t border-border shrink-0 flex flex-row justify-end gap-2">
+        <SheetFooter className="p-3.5 sm:p-4 bg-card border-t border-border shrink-0 flex flex-row flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ bỏ
           </Button>

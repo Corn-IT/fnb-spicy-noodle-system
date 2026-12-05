@@ -536,7 +536,7 @@ export function PrinterHardwareSettingsPanel({
             <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Két đựng tiền mặt (Cổng số 5 RJ11 24V sau máy in iTP6)
             </span>
-            <label className="flex cursor-pointer items-start gap-2.5 text-xs font-medium text-foreground">
+            <label className="flex min-h-9 cursor-pointer items-start gap-2.5 py-1 text-xs font-medium text-foreground">
               <Checkbox
                 disabled={!canEdit}
                 data-testid="printer-cash-drawer-kick-checkbox"
@@ -666,7 +666,7 @@ export function PrinterHardwareSettingsPanel({
               </div>
 
               <div className="flex items-end pb-1">
-                <label className="flex cursor-pointer items-start gap-2.5 text-xs font-medium text-foreground">
+                <label className="flex min-h-9 cursor-pointer items-start gap-2.5 py-1 text-xs font-medium text-foreground">
                   <Checkbox
                     disabled={!canEdit}
                     data-testid="rawbt-fallback-intent-checkbox"

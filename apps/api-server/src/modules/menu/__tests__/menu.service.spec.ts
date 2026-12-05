@@ -160,6 +160,31 @@ describe('MenuService', () => {
     expect(tx.product.create).not.toHaveBeenCalled();
   });
 
+  it('should reject duplicate child productIds inside COMBO items instead of triggering Prisma P2002 500', async () => {
+    const tx = {
+      product: {
+        findMany: vi.fn(),
+        create: vi.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn(async (operation: (client: typeof tx) => Promise<unknown>) => operation(tx)),
+    };
+    const service = new MenuService(prisma as never);
+
+    await expect(service.createProduct({
+      name: 'Combo trùng món',
+      price: 99000,
+      station: 'COMBO',
+      comboItems: [
+        { productId: 2, quantity: 1 },
+        { productId: 2, quantity: 2 },
+      ],
+    })).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(tx.product.findMany).not.toHaveBeenCalled();
+    expect(tx.product.create).not.toHaveBeenCalled();
+  });
+
   it('should sync non-hidden stations & categories, expose activeOrder, and preserve modifier isAvailable in getPublicMenu', async () => {
     const prisma = {
       diningTable: { findUnique: vi.fn().mockResolvedValue({ id: 5, name: 'Bàn 05', status: 'OCCUPIED', activeOrderId: 900 }) },

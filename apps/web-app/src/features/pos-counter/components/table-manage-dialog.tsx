@@ -485,10 +485,10 @@ export function TableManageDialog({
       >
         <DialogContent
           closeLabel="Đóng"
-          className="max-w-4xl sm:max-w-4xl lg:max-w-5xl"
+          className="flex max-h-[90dvh] max-w-4xl sm:max-w-4xl lg:max-w-5xl flex-col gap-0 overflow-hidden p-0"
           data-testid="table-manage-dialog"
         >
-          <DialogHeader>
+          <DialogHeader className="shrink-0 border-b border-border/80 px-4 py-3.5 sm:px-6 sm:py-4 pr-16">
             <div className="flex flex-wrap items-start justify-between gap-2 pr-6">
               <div>
                 <DialogTitle className="flex items-center gap-2">
@@ -541,6 +541,7 @@ export function TableManageDialog({
             </div>
           </DialogHeader>
 
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-4">
           {isLocalHostOrigin ? (
             <div
               data-testid="table-manage-localhost-warning"
@@ -572,7 +573,7 @@ export function TableManageDialog({
                       data-testid="copy-short-takeaway-qr-chip"
                       onClick={() => void handleCopyQrLink(qrCardDisplay.takeawayTitle, takeawayQrToken)}
                       title="Bấm để sao chép đường dẫn ngắn"
-                      className="inline-flex max-w-[180px] items-center rounded-md border border-indigo-500/30 bg-background/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300 truncate"
+                      className="inline-flex min-h-9 2xl:min-h-0 max-w-full items-center rounded-md border border-indigo-500/30 bg-background/80 px-2 py-1 2xl:py-0.5 font-mono text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300 break-all text-left"
                     >
                       /q/{takeawayQrToken}
                     </button>
@@ -693,7 +694,7 @@ export function TableManageDialog({
           ) : null}
 
           {/* Expanded 4 tables per row grid */}
-          <div className="max-h-[60vh] overflow-y-auto p-1 rounded-xl border border-border bg-card">
+          <div className="p-1 rounded-xl border border-border bg-card">
             {tables.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
                 Chưa có bàn vật lý nào.
@@ -734,7 +735,7 @@ export function TableManageDialog({
                         data-testid={`short-table-qr-chip-${t.id}`}
                         onClick={() => void handleCopyQrLink(t.name, t.qrToken)}
                         title="Bấm để sao chép đường dẫn ngắn"
-                        className="mb-2 inline-flex w-fit max-w-full items-center rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 truncate"
+                        className="mb-2 inline-flex min-h-9 2xl:min-h-0 w-fit max-w-full items-center rounded border border-border/70 bg-muted/40 px-2 2xl:px-1.5 py-1 2xl:py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 break-all text-left"
                       >
                         /q/{t.qrToken}
                       </button>
@@ -747,7 +748,7 @@ export function TableManageDialog({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                            className="h-9 2xl:h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
                             data-testid={`edit-pos-table-btn-${t.id}`}
                             disabled={t.status !== 'AVAILABLE'}
                             onClick={() => handleEdit(t)}
@@ -764,7 +765,7 @@ export function TableManageDialog({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-xs gap-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                            className="h-9 2xl:h-7 px-2 text-xs gap-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
                             data-testid={`rotate-pos-table-qr-btn-${t.id}`}
                             disabled={rotateQrMutation.isPending}
                             onClick={() =>
@@ -779,7 +780,7 @@ export function TableManageDialog({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-xs gap-1 text-destructive hover:bg-destructive/10"
+                            className="h-9 2xl:h-7 px-2 text-xs gap-1 text-destructive hover:bg-destructive/10"
                             data-testid={`delete-pos-table-btn-${t.id}`}
                             disabled={t.status !== 'AVAILABLE' || t.activeOrderId !== null}
                             onClick={() => setConfirmDeleteTable(t)}
@@ -799,7 +800,7 @@ export function TableManageDialog({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-6 px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                              className="h-9 2xl:h-6 px-2 2xl:px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
                               data-testid={`copy-pos-table-qr-btn-${t.id}`}
                               onClick={() => void handleCopyQrLink(t.name, t.qrToken)}
                               title="Sao chép đường dẫn đặt món QR của bàn"
@@ -811,7 +812,7 @@ export function TableManageDialog({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-6 px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                              className="h-9 2xl:h-6 px-2 2xl:px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
                               data-testid={`download-pos-table-qr-btn-${t.id}`}
                               disabled={downloadingQrKey === `table-${t.id}`}
                               onClick={() =>
@@ -831,7 +832,7 @@ export function TableManageDialog({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-6 px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                              className="h-9 2xl:h-6 px-2 2xl:px-1.5 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
                               data-testid={`print-pos-table-qr-btn-${t.id}`}
                               onClick={() =>
                                 setPrintQrTarget({
@@ -853,6 +854,7 @@ export function TableManageDialog({
                 ))}
               </div>
             )}
+          </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -1042,7 +1044,7 @@ export function TableManageDialog({
                     size="sm"
                     data-testid="preview-edit-qr-template-btn"
                     onClick={() => setQrCustomizerOpen(true)}
-                    className="h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
+                    className="h-9 2xl:h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
                   >
                     <SlidersHorizontal className="h-3 w-3" />
                     <span>Tuỳ chỉnh nội dung & màu thẻ QR</span>

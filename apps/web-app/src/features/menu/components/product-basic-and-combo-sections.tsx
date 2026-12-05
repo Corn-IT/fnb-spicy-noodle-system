@@ -80,7 +80,7 @@ export function ProductBasicInfoSection({
             <button
               type="button"
               onClick={onOpenStationManager}
-              className="text-xs font-bold text-accent-text hover:underline"
+              className="inline-flex min-h-9 2xl:min-h-0 items-center text-xs font-bold text-accent-text hover:underline"
             >
               Quản lý khu vực bếp
             </button>
@@ -118,7 +118,7 @@ export function ProductBasicInfoSection({
             <button
               type="button"
               onClick={onOpenCategoryManager}
-              className="text-xs font-bold text-accent-text hover:underline"
+              className="inline-flex min-h-9 2xl:min-h-0 items-center text-xs font-bold text-accent-text hover:underline"
             >
               Quản lý danh mục con
             </button>
@@ -237,10 +237,13 @@ export function ProductComboSection({
           type="button"
           size="sm"
           variant="outline"
+          disabled={!physicalProducts.some((p) => !comboItems.some((c) => c.productId === p.id))}
           onClick={() => {
-            const first = physicalProducts[0];
-            if (!first) return;
-            onComboItemsChange((prev) => [...prev, { productId: first.id, quantity: 1 }]);
+            const nextUnused = physicalProducts.find(
+              (p) => !comboItems.some((c) => c.productId === p.id),
+            );
+            if (!nextUnused) return;
+            onComboItemsChange((prev) => [...prev, { productId: nextUnused.id, quantity: 1 }]);
           }}
         >
           <Plus className="h-3.5 w-3.5" />
@@ -261,11 +264,14 @@ export function ProductComboSection({
               }}
               className="flex h-9 flex-1 rounded-md border border-input bg-background px-3 text-sm"
             >
-              {physicalProducts.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.station})
-                </option>
-              ))}
+              {physicalProducts.map((p) => {
+                const usedInOtherRow = comboItems.some((c, cIdx) => cIdx !== idx && c.productId === p.id);
+                return (
+                  <option key={p.id} value={p.id} disabled={usedInOtherRow}>
+                    {p.name} ({p.station})
+                  </option>
+                );
+              })}
             </select>
             <Input
               type="number"
@@ -283,6 +289,8 @@ export function ProductComboSection({
               type="button"
               variant="ghost"
               size="sm"
+              aria-label={`Xoá thành phần combo #${idx + 1}`}
+              title="Xoá thành phần combo"
               className="h-9 w-9 p-0 text-destructive"
               onClick={() =>
                 onComboItemsChange((prev) => prev.filter((_, cIdx) => cIdx !== idx))

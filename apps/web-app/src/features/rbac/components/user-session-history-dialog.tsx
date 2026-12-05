@@ -162,8 +162,8 @@ export function UserSessionHistoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl" data-testid="user-session-history-dialog">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl" data-testid="user-session-history-dialog">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <History className="h-5 w-5 shrink-0 text-accent-text" />
             <span>Lịch sử phiên đăng nhập</span>
@@ -179,7 +179,7 @@ export function UserSessionHistoryDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           <div
             data-testid="session-history-current-card"
             className="rounded-xl border bg-muted/30 p-3.5 space-y-2.5"
@@ -221,7 +221,7 @@ export function UserSessionHistoryDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2 text-xs gap-1"
+                  className="h-10 2xl:h-7 px-2.5 text-xs gap-1"
                   disabled={historyQuery.isFetching}
                   onClick={() => void historyQuery.refetch()}
                 >
@@ -234,7 +234,7 @@ export function UserSessionHistoryDialog({
                     variant="outline"
                     size="sm"
                     data-testid="session-history-revoke-btn"
-                    className="h-7 px-2.5 text-xs gap-1 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                    className="h-10 2xl:h-7 px-2.5 text-xs gap-1 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => onRequestRevokeSession(user)}
                   >
                     <LogOut className="h-3.5 w-3.5" />
@@ -351,7 +351,7 @@ export function UserSessionHistoryDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:flex-wrap sm:justify-between sm:space-x-0">
+        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:flex-wrap sm:justify-between sm:space-x-0">
           <Button
             type="button"
             variant="outline"

@@ -141,7 +141,7 @@ export function RbacUsersPage() {
                 <Badge
                   data-testid={`super-admin-badge-${row.original.id}`}
                   variant="default"
-                  className="bg-amber-500 text-white"
+                  className="bg-amber-700 text-white"
                 >
                   Super Admin
                 </Badge>

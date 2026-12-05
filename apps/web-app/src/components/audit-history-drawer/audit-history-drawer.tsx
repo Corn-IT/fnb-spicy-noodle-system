@@ -235,7 +235,7 @@ export function AuditHistoryDrawer({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={handleResetFilters}
-                className="mr-1.5 shrink-0 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="mr-1.5 min-h-9 xl:min-h-0 shrink-0 rounded px-2.5 py-1.5 xl:px-2 xl:py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 Đặt lại
               </button>

@@ -19,10 +19,10 @@ describe('store-theme utilities (AC-14.8, AC-15.2..AC-15.4)', () => {
     const vars = buildStoreThemeVariables('#E11D48');
     expect(vars.light.primary).toBe(vars.light.ring);
     expect(vars.dark.primary).toBe(vars.dark.ring);
-    expect(vars.light.accentText).toBe(vars.light.primary);
-    expect(vars.light.price).toBe(vars.light.primary);
-    expect(vars.dark.accentText).toBe(vars.dark.primary);
-    expect(vars.dark.price).toBe(vars.dark.primary);
+    expect(computeColorContrastOnCard(vars.light.accentText, 'light')).toBeGreaterThanOrEqual(4.5);
+    expect(computeColorContrastOnCard(vars.light.price, 'light')).toBeGreaterThanOrEqual(4.5);
+    expect(computeColorContrastOnCard(vars.dark.accentText, 'dark')).toBeGreaterThanOrEqual(4.5);
+    expect(computeColorContrastOnCard(vars.dark.price, 'dark')).toBeGreaterThanOrEqual(4.5);
     expect(computeHslContrastRatio(vars.light.primary, vars.light.primaryForeground)).toBeGreaterThanOrEqual(4.5);
     expect(computeHslContrastRatio(vars.dark.primary, vars.dark.primaryForeground)).toBeGreaterThanOrEqual(4.5);
   });

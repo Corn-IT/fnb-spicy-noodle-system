@@ -371,7 +371,8 @@ export function PayrollPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 120,
+        size: 132,
+        minSize: 120,
         enableResizing: false,
         cell: ({ row }) =>
           canUpdatePayroll ? (
@@ -547,15 +548,15 @@ export function PayrollPage() {
 
       {/* Dialog Cấu hình Công thức Tính lương */}
       <Dialog open={configOpen} onOpenChange={setConfigOpen}>
-        <DialogContent className="sm:max-w-lg" data-testid="payroll-config-dialog">
-          <form onSubmit={(e) => void handleSaveConfig(e)}>
-            <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0 sm:max-w-lg" data-testid="payroll-config-dialog">
+          <form onSubmit={(e) => void handleSaveConfig(e)} className="flex min-h-0 flex-1 flex-col">
+            <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-3">
               <DialogTitle>Cấu hình Công thức Bảng tính lương</DialogTitle>
               <DialogDescription>
                 Điều chỉnh động các thông số tính công cho nhân viên Full-time và Part-time.
               </DialogDescription>
             </DialogHeader>
-            <div className="my-4 space-y-3">
+            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold">
                   Lương cơ bản Full-time mặc định (VNĐ)
@@ -646,7 +647,7 @@ export function PayrollPage() {
                 </div>
               </div>
             </div>
-            <DialogFooter className="gap-2 sm:gap-0">
+            <DialogFooter className="shrink-0 border-t px-6 py-4 gap-2 sm:gap-0">
               <Button type="button" variant="outline" onClick={() => setConfigOpen(false)}>
                 Huỷ bỏ
               </Button>
@@ -664,9 +665,9 @@ export function PayrollPage() {
 
       {/* Dialog Chỉnh sửa Bảng lương từng nhân viên */}
       <Dialog open={editingRow !== null} onOpenChange={(open) => !open && setEditingRow(null)}>
-        <DialogContent className="sm:max-w-lg" data-testid="edit-employee-payroll-dialog">
-          <form onSubmit={(e) => void handleSaveEmployeePayroll(e)}>
-            <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0 sm:max-w-lg" data-testid="edit-employee-payroll-dialog">
+          <form onSubmit={(e) => void handleSaveEmployeePayroll(e)} className="flex min-h-0 flex-1 flex-col">
+            <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-3">
               <DialogTitle>
                 Chỉnh sửa lương: {editingRow?.fullName} ({editingRow?.shortName})
               </DialogTitle>
@@ -675,7 +676,7 @@ export function PayrollPage() {
               </DialogDescription>
             </DialogHeader>
             {editingRow ? (
-              <div className="my-4 space-y-3">
+              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">Ca làm chính</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -742,7 +743,7 @@ export function PayrollPage() {
                       <button
                         type="button"
                         onClick={() => setEditFullShiftDays('')}
-                        className="inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline"
+                        className="inline-flex min-h-10 2xl:min-h-0 px-2 2xl:px-0 items-center gap-1 text-[11px] text-accent-text hover:underline"
                       >
                         <RotateCcw className="h-3 w-3" />
                         <span>Theo bảng công ({formatHours(editingRow.scheduleFullShiftDays)})</span>
@@ -764,7 +765,7 @@ export function PayrollPage() {
                       <button
                         type="button"
                         onClick={() => setEditCustomHours('')}
-                        className="inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline"
+                        className="inline-flex min-h-10 2xl:min-h-0 px-2 2xl:px-0 items-center gap-1 text-[11px] text-accent-text hover:underline"
                       >
                         <RotateCcw className="h-3 w-3" />
                         <span>Theo bảng công ({formatHours(editingRow.scheduleCustomHours)})</span>
@@ -813,7 +814,7 @@ export function PayrollPage() {
                 </div>
               </div>
             ) : null}
-            <DialogFooter className="gap-2 sm:gap-0">
+            <DialogFooter className="shrink-0 border-t px-6 py-4 gap-2 sm:gap-0">
               <Button type="button" variant="outline" onClick={() => setEditingRow(null)}>
                 Huỷ bỏ
               </Button>

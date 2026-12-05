@@ -466,7 +466,7 @@ export function MasterDataPage() {
                 e.stopPropagation();
                 void handleToggleStatus(item);
               }}
-              className="inline-flex items-center rounded-md focus:outline-none focus:ring-2 focus:ring-ring active:scale-95 transition-transform disabled:opacity-60"
+              className="inline-flex min-h-9 items-center rounded-md focus:outline-none focus:ring-2 focus:ring-ring active:scale-95 transition-transform disabled:opacity-60 2xl:min-h-0"
             >
               <Badge
                 variant={item.isActive ? 'success' : 'secondary'}
@@ -607,8 +607,8 @@ export function MasterDataPage() {
       </Tabs>
 
       <Dialog open={upsertOpen} onOpenChange={setUpsertOpen}>
-        <DialogContent data-testid="mdm-upsert-dialog">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0" data-testid="mdm-upsert-dialog">
+          <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-3">
             <DialogTitle>{editingItem ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}</DialogTitle>
             <DialogDescription>
               {editingItem
@@ -616,7 +616,7 @@ export function MasterDataPage() {
                 : `Thêm mới vào danh mục ${TAB_CATEGORIES.find((t) => t.value === activeTab)?.label}`}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
             <div className="space-y-1">
               <label htmlFor="mdm-name-input" className="text-xs font-semibold text-muted-foreground">
                 Tên hiển thị *
@@ -642,7 +642,7 @@ export function MasterDataPage() {
                     setFormNormalizedName(sanitizeNormalizedInput(formName));
                     setIsNormalizedSynced(true);
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
+                  className="inline-flex min-h-10 2xl:min-h-0 px-2 2xl:px-0 items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
                 >
                   <RefreshCw className="h-3 w-3" />
                   <span>Đồng bộ từ tên</span>
@@ -825,7 +825,7 @@ export function MasterDataPage() {
               </div>
             ) : null}
           </div>
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="shrink-0 border-t px-6 py-4 gap-2 sm:gap-0">
             <Button
               variant="outline"
               className="font-semibold active:scale-[0.98] transition-transform select-none"

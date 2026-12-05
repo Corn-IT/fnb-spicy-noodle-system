@@ -143,7 +143,7 @@ export function QrCardCustomizer({
             data-testid="qr-card-reset-default-btn"
             disabled={disabled}
             onClick={() => onChange(cloneDefaultQrCardSettings())}
-            className="h-7 gap-1 px-2 text-xs shrink-0"
+            className="h-9 2xl:h-7 gap-1 px-2 text-xs shrink-0"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Khôi phục mặc định</span>
@@ -271,7 +271,7 @@ export function QrCardCustomizer({
               disabled={disabled}
               data-testid="qr-card-use-brand-color-btn"
               onClick={() => updateField('accentColor', normalizedBrandHex)}
-              className="h-6 px-2 text-[11px]"
+              className="h-9 2xl:h-6 px-2 text-[11px]"
             >
               Theo màu thương hiệu ({normalizedBrandHex})
             </Button>
@@ -285,7 +285,7 @@ export function QrCardCustomizer({
                 title={preset.label}
                 onClick={() => updateField('accentColor', preset.hex)}
                 className={cn(
-                  'h-6 w-6 rounded-full border-2 transition-transform hover:scale-105 disabled:opacity-50',
+                  'h-8 w-8 2xl:h-6 2xl:w-6 rounded-full border-2 transition-transform hover:scale-105 disabled:opacity-50',
                   value.accentColor.toUpperCase() === preset.hex
                     ? 'border-foreground ring-2 ring-primary/40'
                     : 'border-white/80 dark:border-neutral-700',
@@ -368,7 +368,7 @@ export function QrCardCustomizer({
               onClick={() => setPreviewScope('table')}
               data-testid="qr-preview-scope-table"
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors',
+                'inline-flex min-h-9 2xl:min-h-0 items-center gap-1 rounded px-2.5 2xl:px-2 py-1 text-[11px] font-semibold transition-colors',
                 previewScope === 'table'
                   ? 'bg-primary text-primary-foreground'
                   : 'text-muted-foreground hover:text-foreground',
@@ -382,7 +382,7 @@ export function QrCardCustomizer({
               onClick={() => setPreviewScope('takeaway')}
               data-testid="qr-preview-scope-takeaway"
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors',
+                'inline-flex min-h-9 2xl:min-h-0 items-center gap-1 rounded px-2.5 2xl:px-2 py-1 text-[11px] font-semibold transition-colors',
                 previewScope === 'takeaway'
                   ? 'bg-primary text-primary-foreground'
                   : 'text-muted-foreground hover:text-foreground',
@@ -399,7 +399,7 @@ export function QrCardCustomizer({
               onClick={() => setPreviewFormat('png')}
               data-testid="qr-preview-format-png"
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors',
+                'inline-flex min-h-9 2xl:min-h-0 items-center gap-1 rounded px-2.5 2xl:px-2 py-1 text-[11px] font-semibold transition-colors',
                 previewFormat === 'png'
                   ? 'bg-secondary text-secondary-foreground'
                   : 'text-muted-foreground hover:text-foreground',
@@ -413,7 +413,7 @@ export function QrCardCustomizer({
               onClick={() => setPreviewFormat('thermal')}
               data-testid="qr-preview-format-thermal"
               className={cn(
-                'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors',
+                'inline-flex min-h-9 2xl:min-h-0 items-center gap-1 rounded px-2.5 2xl:px-2 py-1 text-[11px] font-semibold transition-colors',
                 previewFormat === 'thermal'
                   ? 'bg-secondary text-secondary-foreground'
                   : 'text-muted-foreground hover:text-foreground',

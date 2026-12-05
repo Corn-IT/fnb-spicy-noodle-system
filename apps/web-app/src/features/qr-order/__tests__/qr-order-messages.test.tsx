@@ -11,6 +11,7 @@ import * as socketClient from '@/lib/socket-client';
 
 import { ThemeProvider } from '@/providers/theme-provider';
 
+import { QrSecurityLockScreen } from '../components/qr-lock-screens';
 import { QrOrderPage } from '../components/qr-order-page';
 
 vi.mock('@/providers/socket-provider', () => ({
@@ -1431,5 +1432,281 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
         activeOrderId: number | null;
       }).activeOrderId,
     ).toBeNull();
+  });
+});
+
+describe('QrOrderPage real-device edge cases (Wave 18B)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('keeps dynamic PAID banner & Gọi đơn mới inside sticky header while static banners scroll below', async () => {
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const mockSocket = {
+      connected: true,
+      connect: vi.fn(),
+      on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+        const list = listeners.get(event) ?? [];
+        list.push(fn);
+        listeners.set(event, list);
+      }),
+      off: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+        listeners.set(
+          event,
+          (listeners.get(event) ?? []).filter((entry) => entry !== fn),
+        );
+      }),
+      disconnect: vi.fn(),
+    };
+    vi.spyOn(socketClient, 'connectPosSocket').mockReturnValue(mockSocket as never);
+    vi.spyOn(socketClient, 'disconnectPosSocket').mockImplementation(() => {});
+
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      table: { tableId: 3, tableName: 'Bàn 03', status: 'OCCUPIED', activeOrderId: 303 },
+      stations: [],
+      categories: [],
+      activeOrder: {
+        orderId: 303,
+        orderCode: 'HD-303',
+        status: 'SERVING',
+        totalAmount: 45000,
+        tableLabel: 'Bàn 03',
+        items: [
+          {
+            id: 1,
+            productId: 10,
+            productName: 'Mì Cay Bò',
+            quantity: 1,
+            unitPrice: 45000,
+            lineTotal: 45000,
+            batchNo: 1,
+            kitchenStatus: 'PRINTED',
+            itemNote: null,
+            modifiers: [],
+            createdAt: '2026-12-05T08:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-05T08:00:00.000Z',
+      },
+      products: [],
+      updatedAt: '2026-12-05T08:00:00.000Z',
+    });
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={['/qr/ban03-tok']}>
+            <Routes>
+              <Route path="/qr/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    const staticWarning = await screen.findByTestId('qr-table-transfer-warning');
+    expect(staticWarning.closest('header')).toBeNull();
+
+    await act(async () => {
+      for (const handler of listeners.get(SocketEvents.ORDER_STATUS_UPDATED) ?? []) {
+        handler({ orderId: 303, status: 'PAID' });
+      }
+    });
+
+    await waitFor(() => {
+      const statusBanner = screen.getByTestId('qr-status-banner');
+      const newOrderBtn = screen.getByTestId('qr-new-order-btn');
+      expect(statusBanner.closest('header')).not.toBeNull();
+      expect(newOrderBtn.closest('header')).not.toBeNull();
+    });
+  });
+
+  it('does not misreport raw network failures as 404 invalid QR error screen', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={['/qr/ban09-tok']}>
+            <Routes>
+              <Route path="/qr/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    const errorScreen = await screen.findByTestId('qr-order-error-screen');
+    expect(errorScreen).not.toHaveTextContent('Mã QR không hợp lệ');
+    expect(errorScreen).toHaveTextContent('mạng');
+  });
+
+  it('shows loading state while submitting and recovers into Wi-Fi lock screen on 403 QR_WIFI_REQUIRED', async () => {
+    let menuWifiBlocked = false;
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (!url.startsWith('/api/v1/public/menu')) {
+        throw new Error(`Unexpected GET ${url}`);
+      }
+      if (menuWifiBlocked) {
+        throw new ApiClientError({
+          statusCode: 403,
+          error: 'Forbidden',
+          code: 'QR_WIFI_REQUIRED',
+          message: 'Vui lòng kết nối Wi-Fi "MiCay-Free" của quán để quét mã và gọi món tại bàn.',
+          details: { wifiSsid: 'MiCay-Free', wifiPassword: '12345678' },
+        });
+      }
+      return {
+        table: { tableId: 2, tableName: 'Bàn 02', status: 'AVAILABLE', activeOrderId: null },
+        stations: [],
+        categories: [{ id: 1, code: 'TRA', name: 'Trà', stationCode: 'PHA_CHE', sortOrder: 1 }],
+        activeOrder: null,
+        products: [
+          {
+            id: 11,
+            name: 'Trà Sữa Trân Châu',
+            price: 30000,
+            station: 'PHA_CHE',
+            categoryId: 1,
+            categoryName: 'Trà',
+            subtitle: null,
+            imageUrl: null,
+            isAvailable: true,
+            sortOrder: 1,
+            modifierGroups: [],
+            comboItems: [],
+          },
+        ],
+        updatedAt: '2026-12-05T08:00:00.000Z',
+      };
+    });
+
+    let rejectPost!: (reason: unknown) => void;
+    vi.spyOn(apiClient, 'post').mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectPost = reject;
+        }),
+    );
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={[`/qr/${'b'.repeat(64)}`]}>
+            <Routes>
+              <Route path="/qr/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chọn' }));
+    const submitBtn = await screen.findByTestId('qr-submit-order-btn');
+
+    menuWifiBlocked = true;
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-submit-order-btn')).toHaveTextContent('Đang gửi...');
+      expect(screen.getByTestId('qr-submit-order-btn')).toBeDisabled();
+    });
+
+    await act(async () => {
+      rejectPost(
+        new ApiClientError({
+          statusCode: 403,
+          error: 'Forbidden',
+          code: 'QR_WIFI_REQUIRED',
+          message: 'Vui lòng kết nối Wi-Fi "MiCay-Free" của quán.',
+          details: { wifiSsid: 'MiCay-Free', wifiPassword: '12345678' },
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-wifi-lock-screen')).toBeInTheDocument();
+    });
+    expect(getSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTestId('qr-lock-wifi-ssid')).toHaveTextContent('MiCay-Free');
+  });
+
+  it('uses execCommand copy fallback on QrSecurityLockScreen when navigator.clipboard is unavailable', async () => {
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    const execCommandMock = vi.fn(() => true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: execCommandMock,
+    });
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    try {
+      render(
+        <QueryClientProvider client={qc}>
+          <StoreSettingsContext.Provider
+            value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+          >
+            <QrSecurityLockScreen
+              securityBlock={{
+                code: 'QR_WIFI_REQUIRED',
+                title: 'Cần kết nối Wi-Fi quán',
+                message: 'Kết nối Wi-Fi tại quán để tiếp tục',
+                wifiSsid: 'MiCay-WiFi',
+                wifiPassword: 'matkhau999',
+                geoRadiusMeters: 200,
+                distanceMeters: null,
+              }}
+              gpsErrorMsg={null}
+              isLocatingGuestGps={false}
+              onRequestGuestGps={() => {}}
+              onRetryMenu={() => {}}
+            />
+          </StoreSettingsContext.Provider>
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId('qr-copy-wifi-password-btn'));
+      await waitFor(() => {
+        expect(execCommandMock).toHaveBeenCalledWith('copy');
+      });
+    } finally {
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboardDescriptor);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>).clipboard;
+      }
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        value: originalExecCommand,
+      });
+    }
   });
 });

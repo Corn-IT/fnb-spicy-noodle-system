@@ -268,6 +268,19 @@ export function LonaFloatingPet() {
     bottom: isTopSideCorner ? undefined : viewport.height - anchored.y - anchored.size,
   };
 
+  const petX = dragPos ? dragPos.x : anchored.x;
+  const petY = dragPos ? dragPos.y : anchored.y;
+  const isBubbleOnLeftOfPet = dragPos
+    ? petX + anchored.size / 2 >= viewport.width / 2
+    : isRightSideCorner;
+  const isBubbleBelowPet = dragPos
+    ? petY + anchored.size / 2 < viewport.height / 2
+    : isTopSideCorner;
+  const availableBubbleSpace = isBubbleOnLeftOfPet
+    ? petX - 24
+    : viewport.width - (petX + anchored.size) - 24;
+  const bubbleMaxWidth = Math.max(150, Math.min(285, availableBubbleSpace));
+
   const currentSuggestion =
     suggestions.length > 0 ? suggestions[suggestionIndex % suggestions.length] : null;
   const showBubble =
@@ -449,26 +462,27 @@ export function LonaFloatingPet() {
         {showBubble && currentSuggestion ? (
           <div
             data-testid="lona-floating-pet-bubble-card"
-            data-side={isRightSideCorner ? 'left' : 'right'}
+            data-side={isBubbleOnLeftOfPet ? 'left' : 'right'}
             data-module={activeModule}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
+            style={{ maxWidth: `min(${bubbleMaxWidth}px, calc(100vw - 104px))` }}
             className={cn(
-              'pointer-events-auto absolute z-10 w-max min-w-[205px] max-w-[min(285px,calc(100vw-100px))] rounded-2xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md transition-all hover:border-primary/50 hover:bg-card',
-              isRightSideCorner ? 'right-[calc(100%+12px)]' : 'left-[calc(100%+12px)]',
-              isTopSideCorner ? 'top-0' : 'bottom-1',
+              'pointer-events-auto absolute z-10 w-max min-w-0 sm:min-w-[205px] max-w-[min(285px,calc(100vw_-_104px))] rounded-2xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md transition-colors hover:border-primary/50 hover:bg-card',
+              isBubbleOnLeftOfPet ? 'right-[calc(100%+12px)]' : 'left-[calc(100%+12px)]',
+              isBubbleBelowPet ? 'top-0' : 'bottom-1',
             )}
           >
             <button
               type="button"
               data-testid="lona-floating-pet-bubble"
-              data-side={isRightSideCorner ? 'left' : 'right'}
+              data-side={isBubbleOnLeftOfPet ? 'left' : 'right'}
               data-module={activeModule}
               onClick={(event) => {
                 event.stopPropagation();
                 openDrawerWithPrompt(currentSuggestion.prompt);
               }}
-              className="flex w-full items-start gap-2 rounded-2xl py-2.5 pl-3 pr-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+              className="flex w-full items-start gap-2 rounded-2xl py-2.5 pl-3 pr-10 2xl:pr-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
             >
               <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span className="min-w-0 flex-1">
@@ -491,7 +505,7 @@ export function LonaFloatingPet() {
                 setBubbleCycleVisible(false);
                 setIsHovered(false);
               }}
-              className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+              className="absolute right-1 top-1 2xl:right-1.5 2xl:top-1.5 flex h-9 w-9 2xl:h-6 2xl:w-6 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
             >
               <X className="h-3 w-3" />
             </button>

@@ -160,7 +160,7 @@ export function DashboardOperationsRow({ data }: DashboardOperationsRowProps) {
                     </div>
                     {order ? (
                       <div className="mt-1 flex items-center justify-between gap-1 text-[10px]">
-                        <span className="font-bold text-price">{formatVnd(order.totalAmount)}</span>
+                        <span className="font-bold text-price whitespace-nowrap">{formatVnd(order.totalAmount)}</span>
                         {isPending ? (
                           <span className="font-semibold text-amber-700 dark:text-amber-300">QR</span>
                         ) : null}
@@ -198,14 +198,14 @@ export function DashboardOperationsRow({ data }: DashboardOperationsRowProps) {
                           setSelectedOrderId((prev) => (prev === tk.orderId ? null : tk.orderId))
                         }
                         className={cn(
-                          'inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-all',
+                          'inline-flex min-h-10 2xl:min-h-0 items-center gap-2 rounded-lg border px-3 2xl:px-2.5 py-2 2xl:py-1.5 text-xs transition-all',
                           isSelected
                             ? 'border-primary bg-primary/10 ring-1 ring-primary'
                             : 'border-orange-300/80 bg-orange-50/70 hover:border-orange-400 dark:border-orange-800/70 dark:bg-orange-950/30',
                         )}
                       >
                         <span className="font-semibold text-foreground">{tk.tableLabel}</span>
-                        <span className="font-bold text-price">{formatVnd(tk.totalAmount)}</span>
+                        <span className="font-bold text-price whitespace-nowrap">{formatVnd(tk.totalAmount)}</span>
                         {tk.hasUnprintedAddon ? (
                           <Badge variant="destructive" className="px-1 py-0 text-[9px]">
                             Chờ in
@@ -317,7 +317,7 @@ export function DashboardOperationsRow({ data }: DashboardOperationsRowProps) {
                           </Badge>
                         ) : null}
                         {canViewProfit ? (
-                          <span className="font-semibold text-foreground">{formatVnd(st.revenue)}</span>
+                          <span className="shrink-0 whitespace-nowrap font-semibold text-foreground">{formatVnd(st.revenue)}</span>
                         ) : null}
                       </div>
                     </div>

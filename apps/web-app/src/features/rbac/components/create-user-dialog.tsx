@@ -239,7 +239,7 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 px-2.5 text-xs"
+                    className="h-10 2xl:h-7 px-2.5 text-xs"
                     onClick={() => setPermissions(buildCashierPresetPermissions())}
                   >
                     Thu ngân mẫu
@@ -248,7 +248,7 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 px-2.5 text-xs"
+                    className="h-10 2xl:h-7 px-2.5 text-xs"
                     onClick={() => setPermissions(buildFullStaffPermissions())}
                   >
                     Quản lý ca
@@ -257,7 +257,7 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-7 px-2.5 text-xs"
+                    className="h-10 2xl:h-7 px-2.5 text-xs"
                     onClick={() => setPermissions(cloneDefaultPermissions())}
                   >
                     Xoá chọn hết

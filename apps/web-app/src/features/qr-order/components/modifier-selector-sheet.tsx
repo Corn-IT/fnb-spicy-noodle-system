@@ -120,9 +120,9 @@ export function ModifierSelectorSheet({
       <SheetContent
         side="bottom"
         data-testid="modifier-selector-sheet"
-        className="max-h-[88vh] overflow-y-auto rounded-t-2xl p-4 sm:p-5"
+        className="mx-auto flex w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[88vh] supports-[height:88dvh]:max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl p-0 pb-safe"
       >
-        <SheetHeader className="text-left pr-10">
+        <SheetHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 text-left sm:px-5 sm:pt-5">
           <SheetTitle className="flex flex-wrap items-baseline gap-2 text-lg font-bold">
             <Flame className="h-5 w-5 text-accent-text self-center shrink-0" />
             <span>{product.name}</span>
@@ -137,7 +137,7 @@ export function ModifierSelectorSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="my-4 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-4 sm:px-5">
           {product.modifierGroups.map((group) => {
             const chosenIds = selectedByGroup[group.id] ?? [];
             const isRadio =
@@ -206,7 +206,7 @@ export function ModifierSelectorSheet({
                       <div
                         key={mod.id}
                         className={cn(
-                          'flex flex-col justify-between rounded-xl border p-2.5 text-left transition-all',
+                          'flex flex-col justify-between overflow-hidden rounded-xl border text-left transition-all',
                           isOutOfStock
                             ? canSubstitute
                               ? 'border-amber-500/60 bg-amber-500/10 text-foreground'
@@ -229,7 +229,7 @@ export function ModifierSelectorSheet({
                           disabled={isOutOfStock}
                           onClick={() => handleToggleModifier(group, mod.id)}
                           className={cn(
-                            'flex w-full items-start justify-between gap-2 text-left text-xs sm:text-sm',
+                            'flex w-full min-h-10 flex-1 items-start justify-between gap-2 p-2.5 text-left text-xs sm:text-sm',
                             isOutOfStock && 'cursor-not-allowed',
                           )}
                         >
@@ -281,7 +281,7 @@ export function ModifierSelectorSheet({
                         </button>
 
                         {group.allowSubstitution && !isSelected && subInfo && canSubstitute ? (
-                          <div className="mt-1.5 border-t border-amber-500/30 pt-1.5 space-y-1">
+                          <div className="mx-2.5 mb-2 border-t border-amber-500/30 pt-1.5 space-y-1">
                             <div className="flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-300">
                               <RefreshCw className="h-3 w-3 shrink-0" />
                               <span>Thay thế bằng {subInfo.substituteName}</span>
@@ -299,9 +299,9 @@ export function ModifierSelectorSheet({
                                       }))
                                     }
                                     className={cn(
-                                      'rounded px-1.5 py-0.5 text-[10px] font-semibold border transition-colors',
+                                      'min-h-10 2xl:min-h-0 rounded px-2.5 2xl:px-1.5 py-1.5 2xl:py-0.5 text-[11px] 2xl:text-[10px] font-semibold border transition-colors',
                                       subInfo.substituteModifier?.id === candidate.id
-                                        ? 'border-amber-600 bg-amber-600 text-white'
+                                        ? 'border-amber-700 bg-amber-700 text-white'
                                         : 'border-border bg-background text-muted-foreground hover:text-foreground',
                                     )}
                                   >
@@ -314,7 +314,7 @@ export function ModifierSelectorSheet({
                         ) : null}
 
                         {substitutionHint ? (
-                          <span className="mt-1 pl-6 text-[10px] font-medium text-muted-foreground">
+                          <span className="px-2.5 pb-2 pl-8 text-[10px] font-medium text-muted-foreground">
                             {substitutionHint}
                           </span>
                         ) : null}
@@ -323,7 +323,7 @@ export function ModifierSelectorSheet({
                         !isSelected &&
                         isAutoGroup &&
                         (!group.allowSubstitution || !canSubstitute) ? (
-                          <span className="mt-1 pl-6 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                          <span className="px-2.5 pb-2 pl-8 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                             Không {mod.name}
                           </span>
                         ) : null}
@@ -378,7 +378,7 @@ export function ModifierSelectorSheet({
           </div>
         </div>
 
-        <SheetFooter>
+        <SheetFooter className="shrink-0 border-t bg-background/95 px-4 py-3 sm:px-5">
           <Button
             type="button"
             data-testid="confirm-modifier-btn"

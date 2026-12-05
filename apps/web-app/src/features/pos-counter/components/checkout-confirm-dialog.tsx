@@ -151,7 +151,7 @@ export function CheckoutConfirmDialog({
                 className={cn(
                   'flex items-center justify-center text-center rounded-lg border px-3 py-2.5 text-xs font-bold transition select-none active:scale-[0.98] touch-ui:min-h-12 touch-ui:text-sm',
                   paymentMethod === opt.method
-                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                    ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
                     : 'border-border bg-card hover:bg-muted',
                 )}
               >
@@ -230,7 +230,7 @@ export function CheckoutConfirmDialog({
             data-testid="checkout-confirm-print-btn"
             disabled={!isValid || isSubmitting}
             onClick={() => handleConfirm(true)}
-            className="bg-emerald-600 font-bold text-white hover:bg-emerald-700 active:scale-[0.98] transition-transform select-none shadow-xs"
+            className="bg-emerald-700 font-bold text-white hover:bg-emerald-800 active:scale-[0.98] transition-transform select-none shadow-xs"
           >
             Xác nhận & In hoá đơn
           </Button>

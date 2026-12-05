@@ -164,7 +164,7 @@ export function PosDiscountDialog({
               setActiveTab('codes');
             }}
             className={cn(
-              'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
+              'flex min-h-10 2xl:min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
               activeTab === 'codes'
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-muted text-muted-foreground hover:text-foreground',
@@ -183,7 +183,7 @@ export function PosDiscountDialog({
                 setActiveTab('manual');
               }}
               className={cn(
-                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
+                'flex min-h-10 2xl:min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors touch-ui:min-h-11 touch-ui:px-4 touch-ui:text-sm',
                 activeTab === 'manual'
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-muted text-muted-foreground hover:text-foreground',
@@ -255,18 +255,18 @@ export function PosDiscountDialog({
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-xs font-extrabold text-accent-text">
                               {item.code}
                             </span>
-                            <Badge variant="outline" className="text-[10px]">
+                            <Badge variant="outline" className="text-[10px] whitespace-normal text-left">
                               {item.valueType === 'PERCENT'
                                 ? `-${item.value}%${item.maxDiscountAmount ? ` (tối đa ${item.maxDiscountAmount.toLocaleString('vi-VN')} đ)` : ''}`
                                 : `-${item.value.toLocaleString('vi-VN')} đ`}
                             </Badge>
                           </div>
-                          <div className="truncate text-xs font-semibold text-foreground">
+                          <div className="break-words text-xs font-semibold leading-snug text-foreground">
                             {item.name}
                           </div>
                         </div>

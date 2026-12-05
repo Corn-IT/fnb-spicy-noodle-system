@@ -175,7 +175,7 @@ export async function lockOrderSequence(tx: Prisma.TransactionClient, businessDa
 
 export async function nextOrderCode(tx: Prisma.TransactionClient, day: { key: string; start: Date; end: Date }): Promise<string> {
   const lastOrder = await tx.order.findFirst({
-    where: { createdAt: { gte: day.start, lt: day.end }, orderCode: { startsWith: `HD-${day.key}-` } },
+    where: { orderCode: { startsWith: `HD-${day.key}-` } },
     orderBy: { orderCode: 'desc' },
     select: { orderCode: true },
   });

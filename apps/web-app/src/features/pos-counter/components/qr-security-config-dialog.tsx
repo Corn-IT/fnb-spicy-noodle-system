@@ -190,7 +190,7 @@ export function QrSecurityConfigDialog({
     if (wifiProtectionEnabled && !geoProtectionEnabled) {
       return {
         badge: 'Phương án 1: Chỉ Wi-Fi Quán',
-        tone: 'bg-emerald-600 text-white',
+        tone: 'bg-emerald-700 text-white',
         desc: 'Khách bắt buộc phải kết nối Wi-Fi của quán mới mở được thực đơn và gọi món QR. Chặn 100% người mang ảnh QR về nhà.',
       };
     }
@@ -210,7 +210,7 @@ export function QrSecurityConfigDialog({
     }
     return {
       badge: 'Đang tắt giới hạn',
-      tone: 'bg-amber-500 text-white',
+      tone: 'bg-amber-700 text-white',
       desc: 'Đang mở tự do cho mọi thiết bị quét mã QR. Hãy bật Phương án 1 hoặc Phương án 2 để chống chụp mã QR đem về nhà spam.',
     };
   }, [wifiProtectionEnabled, geoProtectionEnabled, geoRadiusMeters]);
@@ -219,9 +219,9 @@ export function QrSecurityConfigDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="qr-security-config-dialog"
-        className="max-w-xl max-h-[90vh] overflow-y-auto"
+        className="flex max-h-[90dvh] max-w-xl flex-col gap-0 overflow-hidden p-0"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 border-b border-border/80 px-5 py-4 pr-12">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <ShieldCheck className="h-5 w-5 text-accent-text" />
             Cấu hình Bảo mật Quét QR Chống Spam Từ Xa
@@ -233,10 +233,11 @@ export function QrSecurityConfigDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {isLoading ? (
           <QrSecurityFormSkeleton />
         ) : (
-          <div className="space-y-4 py-1">
+          <div className="space-y-4">
             {/* Active mode banner */}
             <div className="rounded-xl border bg-muted/40 p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -281,7 +282,7 @@ export function QrSecurityConfigDialog({
                   onClick={() => setWifiProtectionEnabled((prev) => !prev)}
                   className={cn(
                     'shrink-0 min-w-[92px] font-bold',
-                    wifiProtectionEnabled && 'bg-emerald-600 hover:bg-emerald-700 text-white',
+                    wifiProtectionEnabled && 'bg-emerald-700 hover:bg-emerald-800 text-white',
                   )}
                 >
                   {wifiProtectionEnabled ? 'Đang BẬT' : 'Đang TẮT'}
@@ -367,7 +368,7 @@ export function QrSecurityConfigDialog({
                       size="sm"
                       data-testid="add-current-ip-btn"
                       onClick={handleAddDetectedIp}
-                      className="h-7 px-2 text-xs font-semibold text-accent-text"
+                      className="h-9 2xl:h-7 px-2 text-xs font-semibold text-accent-text"
                     >
                       <Globe className="h-3.5 w-3.5 mr-1" />
                       + Lấy IP mạng hiện tại
@@ -415,7 +416,7 @@ export function QrSecurityConfigDialog({
                   onClick={() => setGeoProtectionEnabled((prev) => !prev)}
                   className={cn(
                     'shrink-0 min-w-[92px] font-bold',
-                    geoProtectionEnabled && 'bg-sky-600 hover:bg-sky-700 text-white',
+                    geoProtectionEnabled && 'bg-sky-700 hover:bg-sky-800 text-white',
                   )}
                 >
                   {geoProtectionEnabled ? 'Đang BẬT' : 'Đang TẮT'}
@@ -493,9 +494,9 @@ export function QrSecurityConfigDialog({
                           type="button"
                           onClick={() => setGeoRadiusMeters(preset)}
                           className={cn(
-                            'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                            'min-h-9 2xl:min-h-0 rounded-md border px-2.5 2xl:px-2 py-1 2xl:py-0.5 text-[11px] font-semibold transition-colors',
                             geoRadiusMeters === preset
-                              ? 'border-sky-600 bg-sky-600 text-white'
+                              ? 'border-sky-700 bg-sky-700 text-white'
                               : 'border-border bg-background hover:bg-muted',
                           )}
                         >
@@ -540,7 +541,7 @@ export function QrSecurityConfigDialog({
                 onClick={() => setApplySecurityToTakeaway((prev) => !prev)}
                 className={cn(
                   'shrink-0 min-w-[92px] font-bold',
-                  applySecurityToTakeaway && 'bg-amber-600 hover:bg-amber-700 text-white',
+                  applySecurityToTakeaway && 'bg-amber-700 hover:bg-amber-800 text-white',
                 )}
               >
                 {applySecurityToTakeaway ? 'Đang BẬT' : 'Đang TẮT'}
@@ -548,8 +549,9 @@ export function QrSecurityConfigDialog({
             </div>
           </div>
         )}
+        </div>
 
-        <DialogFooter className="gap-2 sm:gap-2">
+        <DialogFooter className="shrink-0 border-t border-border/80 bg-background px-5 py-3 gap-2 sm:gap-2">
           <Button
             type="button"
             variant="outline"

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Shrink,
   ShoppingBag,
+  Sparkles,
   Utensils,
   Volume2,
   VolumeX,
@@ -25,6 +26,7 @@ import { useAppMessages } from '@/hooks/use-app-messages';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { POS_DEFAULT_PATH, usePosDeviceMode } from '@/lib/pos-device-mode';
+import { useAiAssistantStore } from '@/stores/ai-assistant.store';
 import { cn } from '@/utils/cn';
 import { PosWorkspaceDialogs } from '../components/pos-workspace-dialogs';
 import { usePosWorkspace } from '../hooks/use-pos-workspace';
@@ -188,6 +190,13 @@ export function PosTouchPage() {
       hint: 'Hoá đơn, Kết ca, Báo hết món, Máy in, Báo cáo...',
       icon: LayoutGrid,
       onSelect: handleOpenHub,
+    },
+    {
+      key: 'lona-ai',
+      label: 'Hỏi Lona AI',
+      hint: 'Tra nhanh doanh thu, tồn kho, ca làm (hoặc Ctrl+J)',
+      icon: Sparkles,
+      onSelect: () => useAiAssistantStore.getState().openDrawer(),
     },
     ...(fullscreen.isSupported
       ? [

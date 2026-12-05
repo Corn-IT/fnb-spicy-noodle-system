@@ -393,7 +393,7 @@ test.describe('4 New Features E2E & Full-Size Responsive Verification', () => {
     );
 
     // Switching to Menu tab also shows synchronized segmented buttons in PosMenuPanel
-    await page.getByRole('tab', { name: /Thực đơn Gọi món nhanh/i }).click();
+    await page.getByTestId('pos-tab-menu').click();
     await expect(page.getByTestId('pos-addon-mode-dine-in')).toBeVisible();
     await expect(page.getByTestId('pos-addon-mode-takeaway')).toHaveAttribute(
       'aria-pressed',
