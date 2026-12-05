@@ -4,6 +4,15 @@ Hệ thống **Point of Sale (POS) & Quản trị Vận hành khép kín** đư�
 
 👉 **Xem ngay Tài liệu Giải pháp & Hướng dẫn Sử dụng Trực quan cho End-User tại:** [`docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md`](docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md)
 
+**[Mục lục tài liệu toàn hệ thống](docs/README.md)**
+
+**Tài liệu cho người phát triển và vận hành**
+
+- [Kiến trúc, công nghệ và điểm vào của 16 phân hệ](docs/architecture/system-overview.md)
+- [API HTTP theo controller, schema và quyền](docs/api/http-api.md)
+- [Các skill của dự án](docs/development/agent-skills.md)
+- [Git, chuẩn bị VPS và cập nhật sau khi pull](docs/operations/git-and-vps-deployment.md)
+
 [Báo cáo Pentest POS và kế hoạch kiểm chứng lại](docs/qa/security-verification-2026-11-29/PENTEST.md)
 
 ---
@@ -36,12 +45,9 @@ fnb-spicy-noodle-system/
 ├── packages/
 │   └── shared/              # Shared TypeScript Contracts: Zod Schemas, Enums, DTOs (@fnb/shared)
 ├── docs/
-│   ├── HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md   # Cẩm nang giải pháp & HDSD toàn diện cho End-User
-│   ├── bmad/                               # PRD, RBAC Matrix, Edge Cases & Invariants
-│   ├── architecture/                       # ERD (20 bảng), State Machines, Sequences, Audit Report
-│   └── stories/                            # 21 User Stories chi tiết (story-01 .. story-21)
+│   └── README.md            # Mục lục nghiệp vụ, kỹ thuật, vận hành và QA
 ├── AGENTS.md                # Hiến pháp kỹ thuật & 10 Quy tắc bất biến (Hard Invariants)
-└── docker-compose.yml       # Cấu hình triển khai Production (Caddy + API + PostgreSQL + Backup)
+└── docker-compose.yml       # Cấu hình triển khai Production (Caddy + API + PostgreSQL, profile bảo trì và quét ảnh)
 ```
 
 ---
@@ -50,7 +56,7 @@ fnb-spicy-noodle-system/
 
 Trước khi bắt đầu, hãy đảm bảo máy của bạn đã cài đặt:
 1. **Node.js:** Dùng Node 24 LTS để đồng bộ với bản dựng Docker.
-2. **pnpm:** Phiên bản `>= 9.x` (Kích hoạt nhanh bằng lệnh `corepack enable`).
+2. **pnpm:** Phiên bản `12.18.0` theo `packageManager` (Kích hoạt nhanh bằng lệnh `corepack enable`).
 3. **PostgreSQL:** Phiên bản `>= 16.x` đang chạy tại cổng `5432` (hoặc chạy nhanh qua Docker ở Bước 2 bên dưới).
 4. **Git:** Để clone mã nguồn.
 
@@ -65,7 +71,7 @@ git clone https://github.com/Corn-IT/fnb-spicy-noodle-system.git
 cd fnb-spicy-noodle-system
 
 # Cài đặt toàn bộ dependencies cho cả Monorepo (shared, api-server, web-app)
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
 ### Bước 2: Khởi tạo tập tin biến môi trường (`.env`)
@@ -92,16 +98,18 @@ Sao chép file cấu hình mẫu `.env.example` sang `.env` cho cả Backend và
 > - Nếu bạn đã cài sẵn PostgreSQL trên máy với mật khẩu khác, hãy sửa lại `user:password` trong `apps/api-server/.env` và tạo database trống tên là `fnb_pos`.
 > - Nếu bạn chưa cài PostgreSQL trên máy và muốn bật nhanh qua **Docker**, chỉ cần chạy lệnh:
 >   ```bash
->   docker run --name fnb-postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=fnb_pos -p 5432:5432 -d postgres:16-alpine
+>   docker run --name fnb-postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=fnb_pos -p 127.0.0.1:5432:5432 -d postgres:16-alpine
 >   ```
 
 ### Bước 3: Build gói dùng chung, chạy Migration và nạp dữ liệu mẫu (Seed)
 
-Chạy duy nhất 1 lệnh dưới đây từ thư mục gốc để tự động sinh Prisma Client, tạo toàn bộ 20 bảng (20 SQL migrations) + ràng buộc CHECK và nạp sẵn dữ liệu mẫu (30 bàn vật lý, 6 danh mục thực đơn, 164 món ăn/topping chuẩn kèm tuỳ chọn đổi món thông minh, nhân sự & 4 tài khoản mẫu):
+Từ thư mục gốc, build hợp đồng dùng chung rồi chạy `db:setup`. Khi kiểm thử trên PostgreSQL 16.16 trống tại `b7a63a5`, sau hai lần chạy có 28 migration, 34 bản ghi master data, 0 tài khoản và 0 bàn. Seed demo tiếp theo tạo 4 tài khoản, 30 bàn và 164 sản phẩm. Lệnh này sinh Prisma Client, áp dụng các migration còn thiếu và nạp cấu hình cơ sở. Với DB trống, chỉ bước demo tuỳ chọn bên dưới mới nạp bàn, món và tài khoản mẫu.
 
 ```bash
 pnpm --filter @fnb/shared build
 pnpm db:setup
+
+# Tuỳ chọn, chỉ trên cơ sở dữ liệu demo biệt lập
 FNB_DEMO_SEED_ISOLATED=1 pnpm --filter @fnb/api-server exec prisma db seed -- --demo
 ```
 
@@ -110,6 +118,8 @@ FNB_DEMO_SEED_ISOLATED=1 pnpm --filter @fnb/api-server exec prisma db seed -- --
 cd apps/api-server
 npx prisma generate
 npx prisma migrate deploy
+npx prisma db seed
+# Tuỳ chọn cho demo biệt lập
 FNB_DEMO_SEED_ISOLATED=1 npx prisma db seed -- --demo
 cd ../..
 ```
@@ -125,6 +135,8 @@ pnpm dev
 Hệ thống sẽ đồng thời khởi chạy:
 - **Frontend Web App (React + Vite):** [http://localhost:5173](http://localhost:5173)
 - **Backend API & Socket.io Server (NestJS):** [http://localhost:3000/api/v1/health](http://localhost:3000/api/v1/health)
+
+Trên Windows, `start-all.bat` khởi động PostgreSQL và mở hai cửa sổ dev bằng đường dẫn công cụ gắn với máy đã tạo script. Trên máy mới, dùng `pnpm dev` từ root sau khi đã chuẩn bị PostgreSQL và env ở các bước trên. Với PowerShell, đặt cờ demo bằng `$env:FNB_DEMO_SEED_ISOLATED = "1"` trước khi chạy lệnh Prisma với `--demo` ở lab.
 
 ### Bước 5: Đăng nhập và Trải nghiệm
 
@@ -149,8 +161,8 @@ Trong lab đã nạp dữ liệu bằng `--demo`, mở **[http://localhost:5173]
 | `pnpm -r test` | Chạy toàn bộ bộ kiểm thử tự động (Unit & Integration Tests với Vitest). |
 | `pnpm -r test:coverage` | Chạy kiểm thử kèm báo cáo độ phủ mã nguồn (Coverage Report). |
 | `pnpm -r lint` | Kiểm tra quy chuẩn mã nguồn với ESLint. |
-| `pnpm db:setup` | Chạy `prisma generate` + migration + seed; chỉ dùng với DB mới vì seed xoá `order_items` và reset menu. |
-| `pnpm db:seed` | Reset danh mục món rồi nạp dữ liệu mẫu; xoá toàn bộ `order_items`, không chạy trên DB có dữ liệu cần giữ. |
+| `pnpm db:setup` | Sinh Prisma Client, áp dụng migration và chạy seed cơ sở. |
+| `pnpm db:seed` | Bổ sung cấu hình và danh mục cơ sở còn thiếu. Chế độ demo và reset có tham số riêng. |
 
 ---
 

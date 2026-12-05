@@ -1,0 +1,43 @@
+url	kieu	guard_module_khai_bao	element_khai_bao	file	dong
+/q/:token	route		LazyQrOrderPage	apps/web-app/src/router.tsx	67
+/q	route		NotFoundPage	apps/web-app/src/router.tsx	78
+/q/*	route		NotFoundPage	apps/web-app/src/router.tsx	83
+/qr/:token	route		LazyQrOrderPage	apps/web-app/src/router.tsx	88
+/qr	route		NotFoundPage	apps/web-app/src/router.tsx	99
+/qr/*	route		NotFoundPage	apps/web-app/src/router.tsx	104
+/login	route		LazyLoginPage	apps/web-app/src/router.tsx	109
+/	layout		AppShell	apps/web-app/src/router.tsx	126
+/	index		PosHomeRedirect	apps/web-app/src/router.tsx	138
+/dashboard	route	dashboard	LazyDashboardPage	apps/web-app/src/router.tsx	142
+/pos	route	pos	LazyPosUnifiedPage	apps/web-app/src/router.tsx	159
+/pos/printer	route	pos	LazyDesktopPrinterPage	apps/web-app/src/router.tsx	171
+/pos/touch	layout	pos	TouchShellLayout	apps/web-app/src/router.tsx	185
+/pos/touch	index		LazyPosTouchPage	apps/web-app/src/router.tsx	193
+/pos/touch/hub	route		LazyTouchHubPage	apps/web-app/src/router.tsx	205
+/pos/touch/stock-status	route	menu	LazyTouchStockStatusPage	apps/web-app/src/router.tsx	217
+/pos/touch/printer	route		LazyTouchPrinterPage	apps/web-app/src/router.tsx	231
+/pos/touch/invoices	route	invoices	LazyInvoicesPage	apps/web-app/src/router.tsx	243
+/pos/touch/cashflow	route	cashflow	LazyCashflowPage	apps/web-app/src/router.tsx	257
+/pos/touch/inventory	route	inventory	LazyInventoryPage	apps/web-app/src/router.tsx	271
+/pos/touch/dashboard	route	dashboard	LazyDashboardPage	apps/web-app/src/router.tsx	285
+/pos/touch/menu	route	menu	LazyMenuManagementPage	apps/web-app/src/router.tsx	302
+/pos/touch/discounts	route	discounts	LazyDiscountsPage	apps/web-app/src/router.tsx	319
+/pos/touch/payment-qr	route	paymentQr	LazyPaymentQrPage	apps/web-app/src/router.tsx	336
+/pos/touch/settings	route	settings	LazyStoreSettingsPage	apps/web-app/src/router.tsx	353
+/pos/touch/profile	route		LazyProfilePage	apps/web-app/src/router.tsx	365
+/pos/touch/*	route		Navigate	apps/web-app/src/router.tsx	375
+/menu	route	menu	LazyMenuManagementPage	apps/web-app/src/router.tsx	381
+/invoices	route	invoices	LazyInvoicesPage	apps/web-app/src/router.tsx	395
+/inventory	route	inventory	LazyInventoryPage	apps/web-app/src/router.tsx	409
+/cashflow	route	cashflow	LazyCashflowPage	apps/web-app/src/router.tsx	423
+/payment-qr	route	paymentQr	LazyPaymentQrPage	apps/web-app/src/router.tsx	437
+/discounts	route	discounts	LazyDiscountsPage	apps/web-app/src/router.tsx	454
+/employees	route	employees	LazyEmployeesPage	apps/web-app/src/router.tsx	468
+/schedules	route	schedules	LazySchedulesMatrixPage	apps/web-app/src/router.tsx	482
+/payroll	route	payroll	LazyPayrollPage	apps/web-app/src/router.tsx	496
+/master-data	route	mdm	LazyMasterDataPage	apps/web-app/src/router.tsx	510
+/rbac	route	rbac	LazyRbacUsersPage	apps/web-app/src/router.tsx	524
+/settings	route	settings	LazyStoreSettingsPage	apps/web-app/src/router.tsx	536
+/profile	route		LazyProfilePage	apps/web-app/src/router.tsx	548
+/*	route		NotFoundPage	apps/web-app/src/router.tsx	558
+/*	route		NotFoundPage	apps/web-app/src/router.tsx	566

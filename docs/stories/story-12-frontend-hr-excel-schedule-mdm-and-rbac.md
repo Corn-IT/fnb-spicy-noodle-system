@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Antigravity  
 > **Phụ thuộc (Dependencies):** `story-01` → `story-11` (Story hoàn thiện cuối cùng của hệ thống)  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 1 (Cô lập các feature modules `employees`, `schedules`, `master-data`, `rbac`), Hard Invariant 7 (Quản trị danh mục MDM chuẩn hoá chuỗi), Hard Invariant 8 (Drawer Phân quyền khoá `DISABLED / READONLY` đối với dòng Super Admin), Cơ chế Bảo vệ Thay đổi Chưa lưu (`Unsaved Changes Guard` — `EC-HR-03`) và Hiển thị Nhân viên Đã nghỉ (`EC-HR-02`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§3.6, §3.7, §3.8, §3.9), `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-HR-01`, `EC-HR-02`, `EC-HR-03`), `.agents/rules/04-frontend-ux-table-and-print.md` (§3, §4, §8), `.agents/rules/07-deployment-and-git.md`
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§3.6, §3.7, §3.8, §3.9), `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-HR-01`, `EC-HR-02`, `EC-HR-03`), `.agents/rules/04-frontend-ux-table-and-print.md` (§3, §4, §8), `.agents/rules/07-deployment-and-git.md`
 
 ---
 

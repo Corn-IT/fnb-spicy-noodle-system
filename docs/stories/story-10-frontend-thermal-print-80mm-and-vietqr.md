@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Antigravity  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-04`, `story-05`, `story-08`, `story-09`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 3 (In tách rời tối đa 3 phiếu bếp cho các món `NEW` kèm Logo riêng từng trạm, không bao giờ in chữ `COMBO`), Hard Invariant 4 (Phiếu Tạm tính nhúng ảnh VietQR động chuẩn Napas247 giữ nguyên `SERVING` vs Hoá đơn Thanh toán chính thức `PAID`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§4), `.agents/rules/04-frontend-ux-table-and-print.md` (§7), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-04`, `EC-POS-06`), `references/seokju-na__react-thermal-printer`
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§4), `.agents/rules/04-frontend-ux-table-and-print.md` (§7), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-04`, `EC-POS-06`), `references/seokju-na__react-thermal-printer`
 
 ---
 

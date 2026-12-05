@@ -1,0 +1,17 @@
+feature	file	dong	trang_ui	controller_lien_quan
+dashboard	docs/bmad/01-PRD-Master.md	93	apps/web-app/src/features/dashboard/components/dashboard-page.tsx	apps/api-server/src/modules/dashboard/dashboard.controller.ts
+menu	docs/bmad/01-PRD-Master.md	99	apps/web-app/src/features/menu/components/menu-management-page.tsx ; apps/web-app/src/features/menu/components/touch-stock-status-page.tsx	apps/api-server/src/modules/menu/menu.controller.ts
+pos-counter	docs/bmad/01-PRD-Master.md	112	apps/web-app/src/features/pos-counter/components/pos-unified-page.tsx ; apps/web-app/src/features/pos-counter/touch/pos-touch-page.tsx	apps/api-server/src/modules/pos/pos-push.controller.ts ; apps/api-server/src/modules/pos/pos.controller.ts
+qr-order	docs/bmad/01-PRD-Master.md	128	apps/web-app/src/features/qr-order/components/qr-order-page.tsx	apps/api-server/src/modules/pos/pos.controller.ts
+discounts	docs/bmad/01-PRD-Master.md	132	apps/web-app/src/features/discounts/components/discounts-page.tsx	apps/api-server/src/modules/discounts/discounts.controller.ts
+invoices	docs/bmad/01-PRD-Master.md	140	apps/web-app/src/features/invoices/components/invoices-page.tsx	apps/api-server/src/modules/pos/invoices.controller.ts
+inventory	docs/bmad/01-PRD-Master.md	149	apps/web-app/src/features/inventory/components/inventory-page.tsx	apps/api-server/src/modules/inventory/inventory.controller.ts
+cashflow	docs/bmad/01-PRD-Master.md	154	apps/web-app/src/features/cashflow/components/cashflow-page.tsx	apps/api-server/src/modules/cashflow/cashflow.controller.ts
+payment-qr	docs/bmad/01-PRD-Master.md	164	apps/web-app/src/features/payment-qr/components/payment-qr-page.tsx	apps/api-server/src/modules/payment-qr/payment-qr.controller.ts
+employees	docs/bmad/01-PRD-Master.md	169	apps/web-app/src/features/employees/components/employees-page.tsx	apps/api-server/src/modules/hr-schedule/employees.controller.ts
+schedules	docs/bmad/01-PRD-Master.md	175	apps/web-app/src/features/schedules/components/schedules-matrix-page.tsx	apps/api-server/src/modules/hr-schedule/schedules.controller.ts
+payroll	docs/bmad/01-PRD-Master.md	180	apps/web-app/src/features/payroll/components/payroll-page.tsx	apps/api-server/src/modules/hr-schedule/payroll.controller.ts
+master-data	docs/bmad/01-PRD-Master.md	186	apps/web-app/src/features/master-data/components/master-data-page.tsx	apps/api-server/src/modules/mdm/mdm.controller.ts
+rbac	docs/bmad/01-PRD-Master.md	190	apps/web-app/src/features/rbac/components/rbac-users-page.tsx	apps/api-server/src/modules/iam/users.controller.ts
+store-settings	docs/bmad/01-PRD-Master.md	196	apps/web-app/src/features/store-settings/components/desktop-printer-page.tsx ; apps/web-app/src/features/store-settings/components/store-settings-page.tsx ; apps/web-app/src/features/store-settings/components/touch-printer-page.tsx	apps/api-server/src/modules/store-settings/store-settings.controller.ts
+profile	docs/bmad/01-PRD-Master.md	206	apps/web-app/src/features/profile/components/login-page.tsx ; apps/web-app/src/features/profile/components/profile-page.tsx	apps/api-server/src/common/audit/audit-log.controller.ts ; apps/api-server/src/modules/iam/iam.controller.ts ; apps/api-server/src/modules/iam/profile.controller.ts

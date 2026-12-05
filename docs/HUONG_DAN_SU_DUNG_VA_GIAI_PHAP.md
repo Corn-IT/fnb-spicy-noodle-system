@@ -1,7 +1,7 @@
 # 🌶️ TÀI LIỆU GIẢI PHÁP & CẨM NANG HƯỚNG DẪN SỬ DỤNG TOÀN DIỆN
 ## Hệ thống POS & Quản trị Vận hành Thời gian thực — Quán Mì Cay (`fnb-spicy-noodle-system`)
 
-> **Phiên bản tài liệu:** 2.1.0 (Cập nhật đồng bộ Production ngày `2026-12-05` — Stories 01–21 + Pre-Prod E2E Waves 0–18D + Full-System RBAC Realtime Sync)  
+> **Phiên bản tài liệu:** Đối chiếu theo mã nguồn `main` tại `b7a63a5` ngày 05/12/2026
 > **Mục tiêu tài liệu:** Cung cấp cái nhìn tổng thể về **Giải pháp vận hành khép kín** và **Hướng dẫn thao tác từng bước trực quan nhất** cho Chủ quán, Quản lý cửa hàng, Thu ngân quầy POS (cả giao diện Desktop và POS Cảm ứng kiểu iPOS), Nhân viên phục vụ và Bếp/Pha chế (hỗ trợ giao diện Sáng/Tối tương phản cao và phóng to tỷ lệ hiển thị 80%–150%).
 
 ---
@@ -95,8 +95,8 @@ Bạn có thể chuyển nhanh giữa các màn hình bằng **Thanh menu bên t
 
 ### NGHIỆP VỤ 1: ĐĂNG NHẬP, SINGLE-SESSION & TIỆN ÍCH GIAO DIỆN
 
-#### 1.1. 4 Tài khoản Mẫu Mặc định (Dành cho Khởi tạo / Đào tạo — `seed-data.ts`)
-Mật khẩu mặc định chung sau khi seed: **`Password@123`**
+#### 1.1. 4 tài khoản demo (Dành cho môi trường đào tạo biệt lập — `seed-data.ts`)
+Khi nạp rõ chế độ demo và giữ mật khẩu mẫu, bốn tài khoản sau dùng chung mật khẩu: **`Password@123`**
 
 | Tên đăng nhập | Vai trò | Phạm vi thao tác chính |
 | :--- | :--- | :--- |
@@ -114,7 +114,7 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 2. **Phóng to / Thu nhỏ tỷ lệ hiển thị (`displayScale`):** Tuỳ chỉnh trong Cài đặt Cửa hàng từ `80%` đến `150%` (toàn hệ thống hoặc từng trang riêng, phù hợp nhân sự lớn tuổi hoặc màn hình độ phân giải cao).
 3. **Cấu hình cửa hàng và cá nhân (Hard Invariant 9):** Theme, tỉ lệ hiển thị 80–150% và thứ tự menu/nhóm áp dụng chung từ Cài đặt Cửa hàng cho mọi tài khoản, kể cả điện thoại và POS cảm ứng. Các giá trị cá nhân cũ vẫn được giữ nhưng không ghi đè. Độ rộng cột, độ rộng/thu gọn Sidebar và bật/tắt loa báo đơn QR vẫn lưu theo tài khoản. Đăng xuất xoá dữ liệu nghiệp vụ và phiên đăng nhập, giữ nguyên preferences; Hồ sơ có nút **Đặt lại loa và thanh bên**.
 4. **QR khách:** Theme theo cấu hình QR của quán; chế độ `system` theo giao diện hệ điều hành, không có nút đổi theme riêng.
-5. **Máy in và két tiền:** Chỉ Super Admin chỉnh hoặc khôi phục cấu hình phần cứng tại Cài đặt và POS cảm ứng. Nhân viên vẫn in bằng cấu hình đã lưu và mở két theo quyền hiện có. Cấu hình lưu riêng theo origin/profile trình duyệt, giữ khi logout/đổi tài khoản và đồng bộ giữa các tab; không quản lý từ xa.
+5. **Máy in và két tiền:** Super Admin hoặc nhân viên có quyền `pos.configureDevicePrinter` được chỉnh hoặc khôi phục cấu hình tại Cài đặt, Máy in POS desktop và Máy in POS cảm ứng. Nhân viên vẫn in bằng cấu hình đã lưu và mở két theo quyền hiện có. Cấu hình lưu riêng theo origin/profile trình duyệt, giữ khi logout/đổi tài khoản và đồng bộ giữa các tab; không quản lý từ xa.
 6. **Đồng bộ real-time toàn hệ thống & Phục hồi kết nối:** Hệ thống sử dụng **25 sự kiện Socket.io** cô lập theo **12 phòng RBAC** (`F-01`) để đồng bộ tức thì không chỉ POS Quầy ↔ Touch POS ↔ Khách QR mà cả toàn bộ phân hệ quản trị (`/dashboard`, `/invoices`, `/cashflow`, `/inventory`, `/discounts`, `/payment-qr`, `/employees`, `/schedules`, `/payroll`, `/master-data`, `/rbac`, `/menu`, `/settings`). Khi kết nối lại Socket, quay lại tab hoặc mạng `online`, client tự đối soát làm mới dữ liệu các phân hệ đang mở; Settings và danh mục thông báo làm mới mỗi 60 giây khi tab ở foreground, giữ cache khi offline. Draft cài đặt đang sửa vẫn giữ `expectedUpdatedAt` để xử lý xung đột `409`.
 
 ---
@@ -182,7 +182,7 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 3. **Thanh toán 2 bước & Tách thanh toán (`CHUYỂN SANG PAID`):**
    - Chọn **`Tiền mặt (CASH)`**, **`Chuyển khoản QR (TRANSFER)`**, hoặc **`Kết hợp (SPLIT)`** (nhập cả tiền mặt và chuyển khoản sao cho tổng khớp 100% hoá đơn).
    - Hỗ trợ **Tách thanh toán (`split-checkout`)**: tách một nhóm món trong bàn ra thanh toán thành hoá đơn riêng đã `PAID`, các món còn lại giữ nguyên trên bàn đang phục vụ.
-   - Khi chốt thanh toán tiền mặt (nếu bật cấu hình & có quyền `pos:openCashDrawer`), máy in tự gửi xung `RJ11` bung két tiền.
+   - Khi thu tiền mặt hoặc thanh toán kết hợp có phần tiền mặt, phiên thu tiền có thể dùng quyền mở két một lần của hoá đơn theo cấu hình thiết bị. Trên POS cảm ứng, nút **Mở két** ở đầu màn Bán hàng gửi lệnh ngay khi người dùng có quyền `pos.openCashDrawer` hoặc là Super Admin. Trong **Máy in & Két tiền**, thao tác thủ công có bước xác nhận và còn cho phép người có quyền `settings.update`.
 
 ---
 
@@ -225,6 +225,12 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 - **Nhật ký Kiểm toán (`Audit Logs`):** Mỗi màn hình quản trị có lịch sử riêng theo 13 phân hệ. Drawer chỉ hiển thị người thực hiện, thời gian, thao tác tóm tắt và một định danh ngắn. Ví dụ đổi tên món hiển thị **Cập nhật tên món ăn**; sửa nhiều trường hiển thị tên thao tác kèm số trường. Bấm **Xem chi tiết** để đọc mô tả đầy đủ, lý do/ghi chú và giá trị **Trước / Sau** đã lưu. Đóng pop-up sẽ quay lại drawer và giữ bộ lọc/trang hiện tại. IP/thiết bị chỉ dành cho Super Admin; bản ghi cũ thiếu dữ liệu trước/sau chỉ hiển thị nội dung thực sự đã lưu.
 
 ---
+
+### Tra món bán trong ngày, dùng Lona và bảo vệ tài khoản
+
+- **Món bán trong ngày.** Trên Dashboard, chọn ngày trong **Thống kê món bán được trong ngày**. Bảng đếm món đã thanh toán và gồm topping/size. Để xem chi tiết, tài khoản cần quyền xem POS, Hoá đơn, Dòng tiền, quyền xem lợi nhuận hoặc Super Admin. Khi chỉ được xem số lượng, màn hình ẩn doanh thu. [Màn hình báo cáo](../apps/web-app/src/features/dashboard/components/daily-item-sales-section.tsx)
+- **Trợ lý Lona.** Khi cửa hàng bật trợ lý, mở Lona trên giao diện nhân viên, chọn gợi ý theo màn hình hoặc nhập câu hỏi. Câu trả lời phụ thuộc dữ liệu tài khoản được xem và nhánh Local/Gemini mà cửa hàng bật. Dùng thao tác đặt lại hội thoại khi muốn bắt đầu câu hỏi mới trong phiên. [Giao diện Lona](../apps/web-app/src/components/ai-assistant/ai-assistant-drawer.tsx)
+- **Xác thực hai bước.** Vào **Hồ sơ → Bảo mật**, chọn bật xác thực hai bước, nhập mật khẩu, quét mã QR hoặc nhập khoá vào ứng dụng xác thực. Nhập mã TOTP mới để hoàn tất rồi cất bộ mã dự phòng ở nơi riêng. Khi mất ứng dụng, dùng một mã dự phòng để đăng nhập và thiết lập ứng dụng thay thế trong thời hạn được hiển thị. [Màn hình MFA](../apps/web-app/src/features/profile/components/profile-mfa.tsx)
 
 ### NGHIỆP VỤ 8: CÀI ĐẶT CỬA HÀNG ĐỘNG (`/settings`) & MÁY IN VẬT LÝ
 

@@ -1,5 +1,7 @@
 # Story 19: Mở rộng Triển khai Vật lý Linh động — In Nhiệt Đa Nền tảng (`iMin D3-505` Android POS USB RawBT + `iPOS.vn iTP6` LAN `:9100` + Bung Két Tiền `RJ11`)
 
+> Ở main, lệnh in LAN, mở két thủ công và mở két sau checkout có các điều kiện quyền riêng. Cấu hình máy in theo thiết bị cho phép Super Admin hoặc người có quyền pos.configureDevicePrinter chỉnh sửa. [Quy tắc máy in](../../.agents/rules/04-frontend-ux-table-and-print.md) · [Hợp đồng POS](../api/http-api.md#poscontroller)
+
 > **Story ID:** `STORY-19`  
 > **Tên file:** `docs/stories/story-19-physical-thermal-printer-and-cash-drawer.md`  
 > **Phạm vi:** Out-of-Scope Hardware Deployment Extension (Triển khai vật lý đa thiết bị)  

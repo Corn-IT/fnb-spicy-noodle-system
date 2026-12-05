@@ -3,7 +3,7 @@ trigger: model_decision
 description: Monorepo architecture details, module boundaries, dependency graph, and import conventions for fnb-spicy-noodle-system.
 ---
 
-# 00 — Kiến trúc & Monorepo
+# Quy tắc 00 — Kiến trúc monorepo
 
 > **Phạm vi:** Cấu trúc thư mục, phân tách module, dependency graph, quy ước import (đồng bộ codebase thực tế Stories 01–21).
 > **Áp dụng cho:** Mọi Agent thao tác trên monorepo `fnb-spicy-noodle-system/`.
@@ -45,11 +45,7 @@ fnb-spicy-noodle-system/
 ├── Caddyfile
 ├── .env.example                       # NEVER commit .env
 ├── docs/
-│   ├── HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md
-│   ├── bmad/                          # PRD, RBAC/MDM Matrix, Edge Cases
-│   ├── architecture/                  # Verified ERD (20 bảng), State Machines, Sequences, Audit Report
-│   ├── stories/                       # story-01 .. story-21
-│   └── qa/                            # E2E & Realtime QA reports
+│   └── README.md            # Mục lục nghiệp vụ, kỹ thuật, vận hành và QA
 ├── apps/
 │   ├── api-server/
 │   └── web-app/
@@ -112,9 +108,9 @@ Mỗi `src/features/<feature>/` **MUST** có:
 | # | Folder | Routes | Chức năng chính |
 |:-:|:---|:---|:---|
 | 1 | `dashboard/` | `/dashboard`, `/pos/touch/dashboard` | Bảng điều khiển tổng quan KPI, biểu đồ, cảnh báo quá hạn, lọc phạm vi theo RBAC |
-| 2 | `pos-counter/` | `/pos`, `/pos/touch`, `/pos/touch/hub`, `/pos/touch/stock-status`, `/pos/touch/printer` | POS Desktop Split-View & POS Cảm ứng toàn màn hình (4 tab, thanh đáy 4 nút, Hub, báo hết món 1 chạm, máy in/két tiền) |
+| 2 | `pos-counter/` | `/pos`, `/pos/touch`, `/pos/touch/hub` (component dùng chung của Touch Shell) | POS Desktop Split-View & POS Cảm ứng toàn màn hình (4 tab, thanh đáy 4 nút, Hub, báo hết món 1 chạm, máy in/két tiền) |
 | 3 | `qr-order/` | `/q/:token`, `/qr/:token` | Giao diện khách quét QR tại bàn & QR Mang về (realtime Socket.io + bảo mật Wi-Fi/GPS) |
-| 4 | `menu/` | `/menu`, `/pos/touch/menu` | Thực đơn 3 tầng động, 4 nhóm tuỳ chọn thông minh, Size M/L, nhập/xuất Excel, trạm bếp & danh mục con |
+| 4 | `menu/` | `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status` | Thực đơn 3 tầng động, 4 nhóm tuỳ chọn thông minh, Size M/L, nhập/xuất Excel, trạm bếp & danh mục con |
 | 5 | `discounts/` | `/discounts`, `/pos/touch/discounts` | Quản lý mã giảm giá (`PERCENT`/`FIXED`, `ORDER`/`CATEGORY`/`PRODUCT`, khung giờ, lượt dùng) |
 | 6 | `invoices/` | `/invoices`, `/pos/touch/invoices` | BaseTable hoá đơn, bộ lọc kép, in lại, quy trình sửa & duyệt PTTT 2 bước, huỷ hoá đơn (`VOID`), xuất Excel |
 | 7 | `inventory/` | `/inventory`, `/pos/touch/inventory` | Lịch sử nhập kho + Drawer đa dòng (Combobox MDM Nguyên liệu & Nhà cung cấp), xuất Excel |
@@ -125,13 +121,13 @@ Mỗi `src/features/<feature>/` **MUST** có:
 | 12 | `payroll/` | `/payroll` | Bảng tính lương tự động từ bảng công (`FULL_TIME` / `PART_TIME`), cấu hình định mức, ghi đè & thưởng/phạt, xuất Excel |
 | 13 | `master-data/` | `/master-data` | Quản trị 7 danh mục chuẩn hoá (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`) |
 | 14 | `rbac/` | `/rbac` | Quản trị tài khoản (tách Drawer Thông tin tài khoản & Drawer Phân quyền 14 phân hệ), lịch sử phiên/IP, thu hồi phiên |
-| 15 | `store-settings/` | `/settings`, `/pos/touch/settings` | Cài đặt cửa hàng động: thương hiệu, logo/favicon, màu sắc, 5 mẫu phiếu in 80mm, message catalog, thẻ QR, `displayScale`, phần cứng in & QR Security |
+| 15 | `store-settings/` | `/settings`, `/pos/touch/settings`, `/pos/printer`, `/pos/touch/printer` | Cài đặt cửa hàng động: thương hiệu, logo/favicon, màu sắc, 5 mẫu phiếu in 80mm, message catalog, thẻ QR, `displayScale`, phần cứng in & QR Security |
 | 16 | `profile/` | `/login`, `/profile`, `/pos/touch/profile` | Đăng nhập (Single-Session conflict), hồ sơ cá nhân JOIN 1-1, đổi mật khẩu, avatar, reset cài đặt cá nhân |
 
 ### 2.4. State Management & Routing
 
 - **MUST** TanStack Query v5 cho ALL server state (với `networkMode: 'always'` để không kẹt offline). **FORBIDDEN** server data trong Zustand/React state.
-- Zustand **ONLY** cho client/UI state: `auth.store.ts` và `ui-preferences.store.ts` (persist via `localStorage`, đồng bộ DB qua `PATCH /api/v1/profile/ui-prefs`).
+- Zustand giữ phiên, trạng thái trợ lý và tuỳ chỉnh UI. Access token nằm trong bộ nhớ. Tuỳ chỉnh cá nhân lưu theo tài khoản, đồng bộ qua `PATCH /api/v1/profile/ui-prefs`. Theme mặc định của các màn hình nhân viên lấy từ cấu hình cửa hàng.
 - React Router v6+ với `React.lazy()` trong `src/router.tsx` + `src/lib/route-prefetch.ts` và `RbacRouteGuard` trong `src/components/layout/`.
 
 ---
@@ -145,12 +141,12 @@ Mỗi `src/features/<feature>/` **MUST** có:
 ```
 apps/api-server/
 ├── prisma/
-│   ├── schema.prisma                  # Single schema file (20 models)
+│   ├── schema.prisma                  # Single schema file (22 models)
 │   ├── seed.ts & seed-data.ts & seed-discounts.ts
-│   └── migrations/                    # 20 SQL migrations
+│   └── migrations/                    # 28 SQL migrations
 └── src/
     ├── main.ts                        # Bootstrap + Socket.io adapter + GlobalExceptionFilter
-    ├── app.module.ts                  # Root — imports 15 modules + RateLimitGuard
+    ├── app.module.ts                  # Root — imports 18 project modules + ConfigModule + RateLimitGuard
     ├── config/env.config.ts           # Zod env validation (FNB_* fallback standard)
     ├── common/
     │   ├── audit/                     # AuditLogModule (13 modules)
@@ -166,14 +162,14 @@ apps/api-server/
     │   └── utils/                     # normalized-string, search-normalize, short-name, display-order, image-binary, qr-token
     ├── gateways/                      # RealtimeModule & pos-socket.gateway.ts (namespace /pos)
     ├── health/                        # HealthModule (GET /api/v1/health)
-    └── modules/                       # 11 domain modules (§3.2)
+    └── modules/                       # 12 domain modules (§3.2)
 ```
 
-### 3.2. NestJS Modules (15 Modules trong `app.module.ts`)
+### 3.2. NestJS Modules (18 module nội bộ được nhập trong `app.module.ts`)
 
-- **4 Infrastructure Modules:** `PrismaModule`, `AuditLogModule`, `RealtimeModule`, `HealthModule`.
-- **11 Domain Modules (`src/modules/*`):**
-  `iam`, `mdm`, `menu`, `payment-qr`, `discounts`, `pos` (gồm POS orders, Invoices, KitchenSplit, TableTransfer, QrAutoCancel, ThermalLanPrint, WebPush), `inventory`, `cashflow`, `hr-schedule` (gồm Employees, Schedules, Payroll), `store-settings`, `dashboard`.
+- **6 Infrastructure Modules:** `PrismaModule`, `AuditLogModule`, `RealtimeModule`, `HealthModule`, `MonitoringModule`, `InternalBizModule`.
+- **12 Domain Modules (`src/modules/*`):**
+  `iam`, `mdm`, `menu`, `payment-qr`, `discounts`, `pos` (gồm POS orders, Invoices, KitchenSplit, TableTransfer, QrAutoCancel, ThermalLanPrint, WebPush), `inventory`, `cashflow`, `hr-schedule` (gồm Employees, Schedules, Payroll), `store-settings`, `dashboard`, `ai-assistant`.
 - **FORBIDDEN** đăng ký controller/service nghiệp vụ trực tiếp ở `AppModule`.
 - Cross-module dependency chỉ đi qua `imports: [OtherModule]` rõ ràng, Prisma `$transaction` hoặc `PosSocketGateway`.
 
@@ -185,21 +181,21 @@ apps/api-server/
 - `normalized-string.util.ts` → `normalizeVietnameseString()` và `toTitleCase()` cho MDM (Invariant 7).
 - `search-normalize.util.ts` → kết hợp hàm DB `f_search_norm()` (`unaccent`, gộp `y -> i`) cho tìm kiếm mờ tiếng Việt.
 
-### 3.4. Socket.io Gateway (Dual-Mode Authentication & 16 Events)
+### 3.4. Socket.io Gateway (Dual-Mode Authentication & 25 Events)
 
 - Đúng 1 gateway: `src/gateways/pos-socket.gateway.ts`, namespace `/pos`.
-- **16 Events chuẩn (`packages/shared/src/constants/socket-events.ts`):**
-  `order:qr_new`, `order:qr_addon`, `order:qr_auto_cancelled`, `order:session_redirected`, `order:status_updated`, `qr:order_notice`, `table:qr_rotated`, `table:grid_sync`, `pos:drafts_updated`, `menu:updated`, `schedule:updated`, `payroll:updated`, `store-settings:updated`, `session:revoked`, `account:permissions_updated`, `account:preferences_updated`.
+- **25 Events chuẩn (`packages/shared/src/constants/socket-events.ts`):**
+  `order:qr_new`, `order:qr_addon`, `order:qr_auto_cancelled`, `order:session_redirected`, `order:status_updated`, `qr:order_notice`, `table:qr_rotated`, `table:grid_sync`, `pos:drafts_updated`, `menu:updated`, `dashboard:updated`, `invoices:updated`, `cashflow:updated`, `inventory:updated`, `discounts:updated`, `payment-qr:updated`, `employees:updated`, `schedule:updated`, `payroll:updated`, `mdm:updated`, `rbac:updated`, `store-settings:updated`, `session:revoked`, `account:permissions_updated`, `account:preferences_updated`.
 - **Dual-Mode Auth + Origin Check trong `afterInit` / `handleConnection`:**
-  1. **Staff (`auth.token`):** Xác thực JWT `tokenType === 'access'`, `user.isActive`, và khớp `activeSessionId` (Single-Session) → join `pos_cashier_room`, `user_account_{userId}`, `user_session_{sessionId}`.
+  1. **Staff (`auth.token`):** Xác thực JWT `tokenType === 'access'`, `user.isActive`, và khớp `activeSessionId` (Single-Session) → join phòng tài khoản và phiên. Gateway cấp từng phòng nghiệp vụ theo quyền xem tương ứng, kể cả `pos_cashier_room`.
   2. **QR Guest (`auth.qrToken` + optional `auth.orderId` / `auth.guestSessionToken`):** Xác thực `qrToken` của bàn vật lý hoặc QR Mang về → chỉ join `table_session_{tableId}`, `order_session_{orderId}` (hoặc `public_menu_room`), **FORBIDDEN** join `pos_cashier_room`.
   3. Không hợp lệ hoặc Origin bị cấm → ngắt kết nối ngay lập tức.
 
 ### 3.5. Prisma & Seed Data
 
-- Single `prisma/schema.prisma` (20 models). **FORBIDDEN** multi-file schema.
+- Single `prisma/schema.prisma` (22 models). **FORBIDDEN** multi-file schema.
 - `PrismaService extends PrismaClient implements OnModuleInit` — injectable. **FORBIDDEN** import `PrismaClient` trực tiếp trong service nghiệp vụ.
-- `seed.ts` / `seed-data.ts` seed: 4 tài khoản (`superadmin`, `admin`, `adminview`, `thungan` — mật khẩu mặc định `Password@123`) + 8 nhân viên vận hành, **7 nhóm `master_data`** (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`) + `SYSTEM_CONFIG` (Store Settings, QR Security, Opening Budget), `dining_tables`, `products`/`combo_items`/`modifier_groups`/`modifiers`, `payment_accounts`, và `discounts` mẫu.
+- Seed cơ sở bổ sung cấu hình hệ thống cùng trạm bếp, chức vụ, chuyên môn và đơn vị còn thiếu. Bàn, món, tài khoản nhân viên và dữ liệu ví dụ thuộc chế độ demo biệt lập. Bootstrap Super Admin cho quán mới qua terminal bảo trì. [Quy trình triển khai](../../README.md#6-triển-khai-production-với-docker-compose)
 
 ---
 

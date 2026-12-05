@@ -1,5 +1,5 @@
 %% ============================================================================
-%% FILE: docs/architecture/02-verified-state-machines.mmd
+%% FILE: docs/architecture/order-state-machines.mmd
 %% PROJECT: Hệ thống POS & Quản trị Vận hành Quán Mì Cay (fnb-spicy-noodle-system)
 %% PHASE: Phase 2 Baseline + Post-Implementation Sync
 %% AUTHOR: Principal System Architect & QA Auditor
@@ -35,7 +35,8 @@ stateDiagram-v2
         state "SERVING (Đang phục vụ tại bàn / Mang về)" as ORD_SERVING {
             [*] --> ActiveSession
             ActiveSession --> ActiveSession : 1. Gọi thêm món (QR Add-on / POS Patch Items)\n-> Thêm order_items (kitchen_status=NEW, item_source, is_takeaway)
-            ActiveSession --> ActiveSession : 2. Bấm [Tách đơn] (split-kitchen) / [In lại bếp] (reprint-kitchen)\n-> Lọc items NEW -> PRINTED, gán batch_no\n-> GIỮ NGUYÊN status=SERVING (Invariant 3)
+            ActiveSession --> ActiveSession : Gửi bếp (split-kitchen)\n-> Chỉ dòng NEW chuyển thành PRINTED, hết dòng mới trả tickets rỗng
+            ActiveSession --> ActiveSession : In lại bếp (reprint-kitchen)\n-> In lại phiếu đã gửi
             ActiveSession --> ActiveSession : 3. Áp/Gỡ Mã giảm giá hoặc Giảm tay (pos:manualDiscount)\n-> Tính lại subtotal_amount - discount_amount = total_amount
             ActiveSession --> ActiveSession : 4. Bấm [In tạm tính] / [Tạm tính tách đơn] (provisional-bill)\n-> Xoay vòng payment_accounts theo hạn mức + VietQR Napas247\n-> GIỮ NGUYÊN status=SERVING (Invariant 4)
             ActiveSession --> ActiveSession : 5. MOVE / SWAP / TO_TAKEAWAY (table-action)\n-> Khoá dòng FOR UPDATE (orders -> dining_tables)\n-> Đổi table_id hoặc chuyển sang TAKEAWAY, emit session_redirected

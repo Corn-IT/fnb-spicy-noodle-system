@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Codex  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-02`, `story-03`, `story-04`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 6 (Công thức Kết ca Dòng tiền: chỉ cộng `CASH` + `cash_amount` của `SPLIT`, chỉ trừ `CASH_DRAWER` chưa xoá; **FORBIDDEN** cộng `TRANSFER`, **FORBIDDEN** cộng đơn `VOIDED`, **FORBIDDEN** trừ `EXTERNAL`), Hard Invariant 7 (Tự động chuẩn hoá và lưu nguyên liệu mới qua `MdmService.findOrCreate`), Hard Invariant 8 (Phân quyền `cashflow:config`), Hard Invariant 10 (Kiểu tiền tệ `Decimal(12, 2)`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§3.4, §3.5), `docs/bmad/03-Edge-Cases-And-Invariants.md` (Phần 2 & `EC-FIN-01`, `EC-FIN-02`, `EC-FIN-03`), `.agents/rules/02-pos-kitchen-and-cashflow-logic.md` (§5, §6), `docs/architecture/03-verified-sequences.mmd` (`SEQ-04`), `docs/architecture/04-audit-report.md` (`DISCREPANCY-FIN-01`)
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§3.4, §3.5), `docs/bmad/03-Edge-Cases-And-Invariants.md` (Phần 2 & `EC-FIN-01`, `EC-FIN-02`, `EC-FIN-03`), `.agents/rules/02-pos-kitchen-and-cashflow-logic.md` (§5, §6), `docs/architecture/pos-sequences.mmd` (`SEQ-04`), `docs/qa/reports/architecture-audit.md` (`DISCREPANCY-FIN-01`)
 
 ---
 

@@ -1,0 +1,375 @@
+%% 22 bảng vật lý và quan hệ khai báo trong apps/api-server/prisma/schema.prisma tại b7a63a5.
+%% Khóa duy nhất ghép, partial index và CHECK chi tiết nằm trong 28 migration SQL.
+%% - Hard Invariant 2 (TAKEAWAY vs DINE_IN): orders.table_id NULLABLE cho TAKEAWAY,
+%%   takeaway_number NULLABLE cho DINE_IN. Enforce bằng CHECK constraint chk_order_type_target.
+%%   KHÔNG tồn tại bản ghi bàn "Mang về" trong bảng dining_tables.
+%% - Hard Invariant 3 (Delta Split & Combo Explosion): Bảng vật lý COMBO_ITEMS phân rã
+%%   sản phẩm station='COMBO' về đúng trạm vật lý (BEP_NAU, BEP_CHIEN, PHA_CHE, BEP_*).
+%% - Hard Invariant 5 (Concurrency Control): Khoá dòng SELECT ... FOR UPDATE theo thứ tự
+%%   orders (id ASC) -> dining_tables (id ASC) -> discounts (id ASC) khi cần.
+%% - Hard Invariant 6 (Cashflow Settlement): Đầy đủ cash_amount, transfer_amount,
+%%   subtotal_amount, discount_amount, payment_source, expected_cash_in_drawer,
+%%   actual_counted_cash, discrepancy_amount, denominations_detail, note.
+%% - Hard Invariant 7 (MDM Normalization): Composite UNIQUE (category, normalized_name).
+%%   (Hàm PostgreSQL f_search_norm() dùng unaccent chỉ phục vụ tìm kiếm, không đổi normalized_name.)
+%% - Hard Invariant 9 (UI Preferences): users.ui_preferences JSONB độc lập với Auth token.
+%% - Hard Invariant 10 (Monetary Type): 100% cột tiền tệ sử dụng NUMERIC(12, 2).
+%% ============================================================================
+
+erDiagram
+    MASTER_DATA |o--o{ EMPLOYEES : "position_id Restrict"
+    MASTER_DATA |o--o{ EMPLOYEES : "specialty_id Restrict"
+    EMPLOYEES ||--o| USERS : "employee_id Restrict"
+    ORDERS |o--o{ DINING_TABLES : "active_order_id SetNull"
+    MASTER_DATA |o--o{ PRODUCTS : "category_id SetNull"
+    PRODUCTS ||--o{ COMBO_ITEMS : "parent_product_id Cascade"
+    PRODUCTS ||--o{ COMBO_ITEMS : "child_product_id Restrict"
+    PRODUCTS ||--o{ MODIFIER_GROUPS : "product_id Cascade"
+    MODIFIER_GROUPS ||--o{ MODIFIERS : "group_id Cascade"
+    DINING_TABLES |o--o{ ORDERS : "table_id Restrict"
+    ORDERS |o--o{ ORDERS : "merged_into_order_id Restrict"
+    USERS |o--o{ ORDERS : "cashier_id SetNull"
+    PAYMENT_ACCOUNTS |o--o{ ORDERS : "payment_account_id Restrict"
+    DISCOUNTS |o--o{ ORDERS : "discount_id Restrict"
+    ORDERS ||--o| CASH_DRAWER_GRANTS : "order_id Cascade"
+    ORDERS ||--o{ SPLIT_PAYMENT_QUOTES : "order_id Cascade"
+    PAYMENT_ACCOUNTS |o--o{ SPLIT_PAYMENT_QUOTES : "payment_account_id SetNull"
+    DINING_TABLES |o--o{ POS_DRAFTS : "table_id SetNull"
+    USERS ||--o{ POS_DRAFTS : "created_by Restrict"
+    USERS ||--o{ POS_DRAFTS : "updated_by Restrict"
+    ORDERS |o--o| POS_DRAFTS : "submitted_order_id Restrict"
+    USERS ||--o{ DISCOUNTS : "created_by Restrict"
+    DISCOUNTS ||--o{ DISCOUNT_TARGETS : "discount_id Cascade"
+    MASTER_DATA |o--o{ DISCOUNT_TARGETS : "category_id Cascade"
+    PRODUCTS |o--o{ DISCOUNT_TARGETS : "product_id Cascade"
+    ORDERS ||--o{ ORDER_ITEMS : "order_id Cascade"
+    PRODUCTS ||--o{ ORDER_ITEMS : "product_id Restrict"
+    MASTER_DATA ||--o{ INVENTORY_IMPORTS : "ingredient_mdm_id Restrict"
+    MASTER_DATA |o--o{ INVENTORY_IMPORTS : "supplier_mdm_id Restrict"
+    USERS ||--o{ INVENTORY_IMPORTS : "created_by Restrict"
+    USERS ||--o{ CASH_DRAWER_SETTLEMENTS : "closed_by Restrict"
+    USERS ||--o{ WORK_SCHEDULES : "created_by Restrict"
+    USERS ||--o{ PUSH_SUBSCRIPTIONS : "user_id Cascade"
+
+    MASTER_DATA {
+        integer id PK "NOT NULL"
+        varchar category "NOT NULL VarChar(32)"
+        varchar name "NOT NULL VarChar(255)"
+        varchar normalized_name "NOT NULL VarChar(255)"
+        jsonb metadata "NOT NULL"
+        boolean is_active "NOT NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    EMPLOYEES {
+        integer id PK "NOT NULL"
+        varchar full_name "NOT NULL VarChar(255)"
+        varchar short_name "NOT NULL VarChar(64)"
+        date dob "NULL"
+        varchar phone "NULL VarChar(32)"
+        text address "NULL"
+        varchar citizen_id UK "NULL VarChar(32)"
+        varchar citizen_id_issued_place "NULL VarChar(255)"
+        integer position_id FK "NULL"
+        integer specialty_id FK "NULL"
+        date start_date "NULL"
+        varchar bank_name "NULL VarChar(255)"
+        varchar bank_account_no "NULL VarChar(64)"
+        varchar bank_account_name "NULL VarChar(255)"
+        varchar avatar_url "NULL VarChar(2048)"
+        jsonb attachment_urls "NOT NULL"
+        text note "NULL"
+        boolean is_deleted "NOT NULL"
+        timestamptz deleted_at "NULL Timestamptz(6)"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    USERS {
+        integer id PK "NOT NULL"
+        integer employee_id FK,UK "NOT NULL"
+        varchar username UK "NOT NULL VarChar(64)"
+        text password_hash "NOT NULL"
+        boolean is_super_admin "NOT NULL"
+        varchar role_label "NULL VarChar(64)"
+        jsonb permissions "NOT NULL"
+        jsonb ui_preferences "NOT NULL"
+        boolean is_active "NOT NULL"
+        varchar active_session_id "NULL VarChar(64)"
+        varchar active_session_ip "NULL VarChar(64)"
+        varchar active_session_device "NULL VarChar(128)"
+        varchar active_session_agent "NULL VarChar(512)"
+        timestamptz active_session_at "NULL Timestamptz(6)"
+        timestamptz active_session_activity_at "NULL Timestamptz(6)"
+        boolean active_session_mfa_verified "NOT NULL"
+        timestamptz active_session_recovery_expires_at "NULL Timestamptz(6)"
+        text mfa_secret_encrypted "NULL"
+        text_array mfa_recovery_code_hashes "NOT NULL"
+        text mfa_pending_secret_encrypted "NULL"
+        varchar mfa_pending_session_id "NULL VarChar(64)"
+        timestamptz mfa_pending_expires_at "NULL Timestamptz(6)"
+        integer mfa_last_used_step "NULL"
+        integer mfa_failed_attempts "NOT NULL"
+        timestamptz mfa_attempt_window_at "NULL Timestamptz(6)"
+        jsonb last_revoked_notice "NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    DINING_TABLES {
+        integer id PK "NOT NULL"
+        varchar name UK "NOT NULL VarChar(32)"
+        varchar qr_token UK "NOT NULL VarChar(64)"
+        integer qr_revision "NOT NULL"
+        varchar status "NOT NULL VarChar(16)"
+        integer active_order_id FK "NULL"
+    }
+
+    PRODUCTS {
+        integer id PK "NOT NULL"
+        varchar name "NOT NULL VarChar(255)"
+        varchar subtitle "NULL VarChar(255)"
+        integer category_id FK "NULL"
+        decimal price "NOT NULL Decimal(12, 2)"
+        varchar station "NOT NULL VarChar(16)"
+        boolean is_available "NOT NULL"
+        varchar image_url "NULL VarChar(2048)"
+        integer sort_order "NOT NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    COMBO_ITEMS {
+        integer parent_product_id PK,FK "NOT NULL"
+        integer child_product_id PK,FK "NOT NULL"
+        integer quantity "NOT NULL"
+    }
+
+    MODIFIER_GROUPS {
+        integer id PK "NOT NULL"
+        integer product_id FK "NOT NULL"
+        varchar name "NOT NULL VarChar(128)"
+        boolean is_required "NOT NULL"
+        integer max_select "NOT NULL"
+        boolean is_auto_select "NOT NULL"
+        boolean allow_substitution "NOT NULL"
+    }
+
+    MODIFIERS {
+        integer id PK "NOT NULL"
+        integer group_id FK "NOT NULL"
+        varchar name "NOT NULL VarChar(128)"
+        decimal extra_price "NOT NULL Decimal(12, 2)"
+        boolean is_default_checked "NOT NULL"
+        boolean is_available "NOT NULL"
+        varchar default_substitute_name "NULL VarChar(128)"
+        jsonb allowed_substitute_names "NULL"
+    }
+
+    PAYMENT_ACCOUNTS {
+        integer id PK "NOT NULL"
+        varchar label "NOT NULL VarChar(64)"
+        varchar bank_code "NOT NULL VarChar(16)"
+        varchar account_no "NOT NULL VarChar(32)"
+        varchar account_name "NOT NULL VarChar(128)"
+        integer priority "NOT NULL"
+        boolean is_active "NOT NULL"
+        decimal daily_limit "NULL Decimal(12, 2)"
+        decimal monthly_limit "NULL Decimal(12, 2)"
+        decimal yearly_limit "NULL Decimal(12, 2)"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+    }
+
+    ORDERS {
+        integer id PK "NOT NULL"
+        varchar order_code UK "NOT NULL VarChar(32)"
+        varchar order_type "NOT NULL VarChar(16)"
+        varchar order_source "NOT NULL VarChar(16)"
+        integer table_id FK "NULL"
+        integer takeaway_number "NULL"
+        varchar takeaway_label_format "NULL VarChar(16)"
+        varchar status "NOT NULL VarChar(16)"
+        varchar payment_method "NULL VarChar(16)"
+        integer payment_account_id FK "NULL"
+        decimal cash_amount "NOT NULL Decimal(12, 2)"
+        decimal transfer_amount "NOT NULL Decimal(12, 2)"
+        decimal subtotal_amount "NOT NULL Decimal(12, 2)"
+        decimal discount_amount "NOT NULL Decimal(12, 2)"
+        integer discount_id FK "NULL"
+        jsonb discount_snapshot "NULL"
+        decimal total_amount "NOT NULL Decimal(12, 2)"
+        integer merged_into_order_id FK "NULL"
+        jsonb table_transfer_logs "NOT NULL"
+        jsonb qr_transfer_grants "NOT NULL"
+        integer cashier_id FK "NULL"
+        text note "NULL"
+        text void_reason "NULL"
+        jsonb pending_payment_edit "NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+        timestamptz opened_at "NOT NULL Timestamptz(6)"
+        timestamptz paid_at "NULL Timestamptz(6)"
+    }
+
+    CASH_DRAWER_GRANTS {
+        integer order_id PK,FK "NOT NULL"
+        uuid request_id UK "NOT NULL"
+        varchar session_id "NOT NULL VarChar(64)"
+        varchar driver "NOT NULL VarChar(16)"
+        varchar lan_endpoint "NULL VarChar(32)"
+        timestamptz expires_at "NOT NULL Timestamptz(6)"
+        timestamptz consumed_at "NULL Timestamptz(6)"
+    }
+
+    SPLIT_PAYMENT_QUOTES {
+        uuid id PK "NOT NULL"
+        integer order_id FK "NOT NULL"
+        char selection_key "NOT NULL Char(64)"
+        char snapshot_key "NOT NULL Char(64)"
+        decimal total_amount "NOT NULL Decimal(12, 2)"
+        decimal transfer_amount "NOT NULL Decimal(12, 2)"
+        integer payment_account_id FK "NULL"
+        char recipient_key "NOT NULL Char(64)"
+        boolean qr_rotated "NOT NULL"
+        boolean qr_over_limit "NOT NULL"
+        timestamptz consumed_at "NULL Timestamptz(6)"
+    }
+
+    POS_DRAFTS {
+        varchar id PK "NOT NULL VarChar(30)"
+        varchar order_type "NULL VarChar(16)"
+        integer table_id FK "NULL"
+        jsonb items "NOT NULL"
+        text note "NULL"
+        integer revision "NOT NULL"
+        integer created_by FK "NOT NULL"
+        integer updated_by FK "NOT NULL"
+        integer submitted_order_id FK,UK "NULL"
+        varchar submit_idempotency_key "NULL VarChar(128)"
+        timestamptz submitted_at "NULL Timestamptz(6)"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+    }
+
+    TAKEAWAY_SEQUENCES {
+        char business_date PK "NOT NULL Char(8)"
+        integer last_number "NOT NULL"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+    }
+
+    DISCOUNTS {
+        integer id PK "NOT NULL"
+        varchar code UK "NOT NULL VarChar(32)"
+        varchar name "NOT NULL VarChar(128)"
+        varchar value_type "NOT NULL VarChar(16)"
+        decimal value "NOT NULL Decimal(12, 2)"
+        decimal max_discount_amount "NULL Decimal(12, 2)"
+        varchar scope "NOT NULL VarChar(16)"
+        decimal min_order_amount "NULL Decimal(12, 2)"
+        timestamptz starts_at "NULL Timestamptz(6)"
+        timestamptz ends_at "NULL Timestamptz(6)"
+        jsonb active_weekdays "NOT NULL"
+        varchar time_window_start "NULL VarChar(5)"
+        varchar time_window_end "NULL VarChar(5)"
+        integer usage_limit "NULL"
+        integer used_count "NOT NULL"
+        boolean is_active "NOT NULL"
+        boolean is_archived "NOT NULL"
+        integer created_by FK "NOT NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+    }
+
+    DISCOUNT_TARGETS {
+        integer id PK "NOT NULL"
+        integer discount_id FK "NOT NULL"
+        integer category_id FK "NULL"
+        integer product_id FK "NULL"
+    }
+
+    ORDER_ITEMS {
+        integer id PK "NOT NULL"
+        integer order_id FK "NOT NULL"
+        integer product_id FK "NOT NULL"
+        integer quantity "NOT NULL"
+        decimal unit_price "NOT NULL Decimal(12, 2)"
+        jsonb modifiers_snapshot "NOT NULL"
+        text item_note "NULL"
+        integer batch_no "NOT NULL"
+        varchar item_source "NOT NULL VarChar(16)"
+        varchar kitchen_status "NOT NULL VarChar(16)"
+        boolean is_takeaway "NOT NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    INVENTORY_IMPORTS {
+        integer id PK "NOT NULL"
+        integer ingredient_mdm_id FK "NOT NULL"
+        integer supplier_mdm_id FK "NULL"
+        varchar supplier_name_snapshot "NULL VarChar(255)"
+        varchar item_name_snapshot "NOT NULL VarChar(255)"
+        varchar unit_name "NOT NULL VarChar(64)"
+        decimal unit_price "NOT NULL Decimal(12, 2)"
+        decimal quantity "NOT NULL Decimal(10, 2)"
+        decimal total_cost "NOT NULL Decimal(12, 2)"
+        varchar payment_source "NOT NULL VarChar(16)"
+        date import_date "NOT NULL"
+        text note "NULL"
+        integer created_by FK "NOT NULL"
+        boolean is_deleted "NOT NULL"
+        timestamptz deleted_at "NULL Timestamptz(6)"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    CASH_DRAWER_SETTLEMENTS {
+        integer id PK "NOT NULL"
+        date settlement_date "NOT NULL"
+        varchar shift_name "NOT NULL VarChar(64)"
+        decimal opening_budget "NOT NULL Decimal(12, 2)"
+        decimal total_cash_sales "NOT NULL Decimal(12, 2)"
+        decimal total_transfer_sales "NOT NULL Decimal(12, 2)"
+        decimal total_cash_imports "NOT NULL Decimal(12, 2)"
+        decimal expected_cash_in_drawer "NOT NULL Decimal(12, 2)"
+        decimal actual_counted_cash "NOT NULL Decimal(12, 2)"
+        decimal discrepancy_amount "NOT NULL Decimal(12, 2)"
+        varchar status "NOT NULL VarChar(16)"
+        jsonb denominations_detail "NOT NULL"
+        text note "NULL"
+        integer closed_by FK "NOT NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    WORK_SCHEDULES {
+        integer id PK "NOT NULL"
+        date week_start_date "NOT NULL"
+        integer day_of_week "NOT NULL"
+        varchar time_slot "NOT NULL VarChar(128)"
+        jsonb employee_ids "NOT NULL"
+        integer created_by FK "NOT NULL"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+    }
+
+    AUDIT_LOGS {
+        integer id PK "NOT NULL"
+        varchar module "NOT NULL VarChar(32)"
+        varchar action "NOT NULL VarChar(32)"
+        integer actor_id "NULL"
+        varchar actor_full_name "NOT NULL VarChar(128)"
+        varchar actor_username "NOT NULL VarChar(64)"
+        text summary "NOT NULL"
+        varchar ip_address "NULL VarChar(64)"
+        varchar device_label "NULL VarChar(128)"
+        jsonb metadata "NOT NULL"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+    }
+
+    PUSH_SUBSCRIPTIONS {
+        integer id PK "NOT NULL"
+        integer user_id FK "NOT NULL"
+        varchar session_id "NULL VarChar(64)"
+        varchar endpoint UK "NOT NULL VarChar(2048)"
+        varchar p256dh "NOT NULL VarChar(512)"
+        varchar auth "NOT NULL VarChar(256)"
+        varchar user_agent "NULL VarChar(512)"
+        varchar device_label "NULL VarChar(128)"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+        timestamptz last_notified_at "NULL Timestamptz(6)"
+    }

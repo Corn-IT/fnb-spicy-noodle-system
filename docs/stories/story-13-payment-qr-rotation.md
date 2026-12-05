@@ -1,5 +1,7 @@
 # Story 13: Quản lý Mã QR Thanh toán & Tự động Xoay vòng theo Hạn mức (`payment-qr`)
 
+> Tiêu chí bên dưới ghi thiết kế ban đầu của VietQR. Khi cài theo main, seed cơ sở không tạo tài khoản nhận tiền. Người quản trị thiết lập tài khoản thực của quán; bộ tài khoản mẫu thuộc chế độ demo. [Quy trình cài đặt](../../README.md) · [Seed theo chế độ](../../apps/api-server/prisma/seed.ts)
+
 ## 1. Mục tiêu Nghiệp vụ
 Thay thế mã VietQR cố định trên phiếu in tạm tính bằng module Quản lý Mã QR Thanh toán (`payment-qr`), cho phép:
 1. Quản lý danh sách nhiều tài khoản ngân hàng VietQR theo thứ tự ưu tiên xoay vòng (`priority ASC`).
@@ -14,6 +16,6 @@ Thay thế mã VietQR cố định trên phiếu in tạm tính bằng module Qu
 - **D10** Mã QR đã gắn với hóa đơn hoặc phiếu toàn đơn đang phục vụ được giữ lại để đối soát (`409 PAYMENT_QR_IN_USE` khi xóa). Cả phiếu toàn đơn và phiếu tách đang hiệu lực cũng khóa thay đổi `bankCode` và `accountNo` (`409 PAYMENT_QR_LOCKED_FIELD`).
 
 ## 3. Tiêu chí Nghiệm thu (Acceptance Criteria)
-- **AC-13.1**: Bảng vật lý `payment_accounts` sử dụng `NUMERIC(12, 2)` cho cả 3 cột hạn mức (Hard Invariant 10) và seed mặc định tài khoản `VPB - 186877721 - THAN THI LOAN`.
+- **AC-13.1**: Bảng vật lý `payment_accounts` sử dụng `NUMERIC(12, 2)` cho cả 3 cột hạn mức (Hard Invariant 10) và dữ liệu demo có tài khoản `VPB - 186877721 - THAN THI LOAN`.
 - **AC-13.2**: Thuật toán `PaymentQrService.selectActivePaymentAccountForBill` xoay vòng chính xác qua hạn mức Ngày / Tháng / Năm, tính đúng phần `transfer_amount` của đơn `SPLIT`, loại trừ đơn `VOIDED`, và tự động quay về mã `#1` khi sang ngày mới.
 - **AC-13.3**: Giao diện `/payment-qr` hiển thị BaseTable với thứ tự ưu tiên (`↑`/`↓`), trạng thái, 3 cột tiến độ Ngày/Tháng/Năm, Drawer thêm/sửa kèm VietQR preview, và Drawer đối soát danh sách hoá đơn chuyển khoản của từng mã QR.

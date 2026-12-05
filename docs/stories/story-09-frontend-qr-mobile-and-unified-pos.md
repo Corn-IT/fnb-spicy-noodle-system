@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Antigravity  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-04`, `story-05`, `story-08`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 1 (Cô lập Module `qr-order` và `pos-counter`), Hard Invariant 2 (Đơn Mang về `MV-#` độc lập không chiếm bàn vật lý), Hard Invariant 3 (Nút `[Tách đơn]` disable chống double-click & chỉ tách món `NEW`), Hard Invariant 4 (Nút `[In tạm tính (QR)]` giữ `SERVING` vs Nút `[Thanh toán]` xác nhận 2 bước đóng `PAID`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§2.2, §3.1, §3.2), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-01` → `EC-POS-06`, `EC-FIN-02`), `.agents/rules/04-frontend-ux-table-and-print.md` (§5, §6), `docs/architecture/04-audit-report.md` (`DISCREPANCY-SM-01`)
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§2.2, §3.1, §3.2), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-01` → `EC-POS-06`, `EC-FIN-02`), `.agents/rules/04-frontend-ux-table-and-print.md` (§5, §6), `docs/qa/reports/architecture-audit.md` (`DISCREPANCY-SM-01`)
 
 ---
 

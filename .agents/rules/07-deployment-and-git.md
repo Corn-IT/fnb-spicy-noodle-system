@@ -3,15 +3,17 @@ trigger: model_decision
 description: Docker Compose production deployment, Caddyfile reverse proxy, environment setup, and Git branch/commit conventions.
 ---
 
-# 07 — Triển khai & Git (Deployment & Git Convention Rules)
+# Quy tắc 07 — Git và triển khai
 
-> Áp dụng cho: Mọi Agent thao tác trên Docker, Caddy, Environment Variables và Git workflow. Đồng bộ 100% với `docker-compose.yml`, `Dockerfile.caddy`, `Caddyfile` và `.env.example` tại root.
+> Áp dụng cho: Mọi Agent thao tác trên Docker, Caddy, Environment Variables và Git workflow. Đối chiếu với `docker-compose.yml`, `Dockerfile.caddy`, `Caddyfile` và `.env.example` tại root.
 
 ---
 
+Xem [cài gói và xử lý từng loại thay đổi sau khi pull](../../docs/operations/git-and-vps-deployment.md), [cấu hình theo tiến trình](../../docs/operations/runtime-configuration.md) và [lịch job systemd](../../docs/operations/monitoring-and-backups.md).
+
 ## 1. Kiến trúc Docker Compose Production (`docker-compose.yml`)
 
-Hệ thống vận hành thường trực với **3 container**. PostgreSQL và API dùng `fnb_internal`. Caddy và API dùng thêm mạng riêng `fnb_proxy`:
+Stack mặc định gồm **3 service**. Compose còn có `db-maintenance` (profile `maintenance`) và `clamav` (profile `media-scan`). PostgreSQL và API dùng `fnb_internal`. Caddy và API dùng thêm mạng riêng `fnb_proxy`:
 1. **`postgres` (`Dockerfile.postgres`, từ `postgres:16-alpine`):** `POSTGRES_DB=fnb_pos`, `POSTGRES_USER=postgres`, tối ưu bộ nhớ (`shared_buffers=512MB`, `max_connections=80`, `mem_limit: 1200m`), volume `pgdata`, healthcheck `pg_isready`.
 2. **`api-server` (`apps/api-server/Dockerfile`):** `NODE_ENV=production`, `NODE_OPTIONS="--max-old-space-size=768"`, `mem_limit: 1200m`, đọc `env_file: .env.production`, expose cổng TLS `3000` nội bộ. Health check xác minh CA và tên `api-server`.
 3. **`caddy` (`Dockerfile.caddy`):** Multi-stage build static `apps/web-app` vào `/srv/web-app` và chạy Caddy reverse proxy (`mem_limit: 256m`, ports `80:80`, `443:443`, volume `caddy_data`).
@@ -71,7 +73,7 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 
 1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` tại local và đảm bảo GitHub Actions CI (`.github/workflows/ci.yml`: `Monorepo Quality Gate` & `Ops & Monitoring Checks`) xanh 100% trên PR trước khi merge vào `develop` / `main`.
 2. Chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
-3. Chỉ seed một lần trên DB mới hoàn toàn. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
+3. Seed cơ sở có thể chạy lại để bổ sung danh mục và cấu hình còn thiếu. Chỉ bootstrap Super Admin khi DB chưa có tài khoản. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
 4. Giữ `FNB_MFA_ENCRYPTION_KEY` hiện hành cho API để đọc các seed đã mã hóa. Kiểm tra tài khoản đã bật MFA và tài khoản chưa bật sau migration. Tài khoản tự quản lý MFA trong Hồ sơ.
 5. Khởi động API và Caddy. Kiểm tra `/api/v1/health` trả `200 OK` với `"status":"ok","database":"connected"`.
 6. Xác nhận `scripts/monitoring/health-probe.sh` chạy sạch (kiểm tra `/api/v1/health`, RAM/Disk và cảnh báo sớm hạn chứng chỉ Internal TLS `api-server.crt`, `postgres.crt`, `ca.crt` qua `FNB_INTERNAL_TLS_WARN_DAYS=21`, cooldown 12h) và `fail2ban` (`sshd` jail với `backend = systemd`, `maxretry = 5`) đang `active` trên VPS.

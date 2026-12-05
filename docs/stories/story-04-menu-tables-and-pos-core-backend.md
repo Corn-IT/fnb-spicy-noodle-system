@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Codex  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-02`, `story-03`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 2 (TAKEAWAY `table_id = NULL`, `takeaway_number` tự tăng reset theo ngày), Hard Invariant 4 (Tách bạch Tạm tính giữ `SERVING` vs Thanh toán đóng `PAID`), Hard Invariant 5 (Khoá dòng `SELECT ... FOR UPDATE`), Hard Invariant 6 (`chk_order_payment_amounts`), Hard Invariant 10 (`Decimal(12, 2)`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§3.1, §3.2, §3.3), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-01`, `EC-POS-06`, `EC-FIN-01`, `EC-FIN-02`), `docs/architecture/02-verified-state-machines.mmd`, `docs/architecture/03-verified-sequences.mmd` (`SEQ-01`, `SEQ-02`), `docs/architecture/04-audit-report.md` (`DISCREPANCY-WS-01`, `DISCREPANCY-FIN-01`)
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§3.1, §3.2, §3.3), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-01`, `EC-POS-06`, `EC-FIN-01`, `EC-FIN-02`), `docs/architecture/order-state-machines.mmd`, `docs/architecture/pos-sequences.mmd` (`SEQ-01`, `SEQ-02`), `docs/qa/reports/architecture-audit.md` (`DISCREPANCY-WS-01`, `DISCREPANCY-FIN-01`)
 
 ---
 

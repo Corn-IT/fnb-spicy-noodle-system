@@ -201,7 +201,7 @@ Trước khi nạp Repo và Skills, bạn cần phân tách rõ nhiệm vụ cho
 
 - Đầu ra bắt buộc Agent phải tạo trong thư mục docs/bmad/:
 
-- 1. 01-PRD-Master.md: Đặc tả toàn bộ 9 Module + Module 0 (Menu/Topping/Bàn), quy tắc Đơn Mang về (MV-#) và Chuyển/Gộp bàn.
+- 1. product-requirements.md: Đặc tả toàn bộ 9 Module + Module 0 (Menu/Topping/Bàn), quy tắc Đơn Mang về (MV-#) và Chuyển/Gộp bàn.
 
 - 2. 02-RBAC-And-MDM-Matrix.md: Bảng ma trận quyền hạn chi tiết cho từng màn hình (View, Create, Update, Delete + Sub- permissions như sửa ngân sách mặc định) và danh mục chuẩn hoá chuỗi Master Data.
 
@@ -334,7 +334,7 @@ Tuyệt đối KHÔNG cộng doanh thu chuyển khoản QR (`TRANSFER`) vào ti�
 
 - Tạo thư mục dự án fnb-spicy-noodle-system.
 
-- Lưu Tài liệu Giải pháp và Bản thiết kế ERD + State Machine + REST API + WebSocket mà chúng ta đã hoàn thiện ở các bước trước vào thư mục docs/raw-specs/.
+- Lưu Tài liệu Giải pháp và Bản thiết kế ERD + State Machine + REST API + WebSocket mà chúng ta đã hoàn thiện ở các bước trước vào thư mục docs/archive/design-reviews/.
 
 - 2. Bước 2 — Nạp Skills cho Google Antigravity & Codex:
 
@@ -343,7 +343,7 @@ Tuyệt đối KHÔNG cộng doanh thu chuyển khoản QR (`TRANSFER`) vào ti�
 
 - 3. Bước 3 — Chạy Prompt "Kiểm định & Lập Rules" (Phase 1 Phase 3):
 
-- Giao nhiệm vụ đầu tiên cho Agent: "Hãy đọc toàn bộ tài liệu trong docs/raw-specs/, đóng vai BMAD Analyst & Architect để kiểm tra tính nhất quán giữa ERD, State Machine, API Spec và 9 Module nghiệp vụ. Sau khi kiểm định xong, hãy chuẩn hoá tài liệu vào docs/bmad/ và biên dịch ra bộ .antigravity/rules/*.md cùng file AGENTS.md ở thư mục gốc. Chưa viết bất kỳ dòng code ứng dụng nào cho đến khi tôi duyệt bộ Rules."
+- Giao nhiệm vụ đầu tiên cho Agent: "Hãy đọc toàn bộ tài liệu trong docs/archive/design-reviews/, đóng vai BMAD Analyst & Architect để kiểm tra tính nhất quán giữa ERD, State Machine, API Spec và 9 Module nghiệp vụ. Sau khi kiểm định xong, hãy chuẩn hoá tài liệu vào docs/bmad/ và biên dịch ra bộ .antigravity/rules/*.md cùng file AGENTS.md ở thư mục gốc. Chưa viết bất kỳ dòng code ứng dụng nào cho đến khi tôi duyệt bộ Rules."
 
 - 4. Bước 4 — Chạy Prompt "Phân mảnh & Thực thi" (Phase 4 Phase 5):
 
@@ -371,9 +371,9 @@ Sau khi đã có 2 file đầu vào này, bạn chỉ cần copy-paste tuần t�
 
 @workspace Hãy đóng vai trò là BMAD Business Analyst và Product Manager (áp dụng phương pháp từ repo bmadcode/BMAD-M
 
-Nhiệm vụ của bạn là đọc toàn bộ tài liệu thiết kế thô trong thư mục `docs/raw-specs/` (`01-srs-sad-solution.md` và `
+Nhiệm vụ của bạn là đọc toàn bộ tài liệu thiết kế thô trong thư mục `docs/archive/design-reviews/` (`01-srs-sad-solution.md` và `
 
-- 1. Tạo file `docs/bmad/01-PRD-Master.md`:
+- 1. Tạo file `docs/bmad/product-requirements.md`:
 
 - \- Đặc tả chi tiết toàn bộ 10 Module (từ Module 0: Thực đơn/Topping/Combo/Bàn QR đến Module 9: Navbar/Hồ sơ/UI Pre
 
@@ -415,22 +415,22 @@ LƯU Ý QUAN TRỌNG: Trong Phase 1 này, bạn CHỈ tạo 3 file tài liệu t
 
 Hãy đóng vai trò là Principal System Architect & QA Auditor (áp dụng skill obra/superpowers:verification-before-comp
 
-Hãy đọc toàn bộ các file trong `docs/bmad/` vừa tạo ở Phase 1 cùng với file `docs/raw-specs/02-erd-state-api-socket.
+Hãy đọc toàn bộ các file trong `docs/bmad/` vừa tạo ở Phase 1 cùng với file `docs/archive/design-reviews/02-erd-state-api-socket.
 
-- 1. Kiểm tra và xuất file `docs/architecture/01-verified-erd.mmd` (kèm giải thích SQL Constraints):
+- 1. Kiểm tra và xuất file `docs/data/entity-relationships.mmd` (kèm giải thích SQL Constraints):
 
 - \- Đối chiếu từng cột hiển thị trên Base Table và Drawer của cả 9 Module trong PRD xem đã có đủ trường tương ứng t
 
 - \- Đảm bảo có đủ 3 ràng buộc vật lý: (a) Check constraint cho `order_type` (`DINE_IN` vs `TAKEAWAY`), (b) Partial
 
 
-- 2. Kiểm tra và xuất file `docs/architecture/02-verified-state-machines.mmd`:
+- 2. Kiểm tra và xuất file `docs/architecture/order-state-machines.mmd`:
 
 - \- Biểu đồ trạng thái `Order`: Đảm bảo tách rõ điểm khởi đầu từ QR (`PENDING`) và từ máy POS tại quầy (`SERVING`),
 
 - \- Biểu đồ trạng thái `OrderItem`: Đảm bảo quản lý chặt trạng thái `NEW` -> `PRINTED` -> `CANCELLED` để phục vụ th
 
-- 3. Kiểm tra và xuất file `docs/architecture/03-verified-sequences.mmd`:
+- 3. Kiểm tra và xuất file `docs/architecture/pos-sequences.mmd`:
 
 - \- Vẽ 4 Sequence Diagrams chi tiết bằng Mermaid cho:
 
@@ -442,7 +442,7 @@ Hãy đọc toàn bộ các file trong `docs/bmad/` vừa tạo ở Phase 1 cùn
 
 - (4) Luồng Kết ca đối soát dòng tiền giữa `orders` (CASH vs TRANSFER), `inventory_imports` (CASH_DRAWER vs EXTER
 
-- 4. Xuất báo cáo kiểm định tại `docs/architecture/04-audit-report.md`: - Liệt kê các bài kiểm tra tính nhất quán giữa Database <-> Backend API <-> WebSocket Payload <-> Frontend UI Sta
+- 4. Xuất báo cáo kiểm định tại `docs/qa/reports/architecture-audit.md`: - Liệt kê các bài kiểm tra tính nhất quán giữa Database <-> Backend API <-> WebSocket Payload <-> Frontend UI Sta
 
 Tuyệt đối chưa viết code ứng dụng ở bước này.
 

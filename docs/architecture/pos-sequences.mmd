@@ -1,5 +1,5 @@
 %% ============================================================================
-%% FILE: docs/architecture/03-verified-sequences.mmd
+%% FILE: docs/architecture/pos-sequences.mmd
 %% PROJECT: Hệ thống POS & Quản trị Vận hành Quán Mì Cay (fnb-spicy-noodle-system)
 %% PHASE: Phase 2 Baseline + Post-Implementation Sync
 %% AUTHOR: Principal System Architect & QA Auditor
@@ -104,7 +104,10 @@ sequenceDiagram
         PosUI->>API: POST /api/v1/pos/orders/538/provisional-bill (hoặc /split-provisional-bill)
         API->>DB: Duyệt payment_accounts (is_active=TRUE, priority ASC) tính doanh thu PAID theo ngày/tháng/năm (+07:00)
         API->>DB: Chọn mã QR đầu tiên chưa vượt hạn mức (hoặc fallback priority #1 kèm qrOverLimit=true) -> lưu payment_account_id
-        API->>API: Sinh URL VietQR Napas247 (amount=total_amount, addInfo="TT B07 HD-20261126-0039")
+        opt Phiếu tách theo lựa chọn món
+            API->>DB: Lưu hoặc đối chiếu split_payment_quotes theo đơn và selection_key
+        end
+        API->>API: Sinh VietQR theo số tiền chuyển khoản của phiếu
         API-->>PosUI: 200 OK { order, status: "SERVING", vietQrUrl, paymentAccount, qrRotated, qrOverLimit }
         PosUI->>Printer: In "PHIẾU TẠM TÍNH" (đơn VẪN giữ status='SERVING', bàn giữ 'OCCUPIED')
 
@@ -117,8 +120,15 @@ sequenceDiagram
         DB-->>API: COMMIT
         API->>WS: Emit 'order:status_updated' { status: 'PAID' } -> 'order_session_538' & 'table:grid_sync' -> 'pos_cashier_room'
         API-->>PosUI: 200 OK { status: "PAID", paidAt }
-        opt Thanh toán tiền mặt & bật mở két tự động (pos:openCashDrawer)
-            PosUI->>Printer: Gửi lệnh ESC/POS bung két tiền RJ11 (RawBT / LAN :9100)
+        opt Có yêu cầu mở két và phần tiền mặt dương (CASH hoặc SPLIT)
+            PosUI->>API: POST /api/v1/pos/orders/538/cash-drawer (pos:checkout)
+            API->>DB: Kiểm đúng thu ngân và phiên, khoá đơn, đánh dấu grant chưa hết hạn là đã dùng
+            alt LAN_ESCPOS
+                API->>Printer: Gửi xung tới đích két LAN đã cấu hình
+            else RAWBT_USB
+                API-->>PosUI: Cho phép driver RawBT
+                PosUI->>Printer: Gửi xung qua driver thiết bị
+            end
         end
     end
 

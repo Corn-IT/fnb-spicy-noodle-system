@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Antigravity  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-04`, `story-06`, `story-08`, `story-10`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 1 (Cô lập 3 feature modules `invoices`, `inventory`, `cashflow`), Hard Invariant 6 (Giao diện Kết ca tách bạch Tiền mặt vs Chuyển khoản QR, trừ Tiền két `CASH_DRAWER`, bắt buộc nhập ghi chú khi lệch tiền), Hard Invariant 7 (Combobox Drawer Nhập hàng gọi `/api/v1/mdm/lookup` & tự lưu tên nguyên liệu mới), Hard Invariant 8 (Kiểm soát hiển thị nút `Void` theo `invoices:void` và nút sửa Ngân sách đầu ngày theo `cashflow:config`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§3.3, §3.4, §3.5), `.agents/rules/04-frontend-ux-table-and-print.md` (§3, §4), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-FIN-01`, `EC-FIN-02`, `EC-FIN-03`)
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§3.3, §3.4, §3.5), `.agents/rules/04-frontend-ux-table-and-print.md` (§3, §4), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-FIN-01`, `EC-FIN-02`, `EC-FIN-03`)
 
 ---
 

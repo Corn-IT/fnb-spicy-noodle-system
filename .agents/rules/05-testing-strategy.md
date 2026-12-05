@@ -3,11 +3,13 @@ trigger: model_decision
 description: Vitest unit/integration testing, coverage thresholds, and Playwright E2E testing conventions for FnB.
 ---
 
-# 05 — Chiến lược Kiểm thử (Testing Strategy Rules)
+# Quy tắc 05 — Kiểm thử
 
 > Áp dụng cho: Mọi Agent viết và chạy test trên `@fnb/shared`, `@fnb/api-server`, `@fnb/web-app`. Toàn bộ monorepo sử dụng **Vitest** (unit/integration) và **Playwright** (E2E).
 
 ---
+
+Xem [lệnh chạy theo từng bộ Vitest, Playwright và monitoring](../../docs/development/testing.md) để chọn đúng dữ liệu và môi trường.
 
 ## 1. Triết lý Testing & Runner Chuẩn
 
@@ -22,6 +24,8 @@ description: Vitest unit/integration testing, coverage thresholds, and Playwrigh
 | Backend Unit & Service Tests | `90 / 80 / 90 / 92` (core services ≥ 90%) | `apps/api-server/src/**/__tests__/*.spec.ts` | Vitest + Prisma mocks (`pnpm --filter @fnb/api-server test:coverage`) |
 | Frontend Component & Hook Tests | `85 / 76 / 80 / 85` | `apps/web-app/src/**/__tests__/*.{test,spec}.{ts,tsx}` | Vitest + RTL (`pnpm --filter @fnb/web-app test:coverage`) |
 | E2E Regression & Responsive Matrix | Chromium Desktop + WebKit Mobile/Tablet/Desktop (17 viewports × 4 scales × 2 themes + `@real` build suite) | `apps/web-app/e2e/**` | Playwright CLI (`pnpm e2e`, `E2E_REAL_ISOLATED=1`) |
+
+Ngoài các test TypeScript, CI còn kiểm cú pháp script shell và chạy unit test Python cho monitoring. Vị trí test frontend theo cấu hình Vite gồm cả file `.test.tsx` nằm cạnh component. Quyền cấp grant sau checkout, MFA tự phục vụ và giới hạn dữ liệu của Lona có thể kiểm bằng test tương ứng với phần source đã đổi. [CI](../../.github/workflows/ci.yml) · [Cấu hình web](../../apps/web-app/vite.config.ts)
 
 ## 3. Quy ước Đặt tên Test
 

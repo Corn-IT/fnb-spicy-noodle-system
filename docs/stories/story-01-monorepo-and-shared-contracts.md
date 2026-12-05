@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Codex / Antigravity  
 > **Phụ thuộc (Dependencies):** Không có (Story nền tảng đầu tiên)  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 1 (Cô lập Module), Hard Invariant 2 (TAKEAWAY vs DINE_IN), Hard Invariant 3 (Delta Split Enums), Hard Invariant 6 (Cashflow Formula Schema), Hard Invariant 8 (RBAC & Error Codes), Hard Invariant 10 (Monetary Decimal Validation)  
-> **Tài liệu tham chiếu:** `AGENTS.md`, `.agents/rules/00-architecture-and-monorepo.md`, `.agents/rules/06-error-handling-and-logging.md`, `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `docs/architecture/01-verified-erd.mmd`
+> **Tài liệu tham chiếu:** `AGENTS.md`, `.agents/rules/00-architecture-and-monorepo.md`, `.agents/rules/06-error-handling-and-logging.md`, `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `docs/data/entity-relationships.mmd`
 
 ---
 

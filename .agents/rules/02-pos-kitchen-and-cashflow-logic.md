@@ -3,7 +3,7 @@ trigger: model_decision
 description: Core business logic for POS order creation, takeaway numbering, delta kitchen split printing, discounts, and cash-drawer shift settlement.
 ---
 
-# 02 — POS, Tách Bếp, Giảm giá & Dòng tiền Kết ca (POS, Kitchen Split, Discounts & Cashflow Logic)
+# Quy tắc 02 — POS, bếp và kết ca
 
 > Áp dụng cho: Mọi Agent chỉnh sửa `PosModule`, `MenuModule`, `DiscountsModule`, `PaymentQrModule`, `InventoryModule`, `CashflowModule` và các màn hình POS/QR/Cashflow tương ứng.
 
@@ -50,6 +50,10 @@ description: Core business logic for POS order creation, takeaway numbering, del
 ---
 
 ## 3. Tách bạch Tạm tính (Xoay vòng VietQR) vs Thanh toán / Tách Thanh toán (Hard Invariant 4)
+
+### Mở két theo lần thanh toán
+
+Khi client yêu cầu mở két trong checkout và số tiền mặt dương, transaction lưu grant gắn với hoá đơn, phiên và driver. Sau commit, `POST /api/v1/pos/orders/:id/cash-drawer` kiểm đúng thu ngân, phiên còn hiệu lực, hoá đơn đã trả và grant còn hạn 120 giây. Backend tiêu thụ grant trước khi phát lệnh LAN hoặc trả quyền cho client RawBT. Mở két thủ công có endpoint riêng và quyền riêng. [CashDrawerService](../../apps/api-server/src/modules/pos/cash-drawer.service.ts)
 
 ### Xem và in tạm tính (`GET/HEAD/POST /api/v1/pos/orders/:id/provisional-bill` & `POST /api/v1/pos/orders/:id/split-provisional-bill`)
 - **MUST** giữ `order.status = 'SERVING'` và bàn `'OCCUPIED'`.

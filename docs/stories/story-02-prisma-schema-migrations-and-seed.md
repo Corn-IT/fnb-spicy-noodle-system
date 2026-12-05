@@ -1,25 +1,27 @@
 # Story 02: Thiết lập NestJS Core, Prisma Schema 13 Bảng, SQL Constraints & Seed Data
 
+> Story ghi tiêu chí của lần dựng schema ban đầu. Trên main, Prisma ánh xạ 22 bảng qua 28 migration. Seed cơ sở nạp cấu hình/danh mục; bàn, món và bốn tài khoản mẫu thuộc chế độ demo biệt lập. [ERD hiện hành](../data/entity-relationships.mmd) · [Quy trình cài đặt](../../README.md)
+
 > **Story ID:** `STORY-02`  
 > **Tên file:** `docs/stories/story-02-prisma-schema-migrations-and-seed.md`  
 > **Phase thực thi:** Phase 4B (Database & Backend Core)  
 > **Agent phụ trách:** Codex  
 > **Phụ thuộc (Dependencies):** `story-01-monorepo-and-shared-contracts.md`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 2 (`chk_order_type_target`), Hard Invariant 3 (`combo_items`), Hard Invariant 6 (`chk_order_payment_amounts`), Hard Invariant 7 (`uq_mdm_category_normalized`), Hard Invariant 9 (`users.ui_preferences`), Hard Invariant 10 (100% cột tiền tệ `NUMERIC(12, 2)`)  
-> **Tài liệu tham chiếu:** `docs/architecture/01-verified-erd.mmd`, `docs/architecture/04-audit-report.md`, `.agents/rules/01-database-and-concurrency.md`, `.agents/rules/06-error-handling-and-logging.md`, `docs/bmad/02-RBAC-And-MDM-Matrix.md` (§7)
+> **Tài liệu tham chiếu:** `docs/data/entity-relationships.mmd`, `docs/qa/reports/architecture-audit.md`, `.agents/rules/01-database-and-concurrency.md`, `.agents/rules/06-error-handling-and-logging.md`, `docs/bmad/02-RBAC-And-MDM-Matrix.md` (§7)
 
 ---
 
 ## 1. MỤC TIÊU (OBJECTIVES)
 
-Khởi tạo ứng dụng Backend `@fnb/api-server` (`apps/api-server/`) trên nền tảng **NestJS v10+ & Prisma v5+**, hiện thực hoá chính xác 100% sơ đồ vật lý **13 bảng** trong `docs/architecture/01-verified-erd.mmd`, thiết lập đầy đủ các **SQL CHECK Constraints, Partial Unique Index và Composite Indexes** trong migration, xây dựng hệ thống hạ tầng dùng chung (`PrismaService`, `GlobalExceptionFilter`, `RequestIdMiddleware`, `ZodValidationPipe`, `HealthController`) và viết kịch bản dữ liệu mồi chuẩn (`prisma/seed.ts`) cho quán mì cay.
+Khởi tạo ứng dụng Backend `@fnb/api-server` (`apps/api-server/`) trên nền tảng **NestJS v10+ & Prisma v5+**, hiện thực hoá chính xác 100% sơ đồ vật lý **13 bảng** trong `docs/data/entity-relationships.mmd`, thiết lập đầy đủ các **SQL CHECK Constraints, Partial Unique Index và Composite Indexes** trong migration, xây dựng hệ thống hạ tầng dùng chung (`PrismaService`, `GlobalExceptionFilter`, `RequestIdMiddleware`, `ZodValidationPipe`, `HealthController`) và viết kịch bản dữ liệu mồi chuẩn (`prisma/seed.ts`) cho quán mì cay.
 
 ---
 
 ## 2. DANH SÁCH FILE CHECKLIST (FILE MANIFEST & CHECKLIST)
 
 ### 2.1. Prisma Schema, Migration & Seed (`apps/api-server/prisma/`)
-- [ ] `apps/api-server/prisma/schema.prisma` — Định nghĩa đầy đủ 13 models vật lý khớp từng cột với `01-verified-erd.mmd` và `.agents/rules/01` (§2):
+- [ ] `apps/api-server/prisma/schema.prisma` — Định nghĩa đầy đủ 13 models vật lý khớp từng cột với `entity-relationships.mmd` và `.agents/rules/01` (§2):
   1. `MasterData` (`@@map("master_data")`)
   2. `Employee` (`@@map("employees")`)
   3. `User` (`@@map("users")`)
@@ -35,7 +37,7 @@ Khởi tạo ứng dụng Backend `@fnb/api-server` (`apps/api-server/`) trên n
   13. `WorkSchedule` (`@@map("work_schedules")`)
 - [ ] `apps/api-server/prisma/migrations/<timestamp>_init_schema_and_constraints/migration.sql` — Chứa DDL tạo 13 bảng + **BẮT BUỘC** nhúng nguyên văn 6 cụm SQL Constraints & Indexes tại `.agents/rules/01` (§3).
 - [ ] `apps/api-server/prisma/seed.ts` — Script khởi tạo dữ liệu mẫu idempotent (`upsert` / transaction):
-  - Tài khoản liên kết 1-1 (`seed-data.ts` hiện hành nạp 4 tài khoản: `superadmin` (`is_super_admin = true`), `admin`, `adminview`, và thu ngân `thungan` — lịch sử spec ban đầu gọi là `cashier01`, mật khẩu `Password@123` bcrypt cost=10; kèm 8 nhân viên vận hành).
+  - Tài khoản liên kết 1-1 (chế độ demo biệt lập của `seed.ts` đọc `seed-data.ts` và tạo 4 tài khoản: `superadmin` (`is_super_admin = true`), `admin`, `adminview`, và thu ngân `thungan` — lịch sử spec ban đầu gọi là `cashier01`, mật khẩu mặc định của demo `Password@123`, hash scrypt v1; kèm 8 nhân viên vận hành).
   - 5 nhóm `master_data` (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`) theo đúng `docs/bmad/02-RBAC-And-MDM-Matrix.md` (§7.1 & §7.2).
   - 30 bàn ăn vật lý (`Bàn 01` đến `Bàn 30`, kèm `qr_token` duy nhất; **CẤM TUYỆT ĐỐI** tạo bản ghi bàn `"Mang về"`).
   - Thực đơn mẫu thuộc đủ 4 nhóm `station`: `BEP_NAU` (Mì kim chi bò, Mì hải sản, Lẩu mini), `BEP_CHIEN` (Khoai tây chiên, Phô mai que, Cá viên chiên), `PHA_CHE` (Trà đào cam sả, Trà sữa truyền thống, Pepsi), và `COMBO` (Combo Đôi liên kết qua `combo_items`).
@@ -108,8 +110,8 @@ CREATE INDEX idx_settlements_date ON cash_drawer_settlements (settlement_date DE
 
 ## 4. TIÊU CHÍ NGHIỆM THU (ACCEPTANCE CRITERIA)
 
-- [ ] **AC-02.1 (13 Physical Tables & Columns):** Đối chiếu `schema.prisma` với `docs/architecture/01-verified-erd.mmd` khớp 100% tên bảng, tên cột, kiểu dữ liệu, khoá ngoại (`ON DELETE CASCADE` / `RESTRICT`) và giá trị mặc định.
+- [ ] **AC-02.1 (13 Physical Tables & Columns):** Đối chiếu `schema.prisma` với `docs/data/entity-relationships.mmd` khớp 100% tên bảng, tên cột, kiểu dữ liệu, khoá ngoại (`ON DELETE CASCADE` / `RESTRICT`) và giá trị mặc định.
 - [ ] **AC-02.2 (Database Constraints Active):** Thực thi thử câu lệnh INSERT vi phạm `chk_order_type_target` (đơn `TAKEAWAY` có `table_id = 1` hoặc đơn `DINE_IN` có `table_id = NULL`) hoặc vi phạm `chk_order_payment_amounts` đều bị PostgreSQL chặn ngay ở tầng DB.
-- [ ] **AC-02.3 (No Takeaway Table in `dining_tables`):** Chạy `npx prisma db seed` tạo đúng 30 bàn vật lý (`Bàn 01`..`Bàn 30`), hoàn toàn không có bản ghi bàn `"Mang về"`.
+- [ ] **AC-02.3 (No Takeaway Table in `dining_tables`):** Chạy seed với `--demo` trên DB thử biệt lập tạo đúng 30 bàn vật lý (`Bàn 01`..`Bàn 30`), hoàn toàn không có bản ghi bàn `"Mang về"`.
 - [ ] **AC-02.4 (422 Zod Pipe & RequestId Tracing):** Khi gửi payload sai schema tới bất kỳ route nào dùng `ZodValidationPipe`, API trả về đúng HTTP `422` kèm `code: 'VALIDATION_FAILED'`, `details.fieldErrors` và `requestId` hợp lệ.
 - [ ] **AC-02.5 (Typecheck & Tests):** `pnpm -r typecheck` và `pnpm -r test` pass 100%.

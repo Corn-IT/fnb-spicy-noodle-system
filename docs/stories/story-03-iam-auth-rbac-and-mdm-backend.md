@@ -1,12 +1,14 @@
 # Story 03: Xây dựng `IamModule` (JWT Auth, RBAC 401/403, Profile) & `MdmModule` (Master Data Chuẩn hoá Chuỗi)
 
+> Story lưu yêu cầu IAM ở giai đoạn đầu. Mật khẩu mới dùng scrypt, phiên có hạn tuyệt đối và hạn không hoạt động, tài khoản tự quản lý MFA trong Hồ sơ. Tra hợp đồng hiện hành khi triển khai hoặc hướng dẫn nhân viên. [Ma trận quyền và xác thực](../bmad/02-RBAC-And-MDM-Matrix.md)
+
 > **Story ID:** `STORY-03`  
 > **Tên file:** `docs/stories/story-03-iam-auth-rbac-and-mdm-backend.md`  
 > **Phase thực thi:** Phase 4B (Backend IAM, RBAC & Master Data)  
 > **Agent phụ trách:** Codex  
 > **Phụ thuộc (Dependencies):** `story-01-monorepo-and-shared-contracts.md`, `story-02-prisma-schema-migrations-and-seed.md`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 7 (MDM Chuẩn hoá Chuỗi), Hard Invariant 8 (RBAC 401 vs 403 & Mở `/api/v1/mdm/lookup`), Hard Invariant 9 (Đồng bộ `users.ui_preferences` & Profile JOIN 1-1)  
-> **Tài liệu tham chiếu:** `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `.agents/rules/03-rbac-security-and-hr-schedule.md`, `.agents/rules/02-pos-kitchen-and-cashflow-logic.md` (§6), `docs/architecture/04-audit-report.md` (`DISCREPANCY-RBAC-01`)
+> **Tài liệu tham chiếu:** `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `.agents/rules/03-rbac-security-and-hr-schedule.md`, `.agents/rules/02-pos-kitchen-and-cashflow-logic.md` (§6), `docs/qa/reports/architecture-audit.md` (`DISCREPANCY-RBAC-01`)
 
 ---
 
@@ -31,12 +33,12 @@ Hiện thực hoá hệ thống bảo mật, xác thực và phân quyền đa c
 ### 2.2. Module IAM, RBAC & Profile (`apps/api-server/src/modules/iam/`)
 - [x] `apps/api-server/src/modules/iam/iam.module.ts` — Đăng ký `IamController`, `UsersController`, `ProfileController`, `IamService`, `JwtModule`.
 - [x] `apps/api-server/src/modules/iam/iam.controller.ts` — Các endpoints xác thực:
-  - `POST /api/v1/auth/login` — Kiểm tra username/password bằng `bcrypt.compare`, trả `accessToken` (15m) + set `refreshToken` (7d) vào `httpOnly` cookie + trả thông tin `user` kèm `employee` và `uiPreferences`. Nếu sai → `401 AUTH_CREDENTIALS_INVALID`.
+  - `POST /api/v1/auth/login` — Kiểm tra username/password bằng `verifyPassword` (scrypt v1 và hash bcrypt cũ), trả `accessToken` (15m) + set `refreshToken` (7d) vào `httpOnly` cookie + trả thông tin `user` kèm `employee` và `uiPreferences`. Nếu sai → `401 AUTH_CREDENTIALS_INVALID`.
   - `POST /api/v1/auth/refresh` — Đọc `refreshToken` từ cookie/body, cấp `accessToken` mới.
   - `POST /api/v1/auth/logout` — Xoá `refreshToken` cookie.
 - [x] `apps/api-server/src/modules/iam/users.controller.ts` — Các endpoints quản trị tài khoản & phân quyền (Module 8):
   - `GET /api/v1/users` — `@RequirePermission('rbac', 'view')`: Danh sách tài khoản kèm thông tin nhân viên liên kết 1-1 (`employees`).
-  - `POST /api/v1/users` — `@SuperAdminOnly()`: Tạo tài khoản mới liên kết 1-1 với `employee_id` (hash password bằng `bcrypt` cost=10, kiểm tra trùng `username` → `409 HR_USERNAME_TAKEN`).
+  - `POST /api/v1/users` — `@SuperAdminOnly()`: Tạo tài khoản mới liên kết 1-1 với `employee_id` (hash mật khẩu mới bằng scrypt v1 với salt ngẫu nhiên, kiểm tra trùng `username` → `409 HR_USERNAME_TAKEN`).
   - `PUT /api/v1/users/:id/permissions` — `@SuperAdminOnly()`: Cập nhật JSONB `permissions` và trạng thái `is_active`. **CẤM** hạ quyền hoặc khoá tài khoản có `is_super_admin = true` (trả `403 RBAC_SUPER_ADMIN_REQUIRED`).
 - [x] `apps/api-server/src/modules/iam/profile.controller.ts` — Các endpoints Hồ sơ cá nhân & UI Preferences (Module 9):
   - `GET /api/v1/profile` — `@UseGuards(JwtAuthGuard)`: Đọc dữ liệu JOIN từ cả 2 bảng `users` và `employees` (bao gồm `position` và `specialty` từ `master_data`).

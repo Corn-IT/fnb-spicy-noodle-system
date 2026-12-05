@@ -3,7 +3,7 @@ trigger: model_decision
 description: JWT authentication, RBAC roles and permissions, security guards, rate limiting, and HR work-schedule rules.
 ---
 
-# 03 — RBAC, Single-Session, Bảo mật & Nhân sự / Bảng công / Bảng lương
+# Quy tắc 03 — Phân quyền, phiên đăng nhập và nhân sự
 
 > Áp dụng cho: Mọi Agent làm việc trên `IamModule`, `HrScheduleModule` (Employees, Schedules, Payroll), `RbacGuard`, `JwtAuthGuard`, và các màn hình `/rbac`, `/employees`, `/schedules`, `/payroll`, `/profile`. Đồng bộ 100% với `packages/shared/src/schemas/rbac.schema.ts` và `docs/bmad/02-RBAC-And-MDM-Matrix.md`.
 
@@ -83,7 +83,7 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 
 ## 4. Super Admin & 4 Tài khoản Seed Chuẩn (`seed-data.ts`)
 
-- 4 tài khoản seed (mật khẩu mặc định `Password@123`): `superadmin` (`isSuperAdmin: true`), `admin` (quản lý vận hành), `adminview` (chỉ xem & xuất báo cáo), `thungan` (thu ngân quầy).
+- 4 tài khoản của chế độ demo biệt lập (mật khẩu demo mặc định `Password@123`): `superadmin` (`isSuperAdmin: true`), `admin` (quản lý vận hành), `adminview` (chỉ xem & xuất báo cáo), `thungan` (thu ngân quầy).
 - Trên UI `/rbac`: tách riêng **Drawer Thông tin tài khoản** (`username`, `roleLabel`, liên kết nhân sự, `isActive`) và **Drawer Phân quyền** (14 nhóm quyền, đẩy realtime qua `account:permissions_updated`). Tài khoản Super Admin luôn readonly, không thể tự hạ quyền hay vô hiệu hoá.
 
 ---

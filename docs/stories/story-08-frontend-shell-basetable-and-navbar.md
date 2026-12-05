@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Antigravity  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-03`, `story-07`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 1 (Cô lập Module `src/features/*`), Hard Invariant 8 (RBAC Route Guard & Lọc `Ctrl+K` theo quyền), Hard Invariant 9 (Giữ nguyên `ui_preferences` khi Đăng xuất, xoá sạch `queryClient.clear()`)  
-> **Tài liệu tham chiếu:** `.agents/rules/00-architecture-and-monorepo.md` (§2), `.agents/rules/04-frontend-ux-table-and-print.md` (§1, §2, §3), `docs/bmad/01-PRD-Master.md` (§3.10), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-UI-01`, `EC-UI-02`)
+> **Tài liệu tham chiếu:** `.agents/rules/00-architecture-and-monorepo.md` (§2), `.agents/rules/04-frontend-ux-table-and-print.md` (§1, §2, §3), `docs/bmad/product-requirements.md` (§3.10), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-UI-01`, `EC-UI-02`)
 
 ---
 

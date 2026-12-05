@@ -8,8 +8,8 @@
 
 - **Tên:** Hệ thống POS & Quản trị Vận hành cho Quán Mì Cay
 - **Quy mô:** 20–30 bàn, 3+ khu vực bếp (mở rộng động `BEP_*`), 200–600 đơn/ngày, 1–2 developer
-- **Kiến trúc:** Modular Monolith trong Turborepo Monorepo (20 bảng Prisma / 15 NestJS modules / 16 Frontend features / 14 nhóm quyền RBAC)
-- **Ngôn ngữ:** 100% TypeScript end-to-end (Frontend + Backend + Shared)
+- **Kiến trúc:** Modular Monolith trong Turborepo Monorepo (22 bảng Prisma / 18 module nội bộ được AppModule nhập / 16 Frontend features / 14 nhóm quyền RBAC)
+- **Ngôn ngữ:** TypeScript cho frontend, backend và shared. Bot/monitoring dùng thêm Python, shell và systemd. Migration và provision PostgreSQL dùng SQL.
 
 ## 2. CẤU TRÚC MONOREPO
 
@@ -18,11 +18,7 @@ fnb-spicy-noodle-system/
 ├── AGENTS.md                          # File này — luật gốc
 ├── .agents/rules/                     # 8 file rules chi tiết (00..07)
 ├── docs/
-│   ├── HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md
-│   ├── bmad/                          # PRD, RBAC & MDM Matrix, Edge Cases
-│   ├── architecture/                  # Verified ERD (20 bảng), State Machines, Sequences, Audit Report
-│   ├── stories/                       # 21 Story files (story-01 .. story-21)
-│   └── qa/                            # E2E & Realtime QA reports/ledgers
+│   └── README.md            # Mục lục nghiệp vụ, kỹ thuật, vận hành và QA
 ├── apps/
 │   ├── api-server/                    # NestJS 11 + Prisma 6 + Socket.io 4 (Modular Monolith)
 │   └── web-app/                       # React + Vite + TanStack + Tailwind + Shadcn (Desktop & Touch POS)
@@ -30,12 +26,14 @@ fnb-spicy-noodle-system/
     └── shared/                        # Zod 4 Schemas, Enums, DTOs, Constants, Utils
 ```
 
+Bắt đầu từ [mục lục tài liệu](docs/README.md). Tra [kiến trúc và các module](docs/architecture/system-overview.md), [hợp đồng HTTP](docs/api/http-api.md), [skill trong repo](docs/development/agent-skills.md) và [Git/VPS](docs/operations/git-and-vps-deployment.md) khi thay đổi tài liệu hoặc rà soát module.
+
 ## 3. TECH STACK (KHÔNG ĐƯỢC THAY ĐỔI)
 
 | Tầng | Công nghệ | Phiên bản thực tế |
 |------|-----------|-------------------|
-| Monorepo | Turborepo + pnpm | Latest |
-| Frontend | React + Vite + TypeScript | React 18+, Vite 5+ |
+| Monorepo | Turborepo + pnpm | 2.11.10 / 12.18.0 |
+| Frontend | React + Vite + TypeScript | React 19, Vite 8 |
 | UI Components | TailwindCSS + Shadcn/UI | Tailwind 3+ |
 | Tables | TanStack Table v8 | v8+ |
 | State & Cache | TanStack Query v5 + Zustand | v5+ |
@@ -133,17 +131,20 @@ Mọi cột liên quan đến tiền (`price`, `subtotal_amount`, `discount_amou
 4. **MUST** import shared types/enums/schemas từ `@fnb/shared` (alias của `packages/shared/`), KHÔNG duplicate definitions.
 5. **MUST** đọc file rules tương ứng trong `.agents/rules/` trước khi code từng module.
 
-## 8. CÁC FILE RULES CHI TIẾT
+<a id="quy-tac-du-an"></a>
 
-Đọc thêm các file rules chi tiết tại:
-- `.agents/rules/00-architecture-and-monorepo.md`
-- `.agents/rules/01-database-and-concurrency.md`
-- `.agents/rules/02-pos-kitchen-and-cashflow-logic.md`
-- `.agents/rules/03-rbac-security-and-hr-schedule.md`
-- `.agents/rules/04-frontend-ux-table-and-print.md`
-- `.agents/rules/05-testing-strategy.md`
-- `.agents/rules/06-error-handling-and-logging.md`
-- `.agents/rules/07-deployment-and-git.md`
+## 8. Quy tắc dự án theo chủ đề
+
+| Mã | Quy tắc | Khi cần tra cứu |
+|---|---|---|
+| 00 | [Kiến trúc monorepo](.agents/rules/00-architecture-and-monorepo.md) | Cấu trúc workspace, ranh giới giữa các module và hợp đồng dùng chung |
+| 01 | [Cơ sở dữ liệu và xử lý đồng thời](.agents/rules/01-database-and-concurrency.md) | Schema Prisma, migration, transaction và thứ tự khoá dòng |
+| 02 | [POS, bếp và kết ca](.agents/rules/02-pos-kitchen-and-cashflow-logic.md) | Tạo đơn, tách phiếu bếp, giảm giá, thanh toán và đối soát tiền két |
+| 03 | [Phân quyền, phiên đăng nhập và nhân sự](.agents/rules/03-rbac-security-and-hr-schedule.md) | JWT, quyền truy cập, lịch làm việc và bảng lương |
+| 04 | [Giao diện POS, bảng dữ liệu và in nhiệt](.agents/rules/04-frontend-ux-table-and-print.md) | POS cảm ứng, BaseTable, tuỳ chọn giao diện và phiếu in 80 mm |
+| 05 | [Kiểm thử](.agents/rules/05-testing-strategy.md) | Chọn bộ test, kiểm tra hồi quy và đánh giá độ bao phủ |
+| 06 | [Lỗi, nhật ký và kiểm toán](.agents/rules/06-error-handling-and-logging.md) | Mã lỗi, phản hồi API, audit log và log ứng dụng |
+| 07 | [Git và triển khai](.agents/rules/07-deployment-and-git.md) | Nhánh Git, bản dựng, cấu hình VPS và phát hành |
 
 ## 9. BMAD Runtime & Skill Version (MUST)
 

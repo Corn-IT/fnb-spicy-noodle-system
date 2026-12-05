@@ -3,7 +3,7 @@ trigger: model_decision
 description: Frontend React UX, POS core layout, Base Table (TanStack Table v8), and 80mm thermal receipt printing rules for apps/web-app.
 ---
 
-# 04 — Frontend UX, POS Touch, Base Table & In nhiệt 80mm
+# Quy tắc 04 — Giao diện POS, bảng dữ liệu và in nhiệt
 
 > Áp dụng cho: Mọi Agent chỉnh sửa `apps/web-app/`. Đồng bộ với Stories 08–21 (`StoreSettings`, `PrintTemplates`, `MessageCatalog`, `Discounts`, `Physical Thermal Printer`, `POS Touch Shell & Hub`).
 
@@ -67,6 +67,8 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - **Cô lập màn hình báo lỗi Khách QR & Lona Pet (`error-display/`):** `isGuestQrPathname()` nhận diện cả `/q`, `/q/:token`, `/qr`, `/qr/:token` trên toàn bộ 4 lớp xử lý lỗi (`NotFoundPage`, `RootRouteErrorElement`, `AppErrorBoundary`, `QueryProvider`) để lỗi mạng/chunk/404 của khách QR luôn hiển thị giao diện khách riêng, không lộ nút quay về `/pos` hay `/dashboard`. Khi bất kỳ màn hình lỗi hệ thống (`SystemErrorView` / `RouteErrorFallback`) nào đang hiển thị, `useHasActiveErrorView()` ẩn `LonaFloatingPet` để tránh che khuất nút hành động trên viewport `<= 1366×768`.
 - **TanStack Query `networkMode: 'always'`:** Khi mất mạng không treo nút gửi, báo toast lỗi rõ ràng và bảo toàn giỏ hàng.
 
+<a id="in-nhiet-va-ket-tien"></a>
+
 ## 6. In nhiệt 80mm Đa Nền tảng & 5 Mẫu Phiếu Tuỳ biến (Stories 16 & 19)
 
 ### 3 Chế độ In Vật lý (`src/components/print-slips/`):
@@ -92,5 +94,6 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - QR khách dùng `qr.theme`; `system` theo OS và cập nhật khi OS đổi. Không có nút theme riêng.
 - Giỏ QR lưu món, số lượng và tuỳ chọn theo mã QR tối đa bốn giờ kể từ lần sửa các mục trong giỏ. Ghi chú món và ghi chú đơn chỉ giữ ở trang đang mở tới khi gửi. Khi nạp ứng dụng, dọn bản nháp quá hạn và bỏ ghi chú khỏi dữ liệu cũ.
 - Settings, danh mục thông báo và toàn bộ các phân hệ staff (`SocketProvider.reconcile()`) đồng bộ authenticated khi socket connect/reconnect, trở lại foreground (`visibilitychange`), mạng `online`; Settings & thông báo còn làm mới mỗi 60 giây foreground; giữ cache khi offline. Riêng `admin-store-settings` invalidate với `refetchType: 'none'` để giữ draft quản trị và phiên bản `expectedUpdatedAt` cho 409.
+- Trên header Bán hàng cảm ứng, Super Admin hoặc người có `pos.openCashDrawer` có nút mở két một chạm. Trong Máy in cảm ứng, nút thủ công cần xác nhận và chấp nhận thêm `settings.update`. [Header](../../apps/web-app/src/components/touch-shell/touch-cash-drawer-button.tsx) · [Màn máy in](../../apps/web-app/src/features/store-settings/components/touch-printer-page.tsx)
 - Chỉ Super Admin hoặc tài khoản có `pos.configureDevicePrinter` chỉnh/khôi phục/xuất-nhập phần cứng tại Settings, `/pos/printer` và `/pos/touch/printer`; tài khoản khác xem và in bằng cấu hình có sẵn, quyền mở két giữ nguyên. Cấu hình local (gồm tên thiết bị cục bộ) lưu theo origin/browser profile, đồng bộ tab, giữ khi đổi tài khoản/logout; đây là UI permission, không chống DevTools.
 - Nội dung/cấu hình giọng nói chung ở Settings; bật/tắt loa cá nhân ở profile và toolbar.

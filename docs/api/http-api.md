@@ -1,0 +1,347 @@
+# API HTTP của hệ thống POS
+
+Tài liệu theo các controller của `main` tại `b7a63a5`. Mỗi dòng ghép method, URL, dữ liệu đầu vào và điều kiện truy cập khai báo tại controller. Tên handler dẫn tới logic xử lý và kiểu kết quả.
+
+## Quy ước cho client
+
+- REST của ứng dụng dùng tiền tố `/api/v1`. API nghiệp vụ nội bộ dùng `/internal/biz` qua Unix socket và các quyền riêng của dịch vụ gọi. Metrics kiểm tra loopback. Caddy chặn truy cập công khai tới các đường nội bộ.
+- Client nhân viên gửi access token. Đăng nhập trả access token và thông tin người dùng, còn refresh token được đặt bằng cookie. Các handler IAM còn kiểm tra origin và trạng thái phiên. Token thiếu, hết hạn hoặc bị thu hồi trả 401. Thiếu quyền trên phiên hợp lệ trả 403.
+- Body và query có tên schema được parse bằng Zod. Khi thất bại, API trả 422 với mã `VALIDATION_FAILED` và lỗi theo trường. Lỗi chuẩn có `statusCode`, `error`, `message`, có thể kèm `code`, `details`, `requestId`. [Hợp đồng dùng chung](../../packages/shared/src/schemas/api-error.schema.ts) · [Bộ lọc lỗi](../../apps/api-server/src/common/filters/global-exception.filter.ts)
+- Cùng một đường dẫn tạm tính, GET/HEAD đọc phiếu và POST phát phiếu. Muốn in lại bếp, gọi endpoint reprint. Gọi lại split-kitchen khi hết món mới trả danh sách phiếu rỗng. [Luồng POS](../../apps/api-server/src/modules/pos/pos.controller.ts)
+- Cột truy cập ghi guard và metadata khai báo. Các kiểm tra sản phẩm, QR, MFA, session, quyền theo dữ liệu và điều kiện trước khi ghi vẫn nằm trong handler hoặc service. RateLimitGuard được đăng ký toàn cục. [AppModule](../../apps/api-server/src/app.module.ts)
+
+## Thiết kế API khi tích hợp một màn hình
+
+1. **Chọn method theo tác động.** Đọc danh sách, xem chi tiết hoặc đọc tạm tính dùng GET. Các hành động nghiệp vụ có đường dẫn riêng như `split-kitchen`, `checkout`, `reprint-kitchen`. Khi in phiếu tạm tính có cấp người nhận, client dùng POST. Ở danh mục dùng chung, DELETE đánh dấu ngừng sử dụng theo service. [Controller MDM](../../apps/api-server/src/modules/mdm/mdm.controller.ts) · [Controller POS](../../apps/api-server/src/modules/pos/pos.controller.ts)
+2. **Dùng đúng schema của endpoint.** ID số phải là số nguyên dương khi dùng `IdSchema`. Ngày lịch và thời điểm ISO có schema riêng. Các endpoint dùng `PaginationFields` mặc định trang 1, 20 dòng, tối đa 100 dòng mỗi trang. Với API dùng `MoneyAmountSchema`, số tiền hữu hạn, không âm và tối đa hai chữ số thập phân. [Schema chung](../../packages/shared/src/schemas/common.schema.ts)
+3. **Xử lý quyền ở cả hai lớp.** Guard kiểm quyền vào endpoint, service có thể thu hẹp phạm vi dữ liệu theo tài khoản. Client có thể dùng cùng HTTP 200 để hiển thị dữ liệu đầy đủ, dữ liệu giới hạn hoặc trạng thái rỗng. Dashboard là ví dụ có trường `meta` mô tả phạm vi. [Dashboard](../../apps/api-server/src/modules/dashboard/helpers/dashboard-daily-sales.helper.ts)
+4. **Xử lý retry theo thao tác.** Khi sửa nháp, gửi `expectedRevision` của phiên bản đã đọc. Nếu có xung đột, tải lại để người dùng xem thay đổi. Khi gửi lại **cùng lần nộp nháp**, dùng lại `idempotencyKey` để lấy đúng đơn đã tạo. Với thanh toán đã mất phản hồi, đọc lại trạng thái đơn trước khi quyết định hành động. [Logic nháp](../../apps/api-server/src/modules/pos/helpers/pos-drafts.helper.ts)
+5. **Ghi nhận lỗi có thể tra được.** Middleware tạo UUID cho từng request và trả header `X-Request-Id`. Khi báo lỗi từ giao diện, ghi method, URL đã bỏ tham số nhạy cảm, HTTP status, `code` và request ID. API client có timeout mặc định 15 giây, phối hợp refresh theo phiên và phân biệt lỗi phiên với lỗi phân quyền. [Middleware](../../apps/api-server/src/common/middleware/request-id.middleware.ts) · [API client](../../apps/web-app/src/lib/api-client.ts)
+
+### Ví dụ tích hợp
+
+**Tra đơn vị cho combobox.** Gửi `GET /api/v1/mdm/lookup?category=UNIT&page=1&limit=20` với Bearer token của nhân viên. Kết quả là một mảng. Trang quản trị gọi `GET /api/v1/mdm?category=UNIT&page=1&limit=20` với quyền `mdm.view` và nhận object gồm `page`, `limit`, `total`, `items`. Khi viết client, phân biệt hai kiểu kết quả ngay cả khi dùng chung schema query. [MdmController](#mdmcontroller) · [MdmService](../../apps/api-server/src/modules/mdm/mdm.service.ts)
+
+**Gửi giỏ lưu tạm thành đơn.** Thu ngân có `pos.create` gửi `POST /api/v1/pos/drafts/:id/submit`, thay `:id` bằng ID giỏ và lấy revision từ lần đọc gần nhất. Ví dụ body khi revision bằng 2:
+
+```json
+{"expectedRevision": 2, "idempotencyKey": "training-draft-submit-0001"}
+```
+
+Client tạo khoá mới cho mỗi ý định gửi và giữ khoá đó nếu phải gửi lại cùng lần. Thành công trả `draftId`, `order`, `idempotentReplay`. Revision cũ gây xung đột, client tải lại giỏ trước khi tiếp tục. [Schema](../../packages/shared/src/schemas/order.schema.ts) · [Xử lý gửi nháp](../../apps/api-server/src/modules/pos/helpers/pos-drafts.helper.ts)
+
+## Cách đọc hợp đồng và kết quả
+
+- Các method trong bảng là khai báo trực tiếp trong source. HEAD của phiếu tạm tính đi qua GET của Express. Thao tác ghi như checkout, tạo phiếu hoặc đổi trạng thái có endpoint riêng. Khi cùng có GET và POST, chọn theo tác động nghiệp vụ của handler.
+- `GET /api/v1/health` trả `status`, `database`, `timestamp` và `uptime`. Khi DB lỗi, handler vẫn trả body với `status: "error"` và `database: "disconnected"`. Probe cần kiểm hai giá trị trong body. [HealthController](../../apps/api-server/src/health/health.controller.ts)
+- `POST /api/v1/auth/login` trả `accessToken`, `user` và có thể thêm `recoveryExpiresAt` sau đăng nhập bằng mã dự phòng. Trình duyệt giữ cookie refresh do máy chủ cấp. [IamController](../../apps/api-server/src/modules/iam/iam.controller.ts)
+- `GET /api/v1/dashboard/daily-item-sales` kiểm `dashboard:view` ở controller rồi giới hạn dữ liệu tại service. Dựa vào `meta.canViewSales` và chế độ ẩn doanh thu khi hiển thị. [Logic phạm vi dữ liệu](../../apps/api-server/src/modules/dashboard/helpers/dashboard-daily-sales.helper.ts)
+- In qua LAN yêu cầu Super Admin hoặc một trong các quyền `pos.view`, `invoices.view`, `invoices.reprint`, `settings.view`. Mở két thủ công cần `pos.openCashDrawer`, `settings.update` hoặc Super Admin. Mở theo checkout kiểm cả grant, phiên thu ngân, hoá đơn PAID và số tiền mặt dương. Grant hết hiệu lực sau 120 giây hoặc sau lần sử dụng đầu tiên. [Controller POS](../../apps/api-server/src/modules/pos/pos.controller.ts) · [CashDrawerService](../../apps/api-server/src/modules/pos/cash-drawer.service.ts)
+- `/internal/biz` dành cho client dịch vụ đã cấu hình. Cùng một URL overview, service có thể lọc các trường khác nhau cho báo cáo ngày, tuần và cảnh báo. [InternalBizController](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts)
+
+¹ Cột kết quả ghi mã thành công mặc định của Nest hoặc mã đặt tại handler. Với JSON dạng object, bảng nêu tối đa bảy tên trường cấp đầu theo kiểu trả về của TypeScript. Kiểu hợp nhất có thể trả một trong nhiều dạng. Tệp, mảng và body rỗng được ghi riêng.
+
+## AuditLogController
+
+[Controller](../../apps/api-server/src/common/audit/audit-log.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/audit-logs/:module` | `Param 'module',` [AuditModuleSchema](../../packages/shared/src/schemas/audit-log.schema.ts#L20)<br>`Query` [AuditLogScopedQuerySchema](../../packages/shared/src/schemas/audit-log.schema.ts#L205) | `JwtAuthGuard` | HTTP 200 · `items`, `total`, `page`, `limit` | [listByModule](../../apps/api-server/src/common/audit/audit-log.controller.ts#L38) |
+| `GET /api/v1/audit-logs` | `Query` [AuditLogFilterQuerySchema](../../packages/shared/src/schemas/audit-log.schema.ts#L217) | `JwtAuthGuard` | HTTP 200 · `items`, `total`, `page`, `limit` | [list](../../apps/api-server/src/common/audit/audit-log.controller.ts#L51) |
+
+## InternalBizController
+
+[Controller](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /internal/biz/overview` | `Query` [DashboardQuerySchema](../../packages/shared/src/schemas/dashboard.schema.ts#L50) | Quyền báo cáo theo dịch vụ | HTTP 200 · Nhiều dạng kết quả, xem handler | [getOverview](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L63) |
+| `GET /internal/biz/daily-items` | `Query` [DashboardItemSalesQuerySchema](../../packages/shared/src/schemas/dashboard.schema.ts#L55) | Quyền báo cáo theo dịch vụ | HTTP 200 · `meta`, `summary`, `categories`, `stations`, `items` | [getDailyItems](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L105) |
+| `GET /internal/biz/payroll` | `Query` [PayrollQuerySchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L166) | Quyền báo cáo theo dịch vụ | HTTP 200 · `fromDate`, `toDate`, `summary`, `items` | [getPayroll](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L115) |
+| `GET /internal/biz/schedule` | `Query` [ScheduleWeekQuerySchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L104) | Quyền báo cáo theo dịch vụ | HTTP 200 · `weekStartDate`, `cells` | [getSchedule](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L131) |
+| `GET /internal/biz/cashflow/preview` | — | Quyền báo cáo theo dịch vụ | HTTP 200 · `settlementDate`, `shiftName`, `blindMode`, `openingBudget`, `totalCashSales`, `totalTransferSales`, `totalCashImports`… | [getCashflowPreview](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L147) |
+| `GET /internal/biz/cashflow/settlements` | `Query` [CashflowSettlementFilterQuerySchema](../../packages/shared/src/schemas/cashflow.schema.ts#L53) | Quyền báo cáo theo dịch vụ | HTTP 200 · `page`, `limit`, `total`, `items` | [getCashflowSettlements](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L154) |
+| `GET /internal/biz/void-alerts` | — | Quyền báo cáo theo dịch vụ | HTTP 200 · `items` | [getVoidAlerts](../../apps/api-server/src/common/monitoring/internal-biz.controller.ts#L171) |
+
+## InternalMetricsController
+
+[Controller](../../apps/api-server/src/common/monitoring/internal-metrics.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /internal/metrics` | `Query 'reset'` | Loopback | HTTP 200 · `status`, `uptimeSeconds`, `rssMb`, `heapUsedMb`, `heapTotalMb`, `loadAvg1m`, `loadAvg5m`… | [getMetrics](../../apps/api-server/src/common/monitoring/internal-metrics.controller.ts#L16) |
+
+## HealthController
+
+[Controller](../../apps/api-server/src/health/health.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/health` | — | Xem điều kiện trong handler | HTTP 200 · `status`, `timestamp`, `database`, `uptime` | [check](../../apps/api-server/src/health/health.controller.ts#L8) |
+
+## AiAssistantController
+
+[Controller](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/ai-assistant/status` | `Query 'clientSessionId'`<br>`Query 'module'` | `JwtAuthGuard, RateLimitGuard` | HTTP 200 · `activeEngines`, `modeSummary`, `canChat`, `quotaStatus`, `suggestions`, `greeting`, `sessionTurnCount`… | [getStatus](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L26) |
+| `POST /api/v1/ai-assistant/chat` | `Body` [AiChatRequestSchema](../../packages/shared/src/schemas/ai-assistant.schema.ts#L131) | `JwtAuthGuard, RateLimitGuard` | HTTP 200 · `reply`, `route`, `intentId`, `period`, `persona`, `tokensUsed`, `latencyMs`… | [chat](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L35) |
+| `POST /api/v1/ai-assistant/reset` | `Body` [AiResetRequestSchema](../../packages/shared/src/schemas/ai-assistant.schema.ts#L182) | `JwtAuthGuard, RateLimitGuard` | HTTP 200 · `cleared` | [reset](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L44) |
+
+## CashflowController
+
+[Controller](../../apps/api-server/src/modules/cashflow/cashflow.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/cashflow/preview` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('cashflow', 'view')` | HTTP 200 · `settlementDate`, `shiftName`, `blindMode`, `openingBudget`, `totalCashSales`, `totalTransferSales`, `totalCashImports`… | [preview](../../apps/api-server/src/modules/cashflow/cashflow.controller.ts#L25) |
+| `GET /api/v1/cashflow/settlements` | `Query` [CashflowSettlementFilterQuerySchema](../../packages/shared/src/schemas/cashflow.schema.ts#L53) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('cashflow', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items` | [settlements](../../apps/api-server/src/modules/cashflow/cashflow.controller.ts#L31) |
+| `POST /api/v1/cashflow/settle` | `Body` [CreateSettlementRequestSchema](../../packages/shared/src/schemas/cashflow.schema.ts#L40) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('cashflow', 'create')` | HTTP 201 · `createdAt`, `closedByUsername`, `closedByName`, `note`, `closedBy`, `denominationsDetail`, `originalCountedCash`… | [settle](../../apps/api-server/src/modules/cashflow/cashflow.controller.ts#L37) |
+| `POST /api/v1/cashflow/settlements/:id/compensate` | `Param 'id', ParseIntPipe`<br>`Body` [CompensateSettlementRequestSchema](../../packages/shared/src/schemas/cashflow.schema.ts#L69) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('cashflow', 'compensate')` | HTTP 201 · `createdAt`, `closedByUsername`, `closedByName`, `note`, `closedBy`, `denominationsDetail`, `originalCountedCash`… | [compensate](../../apps/api-server/src/modules/cashflow/cashflow.controller.ts#L46) |
+| `PUT /api/v1/cashflow/default-budget` | `Body` [UpdateDefaultBudgetSchema](../../packages/shared/src/schemas/cashflow.schema.ts#L64) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('cashflow', 'config')` | HTTP 200 · `openingBudget` | [setDefaultBudget](../../apps/api-server/src/modules/cashflow/cashflow.controller.ts#L56) |
+
+## DashboardController
+
+[Controller](../../apps/api-server/src/modules/dashboard/dashboard.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/dashboard/overview` | `Query` [DashboardQuerySchema](../../packages/shared/src/schemas/dashboard.schema.ts#L50) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('dashboard', 'view')` | HTTP 200 · `meta`, `alerts`, `kpis`, `revenueSeries`, `paymentBreakdown`, `paymentQrAccounts`, `liveTables`… | [getOverview](../../apps/api-server/src/modules/dashboard/dashboard.controller.ts#L21) |
+| `GET /api/v1/dashboard/daily-item-sales` | `Query` [DashboardItemSalesQuerySchema](../../packages/shared/src/schemas/dashboard.schema.ts#L55) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('dashboard', 'view')` | HTTP 200 · `meta`, `summary`, `categories`, `stations`, `items` | [getDailyItemSales](../../apps/api-server/src/modules/dashboard/dashboard.controller.ts#L30) |
+
+## DiscountsController
+
+[Controller](../../apps/api-server/src/modules/discounts/discounts.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/discounts` | `Query` [DiscountFilterQuerySchema](../../packages/shared/src/schemas/discount.schema.ts#L224) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('discounts', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items` | [list](../../apps/api-server/src/modules/discounts/discounts.controller.ts#L37) |
+| `POST /api/v1/discounts` | `Body` [CreateDiscountSchema](../../packages/shared/src/schemas/discount.schema.ts#L196) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('discounts', 'create')` | HTTP 201 · `id`, `code`, `name`, `valueType`, `value`, `maxDiscountAmount`, `scope`… | [create](../../apps/api-server/src/modules/discounts/discounts.controller.ts#L43) |
+| `PUT /api/v1/discounts/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateDiscountSchema](../../packages/shared/src/schemas/discount.schema.ts#L202) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('discounts', 'update')` | HTTP 200 · `id`, `code`, `name`, `valueType`, `value`, `maxDiscountAmount`, `scope`… | [update](../../apps/api-server/src/modules/discounts/discounts.controller.ts#L52) |
+| `PATCH /api/v1/discounts/:id/status` | `Param 'id', ParseIntPipe`<br>`Body` [ToggleDiscountStatusSchema](../../packages/shared/src/schemas/discount.schema.ts#L208) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('discounts', 'update')` | HTTP 200 · `id`, `code`, `name`, `valueType`, `value`, `maxDiscountAmount`, `scope`… | [toggleStatus](../../apps/api-server/src/modules/discounts/discounts.controller.ts#L62) |
+| `DELETE /api/v1/discounts/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('discounts', 'delete')` | HTTP 200 · `deleted`, `archived` | [remove](../../apps/api-server/src/modules/discounts/discounts.controller.ts#L72) |
+
+## EmployeesController
+
+[Controller](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/employees` | `Query` [EmployeeFilterQuerySchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L42) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items` | [list](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L28) |
+| `GET /api/v1/employees/export` | `Query` [EmployeeFilterQuerySchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L42) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items` | [exportRows](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L34) |
+| `GET /api/v1/employees/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'view')` | HTTP 200 · `id`, `fullName`, `shortName`, `birthYear`, `phone`, `note`, `isDeleted`… / `user`, `position`, `specialty`, `id`, `note`, `createdAt`, `fullName`… | [get](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L46) |
+| `POST /api/v1/employees` | `Body` [CreateEmployeeSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L28) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'create')` | HTTP 201 · `user`, `position`, `specialty`, `id`, `note`, `createdAt`, `fullName`… | [create](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L54) |
+| `PUT /api/v1/employees/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateEmployeeSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L34) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'update')` | HTTP 200 · `user`, `position`, `specialty`, `id`, `note`, `createdAt`, `fullName`… | [update](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L63) |
+| `DELETE /api/v1/employees/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'delete')` | HTTP 200 · `id`, `isDeleted` | [delete](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L73) |
+| `DELETE /api/v1/employees/:id/permanent` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'delete')` | HTTP 200 · `id`, `deleted` | [permanentDelete](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L79) |
+| `PATCH /api/v1/employees/:id/status` | `Param 'id', ParseIntPipe`<br>`Body` [SetEmployeeActiveStatusSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L39) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('employees', 'update')` | HTTP 200 · `id`, `isDeleted`, `isActive` | [setStatus](../../apps/api-server/src/modules/hr-schedule/employees.controller.ts#L85) |
+
+## PayrollController
+
+[Controller](../../apps/api-server/src/modules/hr-schedule/payroll.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/payroll` | `Query` [PayrollQuerySchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L166) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('payroll', 'view')` | HTTP 200 · `fromDate`, `toDate`, `config`, `items`, `summary` | [getSummary](../../apps/api-server/src/modules/hr-schedule/payroll.controller.ts#L23) |
+| `PUT /api/v1/payroll/config` | `Body` [UpdatePayrollConfigSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L163) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('payroll', 'config')` | HTTP 200 · `defaultBaseSalary`, `standardFullTimeDays`, `standardHoursPerDay`, `defaultPartTimeHourlyRate` | [updateConfig](../../apps/api-server/src/modules/hr-schedule/payroll.controller.ts#L29) |
+| `PUT /api/v1/payroll/employees/:employeeId` | `Param 'employeeId', ParseIntPipe`<br>`Body` [UpdateEmployeePayrollSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L176) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('payroll', 'update')` | HTTP 200 · `employeeId`, `fullName`, `shortName`, `isDeleted`, `positionName`, `specialtyName`, `shiftType`… / null | [updateEmployeePayroll](../../apps/api-server/src/modules/hr-schedule/payroll.controller.ts#L38) |
+
+## SchedulesController
+
+[Controller](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/schedules` | `Query` [ScheduleWeekQuerySchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L104) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('schedules', 'view')` | HTTP 200 · `weekStartDate`, `cells`, `availableEmployees` | [getWeek](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L23) |
+| `PUT /api/v1/schedules/bulk-save` | `Body` [BulkSaveScheduleRequestSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L112) | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'schedules', action: 'create' }, { module: 'schedules', action: 'update' }, { module: 'schedules', action: 'delete' }, )` | HTTP 200 · `weekStartDate`, `savedCells` | [bulkSave](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L29) |
+| `POST /api/v1/schedules/copy-previous-week` | `Body` [CopyPreviousWeekRequestSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L130) | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'schedules', action: 'create' }, { module: 'schedules', action: 'update' }, )` | HTTP 201 · `sourceWeekStartDate`, `targetWeekStartDate`, `copiedCells` | [copyPreviousWeek](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L42) |
+
+## IamController
+
+[Controller](../../apps/api-server/src/modules/iam/iam.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `POST /api/v1/auth/login` | `Body` [LoginRequestSchema](../../packages/shared/src/schemas/rbac.schema.ts#L296) | Xem điều kiện trong handler | HTTP 200 · `accessToken`, `user`, `recoveryExpiresAt` | [login](../../apps/api-server/src/modules/iam/iam.controller.ts#L55) |
+| `POST /api/v1/auth/refresh` | `Body` [RefreshRequestSchema](../../packages/shared/src/schemas/rbac.schema.ts#L438) | Xem điều kiện trong handler | HTTP 200 · `accessToken`, `user`, `recoveryExpiresAt` | [refresh](../../apps/api-server/src/modules/iam/iam.controller.ts#L69) |
+| `POST /api/v1/auth/session/activity` | — | `JwtAuthGuard` | HTTP 204 · Body rỗng | [recordSessionActivity](../../apps/api-server/src/modules/iam/iam.controller.ts#L89) |
+| `POST /api/v1/auth/logout` | — | Xem điều kiện trong handler | HTTP 204 · Body rỗng | [logout](../../apps/api-server/src/modules/iam/iam.controller.ts#L96) |
+
+## ProfileController
+
+[Controller](../../apps/api-server/src/modules/iam/profile.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/profile` | — | `JwtAuthGuard` | HTTP 200 · `id`, `username`, `isSuperAdmin`, `permissions`, `uiPreferences`, `employee`, `session`… | [getProfile](../../apps/api-server/src/modules/iam/profile.controller.ts#L58) |
+| `POST /api/v1/profile/mfa/setup` | `Body` [StartMfaSetupSchema](../../packages/shared/src/schemas/profile.schema.ts#L168) | `JwtAuthGuard` | HTTP 200 · `challenge`, `setupKey`, `otpAuthUri`, `expiresAt` | [startMfaSetup](../../apps/api-server/src/modules/iam/profile.controller.ts#L63) |
+| `POST /api/v1/profile/mfa/confirm` | `Body` [ConfirmMfaSetupSchema](../../packages/shared/src/schemas/profile.schema.ts#L183) | `JwtAuthGuard` | HTTP 200 · `accessToken`, `user`, `mfa`, `recoveryExpiresAt`, `recoveryCodes` | [confirmMfaSetup](../../apps/api-server/src/modules/iam/profile.controller.ts#L74) |
+| `POST /api/v1/profile/mfa/disable` | `Body` [ManageMfaSchema](../../packages/shared/src/schemas/profile.schema.ts#L189) | `JwtAuthGuard` | HTTP 200 · `accessToken`, `user`, `mfa`, `recoveryExpiresAt`, `recoveryCodes` | [disableMfa](../../apps/api-server/src/modules/iam/profile.controller.ts#L86) |
+| `POST /api/v1/profile/mfa/recovery-codes` | `Body` [ManageMfaSchema](../../packages/shared/src/schemas/profile.schema.ts#L189) | `JwtAuthGuard` | HTTP 200 · `accessToken`, `user`, `mfa`, `recoveryExpiresAt`, `recoveryCodes` | [regenerateMfaRecoveryCodes](../../apps/api-server/src/modules/iam/profile.controller.ts#L98) |
+| `POST /api/v1/profile/session/revoke` | `Body` [RevokeOwnSessionSchema](../../packages/shared/src/schemas/profile.schema.ts#L150) | `JwtAuthGuard` | HTTP 204 · Body rỗng | [revokeOwnSession](../../apps/api-server/src/modules/iam/profile.controller.ts#L123) |
+| `PUT /api/v1/profile` | `Body` [UpdateProfileSchema](../../packages/shared/src/schemas/profile.schema.ts#L114) | `JwtAuthGuard` | HTTP 200 · `id`, `username`, `isSuperAdmin`, `permissions`, `uiPreferences`, `employee`, `session`… | [updateProfile](../../apps/api-server/src/modules/iam/profile.controller.ts#L135) |
+| `PUT /api/v1/profile/avatar` | `Body` [UploadAvatarSchema](../../packages/shared/src/schemas/profile.schema.ts#L108) | `JwtAuthGuard` | HTTP 200 · `id`, `username`, `isSuperAdmin`, `permissions`, `uiPreferences`, `employee`, `session`… | [uploadAvatar](../../apps/api-server/src/modules/iam/profile.controller.ts#L143) |
+| `DELETE /api/v1/profile/avatar` | — | `JwtAuthGuard` | HTTP 200 · `id`, `username`, `isSuperAdmin`, `permissions`, `uiPreferences`, `employee`, `session`… | [deleteAvatar](../../apps/api-server/src/modules/iam/profile.controller.ts#L151) |
+| `PATCH /api/v1/profile/ui-prefs` | `Body` [UpdateUiPreferencesSchema](../../packages/shared/src/schemas/profile.schema.ts#L73) | `JwtAuthGuard` | HTTP 200 · `theme`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`… | [updateUiPreferences](../../apps/api-server/src/modules/iam/profile.controller.ts#L156) |
+| `PATCH /api/v1/profile/password` | `Body` [ChangePasswordSchema](../../packages/shared/src/schemas/profile.schema.ts#L135) | `JwtAuthGuard` | HTTP 200 · `accessToken`, `user`, `message` / `message`, `accessToken`, `user` | [changePassword](../../apps/api-server/src/modules/iam/profile.controller.ts#L164) |
+
+## PublicAvatarController
+
+[Controller](../../apps/api-server/src/modules/iam/public-avatar.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/public/avatars/:employeeId` | `Param 'employeeId', ParseIntPipe` | Xem điều kiện trong handler | HTTP 200 · Tệp ảnh theo Content-Type | [getPublicAvatar](../../apps/api-server/src/modules/iam/public-avatar.controller.ts#L10) |
+
+## UsersController
+
+[Controller](../../apps/api-server/src/modules/iam/users.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/users` | `Query` [UserListQuerySchema](../../packages/shared/src/schemas/rbac.schema.ts#L487) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('rbac', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items` | [list](../../apps/api-server/src/modules/iam/users.controller.ts#L29) |
+| `POST /api/v1/users` | `Body` [CreateUserSchema](../../packages/shared/src/schemas/rbac.schema.ts#L443) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 201 · `id`, `employeeId`, `username`, `isSuperAdmin`, `permissions`, `roleLabel`, `uiPreferences`… | [create](../../apps/api-server/src/modules/iam/users.controller.ts#L55) |
+| `PUT /api/v1/users/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateUserAccountSchema](../../packages/shared/src/schemas/rbac.schema.ts#L452) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `id`, `employeeId`, `username`, `isSuperAdmin`, `permissions`, `roleLabel`, `uiPreferences`… | [updateAccount](../../apps/api-server/src/modules/iam/users.controller.ts#L64) |
+| `PUT /api/v1/users/:id/permissions` | `Param 'id', ParseIntPipe`<br>`Body` [UpdatePermissionsSchema](../../packages/shared/src/schemas/rbac.schema.ts#L473) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `id`, `employeeId`, `username`, `isSuperAdmin`, `permissions`, `roleLabel`, `uiPreferences`… | [updatePermissions](../../apps/api-server/src/modules/iam/users.controller.ts#L74) |
+| `POST /api/v1/users/:id/reset-password` | `Param 'id', ParseIntPipe`<br>`Body` [ResetUserPasswordSchema](../../packages/shared/src/schemas/rbac.schema.ts#L481) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 201 · `message` | [resetPassword](../../apps/api-server/src/modules/iam/users.controller.ts#L84) |
+| `GET /api/v1/users/:id/session-history` | `Param 'id', ParseIntPipe`<br>`Query` [UserSessionHistoryQuerySchema](../../packages/shared/src/schemas/rbac.schema.ts#L521) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `user`, `currentSession`, `items` | [getSessionHistory](../../apps/api-server/src/modules/iam/users.controller.ts#L94) |
+| `POST /api/v1/users/:id/revoke-session` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 201 · `revoked`, `userId` | [revokeSession](../../apps/api-server/src/modules/iam/users.controller.ts#L103) |
+
+## InventoryController
+
+[Controller](../../apps/api-server/src/modules/inventory/inventory.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/inventory-imports` | `Query` [InventoryImportFilterQuerySchema](../../packages/shared/src/schemas/inventory.schema.ts#L96) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('inventory', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items`, `summary` | [list](../../apps/api-server/src/modules/inventory/inventory.controller.ts#L23) |
+| `POST /api/v1/inventory-imports` | `Body` [CreateInventoryImportBatchSchema](../../packages/shared/src/schemas/inventory.schema.ts#L23) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('inventory', 'create')` | HTTP 201 · `items`, `totalCost` | [create](../../apps/api-server/src/modules/inventory/inventory.controller.ts#L29) |
+| `PUT /api/v1/inventory-imports/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateInventoryImportSchema](../../packages/shared/src/schemas/inventory.schema.ts#L36) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('inventory', 'update')` | HTTP 200 · `id`, `note`, `createdAt`, `isDeleted`, `deletedAt`, `createdBy`, `quantity`… | [update](../../apps/api-server/src/modules/inventory/inventory.controller.ts#L38) |
+| `DELETE /api/v1/inventory-imports/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('inventory', 'delete')` | HTTP 200 · `id`, `note`, `createdAt`, `isDeleted`, `deletedAt`, `createdBy`, `quantity`… | [delete](../../apps/api-server/src/modules/inventory/inventory.controller.ts#L48) |
+
+## MdmController
+
+[Controller](../../apps/api-server/src/modules/mdm/mdm.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/mdm/lookup` | `Query` [MdmLookupQuerySchema](../../packages/shared/src/schemas/mdm.schema.ts#L22) | `JwtAuthGuard` | HTTP 200 · Danh sách | [lookup](../../apps/api-server/src/modules/mdm/mdm.controller.ts#L24) |
+| `GET /api/v1/mdm` | `Query` [MdmLookupQuerySchema](../../packages/shared/src/schemas/mdm.schema.ts#L22) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('mdm', 'view')` | HTTP 200 · `page`, `limit`, `total`, `items` | [list](../../apps/api-server/src/modules/mdm/mdm.controller.ts#L30) |
+| `POST /api/v1/mdm` | `Body` [UpsertMdmSchema](../../packages/shared/src/schemas/mdm.schema.ts#L38) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('mdm', 'create')` | HTTP 201 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [create](../../apps/api-server/src/modules/mdm/mdm.controller.ts#L37) |
+| `PUT /api/v1/mdm/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateMdmSchema](../../packages/shared/src/schemas/mdm.schema.ts#L46) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('mdm', 'update')` | HTTP 200 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [update](../../apps/api-server/src/modules/mdm/mdm.controller.ts#L47) |
+| `DELETE /api/v1/mdm/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('mdm', 'delete')` | HTTP 200 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [disable](../../apps/api-server/src/modules/mdm/mdm.controller.ts#L58) |
+
+## MenuController
+
+[Controller](../../apps/api-server/src/modules/menu/menu.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/public/menu` | `Query` [PublicMenuQuerySchema](../../packages/shared/src/schemas/menu.schema.ts#L206) | Xem điều kiện trong handler | HTTP 200 · `table`, `products`, `orderMode`, `stations`, `categories`, `activeOrder`, `updatedAt` | [publicMenu](../../apps/api-server/src/modules/menu/menu.controller.ts#L39) |
+| `GET /api/v1/menu/products` | — | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'menu', action: 'view' }, { module: 'pos', action: 'view' }, )` | HTTP 200 · Danh sách | [listProducts](../../apps/api-server/src/modules/menu/menu.controller.ts#L67) |
+| `POST /api/v1/menu/products` | `Body` [CreateProductSchema](../../packages/shared/src/schemas/menu.schema.ts#L90) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'create')` | HTTP 201 · `modifierGroups`, `comboItems`, `name`, `price`, `station`, `isAvailable`, `sortOrder`… | [createProduct](../../apps/api-server/src/modules/menu/menu.controller.ts#L77) |
+| `POST /api/v1/menu/products/import-excel` | `Body` [ImportMenuExcelRequestSchema](../../packages/shared/src/schemas/menu.schema.ts#L227) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'import')` | HTTP 201 · `createdCount`, `updatedCount`, `deletedCount`, `skippedActiveOrderProducts` | [importProductsExcel](../../apps/api-server/src/modules/menu/menu.controller.ts#L87) |
+| `PUT /api/v1/menu/products/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateProductSchema](../../packages/shared/src/schemas/menu.schema.ts#L99) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'update')` | HTTP 200 · `modifierGroups`, `comboItems`, `name`, `price`, `station`, `isAvailable`, `sortOrder`… | [updateProduct](../../apps/api-server/src/modules/menu/menu.controller.ts#L97) |
+| `DELETE /api/v1/menu/products/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'delete')` | HTTP 200 · `deleted`, `softDisabled`, `id` | [deleteProduct](../../apps/api-server/src/modules/menu/menu.controller.ts#L108) |
+| `POST /api/v1/menu/stations` | `Body` [UpsertMdmSchema](../../packages/shared/src/schemas/mdm.schema.ts#L38) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'manageStations')` | HTTP 201 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [createStation](../../apps/api-server/src/modules/menu/menu.controller.ts#L118) |
+| `PUT /api/v1/menu/stations/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateMdmSchema](../../packages/shared/src/schemas/mdm.schema.ts#L46) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'manageStations')` | HTTP 200 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [updateStation](../../apps/api-server/src/modules/menu/menu.controller.ts#L130) |
+| `DELETE /api/v1/menu/stations/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'manageStations')` | HTTP 200 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [deleteStation](../../apps/api-server/src/modules/menu/menu.controller.ts#L143) |
+| `POST /api/v1/menu/categories` | `Body` [UpsertMdmSchema](../../packages/shared/src/schemas/mdm.schema.ts#L38) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'manageCategories')` | HTTP 201 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [createCategory](../../apps/api-server/src/modules/menu/menu.controller.ts#L152) |
+| `PUT /api/v1/menu/categories/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateMdmSchema](../../packages/shared/src/schemas/mdm.schema.ts#L46) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'manageCategories')` | HTTP 200 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [updateCategory](../../apps/api-server/src/modules/menu/menu.controller.ts#L164) |
+| `DELETE /api/v1/menu/categories/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('menu', 'manageCategories')` | HTTP 200 · `id`, `createdAt`, `isActive`, `name`, `category`, `normalizedName`, `metadata` | [deleteCategory](../../apps/api-server/src/modules/menu/menu.controller.ts#L177) |
+
+## PaymentQrController
+
+[Controller](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/payment-qr` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('paymentQr', 'view')` | HTTP 200 · Danh sách | [list](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts#L38) |
+| `GET /api/v1/payment-qr/:id/orders` | `Param 'id', ParseIntPipe`<br>`Query` [PaymentAccountOrdersQuerySchema](../../packages/shared/src/schemas/payment-qr.schema.ts#L142) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('paymentQr', 'view')` | HTTP 200 · `page`, `limit`, `total`, `totalTransferAmount`, `items` | [listOrders](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts#L44) |
+| `POST /api/v1/payment-qr` | `Body` [CreatePaymentAccountRequestSchema](../../packages/shared/src/schemas/payment-qr.schema.ts#L88) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('paymentQr', 'create')` | HTTP 201 · `id`, `label`, `bankCode`, `bankName`, `accountNo`, `accountName`, `priority`… | [create](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts#L53) |
+| `PUT /api/v1/payment-qr/reorder` | `Body` [ReorderPaymentAccountsRequestSchema](../../packages/shared/src/schemas/payment-qr.schema.ts#L134) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('paymentQr', 'update')` | HTTP 200 · Danh sách | [reorder](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts#L62) |
+| `PUT /api/v1/payment-qr/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdatePaymentAccountRequestSchema](../../packages/shared/src/schemas/payment-qr.schema.ts#L114) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('paymentQr', 'update')` | HTTP 200 · `id`, `label`, `bankCode`, `bankName`, `accountNo`, `accountName`, `priority`… | [update](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts#L71) |
+| `DELETE /api/v1/payment-qr/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('paymentQr', 'delete')` | HTTP 200 · `deletedId` | [remove](../../apps/api-server/src/modules/payment-qr/payment-qr.controller.ts#L81) |
+
+## InvoicesController
+
+[Controller](../../apps/api-server/src/modules/pos/invoices.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/invoices` | `Query` [InvoiceFilterQuerySchema](../../packages/shared/src/schemas/order.schema.ts#L551) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('invoices', 'view')` | HTTP 200 · `page`, `limit`, `total`, `summary`, `items` | [list](../../apps/api-server/src/modules/pos/invoices.controller.ts#L25) |
+| `GET /api/v1/invoices/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('invoices', 'view')` | HTTP 200 · `orderId`, `orderCode`, `orderType`, `orderSource`, `tableId`, `tableLabel`, `takeawayNumber`… | [get](../../apps/api-server/src/modules/pos/invoices.controller.ts#L31) |
+| `POST /api/v1/invoices/:id/reprint` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('invoices', 'reprint')` | HTTP 201 · `orderId`, `orderCode`, `orderType`, `orderSource`, `tableId`, `tableLabel`, `takeawayNumber`… | [reprint](../../apps/api-server/src/modules/pos/invoices.controller.ts#L37) |
+| `PATCH /api/v1/invoices/:id/payment-method` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateInvoicePaymentMethodSchema](../../packages/shared/src/schemas/order.schema.ts#L572) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('invoices', 'update')` | HTTP 200 · Nhiều dạng kết quả, xem handler | [requestPaymentMethodEdit](../../apps/api-server/src/modules/pos/invoices.controller.ts#L43) |
+| `POST /api/v1/invoices/:id/payment-method/review` | `Param 'id', ParseIntPipe`<br>`Body` [ReviewInvoicePaymentEditSchema](../../packages/shared/src/schemas/order.schema.ts#L580) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('invoices', 'approve')` | HTTP 201 · `orderId`, `orderCode`, `status`, `paymentMethod`, `cashAmount`, `transferAmount`, `syncedSettlementIds` | [reviewPaymentMethodEdit](../../apps/api-server/src/modules/pos/invoices.controller.ts#L53) |
+| `POST /api/v1/invoices/:id/void` | `Param 'id', ParseIntPipe`<br>`Body` [VoidInvoiceRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L567) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('invoices', 'void')` | HTTP 201 · `orderId`, `orderCode`, `status`, `voidReason`, `syncedSettlementIds` | [voidInvoice](../../apps/api-server/src/modules/pos/invoices.controller.ts#L63) |
+
+## PosPushController
+
+[Controller](../../apps/api-server/src/modules/pos/pos-push.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/pos/push/vapid-public-key` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `publicKey` | [getVapidPublicKey](../../apps/api-server/src/modules/pos/pos-push.controller.ts#L37) |
+| `GET /api/v1/pos/push/subscriptions/status` | `Query 'endpoint'` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `subscribed`, `activeCount` | [getSubscriptionStatus](../../apps/api-server/src/modules/pos/pos-push.controller.ts#L44) |
+| `POST /api/v1/pos/push/subscriptions` | `Body` [RegisterWebPushSubscriptionSchema](../../packages/shared/src/schemas/web-push.schema.ts#L49) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `subscribed`, `activeCount` | [registerSubscription](../../apps/api-server/src/modules/pos/pos-push.controller.ts#L53) |
+| `DELETE /api/v1/pos/push/subscriptions` | `Body` [UnregisterWebPushSubscriptionSchema](../../packages/shared/src/schemas/web-push.schema.ts#L64) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `subscribed`, `activeCount` | [unregisterSubscription](../../apps/api-server/src/modules/pos/pos-push.controller.ts#L67) |
+| `POST /api/v1/pos/push/test` | `Body` [SendTestWebPushSchema](../../packages/shared/src/schemas/web-push.schema.ts#L97) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `scheduled`, `delaySeconds`, `activeSubscriptions` | [sendTestPush](../../apps/api-server/src/modules/pos/pos-push.controller.ts#L78) |
+
+## PosController
+
+[Controller](../../apps/api-server/src/modules/pos/pos.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/public/tts` | `Query 'text'` | Xem điều kiện trong handler | HTTP 200 · Âm thanh audio/mpeg | [synthesizeVietnameseTts](../../apps/api-server/src/modules/pos/pos.controller.ts#L73) |
+| `GET /api/v1/public/orders/qr-pending-check` | `Query 'orderId'`<br>`Query 'kind'`<br>`Query 'batchNo'` | Xem điều kiện trong handler | HTTP 200 · `stillPending` | [checkQrOrderPending](../../apps/api-server/src/modules/pos/pos.controller.ts#L132) |
+| `POST /api/v1/public/orders/qr` | `Body` [CreateQrOrderSchema](../../packages/shared/src/schemas/order.schema.ts#L47) | Xem điều kiện trong handler | HTTP 201 · `orderId`, `activeOrderId`, `orderCode`, `currentTableLabel`, `status`, `batchNo`, `totalAmount`… | [createQrOrder](../../apps/api-server/src/modules/pos/pos.controller.ts#L147) |
+| `GET /api/v1/pos/qr-security-config` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'qrSecurity')` | HTTP 200 · `wifiProtectionEnabled`, `autoSyncPosIp`, `allowedWifiIps`, `wifiSsid`, `wifiPassword`, `geoProtectionEnabled`, `shopLatitude`… / undefined | [getQrSecurityConfig](../../apps/api-server/src/modules/pos/pos.controller.ts#L163) |
+| `PUT /api/v1/pos/qr-security-config` | `Body` [UpdateQrSecurityConfigSchema](../../packages/shared/src/schemas/order.schema.ts#L635) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'qrSecurity')` | HTTP 200 · `wifiProtectionEnabled`, `autoSyncPosIp`, `allowedWifiIps`, `wifiSsid`, `wifiPassword`, `geoProtectionEnabled`, `shopLatitude`… / undefined | [updateQrSecurityConfig](../../apps/api-server/src/modules/pos/pos.controller.ts#L170) |
+| `GET /api/v1/pos/tables` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `tables`, `takeaways`, `takeawayQrToken` | [getTableGrid](../../apps/api-server/src/modules/pos/pos.controller.ts#L187) |
+| `POST /api/v1/pos/tables` | `Body` [CreateDiningTableSchema](../../packages/shared/src/schemas/order.schema.ts#L587) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 201 · `id`, `name`, `status`, `activeOrderId` | [createTable](../../apps/api-server/src/modules/pos/pos.controller.ts#L198) |
+| `PUT /api/v1/pos/tables/:id` | `Param 'id', ParseIntPipe`<br>`Body` [UpdateDiningTableSchema](../../packages/shared/src/schemas/order.schema.ts#L592) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `id`, `name`, `status`, `activeOrderId` | [updateTable](../../apps/api-server/src/modules/pos/pos.controller.ts#L208) |
+| `DELETE /api/v1/pos/tables/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `deleted`, `id`, `archived` | [deleteTable](../../apps/api-server/src/modules/pos/pos.controller.ts#L219) |
+| `POST /api/v1/pos/tables/:id/rotate-qr` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `id`, `name`, `qrToken`, `status`, `activeOrderId` | [rotateTableQr](../../apps/api-server/src/modules/pos/pos.controller.ts#L226) |
+| `POST /api/v1/pos/takeaway-qr/rotate` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `qrToken` | [rotateTakeawayQr](../../apps/api-server/src/modules/pos/pos.controller.ts#L234) |
+| `POST /api/v1/pos/tables/shorten-qr` | `Body` [UpgradeQrTokensRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L307) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `updatedTables`, `updatedTakeaway` | [shortenLegacyQrTokens](../../apps/api-server/src/modules/pos/pos.controller.ts#L242) |
+| `GET /api/v1/pos/drafts` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `drafts` | [listPosDrafts](../../apps/api-server/src/modules/pos/pos.controller.ts#L253) |
+| `POST /api/v1/pos/drafts` | `Body` [CreatePosDraftRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L94) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'create')` | HTTP 201 · `orderType`, `tableId`, `items`, `note`, `id`, `revision`, `tableName`… | [createPosDraft](../../apps/api-server/src/modules/pos/pos.controller.ts#L260) |
+| `PUT /api/v1/pos/drafts/:id` | `Param 'id'`<br>`Body` [UpdatePosDraftRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L97) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `orderType`, `tableId`, `items`, `note`, `id`, `revision`, `tableName`… | [updatePosDraft](../../apps/api-server/src/modules/pos/pos.controller.ts#L270) |
+| `DELETE /api/v1/pos/drafts/:id` | `Param 'id'`<br>`Query 'revision', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'deleteDrafts')` | HTTP 200 · `id`, `deleted` | [deletePosDraft](../../apps/api-server/src/modules/pos/pos.controller.ts#L281) |
+| `POST /api/v1/pos/drafts/:id/submit` | `Param 'id'`<br>`Body` [SubmitPosDraftRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L102) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'create')` | HTTP 201 · `draftId`, `order`, `idempotentReplay` | [submitPosDraft](../../apps/api-server/src/modules/pos/pos.controller.ts#L292) |
+| `POST /api/v1/pos/orders` | `Body` [CreatePosOrderSchema](../../packages/shared/src/schemas/order.schema.ts#L61) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'create')` | HTTP 201 · `orderId`, `orderCode`, `orderType`, `tableId`, `takeawayNumber`, `tableLabel`, `status`… | [createOrder](../../apps/api-server/src/modules/pos/pos.controller.ts#L303) |
+| `GET /api/v1/pos/orders/:id` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `orderId`, `orderCode`, `orderType`, `orderSource`, `tableId`, `tableLabel`, `takeawayNumber`… | [getOrder](../../apps/api-server/src/modules/pos/pos.controller.ts#L313) |
+| `POST /api/v1/pos/orders/:id/approve` | `Param 'id', ParseIntPipe`<br>`Body` [ApproveQrOrderSchema](../../packages/shared/src/schemas/order.schema.ts#L170) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 201 · `orderId`, `status` | [approveQrOrder](../../apps/api-server/src/modules/pos/pos.controller.ts#L320) |
+| `POST /api/v1/pos/orders/:id/cancel` | `Param 'id', ParseIntPipe`<br>`Body` [VoidInvoiceRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L567) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 201 · `orderId`, `status`, `tableId`, `requireCancellationSlip`, `kitchenCancellationSlips` | [cancelOrder](../../apps/api-server/src/modules/pos/pos.controller.ts#L331) |
+| `PATCH /api/v1/pos/orders/:id/items` | `Param 'id', ParseIntPipe`<br>`Body` [PatchOrderItemsSchema](../../packages/shared/src/schemas/order.schema.ts#L161) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'update')` | HTTP 200 · `orderId`, `totalAmount`, `requireCancellationSlip`, `kitchenCancellationSlips`, `subtotalAmount`, `discountAmount`, `discountWarning` | [patchOrderItems](../../apps/api-server/src/modules/pos/pos.controller.ts#L342) |
+| `GET /api/v1/pos/orders/:id/provisional-bill` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `orderId`, `orderCode`, `orderType`, `tableId`, `takeawayNumber`, `items`, `totalAmount`… | [getProvisionalBill](../../apps/api-server/src/modules/pos/pos.controller.ts#L353) |
+| `POST /api/v1/pos/orders/:id/provisional-bill` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `orderId`, `orderCode`, `orderType`, `tableId`, `takeawayNumber`, `items`, `totalAmount`… | [createProvisionalBill](../../apps/api-server/src/modules/pos/pos.controller.ts#L360) |
+| `POST /api/v1/pos/orders/:id/split-provisional-bill` | `Param 'id', ParseIntPipe`<br>`Body` [SplitProvisionalBillRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L603) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'view')` | HTTP 200 · `orderId`, `orderCode`, `orderType`, `tableId`, `takeawayNumber`, `items`, `totalAmount`… | [createSplitProvisionalBill](../../apps/api-server/src/modules/pos/pos.controller.ts#L371) |
+| `POST /api/v1/pos/orders/:id/checkout` | `Param 'id', ParseIntPipe`<br>`Body` [CheckoutOrderRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L530) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'checkout')` | HTTP 201 · `cashDrawerGranted`, `orderId`, `status`, `paidAt` | [checkout](../../apps/api-server/src/modules/pos/pos.controller.ts#L383) |
+| `POST /api/v1/pos/orders/:id/split-checkout` | `Param 'id', ParseIntPipe`<br>`Body` [SplitCheckoutOrderRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L609) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'checkout')` | HTTP 201 · `cashDrawerGranted`, `isFullCheckout`, `paidOrderId`, `paidOrderCode`, `remainingOrderId`, `remainingTotalAmount`, `paidTotalAmount`… | [splitCheckout](../../apps/api-server/src/modules/pos/pos.controller.ts#L394) |
+| `POST /api/v1/pos/orders/:id/split-kitchen` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'splitKitchen')` | HTTP 200 · `tickets`, `batchNo`, `isAddonBatch`, `message` | [splitKitchen](../../apps/api-server/src/modules/pos/pos.controller.ts#L405) |
+| `POST /api/v1/pos/orders/:id/reprint-kitchen` | `Param 'id', ParseIntPipe`<br>`Body` [ReprintKitchenRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L448) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'splitKitchen')` | HTTP 200 · `tickets`, `batchNo`, `isAddonBatch`, `message` | [reprintKitchen](../../apps/api-server/src/modules/pos/pos.controller.ts#L416) |
+| `POST /api/v1/pos/orders/:id/table-action` | `Param 'id', ParseIntPipe`<br>`Body` [TableActionRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L454) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'tableAction')` | HTTP 201 · `action`, `sourceTableId`, `targetTableId`, `requireKitchenNoticePrint`, `takeawayNumber`, `takeawayLabelFormat`, `kitchenTransferSlip` | [tableAction](../../apps/api-server/src/modules/pos/pos.controller.ts#L428) |
+| `GET /api/v1/pos/orders/:id/applicable-discounts` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'checkout')` | HTTP 200 · `subtotalAmount`, `currentDiscountSnapshot`, `items` | [getApplicableDiscounts](../../apps/api-server/src/modules/pos/pos.controller.ts#L439) |
+| `POST /api/v1/pos/orders/:id/discount` | `Param 'id', ParseIntPipe`<br>`Body` [ApplyPosDiscountRequestSchema](../../packages/shared/src/schemas/discount.schema.ts#L303) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'checkout')` | HTTP 201 · `orderId`, `orderCode`, `orderType`, `orderSource`, `tableId`, `tableLabel`, `takeawayNumber`… | [applyDiscount](../../apps/api-server/src/modules/pos/pos.controller.ts#L446) |
+| `DELETE /api/v1/pos/orders/:id/discount` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'checkout')` | HTTP 200 · `orderId`, `orderCode`, `orderType`, `orderSource`, `tableId`, `tableLabel`, `takeawayNumber`… | [removeDiscount](../../apps/api-server/src/modules/pos/pos.controller.ts#L457) |
+| `POST /api/v1/pos/print/lan-escpos` | `Body` [LanEscPosPrintRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L718) | `JwtAuthGuard` | HTTP 200 · `success`, `host`, `port`, `bytesSent`, `durationMs` | [printLanEscPos](../../apps/api-server/src/modules/pos/pos.controller.ts#L467) |
+| `POST /api/v1/pos/orders/:id/cash-drawer` | `Param 'id', ParseIntPipe` | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('pos', 'checkout')` | HTTP 200 · `driver` / `driver`, `print` | [releaseCheckoutCashDrawer](../../apps/api-server/src/modules/pos/pos.controller.ts#L501) |
+| `POST /api/v1/pos/print/cash-drawer` | `Body` [ManualCashDrawerRequestSchema](../../packages/shared/src/schemas/order.schema.ts#L747) | `JwtAuthGuard` | HTTP 200 · `driver` / `driver`, `print` | [releaseManualCashDrawer](../../apps/api-server/src/modules/pos/pos.controller.ts#L510) |
+
+## StoreSettingsController
+
+[Controller](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/public/store-settings` | — | Xem điều kiện trong handler | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [getPublicSettings](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L37) |
+| `GET /api/v1/public/store-assets/:kind` | `Param 'kind',` [StoreAssetKindSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L312) | Xem điều kiện trong handler | HTTP 200 · Tệp ảnh theo Content-Type | [getPublicAsset](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L43) |
+| `GET /api/v1/settings` | — | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'view')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [getSettings](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L55) |
+| `GET /api/v1/store-messages` | — | `JwtAuthGuard` | HTTP 200 · `messages`, `updatedAt` | [getStoreMessages](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L62) |
+| `PUT /api/v1/settings` | `Body` [UpdateStoreSettingsSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L542) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'update')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [updateSettings](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L68) |
+| `PUT /api/v1/settings/assets/:kind` | `Param 'kind',` [StoreAssetKindSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L312)<br>`Body` [UploadStoreAssetSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L549) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'update')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [uploadAsset](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L78) |
+| `DELETE /api/v1/settings/assets/:kind` | `Param 'kind',` [StoreAssetKindSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L312) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'update')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [deleteAsset](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L89) |

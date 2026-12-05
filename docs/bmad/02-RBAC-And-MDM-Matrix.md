@@ -2,11 +2,11 @@
 # 02-RBAC-And-MDM-Matrix.md — Ma trận Phân quyền (14 Phân hệ) & Quản trị Master Data (7 Danh mục)
 
 > **Tài liệu:** `docs/bmad/02-RBAC-And-MDM-Matrix.md`  
-> **Phiên bản:** 2.0.0 (Synced with Production Codebase — Stories 01–21)  
+> **Phiên bản:** Stories 01–21, đối chiếu nguồn trên `main` tại `b7a63a5`
 > **Vai trò thực hiện:** BMAD Business Analyst & System Architect  
-> **Trạng thái:** FINAL & SYNCED  
-> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày cập nhật đồng bộ:** 2026-11-28  
-> **Nguồn sự thật đối chiếu:** `packages/shared/src/schemas/rbac.schema.ts`, `packages/shared/src/enums/mdm-cashflow.enum.ts`, `apps/api-server/src/common/guards/rbac.guard.ts`, `apps/api-server/prisma/seed-data.ts`, và toàn bộ NestJS Controllers (`15` modules, `20` bảng Prisma)  
+> **Trạng thái:** Tài liệu theo mã nguồn
+> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày đối chiếu tài liệu:** 2026-12-05
+> **Nguồn sự thật đối chiếu:** `packages/shared/src/schemas/rbac.schema.ts`, `packages/shared/src/enums/mdm-cashflow.enum.ts`, `apps/api-server/src/common/guards/rbac.guard.ts`, `apps/api-server/prisma/seed-data.ts`, và toàn bộ NestJS Controllers (18 module nội bộ được nhập vào AppModule, 22 bảng Prisma)
 > **Quy chuẩn tuân thủ:** Hard Invariant 7 (MDM Chuẩn hoá chuỗi) & Hard Invariant 8 (RBAC 401 vs 403)
 
 ---
@@ -46,7 +46,7 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
   - Khi bị thu hồi hoặc đăng nhập đè, `PosSocketGateway` phát `session:revoked` vào room `user_session_{sessionId}`, tước toàn bộ **12 phòng nghiệp vụ RBAC (`STAFF_BUSINESS_ROOMS`)** + `user_account_{userId}` và ngắt kết nối socket phiên cũ sau 100ms.
   - Khi Admin đổi quyền tài khoản (`account:permissions_updated`), gateway đối chiếu 12 phòng RBAC (`pos`, `dashboard`, `invoices`, `cashflow`, `inventory`, `discounts`, `paymentQr`, `employees`, `schedules`, `payroll`, `mdm`, `rbac`) theo cờ `:view` mới và gọi `socketsLeave` / `socketsJoin` động mà không cần đăng nhập lại.
 - **Mật khẩu:**
-  - Mã hoá `bcryptjs` cost factor = `10`, độ dài `6–128` ký tự.
+  - Mật khẩu mới dài 15–128 ký tự và lưu bằng scrypt có salt. Đăng nhập vẫn kiểm tra được hash bcrypt cũ.
   - Chống timing attack khi user không tồn tại hoặc bị khoá (`DUMMY_PASSWORD_HASH`).
 
 ### 1.2. Cơ chế Guard Hai Tầng tại Backend NestJS
@@ -89,7 +89,7 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 | # | Module Key | Các Quyền Con (Boolean Flags) | Ghi chú Nghiệp vụ |
 |:-:|:---|:---|:---|
 | 1 | `dashboard` | `view`, `viewProfit`, `export` | `viewProfit` mở KPI lợi nhuận gộp & chi phí lương ước tính |
-| 2 | `pos` | `view`, `create`, `update`, `delete`, `deleteDrafts`, `splitKitchen`, `tableAction`, `checkout`, `qrSecurity`, `manualDiscount`, `openCashDrawer` | `deleteDrafts`, `manualDiscount`, `qrSecurity`, `openCashDrawer` kiểm tra nghiêm ngặt không fallback |
+| 2 | `pos` | `view`, `create`, `update`, `delete`, `deleteDrafts`, `splitKitchen`, `tableAction`, `checkout`, `qrSecurity`, `manualDiscount`, `openCashDrawer`, `configureDevicePrinter` | `deleteDrafts`, `manualDiscount`, `qrSecurity`, `openCashDrawer`, `configureDevicePrinter` kiểm tra nghiêm ngặt không fallback |
 | 3 | `menu` | `view`, `create`, `update`, `delete`, `manageStations`, `manageCategories`, `import`, `export` | Tách riêng quyền quản lý trạm bếp, danh mục con và nhập/xuất Excel |
 | 4 | `invoices` | `view`, `reprint`, `update`, `approve`, `void`, `export` | `update` gửi yêu cầu sửa PTTT; `approve` duyệt/từ chối sửa PTTT; `void` huỷ hoá đơn đã thu tiền |
 | 5 | `inventory` | `view`, `create`, `update`, `delete`, `export` | Nhập hàng kho nguyên vật liệu & xoá mềm phiếu nhập |
@@ -111,13 +111,13 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 
 ---
 
-## 4. MA TRẬN PHÂN QUYỀN THEO 4 TÀI KHOẢN SEED CHUẨN (`seed-data.ts`)
+## 4. MA TRẬN PHÂN QUYỀN THEO 4 TÀI KHOẢN DEMO (`seed-data.ts`)
 
 | Phân hệ | Quyền chính | `superadmin` (`SUPERADMIN`) | `admin` (`ADMIN`) | `adminview` (`ADMIN_VIEW`) | `thungan` (`CASHIER`) |
 |:---|:---|:---:|:---:|:---:|:---:|
 | **Dashboard** | `view` / `viewProfit` / `export` | ✅ / ✅ / ✅ | ✅ / ✅ / ✅ | ✅ / ✅ / ✅ | ✅ / ❌ / ❌ |
 | **POS** | `view, create, update, splitKitchen, tableAction, checkout` | ✅ | ✅ | Chỉ `view` | ✅ |
-| **POS (Nhạy cảm)** | `delete`, `qrSecurity`, `manualDiscount`, `openCashDrawer` | ✅ | ✅ | ❌ | ❌ |
+| **POS (Nhạy cảm)** | `delete`, `qrSecurity`, `manualDiscount`, `openCashDrawer`, `configureDevicePrinter` | ✅ | ✅ | ❌ | ❌ |
 | **Giỏ lưu tạm POS** | `deleteDrafts` — Xóa giỏ lưu tạm; độc lập với hủy đơn đã tạo | ✅ | ✅ | ❌ | ✅ |
 | **Menu** | `view` / `update` / `create, delete, stations, categories, import, export` | ✅ / ✅ / ✅ | ✅ / ✅ / ✅ | ✅ / ❌ / chỉ `export` | ✅ / ✅ / ❌ |
 | **Hoá đơn** | `view` / `reprint` / `update` / `approve` / `void` / `export` | ✅ tất cả | ✅ (trừ `void` ❌) | Chỉ `view`, `export` | ✅ `view, reprint, update` |
@@ -135,55 +135,14 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 
 ---
 
-## 5. BẢNG MAPPING TOÀN BỘ REST API SANG GUARD & QUYỀN RBAC
+## 5. Tra quyền của từng API
 
-| Phân hệ / Controller | Method | Endpoint | Guard / Quyền bắt buộc |
-|:---|:---:|:---|:---|
-| **Health** | `GET` | `/api/v1/health` | Public |
-| **Auth (`IamController`)** | `POST` | `/api/v1/auth/login`, `/refresh`, `/logout` | Public (riêng `refresh` kiểm tra cookie & `sid`) |
-| **Public Assets & Menu** | `GET` | `/api/v1/public/menu`, `/public/store-settings`, `/public/store-assets/:kind`, `/public/avatars/:employeeId`, `/public/tts`, `/public/orders/qr-pending-check` | Public (`public/menu` kèm QR Security Wi-Fi/GPS) |
-| **Public QR Order** | `POST` | `/api/v1/public/orders/qr` | Public + `QrSecurityService` (Wi-Fi IP / GPS Geofence) |
-| **Profile** | `GET/PUT` | `/api/v1/profile`, `PUT/DELETE /profile/avatar`, `PATCH /profile/ui-prefs`, `PATCH /profile/password` | `JwtAuthGuard` (`AuthenticatedOnly`) |
-| **Store Messages** | `GET` | `/api/v1/store-messages` | `JwtAuthGuard` (`AuthenticatedOnly`) |
-| **Dashboard** | `GET` | `/api/v1/dashboard/overview` | `@RequirePermission('dashboard', 'view')` |
-| **POS — Tables & QR** | `GET` | `/api/v1/pos/tables` | `@RequirePermission('pos', 'view')` |
-| | `POST/PUT/DELETE` | `/api/v1/pos/tables`, `/pos/tables/:id`, `POST /pos/tables/:id/rotate-qr`, `/pos/takeaway-qr/rotate`, `/pos/tables/shorten-qr` | `@RequirePermission('pos', 'update')` |
-| | `GET/PUT` | `/api/v1/pos/qr-security-config` | `@RequirePermission('pos', 'qrSecurity')` |
-| **POS — Orders** | `POST` | `/api/v1/pos/orders` | `@RequirePermission('pos', 'create')` |
-| | `GET` | `/api/v1/pos/orders/:id`, `GET/POST /pos/orders/:id/provisional-bill`, `POST /pos/orders/:id/split-provisional-bill` | `@RequirePermission('pos', 'view')` |
-| | `POST/PATCH` | `/api/v1/pos/orders/:id/approve`, `/cancel`, `PATCH /pos/orders/:id/items` | `@RequirePermission('pos', 'update')` |
-| | `POST` | `/api/v1/pos/orders/:id/split-kitchen`, `/reprint-kitchen` | `@RequirePermission('pos', 'splitKitchen')` |
-| | `POST` | `/api/v1/pos/orders/:id/table-action` | `@RequirePermission('pos', 'tableAction')` |
-| | `POST/GET/DELETE` | `/api/v1/pos/orders/:id/checkout`, `/split-checkout`, `/applicable-discounts`, `/discount` | `@RequirePermission('pos', 'checkout')` (+ strict `pos:manualDiscount` nếu giảm tay) |
-| **POS — Push & Print** | `GET/POST/DELETE` | `/api/v1/pos/push/vapid-public-key`, `/subscriptions/status`, `/subscriptions`, `/test` | `@RequirePermission('pos', 'view')` |
-| | `POST` | `/api/v1/pos/print/lan-escpos` | JWT và quyền in. Chỉ nhận các lệnh cấu thành phiếu, kể cả với Super Admin. |
-| | `POST` | `/api/v1/pos/print/cash-drawer` | JWT và `pos:openCashDrawer`, `settings:update` hoặc Super Admin. |
-| | `POST` | `/api/v1/pos/orders/:id/cash-drawer` | JWT và `pos:checkout`. Chỉ phiên thu tiền được dùng quyền một lần của hóa đơn CASH hoặc SPLIT có phần tiền mặt. |
-| **Menu** | `GET` | `/api/v1/menu/products` | `@RequireAnyPermission(menu:view, pos:view)` |
-| | `POST/PUT/DELETE` | `/api/v1/menu/products`, `/products/:id` | `menu:create`, `menu:update`, `menu:delete` |
-| | `POST` | `/api/v1/menu/products/import-excel` | `@RequirePermission('menu', 'import')` |
-| | `POST/PUT/DELETE` | `/api/v1/menu/stations`, `/stations/:id` | `@RequirePermission('menu', 'manageStations')` |
-| | `POST/PUT/DELETE` | `/api/v1/menu/categories`, `/categories/:id` | `@RequirePermission('menu', 'manageCategories')` |
-| **Discounts** | `GET/POST/PUT/PATCH/DELETE` | `/api/v1/discounts`, `/:id`, `/:id/status` | `discounts:view|create|update|delete` |
-| **Invoices** | `GET` | `/api/v1/invoices`, `/api/v1/invoices/:id` | `@RequirePermission('invoices', 'view')` |
-| | `POST/PATCH` | `/:id/reprint` · `PATCH /:id/payment-method` · `POST /:id/payment-method/review` · `POST /:id/void` | `invoices:reprint` · `invoices:update` · `invoices:approve` · `invoices:void` |
-| **Inventory** | `GET/POST/PUT/DELETE` | `/api/v1/inventory-imports`, `/:id` | `inventory:view|create|update|delete` |
-| **Cashflow** | `GET/POST/PUT` | `/preview`, `/settlements` · `/settle` · `/settlements/:id/compensate` · `/default-budget` | `cashflow:view` · `cashflow:create` · `cashflow:compensate` · `cashflow:config` |
-| **Payment QR** | `GET/POST/PUT/DELETE` | `/api/v1/payment-qr`, `/:id/orders`, `/reorder`, `/:id` | `paymentQr:view|create|update|delete` |
-| **Employees** | `GET/POST/PUT/PATCH/DELETE` | `/api/v1/employees`, `/:id`, `/:id/status`, `/:id/permanent` | `employees:view|create|update|delete` |
-| **Employees Export** | `GET` | `/api/v1/employees/export` | `employees:view` và `employees:export` |
-| **Schedules** | `GET` | `/api/v1/schedules` | `@RequirePermission('schedules', 'view')` |
-| | `PUT/POST` | `/api/v1/schedules/bulk-save`, `/copy-previous-week` | `@RequireAnyPermission(schedules:create, update[, delete])` |
-| | Tác động khi ghi lịch | Thêm, đổi chấm công hoặc xóa từng phân ca trong tuần đích | Kiểm lần lượt `schedules:create`, `schedules:update`, `schedules:delete` trên thay đổi thực tế, cả khi sao chép tuần |
-| **Payroll** | `GET/PUT` | `/api/v1/payroll` · `/payroll/config` · `/payroll/employees/:employeeId` | `payroll:view` · `payroll:config` · `payroll:update` |
-| **Master Data** | `GET` | `/api/v1/mdm/lookup` | **`JwtAuthGuard` (`AuthenticatedOnly` — Invariant 8)** |
-| | `GET/POST/PUT/DELETE` | `/api/v1/mdm`, `/api/v1/mdm/:id` | `mdm:view|create|update|delete` |
-| **RBAC & Sessions** | `GET` | `/api/v1/users` | `@RequirePermission('rbac', 'view')` (IP/thiết bị ẩn với non-SuperAdmin) |
-| | `POST/PUT/GET` | `/api/v1/users`, `/:id`, `/:id/permissions`, `/:id/reset-password`, `/:id/session-history`, `/:id/revoke-session` | **`@SuperAdminOnly()`** |
-| **Store Settings** | `GET/PUT/DELETE` | `/api/v1/settings`, `/settings/assets/:kind` | `settings:view` · `settings:update` |
-| **Audit Logs** | `GET` | `/api/v1/audit-logs`, `/api/v1/audit-logs/:module` | `JwtAuthGuard` + kiểm tra quyền `view` của module tương ứng (riêng `RBAC` bắt buộc `SuperAdmin`) |
+[Danh mục HTTP](../api/http-api.md) ghi từng method và đường dẫn cùng guard, decorator phân quyền, schema và handler. Dùng bảng của controller tương ứng khi cấp quyền cho một chức năng.
 
----
+- Báo cáo tổng quan và món bán theo ngày cùng yêu cầu `dashboard:view`. Với món bán theo ngày, service trả `meta.canViewSales=false` nếu thiếu cả quyền xem POS, hoá đơn, dòng tiền và lợi nhuận. Super Admin có toàn bộ phạm vi. [Bộ lọc dữ liệu](../../apps/api-server/src/modules/dashboard/helpers/dashboard-daily-sales.helper.ts)
+- Hồ sơ cho phép người dùng thiết lập, xác nhận, tắt MFA, cấp lại mã dự phòng và thu hồi phiên của chính mình. Thu hồi phiên của tài khoản khác qua `UsersController` yêu cầu Super Admin.
+- Trợ lý Lona kiểm JWT và giới hạn tần suất. Phạm vi dữ liệu khi hỏi phụ thuộc quyền của người dùng và cấu hình trợ lý.
+- Mở két sau khi thu tiền dùng `pos:checkout` và quyền một lần gắn với hoá đơn và phiên. Mở két thủ công kiểm `pos:openCashDrawer`, `settings:update` hoặc Super Admin tại handler.
 
 ## 6. QUẢN TRỊ MASTER DATA & CHUẨN HOÁ CHUỖI (HARD INVARIANT 7)
 
@@ -209,9 +168,9 @@ master_data
 
 ---
 
-## 7. BỘ TÀI KHOẢN SEED MẶC ĐỊNH (`apps/api-server/prisma/seed-data.ts`)
+## 7. TÀI KHOẢN DEMO BIỆT LẬP (`apps/api-server/prisma/seed-data.ts`)
 
-Mật khẩu khởi tạo chung cho cả 4 tài khoản seed (khi chạy `npx prisma db seed`): **`Password@123`** (`bcrypt` cost 10).
+Chế độ `--demo` trên DB biệt lập tạo bốn tài khoản ví dụ bằng scrypt. Có thể đặt `FNB_SEED_INITIAL_PASSWORD`; giá trị mặc định cho demo là `Password@123`. Seed cơ sở chỉ nạp danh mục và cấu hình.
 
 | # | Username | Họ tên nhân sự liên kết (1-1) | Chức vụ | Role Key | Phạm vi quyền mặc định |
 |:-:|:---|:---|:---|:---|:---|
@@ -223,5 +182,3 @@ Mật khẩu khởi tạo chung cho cả 4 tài khoản seed (khi chạy `npx pr
 *(Kèm 8 hồ sơ nhân viên vận hành mẫu cho 4 khu vực: Bếp Nấu, Bếp Chiên, Pha Chế, Phục Vụ.)*
 
 ---
-
-> **Tài liệu Ma trận Phân quyền & Master Data (v2.1.0) đã được đồng bộ 100% với `rbac.schema.ts`, `RbacGuard`, 20 NestJS Controllers và `seed-data.ts`.**

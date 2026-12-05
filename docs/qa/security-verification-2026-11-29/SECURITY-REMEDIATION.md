@@ -54,7 +54,7 @@ Tại thời điểm kiểm tra ngày 30/11, cửa hàng còn có tài khoản n
 | F-17 | API mới đang chạy và `GET /api/v1/mdm/lookup` khi chưa đăng nhập trả `401`. Các ca sửa và xóa theo đúng danh mục và ca ngoài danh mục đạt trong kiểm thử service với fixture. |
 | F-25 | Caddy và web mới được triển khai. Cấu hình container đang phục vụ xóa trường URI và header của request khi ghi log mặc định. Ca redaction và QR đạt trong bộ kiểm thử. Kiểm kê các đích log tập trung vẫn là ca riêng. |
 
-Typecheck, lint, 1.288 ca Vitest và 26 ca Python đều đạt. Playwright mock chạy đủ 317 ca trên ứng dụng cục bộ. Có 269 ca đạt, 40 ca thất bại và 8 ca bỏ qua theo điều kiện của bộ kiểm thử. Nhóm thất bại gồm 32 ca bố cục responsive, 4 ca AI drawer và 4 ca thuộc dashboard, POS Touch hoặc nhãn mang về. Chạy lại 6 ca đại diện trên checkout sạch `76ea610` và cả 6 cũng thất bại. Kết quả đối chiếu chỉ áp dụng cho các ca đã chạy ở cả hai bản. [Báo cáo Playwright](../../../apps/web-app/playwright-report/index.html)
+Typecheck, lint, 1.288 ca Vitest và 26 ca Python đều đạt. Playwright mock chạy đủ 317 ca trên ứng dụng cục bộ. Có 269 ca đạt, 40 ca thất bại và 8 ca bỏ qua theo điều kiện của bộ kiểm thử. Nhóm thất bại gồm 32 ca bố cục responsive, 4 ca AI drawer và 4 ca thuộc dashboard, POS Touch hoặc nhãn mang về. Chạy lại 6 ca đại diện trên checkout sạch `76ea610` và cả 6 cũng thất bại. Kết quả đối chiếu chỉ áp dụng cho các ca đã chạy ở cả hai bản. Bản HTML của lần chạy được tạo cục bộ tại `apps/web-app/playwright-report/index.html`.
 
 ### Ngoại lệ đăng nhập tạm thời ngày 01/12/2026
 

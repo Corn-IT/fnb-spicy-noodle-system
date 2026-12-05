@@ -2,10 +2,10 @@
 # 03-Edge-Cases-And-Invariants.md — 10 Hard Invariants & Edge Cases Catalog
 
 > **Tài liệu:** `docs/bmad/03-Edge-Cases-And-Invariants.md`  
-> **Phiên bản:** 2.0.0 (Synced with Production Codebase — Stories 01–21)  
+> **Phiên bản:** Stories 01–21, đối chiếu nguồn trên `main` tại `b7a63a5`
 > **Vai trò thực hiện:** BMAD Business Analyst, Principal Architect & QA Specialist  
-> **Trạng thái:** FINAL & SYNCED  
-> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày cập nhật đồng bộ:** 2026-11-28  
+> **Trạng thái:** Tài liệu theo mã nguồn
+> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày đối chiếu tài liệu:** 2026-12-05
 > **Mục tiêu:** Định hình "Hiến pháp kỹ thuật", loại bỏ 100% mơ hồ nghiệp vụ và rủi ro sập hệ thống trong giờ cao điểm.
 
 ---
@@ -210,6 +210,14 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 
 ---
 
+#### Tạm tính tách đơn thay đổi trước khi thu tiền
+
+Phiếu tách gắn lựa chọn món, snapshot, số tiền chuyển khoản và người nhận. Nếu khi chốt có thay đổi ảnh hưởng phiếu, POS trả `409 POS_SPLIT_QUOTE_CHANGED`. Thu ngân đối chiếu phiếu và khoản khách đã chuyển trước khi xác nhận lại. [Quy tắc POS](../../.agents/rules/02-pos-kitchen-and-cashflow-logic.md)
+
+#### Mở két sau khi đã thu tiền
+
+Yêu cầu mở két theo thanh toán dùng grant một lần của hoá đơn, gắn với phiên thu ngân. Service kiểm trạng thái PAID, phần tiền mặt dương, hạn và thời điểm đã dùng trước khi gửi lệnh. Với hai lần chạm liên tiếp, lần sau không thể nhận lại grant đã tiêu thụ. [CashDrawerService](../../apps/api-server/src/modules/pos/cash-drawer.service.ts)
+
 ### 3.3. Nhóm Nhân sự, Lịch làm việc & Bảng lương
 
 #### `EC-HR-01`: Xung đột trùng tên viết tắt (`short_name`)
@@ -257,7 +265,3 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 | **Phân quyền (`/rbac`)** | ✅ | — | — | — | — | — | — | ✅ | — | — |
 | **Cài đặt Cửa hàng (`/settings`)** | ✅ | — | — | — | — | — | ✅ | ✅ | ✅ | — |
 | **Hồ sơ & Layout (`/profile`)** | ✅ | — | — | — | — | — | — | ✅ | ✅ | — |
-
----
-
-> **Tài liệu `03-Edge-Cases-And-Invariants.md` (v2.0.0) đã được đồng bộ 100% với mã nguồn thực tế (Stories 01–21).**

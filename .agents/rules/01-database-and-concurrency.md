@@ -3,9 +3,9 @@ trigger: model_decision
 description: Prisma database schema, PostgreSQL data types, transactions, SELECT FOR UPDATE locking, and concurrency rules for FnB API.
 ---
 
-# 01 — Cơ sở Dữ liệu & Xử lý Đồng thời (Database & Concurrency Rules)
+# Quy tắc 01 — Cơ sở dữ liệu và xử lý đồng thời
 
-> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đồng bộ 100% với `apps/api-server/prisma/schema.prisma` (20 bảng, 20 migrations) và `docs/architecture/01-verified-erd.mmd`.
+> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 28 migrations) và `docs/data/entity-relationships.mmd`.
 
 ---
 
@@ -18,7 +18,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 ---
 
-## 2. Schema — 20 Bảng Vật lý Chuẩn (`schema.prisma`)
+## 2. Schema — 22 Bảng Vật lý Chuẩn (`schema.prisma`)
 
 ### 2.1. `master_data`
 | Cột | Kiểu | Ràng buộc |
@@ -54,7 +54,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 | `id` | SERIAL | PK |
 | `employee_id` | INT | NOT NULL **UNIQUE** FK → `employees(id)` (`ON DELETE RESTRICT`, Strict 1-1) |
 | `username` | VARCHAR(64) | NOT NULL UNIQUE |
-| `password_hash` | TEXT | NOT NULL (Bcrypt cost=10, min 6 chars) |
+| `password_hash` | TEXT | NOT NULL (mật khẩu mới dùng scrypt có phiên bản, chính sách 15–128 ký tự; đăng nhập hỗ trợ hash bcrypt cũ) |
 | `is_super_admin` | BOOLEAN | NOT NULL DEFAULT FALSE |
 | `role_label` | VARCHAR(64) | Nullable (nhãn vai trò hiển thị tuỳ chỉnh) |
 | `permissions` | JSONB | NOT NULL DEFAULT `'{}'` (14 nhóm quyền) |
@@ -64,8 +64,10 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 | `last_revoked_notice` | JSONB | Nullable (`{ reason, at }`) |
 | `created_at` | TIMESTAMPTZ(6) | NOT NULL DEFAULT NOW() |
 
+Các mốc hoạt động, xác thực MFA của phiên và các trường thiết lập TOTP/mã dự phòng nằm trên `users`. [Tên và kiểu từng cột](../../docs/data/entity-relationships.mmd)
+
 ### 2.4. `dining_tables`
-- `id`, `name` (UNIQUE, chỉ bàn vật lý `Bàn 01`..`Bàn N`, **FORBIDDEN** tạo bàn `"Mang về"`), `qr_token` (UNIQUE, short token), `status` (`AVAILABLE | PENDING | OCCUPIED`), `active_order_id` (Nullable FK → `orders(id)` `ON DELETE SET NULL`).
+- `id`, `name` (UNIQUE, chỉ bàn vật lý `Bàn 01`..`Bàn N`, **FORBIDDEN** tạo bàn `"Mang về"`), `qr_token` (UNIQUE), `qr_revision` (mặc định 1), `status` (`AVAILABLE | PENDING | OCCUPIED`), `active_order_id` (Nullable FK → `orders(id)` `ON DELETE SET NULL`).
 
 ### 2.5. `products`, `combo_items`, `modifier_groups`, `modifiers`
 - `products`: `id`, `name`, `subtitle` (`VARCHAR(255)`), `category_id` (FK → `master_data` `ON DELETE SET NULL`), `price` (`DECIMAL(12,2)`), `station` (`BEP_NAU | BEP_CHIEN | PHA_CHE | COMBO | BEP_*`), `is_available`, `image_url`, `sort_order`, `created_at`.
@@ -82,7 +84,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 - `discount_targets`: `id`, `discount_id` (`ON DELETE CASCADE`), `category_id` (FK → `master_data`), `product_id` (FK → `products`), CHECK chỉ 1 trong 2 khác NULL (`chk_discount_target_one`).
 
 ### 2.8. `orders` & `order_items`
-- `orders`: `id`, `order_code` (UNIQUE `HD-YYYYMMDD-NNNN`), `order_type` (`DINE_IN | TAKEAWAY`), `order_source` (`QR_CODE | POS_COUNTER`), `table_id`, `takeaway_number`, `takeaway_label_format` (`NUMBER | LETTER` snapshot), `status` (`PENDING | SERVING | PAID | MERGED | VOIDED`), `payment_method` (`CASH | TRANSFER | SPLIT`), `payment_account_id` (FK → `payment_accounts`), `cash_amount`, `transfer_amount`, `subtotal_amount`, `discount_amount`, `discount_id` (FK → `discounts`), `discount_snapshot`, `total_amount`, `merged_into_order_id`, `table_transfer_logs`, `cashier_id`, `note`, `void_reason`, `pending_payment_edit` (`JSONB`), `created_at`, `paid_at`.
+- `orders`: `id`, `order_code` (UNIQUE `HD-YYYYMMDD-NNNN`), `order_type` (`DINE_IN | TAKEAWAY`), `order_source` (`QR_CODE | POS_COUNTER`), `table_id`, `takeaway_number`, `takeaway_label_format` (`NUMBER | LETTER` snapshot), `status` (`PENDING | SERVING | PAID | MERGED | VOIDED`), `payment_method` (`CASH | TRANSFER | SPLIT`), `payment_account_id` (FK → `payment_accounts`), `cash_amount`, `transfer_amount`, `subtotal_amount`, `discount_amount`, `discount_id` (FK → `discounts`), `discount_snapshot`, `total_amount`, `merged_into_order_id`, `table_transfer_logs`, `cashier_id`, `note`, `void_reason`, `pending_payment_edit` (`JSONB`), `opened_at`, `created_at`, `paid_at`.
 - `order_items`: `id`, `order_id` (`ON DELETE CASCADE`), `product_id` (`ON DELETE RESTRICT`), `quantity > 0`, `unit_price` (`DECIMAL(12,2)`), `modifiers_snapshot`, `item_note`, `batch_no`, `item_source` (`POS_COUNTER | QR_CODE`), `kitchen_status` (`NEW | PRINTED | CANCELLED`), `is_takeaway` (`BOOLEAN DEFAULT FALSE`), `created_at`.
 
 ### 2.9. `inventory_imports`, `cash_drawer_settlements`, `work_schedules`
@@ -99,6 +101,11 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 - `takeaway_sequences`: `business_date` (PK `CHAR(8)` ngày kinh doanh `+07:00`), `last_number` (`INT`), `updated_at`. Atomic increment/reset qua `INSERT ... ON CONFLICT DO UPDATE`.
 
 ---
+
+### 2.12. Quyền mở két và tạm tính tách bill
+
+- `cash_drawer_grants` dùng `order_id` làm PK và FK. `request_id` duy nhất, gắn với phiên thu tiền, driver, đích LAN nếu có, hạn dùng và thời điểm tiêu thụ.
+- `split_payment_quotes` giữ lựa chọn món, snapshot, người nhận, số tiền và tài khoản thanh toán của phiếu tách. Khoá duy nhất gồm `order_id` và `selection_key`. `consumed_at` ghi thời điểm sử dụng.
 
 ## 3. Database Constraints, Indexes & Vietnamese Search Extension
 
@@ -119,7 +126,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 ---
 
-## 5. Soft Delete & State Machines (Đồng bộ `02-verified-state-machines.mmd`)
+## 5. Soft Delete & State Machines (Đồng bộ `order-state-machines.mmd`)
 
 - **Soft Delete:** `employees.is_deleted` (+ `deleted_at`), `inventory_imports.is_deleted` (+ `deleted_at`), `users.is_active`, `products.is_available`, `modifiers.is_available`, `master_data.is_active`, `discounts.is_archived`.
 - **Ngoại lệ `EC-HR-02`:** `GET /api/v1/schedules` và `GET /api/v1/payroll` KHÔNG lọc bỏ nhân viên `is_deleted = true` đã có lịch trong kỳ để hiển thị trạng thái `(Đã nghỉ)` không gây crash.

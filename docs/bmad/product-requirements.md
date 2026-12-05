@@ -1,11 +1,11 @@
 # BMAD Product Requirements Document (PRD) — Master Specification
 # Hệ thống POS & Quản trị Vận hành Cửa hàng Mì Cay (`fnb-spicy-noodle-system`)
 
-> **Tài liệu:** `docs/bmad/01-PRD-Master.md`  
-> **Phiên bản:** 2.0.0 (Synced with Production Codebase — Stories 01–21)  
+> **Tài liệu:** `docs/bmad/product-requirements.md`  
+> **Phiên bản:** Stories 01–21, đối chiếu nguồn trên `main` tại `b7a63a5`
 > **Vai trò thực hiện:** BMAD Business Analyst & Product Manager  
-> **Trạng thái:** FINAL & SYNCED  
-> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày cập nhật đồng bộ:** 2026-11-28  
+> **Trạng thái:** Tài liệu theo mã nguồn
+> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày đối chiếu tài liệu:** 2026-12-05
 > **Phạm vi:** Toàn bộ 16 phân hệ thực tế (Dashboard, POS Quầy & Cảm ứng Touch Shell, QR Mobile, Thực đơn 3 tầng, Mã giảm giá, Hoá đơn, Nhập hàng, Dòng tiền Kết ca, Mã QR Thanh toán, Nhân sự, Lịch làm việc, Bảng tính lương, Master Data, Phân quyền & Phiên, Cài đặt Cửa hàng, Hồ sơ & Giao diện)  
 > **Quy chuẩn tuân thủ:** 10 Hard Invariants tại `AGENTS.md` và `.agents/rules/*.md`
 
@@ -95,6 +95,8 @@ sequenceDiagram
 - **Lọc dữ liệu theo quyền RBAC (`DashboardScope`):** Tự động ẩn/hiện từng khối KPI tùy quyền (`pos`, `invoices`, `inventory`, `cashflow`, `paymentQr`, `discounts`, `schedules`, `payroll`, `dashboard:viewProfit`).
 - **Cảnh báo vận hành thời gian thực (`alerts`):** Bàn có đơn QR chờ duyệt quá hạn, yêu cầu sửa PTTT hoá đơn đang chờ duyệt, tài khoản QR sắp/đã chạm hạn mức ngày.
 - **Nhóm KPI & Biểu đồ:** Doanh thu thuần & tăng trưởng so với kỳ trước, Két tiền mặt (tuân thủ Blind Mode), Doanh thu chuyển khoản theo từng mã QR, Chi phí nhập kho & tỷ lệ chi phí/doanh thu, Bàn đang mở & món chưa in bếp, Lợi nhuận gộp & ước tính chi phí lương (`dashboard:viewProfit`), Biểu đồ doanh thu theo giờ/ngày & khung giờ cao điểm, Thống kê trạm bếp & cấp độ cay (0–7), Top món bán chạy & topping, Rủi ro (huỷ đơn, huỷ món đã in, giảm giá tay, chuyển/gộp bàn), Nhân sự trực ca hôm nay và Audit Logs gần nhất.
+
+- **Số lượng món bán theo ngày** dùng `GET /api/v1/dashboard/daily-item-sales`, kiểm `dashboard:view` và validate bộ lọc bằng `DashboardItemSalesQuerySchema`.
 
 ### 3.2. Phân hệ 2: Quản trị Thực đơn 3 tầng động (`menu` — `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status`)
 - **Cấu trúc 3 tầng động:**
@@ -205,18 +207,22 @@ sequenceDiagram
 
 ### 3.16. Phân hệ 16: Navbar, Hồ sơ Cá nhân, Audit Logs & Tuỳ biến Giao diện (`profile`, `layout` — `/profile`, `/pos/touch/profile`)
 - **Navbar:** Command Palette (`Ctrl+K` / `Cmd+K`, lọc theo RBAC), chuyển nhanh POS Cảm ứng, thông báo âm thanh/Web Push, chuyển Theme Sáng/Tối, Menu Tài khoản (`Hồ sơ`, `Đăng xuất`).
-- **Hồ sơ Cá nhân (`/profile`):** Cập nhật thông tin cá nhân & ngân hàng (đồng bộ về `employees`), tải lên/xoá Avatar (`/api/v1/profile/avatar` phục vụ công khai qua `/api/v1/public/avatars/:employeeId`), đổi mật khẩu (`PATCH /api/v1/profile/password` giữ nguyên phiên hiện tại & thu hồi phiên cũ nếu có), xem thông tin phiên hiện tại và nút **Khôi phục toàn bộ cài đặt giao diện cá nhân**.
-- **UI Preferences (Hard Invariant 9):** Lưu `theme`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled` ở cả `localStorage` và `users.ui_preferences`, đồng bộ đa thiết bị qua `account:preferences_updated`, và **KHÔNG xoá khi đăng xuất** (chỉ gọi `queryClient.clear()` và xoá token/auth state).
+- **Hồ sơ Cá nhân (`/profile`):** Cập nhật thông tin cá nhân & ngân hàng (đồng bộ về `employees`), tải lên/xoá Avatar (`/api/v1/profile/avatar` phục vụ công khai qua `/api/v1/public/avatars/:employeeId`), đổi mật khẩu (`PATCH /api/v1/profile/password` giữ nguyên phiên hiện tại & thu hồi phiên cũ nếu có), xem thông tin phiên hiện tại và nút **Đặt lại loa và thanh bên**.
+- **Tuỳ chỉnh giao diện.** Theme, tỉ lệ hiển thị và bố trí điều hướng hiện hành theo cài đặt cửa hàng. Loa báo QR, thanh bên và độ rộng cột dùng tuỳ chỉnh cá nhân. Đăng xuất dọn query và phiên, giữ tuỳ chỉnh để lần sau sử dụng lại. [Provider giao diện](../../apps/web-app/src/providers/theme-provider.tsx) · [Tuỳ chỉnh tài khoản](../../apps/web-app/src/stores/ui-preferences.store.ts)
 - **Nhật ký Kiểm toán (`GET /api/v1/audit-logs/:module`):** Mỗi phân hệ quản trị đều có Drawer xem lịch sử thao tác chuẩn hoá theo 13 module (`POS`, `DISCOUNTS`, `MENU`, `INVOICES`, `INVENTORY`, `CASHFLOW`, `PAYMENT_QR`, `EMPLOYEES`, `SCHEDULES`, `PAYROLL`, `MDM`, `RBAC`, `SETTINGS`). Drawer hiển thị tóm tắt theo trường thay đổi, người thực hiện, thời gian và một định danh ngắn; mọi bản ghi có nút **Xem chi tiết** mở pop-up chứa mô tả gốc và dữ liệu Trước/Sau đã lưu. Không suy diễn thay đổi cho lịch sử cũ thiếu dữ liệu. IP/thiết bị chỉ hiển thị cho Super Admin; giữ quyền truy cập và tìm kiếm phía server.
 
 ---
+
+### Trợ lý Lona trên giao diện nhân viên
+
+Lona dùng chung giữa các màn hình. Client đọc trạng thái, gửi câu hỏi kèm ngữ cảnh phân hệ và có thể đặt lại hội thoại theo phiên client. Backend xác thực tài khoản, giới hạn tần suất và áp dụng cấu hình trợ lý cùng quyền truy cập dữ liệu. [Controller và hợp đồng HTTP](../api/http-api.md#aiassistantcontroller)
 
 ## 4. QUY CHUẨN IN NHIỆT KHỔ 80MM & PHẦN CỨNG VẬT LÝ (STORY 16 & 19)
 
 ### 4.1. Ba chế độ in nhiệt 80mm được hỗ trợ
 1. **In qua Trình duyệt (`BROWSER`):** Dùng `#thermal-print-container` với `@page { size: 80mm auto; margin: 0; }`, `break-after: page` và Chrome/Edge `--kiosk-printing`.
 2. **Cáp USB trực tiếp trên Android POS (`RAWBT`):** Thiết kế cho máy POS **iMin D3-505 (Android 11)** nối cáp USB-B tới máy in nhiệt **iPOS.vn iTP6** (khổ 80mm / 576 dots) thông qua RawBT Print Service, gửi byte ESC/POS chuẩn (hỗ trợ cắt giấy tự động và lệnh mở két `ESC p`).
-3. **Dây mạng LAN ESC/POS (`LAN_ESCPOS`):** Gửi qua `POST /api/v1/pos/print/lan-escpos` (`ThermalLanPrintService`) trực tiếp tới địa chỉ IP máy in cổng TCP `:9100`, hỗ trợ cả **bung két đựng tiền RJ11 (24V)** có bảo vệ quyền `pos:openCashDrawer` và xác nhận 2 bước.
+3. **Dây mạng LAN ESC/POS (`LAN_ESCPOS`):** Gửi qua `POST /api/v1/pos/print/lan-escpos` (`ThermalLanPrintService`) trực tiếp tới địa chỉ IP máy in cổng TCP `:9100`, hỗ trợ cả **bung két đựng tiền RJ11 (24V)** theo quyền của thao tác. Lệnh mở két thủ công dùng endpoint riêng `POST /api/v1/pos/print/cash-drawer`. Màn Máy in cảm ứng có xác nhận, nút đầu màn Bán hàng gửi ngay khi có quyền.
 
 ### 4.2. Năm mẫu phiếu in nhiệt chuẩn (Tuỳ biến được trong `/settings`)
 1. **Phiếu Tách Bếp (`kitchen`):** Cắt rời từng trạm (`BEP_NAU`, `BEP_CHIEN`, `PHA_CHE`, `BEP_*`), logo trạm, bàn/số mang về, lượt gọi (`GỌI THÊM - LƯỢT N`), nhãn `[MANG VỀ]` nếu món gói riêng, tuỳ chọn/đổi món/ghi chú.
@@ -235,8 +241,4 @@ sequenceDiagram
 ### 5.2. Hiệu năng, Tìm kiếm & Triển khai
 - **Độ trễ API nội bộ POS:** $\le 50\text{ ms}$; tốc độ gửi lệnh in nhiệt $\le 500\text{ ms}$; kéo giãn cột bảng & sidebar 60 FPS.
 - **Tìm kiếm tiếng Việt không dấu:** Sử dụng extension PostgreSQL `unaccent` và hàm `f_search_norm(text)` (tách biệt với `master_data.normalized_name` của Invariant 7).
-- **Triển khai Production:** Docker Compose gồm 3 container (`postgres:16-alpine`, `api-server`, `caddy` làm reverse proxy + phục vụ static web-app + TLS tự động), kèm kiểm tra sức khoẻ `/api/v1/health` và giới hạn tài nguyên chuẩn.
-
----
-
-> **Tài liệu PRD Master Specification (v2.0.0) đã được đồng bộ 100% với mã nguồn thực tế (Stories 01–21).**
+- **Triển khai Production:** Compose chạy PostgreSQL 16, API và Caddy. Caddy phục vụ web tĩnh và proxy HTTPS. Hai profile `maintenance` và `media-scan` phục vụ bảo trì DB và quét ảnh, kèm kiểm tra sức khoẻ `/api/v1/health` và giới hạn tài nguyên chuẩn.

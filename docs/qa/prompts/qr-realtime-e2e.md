@@ -12,7 +12,7 @@
   - `qr_guest_C`: máy khách bàn khác (dùng cho MOVE/MERGE/SWAP).
   - `qr_guest_T`: máy khách quét QR Mang về.
 - Được tạo/sửa/xoá dữ liệu thử nghiệm không giới hạn.
-- Tạo SỔ ĐỘ PHỦ tại `docs/qa/qr-realtime-ledger.md`. Mỗi dòng: `Mã | Sự kiện POS → QR | Chế độ (Bàn/Mang về) | Máy khách (A/B/C/T) | Viewport | Light/Dark | Độ trễ đo (ms) | Loại thông báo (Tức thời/Bền) | Tự tắt đúng? | Sau F5 đúng? | Trạng thái (TODO/PASS/FAIL→FIXED/BLOCKED) | File hotfix | Ghi chú`. Cập nhật NGAY sau mỗi sự kiện. Sổ là nguồn sự thật để chạy tiếp nếu bị gián đoạn.
+- Tạo SỔ ĐỘ PHỦ tại `docs/qa/reports/qr-realtime-ledger.md`. Mỗi dòng: `Mã | Sự kiện POS → QR | Chế độ (Bàn/Mang về) | Máy khách (A/B/C/T) | Viewport | Light/Dark | Độ trễ đo (ms) | Loại thông báo (Tức thời/Bền) | Tự tắt đúng? | Sau F5 đúng? | Trạng thái (TODO/PASS/FAIL→FIXED/BLOCKED) | File hotfix | Ghi chú`. Cập nhật NGAY sau mỗi sự kiện. Sổ là nguồn sự thật để chạy tiếp nếu bị gián đoạn.
 
 ══════════════════════════════════════════════
 1. HIỆN TRẠNG ĐÃ KHẢO SÁT (điểm xuất phát, phải tự kiểm chứng lại)
@@ -109,7 +109,7 @@ F. UI chung của thông báo
 7. KẾT THÚC
 ══════════════════════════════════════════════
 - Hết RT-30 → chạy lại smoke test RT-01, RT-03, RT-05, RT-09, RT-13, RT-17, RT-21, RT-24 để bắt hồi quy do hotfix.
-- Viết `docs/qa/qr-realtime-final-report.md`: danh sách hotfix (file:line), bảng độ trễ đo được theo từng RT, kết quả DoD.
+- Viết `docs/qa/reports/qr-realtime-final-report.md`: danh sách hotfix (file:line), bảng độ trễ đo được theo từng RT, kết quả DoD.
 - Cuối báo cáo: CHECKLIST ngắn (≤ 10 bước) để người dùng tự quét bằng điện thoại thật trên cùng Wi-Fi (bàn + Mang về, khoá màn hình rồi mở lại, 2 máy cùng bàn).
 
 ══════════════════════════════════════════════
@@ -120,4 +120,4 @@ F. UI chung của thông báo
  3. `pnpm --filter @fnb/web-app build`
  4. `pnpm --filter @fnb/api-server exec tsc -p tsconfig.json`
  5. `pnpm -r --workspace-concurrency=1 test` (0 fail, 0 skip — ghi chính xác số file/test từng package)
- + Không có `// TODO` / `// placeholder` trong mã nguồn; sổ `docs/qa/qr-realtime-ledger.md` không còn dòng TODO / BLOCKED.
+ + Không có `// TODO` / `// placeholder` trong mã nguồn; sổ `docs/qa/reports/qr-realtime-ledger.md` không còn dòng TODO / BLOCKED.

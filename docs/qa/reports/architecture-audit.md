@@ -1,7 +1,9 @@
 # Báo Cáo Kiểm Định Kiến Trúc & Đối Chiếu Chéo Toàn Dự Án (Architecture Audit & Sync Report)
+
+> Báo cáo lịch sử. Số đếm, kết luận và trạng thái nghiệm thu bên dưới thuộc đợt kiểm định được ghi trong báo cáo. Tra [kiến trúc hiện hành](../../architecture/system-overview.md) và [ERD theo Prisma](../../data/entity-relationships.mmd) khi làm việc trên main.
 # Hệ thống POS & Quản trị Vận hành Quán Mì Cay (`fnb-spicy-noodle-system`)
 
-> **Tài liệu:** `docs/architecture/04-audit-report.md`  
+> **Tài liệu:** `docs/qa/reports/architecture-audit.md`  
 > **Phiên bản:** 2.1.0 (Phase 2 Verified Baseline + Full QA Comprehensive Audit Sync)  
 > **Vai trò thực hiện:** Principal System Architect & QA Auditor  
 > **Trạng thái:** **PASSED & SYNCED WITH PRODUCTION CODEBASE (Stories 01–21 + QA Comprehensive Audit)**  
@@ -9,13 +11,13 @@
 > **Ngày rà soát đồng bộ toàn hệ thống:** 2026-11-28  
 > **Tài liệu đối chiếu đầu vào:**
 > - Mã nguồn thực tế: `apps/api-server/prisma/schema.prisma` (20 bảng, 20 migrations), `apps/api-server/src/app.module.ts` (15 modules), `packages/shared/src/` (Zod schemas & enums), `apps/web-app/src/router.tsx` (16 features)
-> - Bộ đặc tả BMAD: `docs/bmad/01-PRD-Master.md`, `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `docs/bmad/03-Edge-Cases-And-Invariants.md`
+> - Bộ đặc tả BMAD: `docs/bmad/product-requirements.md`, `docs/bmad/02-RBAC-And-MDM-Matrix.md`, `docs/bmad/03-Edge-Cases-And-Invariants.md`
 > - Bộ Stories: `docs/stories/story-01` → `story-21`
 > - Hiến pháp kỹ thuật: `AGENTS.md` và `.agents/rules/00..07-*.md`  
 > **Tài liệu kiến trúc đầu ra:**
-> - `docs/architecture/01-verified-erd.mmd` (20 bảng vật lý đồng bộ Prisma Schema)
-> - `docs/architecture/02-verified-state-machines.mmd`
-> - `docs/architecture/03-verified-sequences.mmd`
+> - `docs/data/entity-relationships.mmd` (20 bảng vật lý đồng bộ Prisma Schema)
+> - `docs/architecture/order-state-machines.mmd`
+> - `docs/architecture/pos-sequences.mmd`
 
 ---
 
@@ -50,7 +52,7 @@ Tài liệu này lưu giữ đầy đủ kết quả kiểm định chéo (Cross
 ## 2. DANH MỤC 15 ĐIỂM VÊNH PHASE 2 ĐÃ PHÁT HIỆN VÀ XỬ LÝ CHUẨN HOÁ
 
 ### 2.1. Nhóm A: Cơ sở Dữ liệu & Physical ERD (`DISCREPANCY-DB-01` → `06`)
-- **`DISCREPANCY-DB-01` (`combo_items`):** Đã chuẩn hoá bảng trung gian `combo_items` (`parent_product_id`, `child_product_id`, `quantity`, CHECK `parent_product_id <> child_product_id`) trong `schema.prisma` và `01-verified-erd.mmd`.
+- **`DISCREPANCY-DB-01` (`combo_items`):** Đã chuẩn hoá bảng trung gian `combo_items` (`parent_product_id`, `child_product_id`, `quantity`, CHECK `parent_product_id <> child_product_id`) trong `schema.prisma` và `entity-relationships.mmd`.
 - **`DISCREPANCY-DB-02` (`products` ↔ `modifier_groups`):** Chuẩn hoá quan hệ 1-N `modifier_groups.product_id` (`ON DELETE CASCADE`) kèm `max_select`, và mở rộng thêm `is_auto_select`, `allow_substitution`, `modifiers.is_default_checked`, `is_available`, `default_substitute_name`.
 - **`DISCREPANCY-DB-03` (`work_schedules` JSONB Matrix):** Dùng duy nhất bảng `work_schedules` (`week_start_date`, `day_of_week 0..6`, `time_slot`, `employee_ids JSONB` hỗ trợ cả `FULL_SHIFT` và `CUSTOM_HOURS`), kèm `UNIQUE(week_start_date, day_of_week, time_slot)`.
 - **`DISCREPANCY-DB-04` (Cột hiển thị UI ↔ DB 1-1):** Đã bổ sung đầy đủ cột trên `employees`, `inventory_imports`, `cash_drawer_settlements`, `orders` và giữ đồng bộ hoàn toàn với Prisma Schema.
@@ -83,7 +85,7 @@ Tài liệu này lưu giữ đầy đủ kết quả kiểm định chéo (Cross
 
 Trong quá trình rà soát toàn bộ mã nguồn so với hồ sơ Phase 2, phát hiện và đã đồng bộ 7 thay đổi kiến trúc quan trọng đã được triển khai từ Story 13 đến Story 21:
 
-1. **Bổ sung 4 bảng vật lý mới & chỉnh cột thực tế trong `01-verified-erd.mmd`:**
+1. **Bổ sung 4 bảng vật lý mới & chỉnh cột thực tế trong `entity-relationships.mmd`:**
    - Thêm đầy đủ thực thể `DISCOUNTS`, `DISCOUNT_TARGETS`, `AUDIT_LOGS`, `PUSH_SUBSCRIPTIONS`.
    - Loại bỏ cột ảo `payment_accounts.bank_name` (không có trong `schema.prisma`; tên ngân hàng được ánh xạ từ `packages/shared/src/constants/vietqr-banks.ts` qua `bank_code`).
    - Bổ sung các cột đã thêm qua migrations: `users` (`role_label`, `active_session_*`, `last_revoked_notice`), `employees.deleted_at`, `products` (`subtitle`, `category_id`), `modifier_groups` (`is_auto_select`, `allow_substitution`), `modifiers` (`is_default_checked`, `is_available`, `default_substitute_name`), `orders` (`subtotal_amount`, `discount_amount`, `discount_id`, `discount_snapshot`, `pending_payment_edit`), `order_items` (`item_source`, `is_takeaway`), `inventory_imports` (`supplier_mdm_id`, `supplier_name_snapshot`, `deleted_at`).
@@ -149,4 +151,4 @@ Trong quá trình rà soát toàn bộ mã nguồn so với hồ sơ Phase 2, ph
 ---
 
 > **KẾT LUẬN CỦA PRINCIPAL ARCHITECT & QA AUDITOR (2026-11-28):**  
-> Toàn bộ 3 sơ đồ kiến trúc (`01-verified-erd.mmd`, `02-verified-state-machines.mmd`, `03-verified-sequences.mmd`) cùng bộ tài liệu `docs/bmad/` và `docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md` đã được đối chiếu và nghiệm thu toàn diện trực tiếp trên mã nguồn thực tế (20 bảng DB, 20 SQL migrations, 15 NestJS modules, 16 frontend features, 25 sự kiện Socket.io trên 12 phòng RBAC cô lập, Stories 01–21). Xem đầy đủ bằng chứng kiểm thử và các bản vá hồi quy tại `docs/qa/comprehensive-qa-ledger.md` và `docs/qa/comprehensive-qa-report.md`.
+> Toàn bộ 3 sơ đồ kiến trúc (`entity-relationships.mmd`, `order-state-machines.mmd`, `pos-sequences.mmd`) cùng bộ tài liệu `docs/bmad/` và `docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md` đã được đối chiếu và nghiệm thu toàn diện trực tiếp trên mã nguồn thực tế (20 bảng DB, 20 SQL migrations, 15 NestJS modules, 16 frontend features, 25 sự kiện Socket.io trên 12 phòng RBAC cô lập, Stories 01–21). Xem đầy đủ bằng chứng kiểm thử và các bản vá hồi quy tại `docs/qa/reports/comprehensive-qa-ledger.md` và `docs/qa/reports/comprehensive-qa-report.md`.

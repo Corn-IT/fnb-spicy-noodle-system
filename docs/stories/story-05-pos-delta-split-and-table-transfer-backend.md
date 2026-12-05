@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Codex  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-02`, `story-03`, `story-04`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 3 (Delta Split 3 Bếp & Phân rã Combo, CẤM in lại món `PRINTED`), Hard Invariant 5 (Khoá dòng `SELECT ... FOR UPDATE` theo thứ tự `orders (id ASC)` → `dining_tables (id ASC)` chống AB-BA Deadlock)  
-> **Tài liệu tham chiếu:** `.agents/rules/02-pos-kitchen-and-cashflow-logic.md` (§2, §4), `.agents/rules/01-database-and-concurrency.md` (§4, §6), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-02`, `EC-POS-03`, `EC-POS-04`, `EC-POS-05`), `docs/architecture/03-verified-sequences.mmd` (`SEQ-02`, `SEQ-03`), `docs/architecture/04-audit-report.md` (`DISCREPANCY-SM-02`, `DISCREPANCY-SM-04`, `DISCREPANCY-LOCK-01`)
+> **Tài liệu tham chiếu:** `.agents/rules/02-pos-kitchen-and-cashflow-logic.md` (§2, §4), `.agents/rules/01-database-and-concurrency.md` (§4, §6), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-POS-02`, `EC-POS-03`, `EC-POS-04`, `EC-POS-05`), `docs/architecture/pos-sequences.mmd` (`SEQ-02`, `SEQ-03`), `docs/qa/reports/architecture-audit.md` (`DISCREPANCY-SM-02`, `DISCREPANCY-SM-04`, `DISCREPANCY-LOCK-01`)
 
 ---
 

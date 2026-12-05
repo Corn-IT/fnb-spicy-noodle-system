@@ -1,0 +1,309 @@
+loai	ten	file	dong	y_nghia
+Skill dự án	bmad-advanced-elicitation	.agents/skills/bmad-advanced-elicitation/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-agent-analyst	.agents/skills/bmad-agent-analyst/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-agent-architect	.agents/skills/bmad-agent-architect/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-agent-dev	.agents/skills/bmad-agent-dev/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-agent-pm	.agents/skills/bmad-agent-pm/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-agent-ux-designer	.agents/skills/bmad-agent-ux-designer/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-architecture	.agents/skills/bmad-architecture/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-brainstorming	.agents/skills/bmad-brainstorming/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-build-auto	.agents/skills/bmad-build-auto/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-build	.agents/skills/bmad-build/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-code-review	.agents/skills/bmad-code-review/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-correct-course	.agents/skills/bmad-correct-course/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-create-epics-and-stories	.agents/skills/bmad-create-epics-and-stories/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-customize	.agents/skills/bmad-customize/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-deep-recon	.agents/skills/bmad-deep-recon/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-forge-idea	.agents/skills/bmad-forge-idea/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-help	.agents/skills/bmad-help/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-party-mode	.agents/skills/bmad-party-mode/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-prd	.agents/skills/bmad-prd/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-prfaq	.agents/skills/bmad-prfaq/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-product-brief	.agents/skills/bmad-product-brief/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-project-context	.agents/skills/bmad-project-context/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-qa-generate-e2e-tests	.agents/skills/bmad-qa-generate-e2e-tests/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-retrospective	.agents/skills/bmad-retrospective/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-review	.agents/skills/bmad-review/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-spec	.agents/skills/bmad-spec/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-sprint-planning	.agents/skills/bmad-sprint-planning/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-ux	.agents/skills/bmad-ux/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad-walkthrough	.agents/skills/bmad-walkthrough/SKILL.md	1	Điểm vào cho agent
+Skill dự án	bmad	.agents/skills/bmad/SKILL.md	1	Điểm vào cho agent
+Module record	bmod-core-tools	.agents/skills/bmod-core-tools/SKILL.md	1	Metadata của BMAD
+Module record	bmod-method	.agents/skills/bmod-method/SKILL.md	1	Metadata của BMAD
+Skill dự án	security-audit	.agents/skills/security-audit/SKILL.md	1	Điểm vào cho agent
+Script pnpm	dev	apps/api-server/package.json	11	@fnb/api-server
+Script pnpm	build	apps/api-server/package.json	12	@fnb/api-server
+Script pnpm	start	apps/api-server/package.json	13	@fnb/api-server
+Script pnpm	start:dev	apps/api-server/package.json	14	@fnb/api-server
+Script pnpm	typecheck	apps/api-server/package.json	15	@fnb/api-server
+Script pnpm	lint	apps/api-server/package.json	16	@fnb/api-server
+Script pnpm	test	apps/api-server/package.json	17	@fnb/api-server
+Script pnpm	test:coverage	apps/api-server/package.json	18	@fnb/api-server
+Script pnpm	db:generate	apps/api-server/package.json	19	@fnb/api-server
+Script pnpm	db:migrate	apps/api-server/package.json	20	@fnb/api-server
+Script pnpm	db:seed	apps/api-server/package.json	21	@fnb/api-server
+Script pnpm	db:setup	apps/api-server/package.json	22	@fnb/api-server
+Migration	20261107000000_init_schema_and_constraints	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	1	SQL version hóa
+DDL có tên	master_data_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	14	CONSTRAINT
+DDL có tên	employees_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	39	CONSTRAINT
+DDL có tên	users_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	54	CONSTRAINT
+DDL có tên	dining_tables_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	65	CONSTRAINT
+DDL có tên	products_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	79	CONSTRAINT
+DDL có tên	combo_items_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	88	CONSTRAINT
+DDL có tên	modifier_groups_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	99	CONSTRAINT
+DDL có tên	modifiers_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	109	CONSTRAINT
+DDL có tên	orders_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	133	CONSTRAINT
+DDL có tên	order_items_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	149	CONSTRAINT
+DDL có tên	inventory_imports_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	168	CONSTRAINT
+DDL có tên	cash_drawer_settlements_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	189	CONSTRAINT
+DDL có tên	work_schedules_pkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	202	CONSTRAINT
+DDL có tên	employees_position_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	239	ADD CONSTRAINT
+DDL có tên	employees_specialty_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	242	ADD CONSTRAINT
+DDL có tên	users_employee_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	245	ADD CONSTRAINT
+DDL có tên	dining_tables_active_order_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	248	ADD CONSTRAINT
+DDL có tên	combo_items_parent_product_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	251	ADD CONSTRAINT
+DDL có tên	combo_items_child_product_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	254	ADD CONSTRAINT
+DDL có tên	modifier_groups_product_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	257	ADD CONSTRAINT
+DDL có tên	modifiers_group_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	260	ADD CONSTRAINT
+DDL có tên	orders_table_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	263	ADD CONSTRAINT
+DDL có tên	orders_merged_into_order_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	266	ADD CONSTRAINT
+DDL có tên	orders_cashier_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	269	ADD CONSTRAINT
+DDL có tên	order_items_order_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	272	ADD CONSTRAINT
+DDL có tên	order_items_product_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	275	ADD CONSTRAINT
+DDL có tên	inventory_imports_ingredient_mdm_id_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	278	ADD CONSTRAINT
+DDL có tên	inventory_imports_created_by_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	281	ADD CONSTRAINT
+DDL có tên	cash_drawer_settlements_closed_by_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	284	ADD CONSTRAINT
+DDL có tên	work_schedules_created_by_fkey	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	287	ADD CONSTRAINT
+DDL có tên	chk_order_type_target	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	290	ADD CONSTRAINT
+DDL có tên	chk_order_payment_amounts	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	295	ADD CONSTRAINT
+DDL có tên	chk_order_amounts_nonnegative	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	305	ADD CONSTRAINT
+DDL có tên	chk_combo_no_self_ref	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	309	ADD CONSTRAINT
+DDL có tên	chk_combo_quantity_positive	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	312	ADD CONSTRAINT
+DDL có tên	chk_product_price_nonnegative	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	313	ADD CONSTRAINT
+DDL có tên	chk_modifier_extra_price_nonnegative	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	314	ADD CONSTRAINT
+DDL có tên	chk_order_item_quantity_positive	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	315	ADD CONSTRAINT
+DDL có tên	chk_import_amounts_valid	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	316	ADD CONSTRAINT
+DDL có tên	chk_import_total_cost_matches	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	319	ADD CONSTRAINT
+DDL có tên	chk_schedule_day_of_week	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	322	ADD CONSTRAINT
+DDL có tên	chk_void_reason_required	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	323	ADD CONSTRAINT
+DDL có tên	chk_settlement_amounts_nonnegative	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	326	ADD CONSTRAINT
+DDL có tên	chk_settlement_status_amounts	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	330	ADD CONSTRAINT
+DDL có tên	chk_settlement_note_required	apps/api-server/prisma/migrations/20261107000000_init_schema_and_constraints/migration.sql	335	ADD CONSTRAINT
+Migration	20261108000000_inventory_cashflow_config_and_settlement_lock	apps/api-server/prisma/migrations/20261108000000_inventory_cashflow_config_and_settlement_lock/migration.sql	1	SQL version hóa
+Migration	20261108190000_add_inventory_supplier_mdm	apps/api-server/prisma/migrations/20261108190000_add_inventory_supplier_mdm/migration.sql	1	SQL version hóa
+DDL có tên	inventory_imports_supplier_mdm_id_fkey	apps/api-server/prisma/migrations/20261108190000_add_inventory_supplier_mdm/migration.sql	6	ADD CONSTRAINT
+Migration	20261110000000_menu_hierarchy_and_dynamic_modifiers	apps/api-server/prisma/migrations/20261110000000_menu_hierarchy_and_dynamic_modifiers/migration.sql	1	SQL version hóa
+DDL có tên	products_category_id_fkey	apps/api-server/prisma/migrations/20261110000000_menu_hierarchy_and_dynamic_modifiers/migration.sql	6	ADD CONSTRAINT
+Migration	20261114064907_add_modifier_availability_invoice_edit_audit_logs	apps/api-server/prisma/migrations/20261114064907_add_modifier_availability_invoice_edit_audit_logs/migration.sql	1	SQL version hóa
+DDL có tên	audit_logs_pkey	apps/api-server/prisma/migrations/20261114064907_add_modifier_availability_invoice_edit_audit_logs/migration.sql	19	CONSTRAINT
+Migration	20261114131103_add_employee_deleted_at	apps/api-server/prisma/migrations/20261114131103_add_employee_deleted_at/migration.sql	1	SQL version hóa
+Migration	20261115101500_add_payment_accounts_qr_rotation	apps/api-server/prisma/migrations/20261115101500_add_payment_accounts_qr_rotation/migration.sql	1	SQL version hóa
+DDL có tên	payment_accounts_pkey	apps/api-server/prisma/migrations/20261115101500_add_payment_accounts_qr_rotation/migration.sql	16	CONSTRAINT
+DDL có tên	chk_payment_accounts_limits_positive	apps/api-server/prisma/migrations/20261115101500_add_payment_accounts_qr_rotation/migration.sql	17	CONSTRAINT
+DDL có tên	orders_payment_account_id_fkey	apps/api-server/prisma/migrations/20261115101500_add_payment_accounts_qr_rotation/migration.sql	37	ADD CONSTRAINT
+Migration	20261115134905_add_discounts	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	1	SQL version hóa
+DDL có tên	discounts_pkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	30	CONSTRAINT
+DDL có tên	discount_targets_pkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	40	CONSTRAINT
+DDL có tên	orders_discount_id_fkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	59	ADD CONSTRAINT
+DDL có tên	discounts_created_by_fkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	62	ADD CONSTRAINT
+DDL có tên	discount_targets_discount_id_fkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	65	ADD CONSTRAINT
+DDL có tên	discount_targets_category_id_fkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	68	ADD CONSTRAINT
+DDL có tên	discount_targets_product_id_fkey	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	71	ADD CONSTRAINT
+DDL có tên	chk_order_discount_amounts	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	79	ADD CONSTRAINT
+DDL có tên	chk_discount_value	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	85	ADD CONSTRAINT
+DDL có tên	chk_discount_usage	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	92	ADD CONSTRAINT
+DDL có tên	chk_discount_target_one	apps/api-server/prisma/migrations/20261115134905_add_discounts/migration.sql	97	ADD CONSTRAINT
+Migration	20261117074812_add_single_session_and_audit_ip	apps/api-server/prisma/migrations/20261117074812_add_single_session_and_audit_ip/migration.sql	1	SQL version hóa
+Migration	20261117140453_add_order_item_source_and_qr_pending_indexes	apps/api-server/prisma/migrations/20261117140453_add_order_item_source_and_qr_pending_indexes/migration.sql	1	SQL version hóa
+DDL có tên	chk_order_item_source	apps/api-server/prisma/migrations/20261117140453_add_order_item_source_and_qr_pending_indexes/migration.sql	19	ADD CONSTRAINT
+Migration	20261122143000_shorten_legacy_qr_tokens	apps/api-server/prisma/migrations/20261122143000_shorten_legacy_qr_tokens/migration.sql	1	SQL version hóa
+Migration	20261123000000_add_unaccent_search_norm	apps/api-server/prisma/migrations/20261123000000_add_unaccent_search_norm/migration.sql	1	SQL version hóa
+DDL có tên	f_search_norm	apps/api-server/prisma/migrations/20261123000000_add_unaccent_search_norm/migration.sql	6	CREATE OR REPLACE FUNCTION
+Migration	20261124084500_add_order_item_takeaway_and_drink_sizes	apps/api-server/prisma/migrations/20261124084500_add_order_item_takeaway_and_drink_sizes/migration.sql	1	SQL version hóa
+Migration	20261124103500_update_drink_size_l_price_to_5000	apps/api-server/prisma/migrations/20261124103500_update_drink_size_l_price_to_5000/migration.sql	1	SQL version hóa
+Migration	20261124213000_add_push_subscriptions	apps/api-server/prisma/migrations/20261124213000_add_push_subscriptions/migration.sql	1	SQL version hóa
+DDL có tên	push_subscriptions_pkey	apps/api-server/prisma/migrations/20261124213000_add_push_subscriptions/migration.sql	15	CONSTRAINT
+DDL có tên	push_subscriptions_user_id_fkey	apps/api-server/prisma/migrations/20261124213000_add_push_subscriptions/migration.sql	25	ADD CONSTRAINT
+Migration	20261125170500_add_user_role_label	apps/api-server/prisma/migrations/20261125170500_add_user_role_label/migration.sql	1	SQL version hóa
+Migration	20261126000000_add_pos_drafts_and_takeaway_sequence	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	1	SQL version hóa
+DDL có tên	pos_drafts_pkey	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	15	CONSTRAINT
+DDL có tên	pos_drafts_revision_positive	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	16	CONSTRAINT
+DDL có tên	pos_drafts_target_matches_type	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	17	CONSTRAINT
+DDL có tên	pos_drafts_table_id_fkey	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	28	ADD CONSTRAINT
+DDL có tên	pos_drafts_created_by_fkey	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	29	ADD CONSTRAINT
+DDL có tên	pos_drafts_updated_by_fkey	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	30	ADD CONSTRAINT
+DDL có tên	pos_drafts_submitted_order_id_fkey	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	31	ADD CONSTRAINT
+DDL có tên	takeaway_sequences_pkey	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	37	CONSTRAINT
+DDL có tên	takeaway_sequences_last_number_nonnegative	apps/api-server/prisma/migrations/20261126000000_add_pos_drafts_and_takeaway_sequence/migration.sql	38	CONSTRAINT
+Migration	20261127000000_add_pos_delete_drafts_permission	apps/api-server/prisma/migrations/20261127000000_add_pos_delete_drafts_permission/migration.sql	1	SQL version hóa
+Migration	20261127064542_add_order_takeaway_label_format	apps/api-server/prisma/migrations/20261127064542_add_order_takeaway_label_format/migration.sql	1	SQL version hóa
+DDL có tên	chk_order_takeaway_label_format	apps/api-server/prisma/migrations/20261127064542_add_order_takeaway_label_format/migration.sql	5	ADD CONSTRAINT
+Migration	20261127074741_add_modifier_allowed_substitutes	apps/api-server/prisma/migrations/20261127074741_add_modifier_allowed_substitutes/migration.sql	1	SQL version hóa
+Migration	20261128000000_add_order_opened_at	apps/api-server/prisma/migrations/20261128000000_add_order_opened_at/migration.sql	1	SQL version hóa
+Migration	20261130000000_add_staff_mfa	apps/api-server/prisma/migrations/20261130000000_add_staff_mfa/migration.sql	1	SQL version hóa
+Migration	20261202000000_bind_split_payment_quote	apps/api-server/prisma/migrations/20261202000000_bind_split_payment_quote/migration.sql	1	SQL version hóa
+DDL có tên	split_payment_quotes_pkey	apps/api-server/prisma/migrations/20261202000000_bind_split_payment_quote/migration.sql	13	CONSTRAINT
+DDL có tên	chk_split_payment_quote_amounts	apps/api-server/prisma/migrations/20261202000000_bind_split_payment_quote/migration.sql	14	CONSTRAINT
+DDL có tên	split_payment_quotes_order_id_fkey	apps/api-server/prisma/migrations/20261202000000_bind_split_payment_quote/migration.sql	15	CONSTRAINT
+DDL có tên	split_payment_quotes_payment_account_id_fkey	apps/api-server/prisma/migrations/20261202000000_bind_split_payment_quote/migration.sql	16	CONSTRAINT
+Migration	20261202010000_bind_table_qr_transfer_grants	apps/api-server/prisma/migrations/20261202010000_bind_table_qr_transfer_grants/migration.sql	1	SQL version hóa
+DDL có tên	public.advance_table_qr_revision	apps/api-server/prisma/migrations/20261202010000_bind_table_qr_transfer_grants/migration.sql	4	CREATE FUNCTION
+DDL có tên	advance_table_qr_revision	apps/api-server/prisma/migrations/20261202010000_bind_table_qr_transfer_grants/migration.sql	13	CREATE TRIGGER
+Migration	20261202020000_remove_unconfigured_vietqr_default	apps/api-server/prisma/migrations/20261202020000_remove_unconfigured_vietqr_default/migration.sql	1	SQL version hóa
+Migration	20261202030000_track_staff_session_activity	apps/api-server/prisma/migrations/20261202030000_track_staff_session_activity/migration.sql	1	SQL version hóa
+Migration	20261202040000_bind_cash_drawer_to_payment	apps/api-server/prisma/migrations/20261202040000_bind_cash_drawer_to_payment/migration.sql	1	SQL version hóa
+DDL có tên	cash_drawer_grants_pkey	apps/api-server/prisma/migrations/20261202040000_bind_cash_drawer_to_payment/migration.sql	9	CONSTRAINT
+DDL có tên	cash_drawer_grants_order_id_fkey	apps/api-server/prisma/migrations/20261202040000_bind_cash_drawer_to_payment/migration.sql	10	CONSTRAINT
+DDL có tên	chk_cash_drawer_grants_driver	apps/api-server/prisma/migrations/20261202040000_bind_cash_drawer_to_payment/migration.sql	11	CONSTRAINT
+Migration	20261204000000_add_mfa_self_service	apps/api-server/prisma/migrations/20261204000000_add_mfa_self_service/migration.sql	1	SQL version hóa
+Model Prisma	MasterData	apps/api-server/prisma/schema.prisma	10	master_data
+Model Prisma	Employee	apps/api-server/prisma/schema.prisma	29	employees
+Model Prisma	User	apps/api-server/prisma/schema.prisma	57	users
+Model Prisma	DiningTable	apps/api-server/prisma/schema.prisma	98	dining_tables
+Model Prisma	Product	apps/api-server/prisma/schema.prisma	112	products
+Model Prisma	ComboItem	apps/api-server/prisma/schema.prisma	133	combo_items
+Model Prisma	ModifierGroup	apps/api-server/prisma/schema.prisma	144	modifier_groups
+Model Prisma	Modifier	apps/api-server/prisma/schema.prisma	158	modifiers
+Model Prisma	PaymentAccount	apps/api-server/prisma/schema.prisma	172	payment_accounts
+Model Prisma	Order	apps/api-server/prisma/schema.prisma	193	orders
+Model Prisma	CashDrawerGrant	apps/api-server/prisma/schema.prisma	240	cash_drawer_grants
+Model Prisma	SplitPaymentQuote	apps/api-server/prisma/schema.prisma	253	split_payment_quotes
+Model Prisma	PosDraft	apps/api-server/prisma/schema.prisma	273	pos_drafts
+Model Prisma	TakeawaySequence	apps/api-server/prisma/schema.prisma	296	takeaway_sequences
+Model Prisma	Discount	apps/api-server/prisma/schema.prisma	304	discounts
+Model Prisma	DiscountTarget	apps/api-server/prisma/schema.prisma	333	discount_targets
+Model Prisma	OrderItem	apps/api-server/prisma/schema.prisma	347	order_items
+Model Prisma	InventoryImport	apps/api-server/prisma/schema.prisma	368	inventory_imports
+Model Prisma	CashDrawerSettlement	apps/api-server/prisma/schema.prisma	393	cash_drawer_settlements
+Model Prisma	WorkSchedule	apps/api-server/prisma/schema.prisma	416	work_schedules
+Model Prisma	AuditLog	apps/api-server/prisma/schema.prisma	430	audit_logs
+Model Prisma	PushSubscription	apps/api-server/prisma/schema.prisma	448	push_subscriptions
+Tác vụ định kỳ API	qr-auto-cancel.service	apps/api-server/src/modules/pos/qr-auto-cancel.service.ts	78	Lịch trong tiến trình
+Script pnpm	dev	apps/web-app/package.json	7	@fnb/web-app
+Script pnpm	build	apps/web-app/package.json	8	@fnb/web-app
+Script pnpm	typecheck	apps/web-app/package.json	9	@fnb/web-app
+Script pnpm	lint	apps/web-app/package.json	10	@fnb/web-app
+Script pnpm	test	apps/web-app/package.json	11	@fnb/web-app
+Script pnpm	test:coverage	apps/web-app/package.json	12	@fnb/web-app
+Script pnpm	e2e	apps/web-app/package.json	13	@fnb/web-app
+Script pnpm	e2e:mock	apps/web-app/package.json	14	@fnb/web-app
+Script pnpm	e2e:real	apps/web-app/package.json	15	@fnb/web-app
+Script pnpm	e2e:update	apps/web-app/package.json	16	@fnb/web-app
+Script pnpm	e2e:local-chrome	apps/web-app/package.json	17	@fnb/web-app
+Service Compose	postgres	docker-compose.yml	2	Khai báo service
+Service Compose	api-server	docker-compose.yml	42	Khai báo service
+Service Compose	clamav	docker-compose.yml	79	Khai báo service
+Service Compose	db-maintenance	docker-compose.yml	115	Khai báo service
+Service Compose	caddy	docker-compose.yml	132	Khai báo service
+Script pnpm	dev	package.json	7	fnb-spicy-noodle-system
+Script pnpm	build	package.json	8	fnb-spicy-noodle-system
+Script pnpm	typecheck	package.json	9	fnb-spicy-noodle-system
+Script pnpm	lint	package.json	10	fnb-spicy-noodle-system
+Script pnpm	test	package.json	11	fnb-spicy-noodle-system
+Script pnpm	test:coverage	package.json	12	fnb-spicy-noodle-system
+Script pnpm	e2e	package.json	13	fnb-spicy-noodle-system
+Script pnpm	db:migrate	package.json	14	fnb-spicy-noodle-system
+Script pnpm	db:seed	package.json	15	fnb-spicy-noodle-system
+Script pnpm	db:setup	package.json	16	fnb-spicy-noodle-system
+Script pnpm	dev	packages/shared/package.json	18	@fnb/shared
+Script pnpm	build	packages/shared/package.json	19	@fnb/shared
+Script pnpm	typecheck	packages/shared/package.json	20	@fnb/shared
+Script pnpm	lint	packages/shared/package.json	21	@fnb/shared
+Script pnpm	test	packages/shared/package.json	22	@fnb/shared
+Script pnpm	test:coverage	packages/shared/package.json	23	@fnb/shared
+Service Compose	biz-bot	scripts/monitoring/compose.business.yml	27	Khai báo service
+Service Compose	biz-daily	scripts/monitoring/compose.business.yml	43	Khai báo service
+Service Compose	biz-weekly	scripts/monitoring/compose.business.yml	55	Khai báo service
+Service Compose	biz-alert	scripts/monitoring/compose.business.yml	67	Khai báo service
+systemd	fnb-docker-watcher.service	scripts/monitoring/install-vps-monitoring.sh	116	An Vat Tran Docker Events Realtime Watcher
+systemd	fnb-health-probe.service	scripts/monitoring/install-vps-monitoring.sh	133	An Vat Tran 1-Minute HTTPS Health & VPS Probe
+systemd	fnb-health-probe.timer	scripts/monitoring/install-vps-monitoring.sh	143	Run An Vat Tran Health Probe every 1 minute · OnBootSec=45s · OnUnitActiveSec=60s
+systemd	fnb-hourly-report.service	scripts/monitoring/install-vps-monitoring.sh	156	An Vat Tran Hourly Infrastructure Report (07:00-23:00 VN)
+systemd	fnb-hourly-report.timer	scripts/monitoring/install-vps-monitoring.sh	166	Run An Vat Tran Hourly Infrastructure Report every hour on the hour · OnCalendar=*:00:00
+systemd	fnb-docker-prune.service	scripts/monitoring/install-vps-monitoring.sh	178	An Vat Tran Weekly Docker Build Cache Prune
+systemd	fnb-docker-prune.timer	scripts/monitoring/install-vps-monitoring.sh	188	Run An Vat Tran Weekly Docker Prune (Sundays 04:00) · OnCalendar=Sun *-*-* 04:00:00 Asia/Ho_Chi_Minh
+systemd	fnb-telegram-bot.service	scripts/monitoring/install-vps-monitoring.sh	200	An Vat Tran Telegram Infra Command Bot (POS_ServerNoti)
+systemd	fnb-biz-bot.service	scripts/monitoring/install-vps-monitoring.sh	220	An Vat Tran Business Stats & Scoped AI Bot (@LonaAVT_Bot)
+systemd	fnb-daily-biz-report.service	scripts/monitoring/install-vps-monitoring.sh	238	An Vat Tran Daily Close Business Report (23:00 VN)
+systemd	fnb-daily-biz-report.timer	scripts/monitoring/install-vps-monitoring.sh	249	Send Daily Close Business Report at 23:00 Asia/Ho_Chi_Minh · OnCalendar=*-*-* 23:00:00 Asia/Ho_Chi_Minh
+systemd	fnb-weekly-biz-report.service	scripts/monitoring/install-vps-monitoring.sh	262	An Vat Tran Weekly Business Summary Report (Sunday 22:30 VN)
+systemd	fnb-weekly-biz-report.timer	scripts/monitoring/install-vps-monitoring.sh	273	Send Weekly Business Summary Report Sundays 22:30 Asia/Ho_Chi_Minh · OnCalendar=Sun *-*-* 22:30:00 Asia/Ho_Chi_Minh
+systemd	fnb-biz-alert-probe.service	scripts/monitoring/install-vps-monitoring.sh	286	An Vat Tran Business Alert Probe (QR limit, Pending edit, High-value Void)
+systemd	fnb-biz-alert-probe.timer	scripts/monitoring/install-vps-monitoring.sh	297	Run Business Alert Probe every 2 minutes · OnBootSec=60s · OnUnitActiveSec=120s
+Dispatcher bot nghiệp vụ	/tongquan	scripts/monitoring/lona_bot/bot_commands.py	16	handle_tongquan
+Dispatcher bot nghiệp vụ	/ban	scripts/monitoring/lona_bot/bot_commands.py	17	handle_ban
+Dispatcher bot nghiệp vụ	/don	scripts/monitoring/lona_bot/bot_commands.py	18	handle_don
+Dispatcher bot nghiệp vụ	/doanhthu	scripts/monitoring/lona_bot/bot_commands.py	19	handle_doanhthu
+Dispatcher bot nghiệp vụ	/ket	scripts/monitoring/lona_bot/bot_commands.py	20	handle_ket
+Dispatcher bot nghiệp vụ	/qr	scripts/monitoring/lona_bot/bot_commands.py	21	handle_qr
+Dispatcher bot nghiệp vụ	/topmon	scripts/monitoring/lona_bot/bot_commands.py	22	handle_topmon
+Dispatcher bot nghiệp vụ	/bep	scripts/monitoring/lona_bot/bot_commands.py	23	handle_bep
+Dispatcher bot nghiệp vụ	/kho	scripts/monitoring/lona_bot/bot_commands.py	24	handle_kho
+Dispatcher bot nghiệp vụ	/khuyenmai	scripts/monitoring/lona_bot/bot_commands.py	25	handle_khuyenmai
+Dispatcher bot nghiệp vụ	/huy	scripts/monitoring/lona_bot/bot_commands.py	26	handle_huy
+Dispatcher bot nghiệp vụ	/audit	scripts/monitoring/lona_bot/bot_commands.py	27	handle_audit
+Dispatcher bot nghiệp vụ	/lich	scripts/monitoring/lona_bot/bot_commands.py	28	handle_lich
+Dispatcher bot nghiệp vụ	/luong	scripts/monitoring/lona_bot/bot_commands.py	29	handle_luong
+Dispatcher bot nghiệp vụ	/loinhuan	scripts/monitoring/lona_bot/bot_commands.py	30	handle_loinhuan
+Dispatcher bot nghiệp vụ	/help	scripts/monitoring/lona_bot/bot_commands.py	31	handle_help
+Dispatcher bot nghiệp vụ	/start	scripts/monitoring/lona_bot/bot_commands.py	32	handle_help
+Menu bot nghiệp vụ	/tongquan	scripts/monitoring/lona_bot/bot_commands.py	53	Tổng quan doanh thu, két, kho, bàn & lợi nhuận
+Menu bot nghiệp vụ	/ban	scripts/monitoring/lona_bot/bot_commands.py	54	Bàn đang phục vụ, tạm tính & đơn QR chờ duyệt
+Menu bot nghiệp vụ	/don	scripts/monitoring/lona_bot/bot_commands.py	55	Thống kê đơn hàng hoặc tra cứu /don <mã_đơn>
+Menu bot nghiệp vụ	/doanhthu	scripts/monitoring/lona_bot/bot_commands.py	56	Doanh thu, tăng trưởng, PTTT & khung giờ
+Menu bot nghiệp vụ	/ket	scripts/monitoring/lona_bot/bot_commands.py	57	Đối soát két tiền mặt & lịch sử chốt ca
+Menu bot nghiệp vụ	/qr	scripts/monitoring/lona_bot/bot_commands.py	58	Hạn mức ngày/tháng/năm tài khoản VietQR
+Menu bot nghiệp vụ	/topmon	scripts/monitoring/lona_bot/bot_commands.py	59	Top món bán chạy (hoặc /topmon cham)
+Menu bot nghiệp vụ	/bep	scripts/monitoring/lona_bot/bot_commands.py	60	Sản lượng từng trạm bếp & cấp độ cay
+Menu bot nghiệp vụ	/kho	scripts/monitoring/lona_bot/bot_commands.py	61	Chi phí nhập kho (Két/Ngoài) & top nguyên liệu
+Menu bot nghiệp vụ	/khuyenmai	scripts/monitoring/lona_bot/bot_commands.py	62	Hiệu quả mã giảm giá & giảm thủ công
+Menu bot nghiệp vụ	/huy	scripts/monitoring/lona_bot/bot_commands.py	63	Kiểm soát đơn hủy (VOIDED), hủy món & sửa PTTT
+Menu bot nghiệp vụ	/audit	scripts/monitoring/lona_bot/bot_commands.py	64	Nhật ký kiểm toán hệ thống gần nhất
+Menu bot nghiệp vụ	/lich	scripts/monitoring/lona_bot/bot_commands.py	65	Lịch trực nhân viên hôm nay hoặc /lich tuan
+Menu bot nghiệp vụ	/luong	scripts/monitoring/lona_bot/bot_commands.py	66	Bảng công & quỹ lương ước tính
+Menu bot nghiệp vụ	/loinhuan	scripts/monitoring/lona_bot/bot_commands.py	67	Lợi nhuận ước tính sau kho & lương
+Menu bot nghiệp vụ	/token	scripts/monitoring/lona_bot/bot_commands.py	68	Kiểm tra Key/Model Gemini, giờ reset quota & tỷ lệ 0-token
+Menu bot nghiệp vụ	/gemini	scripts/monitoring/lona_bot/bot_commands.py	69	Check trực tiếp API Key, model & hạn mức Gemini (0 token)
+Menu bot nghiệp vụ	/hoi	scripts/monitoring/lona_bot/bot_commands.py	70	Hỏi tự do AI Gemini về hệ thống POS & Database
+Menu bot nghiệp vụ	/quen	scripts/monitoring/lona_bot/bot_commands.py	71	Xóa ngữ cảnh hội thoại gần đây để hỏi chủ đề mới
+Menu bot nghiệp vụ	/help	scripts/monitoring/lona_bot/bot_commands.py	72	Hướng dẫn 20 lệnh, cách gọi Bot & emoji trạng thái
+Lệnh bot hạ tầng	/help	scripts/monitoring/telegram-command-bot.py	520	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/start	scripts/monitoring/telegram-command-bot.py	520	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/status	scripts/monitoring/telegram-command-bot.py	522	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/health	scripts/monitoring/telegram-command-bot.py	524	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/vps	scripts/monitoring/telegram-command-bot.py	526	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/pos	scripts/monitoring/telegram-command-bot.py	528	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/logs	scripts/monitoring/telegram-command-bot.py	535	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/errors	scripts/monitoring/telegram-command-bot.py	537	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/prune	scripts/monitoring/telegram-command-bot.py	539	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/backup	scripts/monitoring/telegram-command-bot.py	541	Nhánh xử lý lệnh
+Lệnh bot hạ tầng	/restart_api	scripts/monitoring/telegram-command-bot.py	544	Nhánh xử lý lệnh
+Job CI	Monorepo Quality Gate	.github/workflows/ci.yml	23	GitHub Actions
+Job CI	Ops & Monitoring Checks	.github/workflows/ci.yml	66	GitHub Actions
+Module NestJS	AppModule	apps/api-server/src/app.module.ts	61	Khai báo module
+Module NestJS	AuditLogModule	apps/api-server/src/common/audit/audit-log.module.ts	16	Khai báo module
+Module NestJS	InternalBizModule	apps/api-server/src/common/monitoring/internal-biz.module.ts	11	Khai báo module
+Module NestJS	MonitoringModule	apps/api-server/src/common/monitoring/monitoring.module.ts	11	Khai báo module
+Module NestJS	PrismaModule	apps/api-server/src/common/prisma/prisma.module.ts	9	Khai báo module
+Module NestJS	RealtimeModule	apps/api-server/src/gateways/realtime.module.ts	11	Khai báo module
+Module NestJS	HealthModule	apps/api-server/src/health/health.module.ts	9	Khai báo module
+Module NestJS	AiAssistantModule	apps/api-server/src/modules/ai-assistant/ai-assistant.module.ts	46	Khai báo module
+Module NestJS	CashflowModule	apps/api-server/src/modules/cashflow/cashflow.module.ts	14	Khai báo module
+Module NestJS	DashboardModule	apps/api-server/src/modules/dashboard/dashboard.module.ts	28	Khai báo module
+Module NestJS	DiscountsModule	apps/api-server/src/modules/discounts/discounts.module.ts	14	Khai báo module
+Module NestJS	HrScheduleModule	apps/api-server/src/modules/hr-schedule/hr-schedule.module.ts	20	Khai báo module
+Module NestJS	IamModule	apps/api-server/src/modules/iam/iam.module.ts	19	Khai báo module
+Module NestJS	InventoryModule	apps/api-server/src/modules/inventory/inventory.module.ts	18	Khai báo module
+Module NestJS	MdmModule	apps/api-server/src/modules/mdm/mdm.module.ts	17	Khai báo module
+Module NestJS	MenuModule	apps/api-server/src/modules/menu/menu.module.ts	16	Khai báo module
+Module NestJS	PaymentQrModule	apps/api-server/src/modules/payment-qr/payment-qr.module.ts	14	Khai báo module
+Module NestJS	PosModule	apps/api-server/src/modules/pos/pos.module.ts	28	Khai báo module
+Module NestJS	StoreSettingsModule	apps/api-server/src/modules/store-settings/store-settings.module.ts	15	Khai báo module
+Service Worker	install	apps/web-app/public/sw.js	29	Đăng ký xử lý sự kiện của trình duyệt
+Service Worker	activate	apps/web-app/public/sw.js	33	Đăng ký xử lý sự kiện của trình duyệt
+Service Worker	push	apps/web-app/public/sw.js	208	Đăng ký xử lý sự kiện của trình duyệt
+Service Worker	message	apps/web-app/public/sw.js	256	Đăng ký xử lý sự kiện của trình duyệt
+Service Worker	notificationclick	apps/web-app/public/sw.js	277	Đăng ký xử lý sự kiện của trình duyệt
+Timer APT	apt-daily-upgrade.timer	scripts/ubuntu-security/apt-daily-upgrade.timer.conf	3	OnCalendar=*-*-* 03:45:00 Asia/Ho_Chi_Minh
+Timer APT	apt-daily.timer	scripts/ubuntu-security/apt-daily.timer.conf	3	OnCalendar=*-*-* 03:15:00 Asia/Ho_Chi_Minh

@@ -6,7 +6,7 @@
 > **Agent phụ trách:** Codex  
 > **Phụ thuộc (Dependencies):** `story-01`, `story-02`, `story-03`  
 > **Quy tắc bất biến áp dụng:** Hard Invariant 7 (Tự chuẩn hoá Chức vụ & Chuyên môn qua `MdmService.findOrCreate`), Hard Invariant 8 (RBAC `employees:*` & `schedules:*`), Quy tắc Liên kết 1-1 `employees` ↔ `users`, Thuật toán `generateShortName` (`EC-HR-01`), Xử lý Nhân viên Xoá mềm trong Lịch tuần (`EC-HR-02`)  
-> **Tài liệu tham chiếu:** `docs/bmad/01-PRD-Master.md` (§3.6, §3.7), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-HR-01`, `EC-HR-02`), `.agents/rules/03-rbac-security-and-hr-schedule.md` (§6, §7, §8), `.agents/rules/01-database-and-concurrency.md` (§2, §5), `docs/architecture/04-audit-report.md` (`DISCREPANCY-DB-03`, `DISCREPANCY-DB-04`)
+> **Tài liệu tham chiếu:** `docs/bmad/product-requirements.md` (§3.6, §3.7), `docs/bmad/03-Edge-Cases-And-Invariants.md` (`EC-HR-01`, `EC-HR-02`), `.agents/rules/03-rbac-security-and-hr-schedule.md` (§6, §7, §8), `.agents/rules/01-database-and-concurrency.md` (§2, §5), `docs/qa/reports/architecture-audit.md` (`DISCREPANCY-DB-03`, `DISCREPANCY-DB-04`)
 
 ---
 
