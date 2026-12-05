@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_QR_QUICK_NOTE_CHIPS,
   DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION,
+  DEFAULT_QR_QUICK_NOTE_CHIPS_PACKAGED_DRINK,
+  PACKAGED_DRINK_CHIP_STATION_KEY,
   analyzePosOrderNoteFlags,
   analyzeQrItemNote,
   analyzeQrTakeawayNote,
@@ -1087,15 +1089,27 @@ describe('qr-note-guard.util', () => {
     const foodCtx = resolveQrNoteProductContext({ station: 'BEP_NAU', categoryName: 'Mỳ Cay' });
     expect(foodCtx.label).toBe('Ghi chú chế biến');
     expect(foodCtx.helperMessageKey).toBe('qr.noteGuard.helperHint');
+    expect(foodCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintNoModifiers');
 
     const friedCtx = resolveQrNoteProductContext({ station: 'BEP_CHIEN', categoryName: 'Đồ Ăn Vặt' });
     expect(friedCtx.label).toBe('Ghi chú chế biến');
     expect(friedCtx.chipStationKey).toBe('BEP_CHIEN');
+    expect(friedCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintNoModifiers');
 
     const drinkCtx = resolveQrNoteProductContext({ station: 'PHA_CHE', categoryName: 'Trà Sữa' });
     expect(drinkCtx.label).toBe('Ghi chú pha chế');
     expect(drinkCtx.placeholder).toContain('Ít đá');
     expect(drinkCtx.helperMessageKey).toBe('qr.noteGuard.helperHintDrink');
+    expect(drinkCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintDrinkNoModifiers');
+
+    const packagedDrinkCtx = resolveQrNoteProductContext({
+      station: 'PHA_CHE',
+      categoryName: 'Nước Ngọt - Bia - Rượu',
+    });
+    expect(packagedDrinkCtx.label).toBe('Ghi chú đồ uống');
+    expect(packagedDrinkCtx.chipStationKey).toBe(PACKAGED_DRINK_CHIP_STATION_KEY);
+    expect(packagedDrinkCtx.placeholder).toContain('Thêm đá');
+    expect(packagedDrinkCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintDrinkNoModifiers');
 
     const drinkBarSnackCtx = resolveQrNoteProductContext({
       station: 'PHA_CHE',
@@ -1104,10 +1118,12 @@ describe('qr-note-guard.util', () => {
     expect(drinkBarSnackCtx.label).toBe('Ghi chú chế biến');
     expect(drinkBarSnackCtx.chipStationKey).toBe('BEP_CHIEN');
     expect(drinkBarSnackCtx.helperMessageKey).toBe('qr.noteGuard.helperHint');
+    expect(drinkBarSnackCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintNoModifiers');
 
     const comboCtx = resolveQrNoteProductContext({ station: 'COMBO', categoryName: 'Combo Nhóm' });
     expect(comboCtx.label).toBe('Ghi chú chế biến & pha chế');
     expect(comboCtx.helperMessageKey).toBe('qr.noteGuard.helperHintCombo');
+    expect(comboCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintNoModifiers');
 
     const customKitchenCtx = resolveQrNoteProductContext({
       station: 'BEP_NUONG',
@@ -1115,10 +1131,29 @@ describe('qr-note-guard.util', () => {
     });
     expect(customKitchenCtx.chipStationKey).toBe('BEP_NUONG');
     expect(customKitchenCtx.label).toBe('Ghi chú chế biến');
+    expect(customKitchenCtx.noModifiersHelperMessageKey).toBe('qr.noteGuard.helperHintNoModifiers');
 
     expect(
       resolveQrQuickNoteChipsForProduct({ station: 'PHA_CHE', categoryName: 'Trà Sữa' }),
     ).toEqual(DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION.PHA_CHE);
+    expect(
+      resolveQrQuickNoteChipsForProduct({
+        station: 'PHA_CHE',
+        categoryName: 'Nước Ngọt - Bia - Rượu',
+      }),
+    ).toEqual(DEFAULT_QR_QUICK_NOTE_CHIPS_PACKAGED_DRINK);
+    expect(
+      resolveQrQuickNoteChipsForProduct(
+        {
+          station: 'PHA_CHE',
+          categoryName: 'Nước Ngọt - Bia - Rượu',
+        },
+        {
+          quickNoteChips: ['Chín vừa'],
+          quickNoteChipsByStation: { [PACKAGED_DRINK_CHIP_STATION_KEY]: ['Ướp lạnh sâu'] },
+        },
+      ),
+    ).toEqual(['Ướp lạnh sâu']);
     expect(
       resolveQrQuickNoteChipsForProduct(
         { station: 'BEP_NUONG', categoryName: 'Đồ Nướng' },

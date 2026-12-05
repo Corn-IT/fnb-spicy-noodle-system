@@ -282,6 +282,7 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
 
       // Guest orders an add-on drink (Trà Đào Cam Sả - no modifiers required) and selects "Mang về" for the 2nd batch
       fireEvent.click(screen.getByTestId('qr-product-card-102'));
+      fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
       expect(screen.getByTestId('qr-addon-serving-mode-bar')).toBeInTheDocument();
       expect(screen.getByTestId('qr-addon-mode-dine-in')).toHaveAttribute('aria-pressed', 'true');
       fireEvent.click(screen.getByTestId('qr-addon-mode-takeaway'));

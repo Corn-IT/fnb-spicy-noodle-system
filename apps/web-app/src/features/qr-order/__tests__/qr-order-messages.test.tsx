@@ -521,6 +521,7 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
 
     const chooseBtn = await screen.findByRole('button', { name: 'Chọn' });
     fireEvent.click(chooseBtn);
+    fireEvent.click(await screen.findByTestId('confirm-modifier-btn'));
 
     const submitBtn = await screen.findByTestId('qr-submit-order-btn');
     expect(submitBtn).not.toBeDisabled();
@@ -698,6 +699,7 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
     expect(screen.getByTestId('qr-takeaway-mode-banner')).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Chọn' }));
+    fireEvent.click(await screen.findByTestId('confirm-modifier-btn'));
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giỏ hàng' }));
 
     // Customer name & phone fields are removed; only note field is present
@@ -1112,6 +1114,7 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
 
     // Put 1 item into draft cart
     fireEvent.click(await screen.findByRole('button', { name: 'Chọn' }));
+    fireEvent.click(await screen.findByTestId('confirm-modifier-btn'));
     expect(await screen.findByTestId('qr-submit-order-btn')).not.toBeDisabled();
 
     // 1. Co-diner submits first order -> idle guest gets GUEST_ORDER_CREATED and sees PENDING banner & placed bar
@@ -1881,6 +1884,7 @@ describe('QrOrderPage real-device edge cases (Wave 18B)', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Chọn' }));
+    fireEvent.click(await screen.findByTestId('confirm-modifier-btn'));
     const submitBtn = await screen.findByTestId('qr-submit-order-btn');
 
     menuWifiBlocked = true;

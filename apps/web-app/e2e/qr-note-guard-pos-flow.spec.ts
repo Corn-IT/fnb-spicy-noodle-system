@@ -161,6 +161,34 @@ function buildNoodleMenuProducts() {
       comboItems: [],
       modifierGroups: [],
     },
+    {
+      id: 5,
+      categoryId: 3,
+      categoryName: 'Đồ Ăn Vặt',
+      name: 'Khoai Tây Chiên',
+      subtitle: null,
+      price: 30000,
+      station: 'BEP_CHIEN',
+      isAvailable: true,
+      sortOrder: 6,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [],
+    },
+    {
+      id: 6,
+      categoryId: 4,
+      categoryName: 'Nước Ngọt - Bia - Rượu',
+      name: 'Coca Cola',
+      subtitle: null,
+      price: 15000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      sortOrder: 7,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [],
+    },
   ];
 }
 
@@ -246,6 +274,22 @@ function setupNoteGuardE2ERoutes(
             isActive: true,
             metadata: { code: 'TOPPING', defaultStation: 'BEP_NAU', sortOrder: 2 },
           },
+          {
+            id: 3,
+            category: 'MENU_CATEGORY',
+            name: 'Đồ Ăn Vặt',
+            normalizedName: 'do an vat',
+            isActive: true,
+            metadata: { code: 'AN_VAT', defaultStation: 'BEP_CHIEN', sortOrder: 3 },
+          },
+          {
+            id: 4,
+            category: 'MENU_CATEGORY',
+            name: 'Nước Ngọt - Bia - Rượu',
+            normalizedName: 'nuoc ngot - bia - ruou',
+            isActive: true,
+            metadata: { code: 'NUOC_NGOT', defaultStation: 'PHA_CHE', sortOrder: 4 },
+          },
         ]);
       }
 
@@ -269,6 +313,8 @@ function setupNoteGuardE2ERoutes(
           categories: [
             { id: 1, code: 'MI_CAY', name: 'Mì Cay 7 Cấp Độ', sortOrder: 1 },
             { id: 2, code: 'TOPPING', name: 'Topping gọi thêm', sortOrder: 2 },
+            { id: 3, code: 'AN_VAT', name: 'Đồ Ăn Vặt', sortOrder: 3 },
+            { id: 4, code: 'NUOC_NGOT', name: 'Nước Ngọt - Bia - Rượu', sortOrder: 4 },
           ],
           activeOrder: activeOrder
             ? {
@@ -412,6 +458,9 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
     await expect(page.getByTestId('confirm-modifier-btn')).toBeDisabled();
 
+    await page
+      .getByTestId('modifier-selector-sheet')
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await page
       .getByTestId('modifier-selector-sheet')
       .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -724,5 +773,109 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await page.getByTestId('qr-cart-submit-btn').click();
 
     await expect.poll(() => mock.qrSubmittedPayloads.length).toBe(1);
+  });
+
+  test('opens default note sheet for zero-modifier QR items and supports packaged-drink chips', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+
+    // 1. Fried snack without modifiers (Khoai Tây Chiên) opens ModifierSelectorSheet with kitchen chips
+    await page.getByTestId('qr-product-card-5').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeVisible();
+    await expect(page.getByTestId('modifier-sheet-description')).toContainText(
+      'Chọn số lượng hoặc thêm ghi chú theo ý bạn',
+    );
+    await expect(page.getByTestId('qr-note-helper-hint')).toContainText(
+      'chọn trực tiếp trong thực đơn',
+    );
+    await expect(page.getByTestId('qr-quick-note-chips')).toContainText('Chiên giòn');
+
+    // Add first line with blank note
+    await page.getByTestId('confirm-modifier-btn').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeHidden();
+
+    // Add second line of same item with "Chiên giòn" chip -> splits into distinct cart line
+    await page.getByTestId('qr-product-card-5').click();
+    await page.getByTestId('qr-quick-note-chips').getByRole('button', { name: 'Chiên giòn' }).click();
+    await page.getByTestId('confirm-modifier-btn').click();
+    await expect(page.getByTestId('qr-product-cart-qty-5')).toHaveText('2');
+
+    // 2. Packaged drink (Coca Cola) opens sheet with packaged-drink chips + passes layout audit
+    await page.getByTestId('qr-product-card-6').click();
+    await expect(page.getByTestId('modifier-note-label')).toHaveText('Ghi chú đồ uống');
+    await expect(page.getByTestId('qr-quick-note-chips')).toContainText('Thêm đá');
+    await expect(page.getByTestId('qr-quick-note-chips')).toContainText('Ướp lạnh');
+    await expect(page.getByTestId('qr-quick-note-chips')).not.toContainText('Không đường');
+
+    await page
+      .getByTestId('modifier-selector-sheet')
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const sheetViolations = await auditPageLayout(page);
+    const criticalSheetOverflow = sheetViolations.filter(
+      (v) => v.rule === 'HORIZONTAL_OVERFLOW' || v.rule === 'DIALOG_OUT_OF_VIEWPORT',
+    );
+    expect(criticalSheetOverflow).toEqual([]);
+
+    await page.getByTestId('qr-quick-note-chips').getByRole('button', { name: 'Ướp lạnh' }).click();
+    await page.getByTestId('confirm-modifier-btn').click();
+
+    // Open cart sheet: verify 2 lines for Khoai Tây Chiên + 1 line for Coca Cola -> submit
+    await page.getByRole('button', { name: /Giỏ hàng/i }).click();
+    await expect(page.getByTestId('qr-cart-sheet')).toContainText('Ghi chú: Chiên giòn');
+    await expect(page.getByTestId('qr-cart-sheet')).toContainText('Ghi chú: Ướp lạnh');
+    await page.getByTestId('qr-cart-submit-btn').click();
+
+    await expect.poll(() => mock.qrSubmittedPayloads.length).toBe(1);
+    const items = mock.qrSubmittedPayloads[0]!.items as Array<Record<string, unknown>>;
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ productId: 5, quantity: 1 }),
+        expect.objectContaining({ productId: 5, quantity: 1, itemNote: 'Chiên giòn' }),
+        expect.objectContaining({ productId: 6, quantity: 1, itemNote: 'Ướp lạnh' }),
+      ]),
+    );
+  });
+
+  test('keeps 1-tap quick-add on POS for zero-modifier items and shows station quick note chips in edit dialog', async ({
+    page,
+  }, testInfo) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('table-card-1').click();
+
+    if (testInfo.project.name.includes('mobile')) {
+      await page.getByRole('tab', { name: 'Món' }).click();
+    }
+    await page.getByTestId('pos-menu-product-6').click();
+    await expect(page.getByTestId('pos-modifier-modal')).toHaveCount(0);
+
+    if (testInfo.project.name.includes('mobile')) {
+      await page.getByRole('tab', { name: 'Đơn' }).click();
+    }
+    await page.getByTestId('edit-draft-item-0').click();
+    await expect(page.getByTestId('pos-modifier-modal')).toBeVisible();
+    await expect(page.getByTestId('pos-note-label')).toHaveText('Ghi chú đồ uống');
+    await page.getByTestId('pos-quick-note-chips').getByRole('button', { name: 'Để đá riêng' }).click();
+    await page.getByTestId('pos-confirm-modifier-btn').click();
+    await expect(page.getByTestId('draft-item-0')).toContainText('Ghi chú: Để đá riêng');
+
+    if (!testInfo.project.name.includes('mobile')) {
+      await page.goto('/pos/touch', { waitUntil: 'domcontentloaded' });
+      await page.getByText('Bàn 01').first().click();
+      await page.getByRole('button', { name: /Coca Cola/i }).first().click();
+      await expect(page.getByTestId('pos-modifier-modal')).toHaveCount(0);
+      await page.getByTestId('touch-edit-draft-item-0').click();
+      await expect(page.getByTestId('pos-modifier-modal')).toBeVisible();
+      await expect(page.getByTestId('pos-note-label')).toHaveText('Ghi chú đồ uống');
+      await page.getByTestId('pos-quick-note-chips').getByRole('button', { name: 'Ướp lạnh' }).click();
+      await page.getByTestId('pos-confirm-modifier-btn').click();
+      await expect(page.getByTestId('touch-draft-item-0')).toContainText('Ghi chú: Ướp lạnh');
+    }
   });
 });

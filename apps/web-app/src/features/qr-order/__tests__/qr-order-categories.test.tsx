@@ -391,8 +391,9 @@ describe('QrOrderPage level-2 subcategories responsive & filtering behavior', ()
     expect(screen.getByTestId('qr-sidebar-product-grid-10')).toHaveClass('grid', 'grid-cols-2');
     expect(localStorage.getItem(QR_GUEST_MENU_LAYOUT_STORAGE_KEY)).toBe('sidebar');
 
-    // Add item using compact + button
+    // Add item using compact + button (opens sheet cleanly for zero-modifier dish too)
     fireEvent.click(screen.getByTestId('qr-product-add-btn-1'));
+    fireEvent.click(await screen.findByTestId('confirm-modifier-btn'));
     expect(screen.getByTestId('qr-product-cart-qty-1')).toHaveTextContent('1');
 
     // Station filter narrows visible sections cleanly in sidebar mode

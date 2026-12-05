@@ -316,8 +316,11 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     const sidebarDarkViolations = await auditPageLayout16(page, { checkTouchTargets: true });
     expect(sidebarDarkViolations, JSON.stringify(sidebarDarkViolations)).toEqual([]);
 
-    // Add item without modifiers via circular + button
+    // Add item without modifiers via circular + button (opens default Note & Quantity sheet)
     await page.getByTestId('qr-product-add-btn-2').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeVisible();
+    await page.getByTestId('confirm-modifier-btn').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeHidden();
     await expect(page.getByTestId('qr-product-cart-qty-2')).toHaveText('1');
     await expect(page.getByTestId('qr-submit-order-btn')).toBeVisible();
 

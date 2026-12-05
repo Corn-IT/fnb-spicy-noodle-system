@@ -231,6 +231,9 @@ test.describe('QR table transfer URL redirect & session isolation (mocked)', () 
 
     // Add 1 item on Bàn 04, then simulate Bàn 04 merged into Bàn 01 right as guest clicks Submit
     await page.locator('[data-testid^="qr-product-card-"] button').first().click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeVisible();
+    await page.getByTestId('confirm-modifier-btn').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeHidden();
     ban04MergedIntoBan01 = true;
     await page.getByTestId('qr-submit-order-btn').click();
 

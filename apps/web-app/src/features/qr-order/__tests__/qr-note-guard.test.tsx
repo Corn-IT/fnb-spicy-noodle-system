@@ -5,7 +5,7 @@ import {
   type PublicStoreSettingsResponse,
 } from '@fnb/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as React from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -384,6 +384,154 @@ describe('QrCartSheet Takeaway Note Guard & modifier-selection helpers', () => {
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledTimes(2);
+    });
+    qc.clear();
+  });
+
+  it('opens sheet on zero-modifier dishes, splits/merges by note, preserves privacy in localStorage draft, and keeps 1-tap standalone takeaway CTA', async () => {
+    const token = 'c'.repeat(64);
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const publicSettings: PublicStoreSettingsResponse = {
+      ...DEFAULT_STORE_SETTINGS,
+      updatedAt: '2026-11-15T10:00:00.000Z',
+      assets: { logo: null, favicon: null, qrLogo: null },
+    };
+
+    const friedSnack: Product = {
+      id: 201,
+      name: 'Khoai Tây Chiên',
+      categoryName: 'Đồ Ăn Vặt',
+      price: 30000,
+      station: 'BEP_CHIEN',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [],
+    };
+    const coca: Product = {
+      id: 202,
+      name: 'Coca Cola',
+      categoryName: 'Nước Ngọt - Bia - Rượu',
+      price: 15000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 2,
+      comboItems: [],
+      modifierGroups: [],
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/v1/public/menu')) {
+        return {
+          orderMode: 'TAKEAWAY',
+          table: { tableId: null, tableName: 'Mang về', status: 'AVAILABLE', activeOrderId: null },
+          stations: [],
+          categories: [
+            { id: 10, code: 'AN_VAT', name: 'Đồ Ăn Vặt', sortOrder: 1 },
+            { id: 20, code: 'NUOC_NGOT', name: 'Nước Ngọt - Bia - Rượu', sortOrder: 2 },
+            { id: 30, code: 'TOPPING', name: 'Topping gọi thêm', sortOrder: 3 },
+          ],
+          activeOrder: null,
+          products: [
+            { ...friedSnack, categoryId: 10, subtitle: null },
+            { ...coca, categoryId: 20, subtitle: null },
+            { ...standaloneMushroomProduct, categoryId: 30, subtitle: null },
+          ],
+          updatedAt: '2026-11-15T10:00:00.000Z',
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      orderId: 990,
+      orderCode: 'MV-990',
+      tableId: null,
+      status: 'PENDING',
+      items: [],
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{ settings: publicSettings, messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={[`/qr/${token}`]}>
+            <Routes>
+              <Route path="/qr/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    // 1. Tap zero-modifier fried snack -> opens sheet -> add blank note line
+    fireEvent.click(await screen.findByTestId('qr-product-card-201'));
+    expect(await screen.findByTestId('modifier-selector-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('modifier-sheet-description')).toHaveTextContent(
+      /Chọn số lượng hoặc thêm ghi chú theo ý bạn/i,
+    );
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(screen.getByTestId('qr-product-cart-qty-201')).toHaveTextContent('1');
+
+    // 2. Tap same card again -> pick quick chip "Chiên giòn" -> splits into 2 cart lines (total badge = 2)
+    fireEvent.click(screen.getByTestId('qr-product-card-201'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chiên giòn' }));
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(screen.getByTestId('qr-product-cart-qty-201')).toHaveTextContent('2');
+
+    // 3. Tap same card again with "Chiên giòn" -> merges into existing line 2 (total badge = 3)
+    fireEvent.click(screen.getByTestId('qr-product-card-201'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chiên giòn' }));
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(screen.getByTestId('qr-product-cart-qty-201')).toHaveTextContent('3');
+
+    // 4. Open Cart sheet -> 2 distinct lines -> edit blank line to add "Ít dầu mỡ" -> trigger Takeaway Note Guard 1-tap standalone CTA
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết giỏ hàng' }));
+    const cartSheet = screen.getByTestId('qr-cart-sheet');
+    const snackLines = within(cartSheet).getAllByText('Khoai Tây Chiên');
+    expect(snackLines).toHaveLength(2);
+
+    const editBtns = within(cartSheet).getAllByTestId('qr-cart-edit-item-btn');
+    fireEvent.click(editBtns[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ít dầu mỡ' }));
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+
+    // Takeaway Note Guard 1-tap CTA adds standalone mushroom directly WITHOUT opening ModifierSelectorSheet
+    fireEvent.change(await screen.findByTestId('qr-takeaway-note'), {
+      target: { value: 'thêm nấm kim châm' },
+    });
+    const standaloneCta = await screen.findByTestId('qr-takeaway-note-convert-btn');
+    fireEvent.click(standaloneCta);
+    expect(screen.queryByTestId('modifier-selector-sheet')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('qr-cart-sheet')).getByText('Topping Nấm kim châm')).toBeInTheDocument();
+
+    // LocalStorage draft strips itemNote while keeping cart quantities
+    await waitFor(() => {
+      const draftRaw = localStorage.getItem(`fnb_qr_draft_cart_${token}`);
+      expect(draftRaw).toBeTruthy();
+      expect(draftRaw).not.toContain('Chiên giòn');
+      expect(draftRaw).not.toContain('Ít dầu mỡ');
+    });
+
+    // Submit order -> POST payload preserves both itemNotes
+    fireEvent.click(screen.getByTestId('qr-cart-submit-btn'));
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/public/orders/qr',
+        expect.objectContaining({
+          items: expect.arrayContaining([
+            expect.objectContaining({ productId: 201, quantity: 1, itemNote: 'Ít dầu mỡ' }),
+            expect.objectContaining({ productId: 201, quantity: 2, itemNote: 'Chiên giòn' }),
+            expect.objectContaining({ productId: 99, quantity: 1 }),
+          ]),
+        }),
+        expect.anything(),
+      );
     });
     qc.clear();
   });

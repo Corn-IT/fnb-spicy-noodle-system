@@ -184,13 +184,19 @@ describe('QrOrderPage 2-column product grid layout & cart feedback', () => {
     const plainCard = await screen.findByTestId('qr-product-card-102');
     expect(screen.queryByTestId('qr-product-cart-qty-102')).not.toBeInTheDocument();
 
-    // Clicking the Chọn button adds exactly 1 (must not double-fire card onClick)
+    // Clicking the Chọn button opens the default Note & Quantity sheet without double-adding
     fireEvent.click(within(plainCard).getByRole('button', { name: 'Chọn' }));
+    expect(await screen.findByTestId('modifier-selector-sheet')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
     expect(screen.getByTestId('qr-product-cart-qty-102')).toHaveTextContent('1');
     expect(plainCard).toHaveClass('border-primary/60');
 
-    // Clicking the card itself increments to 2
+    // Clicking the card again allows adding a second entry with an optional note and aggregates badge to 2
     fireEvent.click(plainCard);
+    fireEvent.change(await screen.findByTestId('modifier-note-input'), {
+      target: { value: 'Ít đá' },
+    });
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
     expect(screen.getByTestId('qr-product-cart-qty-102')).toHaveTextContent('2');
 
     // Adding two different modifier variants of product 101 aggregates total qty (1 + 2 = 3)

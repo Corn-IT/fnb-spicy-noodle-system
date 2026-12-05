@@ -202,4 +202,104 @@ describe('ProductOptionsDialog — allowedSubstituteNames matrix enforcement', (
       }),
     );
   });
+
+  it('shows station-aware and packaged-drink quick note chips in POS ProductOptionsDialog edit mode with maxLength=500', () => {
+    const onConfirm = vi.fn();
+    const friedSnack: Product = {
+      id: 700,
+      name: 'Khoai Tây Lắc Phô Mai',
+      categoryName: 'Đồ Ăn Vặt',
+      price: 30000,
+      station: 'BEP_CHIEN',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [],
+    };
+    const cocaProduct: Product = {
+      id: 701,
+      name: 'Coca Cola',
+      categoryName: 'Nước Ngọt - Bia - Rượu',
+      price: 15000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 2,
+      comboItems: [],
+      modifierGroups: [],
+    };
+
+    const { rerender } = render(
+      <ProductOptionsDialog
+        product={friedSnack}
+        mode="edit"
+        editInstanceKey="draft-0-700"
+        initialValue={{
+          quantity: 1,
+          selectedByGroup: {},
+          manualSubstituteByModifierId: {},
+          itemNote: '',
+        }}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Món này chưa cấu hình tuỳ chọn thêm/i),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('pos-note-label')).toHaveTextContent('Ghi chú chế biến');
+    expect(screen.getByTestId('pos-quick-note-chips')).toHaveTextContent('Chiên giòn');
+    const noteInput = screen.getByTestId('pos-item-note-input');
+    expect(noteInput).toHaveAttribute('maxLength', '500');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chiên giòn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Để sốt riêng' }));
+    expect(noteInput).toHaveValue('Chiên giòn, Để sốt riêng');
+    fireEvent.click(screen.getByRole('button', { name: 'Chiên giòn' }));
+    expect(noteInput).toHaveValue('Để sốt riêng');
+
+    fireEvent.click(screen.getByTestId('pos-confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        productId: 700,
+        quantity: 1,
+        modifiers: [],
+        itemNote: 'Để sốt riêng',
+      }),
+    );
+
+    rerender(
+      <ProductOptionsDialog
+        product={cocaProduct}
+        mode="edit"
+        editInstanceKey="draft-1-701"
+        initialValue={{
+          quantity: 2,
+          selectedByGroup: {},
+          manualSubstituteByModifierId: {},
+          itemNote: '',
+        }}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByTestId('pos-note-label')).toHaveTextContent('Ghi chú đồ uống');
+    expect(screen.getByTestId('pos-item-note-input')).toHaveAttribute(
+      'placeholder',
+      'VD: Thêm đá, để đá riêng, ướp lạnh...',
+    );
+    expect(screen.getByTestId('pos-quick-note-chips')).toHaveTextContent('Thêm đá');
+    expect(screen.getByTestId('pos-quick-note-chips')).toHaveTextContent('Ướp lạnh');
+    fireEvent.click(screen.getByRole('button', { name: 'Ướp lạnh' }));
+    fireEvent.click(screen.getByTestId('pos-confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        productId: 701,
+        quantity: 2,
+        itemNote: 'Ướp lạnh',
+      }),
+    );
+  });
 });

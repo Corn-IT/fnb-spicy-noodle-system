@@ -62,6 +62,8 @@ describe('MESSAGE_CATALOG & Store Messages Contracts (Story 17)', () => {
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHint')?.module).toBe('QR_CUSTOMER');
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintDrink')?.module).toBe('QR_CUSTOMER');
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintCombo')?.module).toBe('QR_CUSTOMER');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintNoModifiers')?.module).toBe('QR_CUSTOMER');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintDrinkNoModifiers')?.module).toBe('QR_CUSTOMER');
   });
 
   it('rejects unknown keys, unknown {var} placeholders, and accepts valid subsets or plain strings', () => {

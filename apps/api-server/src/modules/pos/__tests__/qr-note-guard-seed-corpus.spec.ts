@@ -1,5 +1,6 @@
 import {
   DEFAULT_QR_QUICK_NOTE_CHIPS,
+  DEFAULT_QR_QUICK_NOTE_CHIPS_PACKAGED_DRINK,
   DEFAULT_STORE_SETTINGS,
   analyzeQrItemNote,
   analyzeQrTakeawayNote,
@@ -85,7 +86,12 @@ describe('QR Note Guard — Live 164-Dish Seed Menu Corpus & Adversarial Verific
         product.station === 'PHA_CHE' &&
         !product.categoryName?.toLowerCase().includes('ăn vặt')
       ) {
-        expect(ctx.label).toBe('Ghi chú pha chế');
+        if (product.categoryName?.toLowerCase().includes('nước ngọt')) {
+          expect(ctx.label).toBe('Ghi chú đồ uống');
+          expect(stationChips).toEqual(DEFAULT_QR_QUICK_NOTE_CHIPS_PACKAGED_DRINK);
+        } else {
+          expect(ctx.label).toBe('Ghi chú pha chế');
+        }
       } else {
         expect(ctx.label).toBe('Ghi chú chế biến');
       }

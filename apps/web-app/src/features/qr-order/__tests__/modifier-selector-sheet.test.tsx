@@ -650,6 +650,97 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
       />,
     );
     expect(screen.getByTestId('modifier-note-label')).toHaveTextContent('Ghi chú chế biến & pha chế');
-    expect(screen.getByTestId('qr-note-helper-hint')).toHaveTextContent(/chế biến & pha chế/i);
+    expect(screen.getByTestId('qr-note-helper-hint')).toHaveTextContent(
+      /chọn trực tiếp trong thực đơn/i,
+    );
+  });
+
+  it('renders dedicated subtitle, no-modifier helper hints, maxLength=500, optional blank submit, and packaged-drink chips for zero-modifier dishes', () => {
+    const onConfirm = vi.fn();
+    const friedSnack: Product = {
+      id: 70,
+      name: 'Khoai Tây Lắc Phô Mai',
+      categoryName: 'Đồ Ăn Vặt',
+      price: 30000,
+      station: 'BEP_CHIEN',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [],
+    };
+
+    const { rerender } = render(
+      <ModifierSelectorSheet open product={friedSnack} onOpenChange={vi.fn()} onConfirm={onConfirm} />,
+    );
+
+    expect(screen.getByTestId('modifier-sheet-description')).toHaveTextContent(
+      /Chọn số lượng hoặc thêm ghi chú theo ý bạn/i,
+    );
+    expect(screen.getByTestId('modifier-note-label')).toHaveTextContent('Ghi chú chế biến');
+    expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Chiên giòn');
+    expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Để sốt riêng');
+    expect(screen.getByTestId('qr-note-helper-hint')).toHaveTextContent(
+      /chọn trực tiếp trong thực đơn/i,
+    );
+    expect(screen.getByTestId('qr-note-helper-hint')).not.toHaveTextContent(/mục phía trên/i);
+
+    const noteInput = screen.getByTestId('modifier-note-input');
+    expect(noteInput).toHaveAttribute('maxLength', '500');
+
+    // Blank note is valid and adds with itemNote: undefined
+    const confirmBtn = screen.getByTestId('confirm-modifier-btn');
+    expect(confirmBtn).not.toBeDisabled();
+    fireEvent.click(confirmBtn);
+    expect(onConfirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        product: friedSnack,
+        quantity: 1,
+        modifiers: [],
+        itemNote: undefined,
+      }),
+    );
+
+    // Quick chip + qty increment works cleanly
+    rerender(
+      <ModifierSelectorSheet open product={friedSnack} onOpenChange={vi.fn()} onConfirm={onConfirm} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Chiên giòn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tăng số lượng' }));
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        quantity: 2,
+        itemNote: 'Chiên giòn',
+      }),
+    );
+
+    // Packaged drink (Nước Ngọt - Bia - Rượu) displays packaged-drink label, placeholder, helper hint & chips
+    const cocaProduct: Product = {
+      id: 71,
+      name: 'Coca Cola',
+      categoryName: 'Nước Ngọt - Bia - Rượu',
+      price: 15000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 2,
+      comboItems: [],
+      modifierGroups: [],
+    };
+    rerender(
+      <ModifierSelectorSheet open product={cocaProduct} onOpenChange={vi.fn()} onConfirm={onConfirm} />,
+    );
+    expect(screen.getByTestId('modifier-note-label')).toHaveTextContent('Ghi chú đồ uống');
+    expect(screen.getByTestId('modifier-note-input')).toHaveAttribute(
+      'placeholder',
+      'VD: Thêm đá, để đá riêng, ướp lạnh...',
+    );
+    expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Thêm đá');
+    expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Ướp lạnh');
+    expect(screen.getByTestId('qr-quick-note-chips')).not.toHaveTextContent('Không đường');
+    expect(screen.getByTestId('qr-note-helper-hint')).toHaveTextContent(
+      /thêm đá, để đá riêng, ướp lạnh/i,
+    );
   });
 });
