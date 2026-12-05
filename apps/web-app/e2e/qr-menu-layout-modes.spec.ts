@@ -138,6 +138,7 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     await page.getByTestId('qr-product-card-1').click();
     const sheet = page.getByTestId('modifier-selector-sheet');
     await expect(sheet).toBeVisible();
+    await page.waitForTimeout(280);
     await expect(sheet.getByTestId('sheet-drag-handle')).toBeVisible();
 
     if (isMobile) {
@@ -182,25 +183,36 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     const sheetViolations = await auditPageLayout16(page, { checkTouchTargets: true });
     expect(sheetViolations, JSON.stringify(sheetViolations)).toEqual([]);
 
-    // Dragging the sheet handle down closes ModifierSelectorSheet
+    // Light drag (+45px) springs back and keeps ModifierSelectorSheet open
     const handleBox = await sheet.getByTestId('sheet-drag-handle').boundingBox();
     expect(handleBox).toBeTruthy();
     const cx = handleBox!.x + handleBox!.width / 2;
     const cy = handleBox!.y + handleBox!.height / 2;
     await page.mouse.move(cx, cy);
     await page.mouse.down();
-    await page.mouse.move(cx, cy + 140, { steps: 6 });
+    await page.mouse.move(cx, cy + 45, { steps: 6 });
+    await page.waitForTimeout(160);
+    await page.mouse.up();
+    await page.waitForTimeout(320);
+    await expect(sheet).toBeVisible();
+
+    // Deliberate drag (+220px) smoothly slides out and closes ModifierSelectorSheet
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy + 220, { steps: 8 });
     await page.mouse.up();
     await expect(sheet).toBeHidden();
 
     // Re-open, select option, and add to cart
     await page.getByTestId('qr-product-card-1').click();
+    await page.waitForTimeout(280);
     await page.getByTestId('modifier-option-101').click();
     await page.getByTestId('confirm-modifier-btn').click();
     await expect(sheet).toBeHidden();
 
     // Open QrCartSheet -> verify flexible height (< 90dvh for 1 item), CTA omits price, & single-row "Lượt gọi này:" toggle
     await page.getByRole('button', { name: 'Xem chi tiết giỏ hàng' }).click();
+    await page.waitForTimeout(280);
     const cartSubmitBtn = page.getByTestId('qr-cart-submit-btn');
     await expect(cartSubmitBtn).toContainText('Xác nhận gọi thêm món (1 món)');
     await expect(cartSubmitBtn).not.toContainText('đ');
@@ -233,12 +245,12 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     const cartViolations = await auditPageLayout16(page, { checkTouchTargets: true });
     expect(cartViolations, JSON.stringify(cartViolations)).toEqual([]);
 
-    // Drag cart sheet handle down to close
+    // Deliberate drag (+220px) on cart sheet handle closes smoothly
     const cartHandleBox = await page.getByRole('dialog').getByTestId('sheet-drag-handle').boundingBox();
     expect(cartHandleBox).toBeTruthy();
     await page.mouse.move(cartHandleBox!.x + cartHandleBox!.width / 2, cartHandleBox!.y + cartHandleBox!.height / 2);
     await page.mouse.down();
-    await page.mouse.move(cartHandleBox!.x + cartHandleBox!.width / 2, cartHandleBox!.y + 140, { steps: 6 });
+    await page.mouse.move(cartHandleBox!.x + cartHandleBox!.width / 2, cartHandleBox!.y + 220, { steps: 8 });
     await page.mouse.up();
     await expect(page.getByRole('dialog')).toBeHidden();
   });

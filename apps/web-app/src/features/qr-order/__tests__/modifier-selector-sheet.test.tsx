@@ -164,37 +164,37 @@ describe('ModifierSelectorSheet (QR) — allowedSubstituteNames matrix enforceme
 
     const sheet = screen.getByTestId('modifier-selector-sheet');
 
-    // Short slow drag (< 40px) does not dismiss
+    // Light/short drag (+55px, even quick 120ms) does not dismiss
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1000);
     fireEvent.touchStart(sheet, {
       touches: [{ clientX: 120, clientY: 100 }],
       changedTouches: [{ clientX: 120, clientY: 100 }],
     });
     fireEvent.touchMove(sheet, {
-      touches: [{ clientX: 120, clientY: 124 }],
-      changedTouches: [{ clientX: 120, clientY: 124 }],
+      touches: [{ clientX: 120, clientY: 155 }],
+      changedTouches: [{ clientX: 120, clientY: 155 }],
     });
-    nowSpy.mockReturnValue(1400);
+    nowSpy.mockReturnValue(1120);
     fireEvent.touchEnd(sheet, {
       touches: [],
-      changedTouches: [{ clientX: 120, clientY: 124 }],
+      changedTouches: [{ clientX: 120, clientY: 155 }],
     });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
 
-    // Swipe down >= 90px closes the sheet
+    // Deliberate swipe down (+160px) closes the sheet
     nowSpy.mockReturnValue(2000);
     fireEvent.touchStart(sheet, {
       touches: [{ clientX: 120, clientY: 100 }],
       changedTouches: [{ clientX: 120, clientY: 100 }],
     });
     fireEvent.touchMove(sheet, {
-      touches: [{ clientX: 120, clientY: 220 }],
-      changedTouches: [{ clientX: 120, clientY: 220 }],
+      touches: [{ clientX: 120, clientY: 260 }],
+      changedTouches: [{ clientX: 120, clientY: 260 }],
     });
     nowSpy.mockReturnValue(2350);
     fireEvent.touchEnd(sheet, {
       touches: [],
-      changedTouches: [{ clientX: 120, clientY: 220 }],
+      changedTouches: [{ clientX: 120, clientY: 260 }],
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
 

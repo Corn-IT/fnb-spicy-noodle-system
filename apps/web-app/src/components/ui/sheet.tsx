@@ -30,9 +30,10 @@ export interface SheetContentProps
   side?: 'right' | 'left' | 'top' | 'bottom';
 }
 
-const SWIPE_DISMISS_DISTANCE_PX = 90;
-const SWIPE_QUICK_FLICK_DISTANCE_PX = 40;
-const SWIPE_QUICK_FLICK_MAX_MS = 260;
+const SWIPE_DISMISS_MIN_PX = 130;
+const SWIPE_DISMISS_HEIGHT_RATIO = 0.28;
+const SWIPE_QUICK_FLICK_MIN_PX = 85;
+const SWIPE_QUICK_FLICK_MIN_VELOCITY = 0.75; // px/ms
 
 function findScrollableAncestor(
   target: EventTarget | null,
@@ -80,7 +81,10 @@ export const SheetContent = React.forwardRef<
     ref,
   ) => {
     const internalRef = React.useRef<HTMLDivElement | null>(null);
+    const overlayRef = React.useRef<HTMLDivElement | null>(null);
     const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+    const isDismissingRef = React.useRef(false);
+    const cleanupTimersRef = React.useRef<number[]>([]);
     const swipeStateRef = React.useRef<{
       active: boolean;
       startX: number;
@@ -99,6 +103,15 @@ export const SheetContent = React.forwardRef<
       direction: 'cancelled',
     });
 
+    const clearScheduledTimers = React.useCallback(() => {
+      for (const tid of cleanupTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      cleanupTimersRef.current = [];
+    }, []);
+
+    React.useEffect(() => () => clearScheduledTimers(), [clearScheduledTimers]);
+
     const setMergedRef = React.useCallback(
       (node: HTMLDivElement | null) => {
         internalRef.current = node;
@@ -111,40 +124,138 @@ export const SheetContent = React.forwardRef<
       [ref],
     );
 
-    const resetTransform = React.useCallback((animate: boolean) => {
+    const clearInlineStyles = React.useCallback(() => {
       const el = internalRef.current;
-      if (!el) return;
-      el.style.transition = animate ? 'transform 180ms ease-out' : '';
-      el.style.transform = '';
+      const overlay = overlayRef.current;
+      if (el) {
+        el.style.transition = '';
+        el.style.transform = '';
+      }
+      if (overlay) {
+        overlay.style.transition = '';
+        overlay.style.opacity = '';
+        overlay.style.pointerEvents = '';
+      }
     }, []);
 
-    const finishSwipe = React.useCallback(
-      (shouldEvaluateDismiss: boolean) => {
-        const state = swipeStateRef.current;
-        if (!state.active) return;
-        const { offsetY, startTime } = state;
+    const applyDragVisuals = React.useCallback((offsetY: number) => {
+      const el = internalRef.current;
+      const overlay = overlayRef.current;
+      if (el) {
+        el.style.transition = 'none';
+        el.style.transform = offsetY > 0 ? `translateY(${offsetY}px)` : '';
+      }
+      if (overlay) {
+        const sheetHeight = el ? el.getBoundingClientRect().height : 0;
+        const fadeDistance = Math.max(sheetHeight * 1.1, 300);
+        const nextOpacity = Math.max(0.15, 1 - offsetY / fadeDistance);
+        overlay.style.transition = 'none';
+        overlay.style.opacity = offsetY > 0 ? String(nextOpacity) : '';
+      }
+    }, []);
+
+    const springBack = React.useCallback(() => {
+      clearScheduledTimers();
+      const el = internalRef.current;
+      const overlay = overlayRef.current;
+      if (el) {
+        el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transform = 'translateY(0px)';
+      }
+      if (overlay) {
+        overlay.style.transition = 'opacity 240ms ease-out';
+        overlay.style.opacity = '1';
+      }
+      const tid = window.setTimeout(() => {
+        if (!isDismissingRef.current && !swipeStateRef.current.active) {
+          clearInlineStyles();
+        }
+      }, 290);
+      cleanupTimersRef.current.push(tid);
+    }, [clearInlineStyles, clearScheduledTimers]);
+
+    const animateDismiss = React.useCallback(() => {
+      if (isDismissingRef.current) return;
+      clearScheduledTimers();
+      const el = internalRef.current;
+      const overlay = overlayRef.current;
+      const sheetHeight = el ? el.getBoundingClientRect().height : 0;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const canAnimate = Boolean(el && !prefersReducedMotion && sheetHeight > 0);
+
+      if (!canAnimate || !el) {
+        clearInlineStyles();
+        closeButtonRef.current?.click();
+        return;
+      }
+
+      isDismissingRef.current = true;
+      let completed = false;
+      const finalize = () => {
+        if (completed) return;
+        completed = true;
+        el.removeEventListener('transitionend', onTransitionEnd);
+        isDismissingRef.current = false;
+        clearInlineStyles();
+        closeButtonRef.current?.click();
+      };
+      const onTransitionEnd = (event: TransitionEvent) => {
+        if (event.target === el && event.propertyName === 'transform') {
+          finalize();
+        }
+      };
+
+      el.addEventListener('transitionend', onTransitionEnd);
+      el.style.transition = 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1)';
+      el.style.transform = 'translateY(100%)';
+      if (overlay) {
+        overlay.style.transition = 'opacity 220ms ease-out';
+        overlay.style.opacity = '0';
+        overlay.style.pointerEvents = 'none';
+      }
+      const tid = window.setTimeout(finalize, 260);
+      cleanupTimersRef.current.push(tid);
+    }, [clearInlineStyles, clearScheduledTimers]);
+
+    const releaseSwipe = React.useCallback(
+      (offsetY: number, startTime: number, shouldEvaluateDismiss: boolean) => {
+        if (!shouldEvaluateDismiss || offsetY <= 0) {
+          springBack();
+          return;
+        }
+        const el = internalRef.current;
+        const sheetHeight = el ? el.getBoundingClientRect().height : 0;
+        const distanceThreshold = Math.max(
+          SWIPE_DISMISS_MIN_PX,
+          Math.round(sheetHeight * SWIPE_DISMISS_HEIGHT_RATIO),
+        );
         const elapsed = Math.max(1, Date.now() - startTime);
+        const velocity = offsetY / elapsed;
         const isQuickFlick =
-          offsetY >= SWIPE_QUICK_FLICK_DISTANCE_PX && elapsed <= SWIPE_QUICK_FLICK_MAX_MS;
+          offsetY >= SWIPE_QUICK_FLICK_MIN_PX && velocity >= SWIPE_QUICK_FLICK_MIN_VELOCITY;
 
-        state.active = false;
-        state.offsetY = 0;
-        state.direction = 'cancelled';
-        resetTransform(true);
-
-        if (
-          shouldEvaluateDismiss &&
-          (offsetY >= SWIPE_DISMISS_DISTANCE_PX || isQuickFlick)
-        ) {
-          closeButtonRef.current?.click();
+        if (offsetY >= distanceThreshold || isQuickFlick) {
+          animateDismiss();
+        } else {
+          springBack();
         }
       },
-      [resetTransform],
+      [animateDismiss, springBack],
     );
 
     const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
       onTouchStart?.(event);
-      if (side !== 'bottom' || event.defaultPrevented || event.touches.length !== 1) return;
+      if (
+        side !== 'bottom' ||
+        isDismissingRef.current ||
+        event.defaultPrevented ||
+        event.touches.length !== 1
+      ) {
+        return;
+      }
       if (isEditableSwipeTarget(event.target)) return;
 
       const scrollableEl = findScrollableAncestor(event.target, internalRef.current);
@@ -172,7 +283,7 @@ export const SheetContent = React.forwardRef<
       const dy = touch.clientY - state.startY;
 
       if (state.direction === 'pending') {
-        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
         if (
           dy <= 0 ||
           Math.abs(dx) > Math.abs(dy) ||
@@ -188,50 +299,53 @@ export const SheetContent = React.forwardRef<
       if (state.direction === 'vertical') {
         const nextOffset = Math.max(0, dy);
         state.offsetY = nextOffset;
-        const el = internalRef.current;
-        if (el) {
-          el.style.transition = 'none';
-          el.style.transform = nextOffset > 0 ? `translateY(${nextOffset}px)` : '';
-        }
+        applyDragVisuals(nextOffset);
       }
+    };
+
+    const finishTouchSwipe = (shouldEvaluateDismiss: boolean) => {
+      const state = swipeStateRef.current;
+      if (!state.active) return;
+      const { offsetY, startTime } = state;
+      state.active = false;
+      state.offsetY = 0;
+      state.direction = 'cancelled';
+      releaseSwipe(offsetY, startTime, shouldEvaluateDismiss);
     };
 
     const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
       onTouchEnd?.(event);
-      finishSwipe(true);
+      finishTouchSwipe(true);
     };
 
     const handleTouchCancel = (event: React.TouchEvent<HTMLDivElement>) => {
       onTouchCancel?.(event);
-      finishSwipe(false);
+      finishTouchSwipe(false);
     };
 
     const handleDragHandlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-      if (side !== 'bottom' || event.pointerType === 'touch' || event.button !== 0) return;
+      if (
+        side !== 'bottom' ||
+        isDismissingRef.current ||
+        event.pointerType === 'touch' ||
+        event.button !== 0
+      ) {
+        return;
+      }
       const startY = event.clientY;
       const startTime = Date.now();
       let latestOffset = 0;
 
       const onPointerMove = (moveEvent: PointerEvent) => {
         latestOffset = Math.max(0, moveEvent.clientY - startY);
-        const el = internalRef.current;
-        if (el) {
-          el.style.transition = 'none';
-          el.style.transform = latestOffset > 0 ? `translateY(${latestOffset}px)` : '';
-        }
+        applyDragVisuals(latestOffset);
       };
 
-      const onPointerUp = () => {
+      const onPointerUp = (upEvent: PointerEvent) => {
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerUp);
-        resetTransform(true);
-        const elapsed = Math.max(1, Date.now() - startTime);
-        const isQuickFlick =
-          latestOffset >= SWIPE_QUICK_FLICK_DISTANCE_PX && elapsed <= SWIPE_QUICK_FLICK_MAX_MS;
-        if (latestOffset >= SWIPE_DISMISS_DISTANCE_PX || isQuickFlick) {
-          closeButtonRef.current?.click();
-        }
+        releaseSwipe(latestOffset, startTime, upEvent.type === 'pointerup');
       };
 
       window.addEventListener('pointermove', onPointerMove);
@@ -241,7 +355,10 @@ export const SheetContent = React.forwardRef<
 
     return (
       <SheetPortal>
-        <SheetOverlay />
+        <SheetOverlay
+          ref={overlayRef}
+          className={side === 'bottom' ? 'animate-sheet-overlay-in' : undefined}
+        />
         <DialogPrimitive.Content
           ref={setMergedRef}
           onTouchStart={handleTouchStart}
@@ -253,7 +370,7 @@ export const SheetContent = React.forwardRef<
             side === 'right' && 'inset-y-0 right-0 h-full w-full max-w-lg border-l',
             side === 'left' && 'inset-y-0 left-0 h-full w-full max-w-lg border-r',
             side === 'top' && 'inset-x-0 top-0 border-b',
-            side === 'bottom' && 'inset-x-0 bottom-0 border-t',
+            side === 'bottom' && 'inset-x-0 bottom-0 border-t animate-sheet-slide-up',
             className,
           )}
           onPointerDownOutside={(event) => {
