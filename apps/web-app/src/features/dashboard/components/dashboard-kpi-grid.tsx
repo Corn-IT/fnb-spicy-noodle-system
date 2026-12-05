@@ -345,7 +345,10 @@ export function DashboardKpiGrid({ data }: DashboardKpiGridProps) {
                 {profit.estimatedLaborCost !== null ? (
                   <>
                     Quỹ lương kỳ:{' '}
-                    <span className="whitespace-nowrap">-{formatVnd(profit.estimatedLaborCost)}</span>
+                    <span className="whitespace-nowrap">
+                      {profit.estimatedLaborCost > 0 ? '-' : ''}
+                      {formatVnd(profit.estimatedLaborCost)}
+                    </span>
                   </>
                 ) : (
                   'Chưa cộng trừ quỹ lương kỳ'

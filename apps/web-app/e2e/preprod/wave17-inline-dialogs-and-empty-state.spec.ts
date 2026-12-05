@@ -580,7 +580,6 @@ test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode A
     await page.keyboard.press('Escape');
 
     testInfo.annotations.push({ type: 'checked-inline-overlays', description: checkedOverlays.join(', ') });
-    console.log('Wave 17A checked inline overlays:', checkedOverlays.length, checkedOverlays);
     expect(checkedOverlays.length, 'Expected >= 16 inline overlays audited').toBeGreaterThanOrEqual(16);
     expect(findings, `Inline dialog / Dark Mode violations:\n${JSON.stringify(findings, null, 2)}`).toEqual([]);
   });

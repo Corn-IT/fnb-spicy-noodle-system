@@ -389,9 +389,6 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
     ]);
     await guestCtx.close();
 
-    if (allFindings.length > 0) {
-      console.log('WAVE15A_FINDINGS:', JSON.stringify(allFindings, null, 2));
-    }
     expect(allFindings, JSON.stringify(allFindings, null, 2)).toEqual([]);
   });
 });
