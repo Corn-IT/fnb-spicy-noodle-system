@@ -1024,4 +1024,54 @@ describe('InvoicesService', () => {
     expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'invoice_payment_edit_approved', orderId: 951 });
     expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'invoice_payment_edit_approved', orderId: 951 });
   });
+
+  it('formats x2+ modifier labels for modifiers and pricedModifiers in get() while omitting x1', async () => {
+    const harness = createHarness();
+    const svc = new InvoicesService(harness.prisma as never);
+    harness.prisma.order.findUnique.mockResolvedValueOnce({
+      id: 960,
+      orderCode: 'HD-960',
+      orderType: 'DINE_IN',
+      orderSource: 'POS_COUNTER',
+      tableId: 5,
+      takeawayNumber: null,
+      status: 'PAID',
+      subtotalAmount: new Prisma.Decimal('65000'),
+      discountAmount: new Prisma.Decimal('0'),
+      totalAmount: new Prisma.Decimal('65000'),
+      discountSnapshot: null,
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('65000'),
+      transferAmount: new Prisma.Decimal('0'),
+      paymentAccount: null,
+      note: null,
+      voidReason: null,
+      pendingPaymentEdit: null,
+      createdAt: new Date('2026-12-05T05:00:00.000Z'),
+      paidAt: new Date('2026-12-05T05:10:00.000Z'),
+      table: { id: 5, name: 'Bàn 05' },
+      items: [
+        {
+          id: 1,
+          productId: 88,
+          quantity: 1,
+          unitPrice: new Prisma.Decimal('65000'),
+          modifiersSnapshot: [
+            { name: 'Bò Mỹ (10k)', extraPrice: 10000 },
+            { name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },
+            { name: 'Rau thêm', extraPrice: 0, quantity: 2 },
+          ],
+          itemNote: null,
+          batchNo: 1,
+          kitchenStatus: 'PRINTED',
+          createdAt: new Date('2026-12-05T05:00:00.000Z'),
+          product: { id: 88, name: 'Mì Sườn Sụn', station: 'BEP_NAU' },
+        },
+      ],
+    });
+
+    const detail = await svc.get(960);
+    expect(detail.items[0]?.modifiers).toEqual(['Bò Mỹ (10k)', 'Xúc xích (5k) x2', 'Rau thêm x2']);
+    expect(detail.items[0]?.pricedModifiers).toEqual(['Bò Mỹ (10k)', 'Xúc xích (5k) x2']);
+  });
 });

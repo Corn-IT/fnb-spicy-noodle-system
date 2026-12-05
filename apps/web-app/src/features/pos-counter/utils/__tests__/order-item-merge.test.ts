@@ -32,4 +32,37 @@ describe('findMatchingDraftIndex', () => {
     expect(findMatchingDraftIndex([tea], { ...tea, itemNote: 'Ít đá' })).toBe(-1);
     expect(findMatchingDraftIndex([tea], { ...tea, unitPrice: 35000 })).toBe(-1);
   });
+
+  it('keeps different topping quantities on separate lines while merging identical canonical modifier quantities', () => {
+    const withX1: PosMenuSelectedItem = {
+      productId: 88,
+      name: 'Mì Sườn Sụn',
+      quantity: 1,
+      unitPrice: 60000,
+      modifiers: [
+        { groupId: 40, modifierId: 401 },
+        { groupId: 40, modifierId: 402, quantity: 1 },
+      ],
+      modifierLabels: ['Bò Mỹ (10k)', 'Xúc xích (5k)'],
+    };
+    const withX1Reordered: PosMenuSelectedItem = {
+      ...withX1,
+      modifiers: [
+        { groupId: 40, modifierId: 402 },
+        { groupId: 40, modifierId: 401, quantity: 1 },
+      ],
+    };
+    const withX2: PosMenuSelectedItem = {
+      ...withX1,
+      unitPrice: 65000,
+      modifiers: [
+        { groupId: 40, modifierId: 401 },
+        { groupId: 40, modifierId: 402, quantity: 2 },
+      ],
+      modifierLabels: ['Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+    };
+
+    expect(findMatchingDraftIndex([withX1], withX1Reordered)).toBe(0);
+    expect(findMatchingDraftIndex([withX1], withX2)).toBe(-1);
+  });
 });

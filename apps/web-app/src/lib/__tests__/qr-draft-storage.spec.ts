@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pruneStoredQrDrafts, readStoredDraftCart, writeStoredDraftCart, type CartLineItem } from '@/lib/qr-draft-storage';
+import { pruneStoredQrDrafts, qrCartLineKey, readStoredDraftCart, writeStoredDraftCart, type CartLineItem } from '@/lib/qr-draft-storage';
 
 const storedKey = 'fnb_qr_draft_cart_fixture';
 const line: CartLineItem = {
@@ -55,5 +55,23 @@ describe('QR draft storage', () => {
     expect(localStorage.getItem('fnb_qr_draft_cart_broken')).toBeNull();
     expect(readStoredDraftCart('fixture')[0]?.modifiers).toEqual(line.modifiers);
     expect(readStoredDraftCart('another-qr')).toEqual([]);
+  });
+
+  it('produces distinct canonical qrCartLineKey values for different modifier quantities while staying order-independent', () => {
+    const key1xA = qrCartLineKey(88, [
+      { groupId: 40, modifierId: 401 },
+      { groupId: 40, modifierId: 402, quantity: 1 },
+    ]);
+    const key1xB = qrCartLineKey(88, [
+      { groupId: 40, modifierId: 402 },
+      { groupId: 40, modifierId: 401, quantity: 1 },
+    ]);
+    const key2x = qrCartLineKey(88, [
+      { groupId: 40, modifierId: 401 },
+      { groupId: 40, modifierId: 402, quantity: 2 },
+    ]);
+
+    expect(key1xA).toBe(key1xB);
+    expect(key2x).not.toBe(key1xA);
   });
 });

@@ -274,7 +274,10 @@ describe('seedDatabase', () => {
           modifier.defaultSubstituteName === null,
       ),
     ).toHaveLength(3);
-    expect([...modifierGroups.values()].filter((group) => group.name === 'Đồ ăn thêm' && group.isRequired === false && group.maxSelect === 10)).toHaveLength(7);
+    expect([...modifierGroups.values()].filter((group) => group.name === 'Đồ ăn thêm' && group.isRequired === false && group.maxSelect === 10 && group.allowQuantity === true)).toHaveLength(7);
+    expect([...modifierGroups.values()].filter((group) => group.name === 'Đồ Gọi Thêm Lẩu' && group.allowQuantity === true)).toHaveLength(6);
+    expect([...modifierGroups.values()].filter((group) => group.name === 'Đồ Gọi Thêm (Bánh Mì Chảo)' && group.allowQuantity === true)).toHaveLength(2);
+    expect([...modifierGroups.values()].filter((group) => group.allowQuantity === true)).toHaveLength(15);
     expect([...modifiers.values()].filter((modifier) => modifier.name === 'Cấp độ 0' && modifier.extraPrice === '0.00')).toHaveLength(7);
     expect(tx.employee.create).toHaveBeenCalledTimes(12);
     expect(tx.product.create).toHaveBeenCalledTimes(productSeed.length);

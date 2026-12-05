@@ -136,4 +136,70 @@ describe('ProductOptionsDialog — allowedSubstituteNames matrix enforcement', (
       }),
     );
   });
+
+  it('handles allowQuantity steppers, edit hydration (initialModifierQuantityById), and maxSelect cap on POS dialog', () => {
+    const qtyProduct: Product = {
+      id: 9,
+      name: 'Mì Sườn Sụn',
+      price: 45000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000, isAvailable: true },
+            { id: 402, name: 'Xúc xích (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 403, name: 'Ngao (5k)', extraPrice: 5000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+    const onConfirm = vi.fn();
+
+    render(
+      <ProductOptionsDialog
+        product={qtyProduct}
+        mode="edit"
+        editInstanceKey="edit-1"
+        initialValue={{
+          quantity: 1,
+          selectedByGroup: { 40: [401] },
+          manualSubstituteByModifierId: {},
+          modifierQuantityById: { 401: 2 },
+        }}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByTestId('pos-mod-qty-value-401')).toHaveTextContent('2');
+    expect(screen.getByTestId('pos-mod-group-count-40')).toHaveTextContent('Đã chọn 2/3');
+
+    fireEvent.click(screen.getByTestId('pos-mod-option-402'));
+    expect(screen.getByTestId('pos-mod-group-count-40')).toHaveTextContent('Đã chọn 3/3');
+    expect(screen.getByTestId('pos-mod-qty-inc-401')).toBeDisabled();
+    expect(screen.getByTestId('pos-mod-option-403')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('pos-confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unitPrice: 70000,
+        modifiers: [
+          { groupId: 40, modifierId: 401, quantity: 2 },
+          { groupId: 40, modifierId: 402 },
+        ],
+        modifierLabels: ['Bò Mỹ (10k) x2', 'Xúc xích (5k)'],
+      }),
+    );
+  });
 });

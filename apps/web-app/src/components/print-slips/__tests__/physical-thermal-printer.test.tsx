@@ -979,5 +979,68 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
         lanResponse: { host: '192.168.1.201', port: 9100, bytesSent: 3 },
       });
     });
+
+    it('renders indented topping rows and dynamic pair SL columns ("x2", "x2/món") without overflow on 58mm & 80mm ESC/POS', async () => {
+      for (const [paperWidthDots, contentWidth, offsetX] of [
+        [576, 536, 16],
+        [384, 360, 12],
+      ] as const) {
+        const textPositions: Array<{ text: string; x: number; align: CanvasTextAlign; maxWidth?: number }> = [];
+        const mockCtx = {
+          fillStyle: '#FFFFFF',
+          strokeStyle: '#000000',
+          lineWidth: 1,
+          font: '18px monospace',
+          textAlign: 'left' as CanvasTextAlign,
+          textBaseline: 'top' as CanvasTextBaseline,
+          fillRect: vi.fn(),
+          strokeRect: vi.fn(),
+          beginPath: vi.fn(),
+          moveTo: vi.fn(),
+          lineTo: vi.fn(),
+          stroke: vi.fn(),
+          setLineDash: vi.fn(),
+          drawImage: vi.fn(),
+          measureText: (txt: string) => ({ width: txt.length * 8 }),
+          fillText: vi.fn((txt: string, x: number, _y: number, maxWidth?: number) => {
+            textPositions.push({ text: txt, x, align: mockCtx.textAlign, maxWidth });
+          }),
+          getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4).fill(255),
+            width: w,
+            height: h,
+          })),
+        } as unknown as CanvasRenderingContext2D;
+
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx as never);
+
+        const ticketDiv = document.createElement('div');
+        ticketDiv.className = 'ticket-page';
+        ticketDiv.innerHTML = `
+          <div data-print-kind="heading">BẾP NẤU</div>
+          <div data-print-kind="pair" data-print-bold><span>Mì Sườn Sụn</span><span>02</span></div>
+          <div data-print-kind="text" data-print-indent="1">+ Bò Mỹ (10k)</div>
+          <div data-print-kind="pair" data-print-indent="1" data-print-bold><span>+ Xúc xích thêm đặc biệt (5k)</span><span>x2/món</span></div>
+        `;
+
+        const result = await renderTicketPageToMonochrome(ticketDiv, paperWidthDots, 165, contentWidth, offsetX);
+        expect(result.widthDots).toBe(paperWidthDots);
+
+        const boMy = textPositions.find((p) => p.text === '+ Bò Mỹ (10k)');
+        expect(boMy?.x).toBeGreaterThan(offsetX);
+        expect(boMy?.align).toBe('left');
+
+        const toppingRight = textPositions.find((p) => p.text === 'x2/món');
+        expect(toppingRight?.x).toBe(offsetX + contentWidth);
+        expect(toppingRight?.align).toBe('right');
+
+        const toppingLeftLines = textPositions.filter((p) => p.text.startsWith('+ Xúc') || p.text.startsWith('chế') || p.x > offsetX && p.align === 'left' && p.text !== '+ Bò Mỹ (10k)');
+        expect(toppingLeftLines.length).toBeGreaterThan(0);
+        for (const leftDraw of toppingLeftLines) {
+          expect(leftDraw.x).toBeGreaterThan(offsetX);
+          expect((leftDraw.x - offsetX) + (leftDraw.maxWidth ?? 0)).toBeLessThanOrEqual(contentWidth);
+        }
+      }
+    });
   });
 });

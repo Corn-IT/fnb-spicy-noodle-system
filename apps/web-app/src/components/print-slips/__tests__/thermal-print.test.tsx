@@ -1581,4 +1581,128 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(officialRows[5]).toHaveTextContent('135.000');
     });
   });
+
+  describe('Modifier Quantity SL rules on KitchenSplitSlip, ProvisionalVietQrSlip & OfficialReceiptSlip', () => {
+    it('leaves SL blank for topping qty=1 and shows xN (qty=1) or xN/món (qty>=2) right-aligned for topping qty>=2', () => {
+      render(
+        <KitchenSplitSlip
+          orderCode="HD-QTY-001"
+          tableLabel="BÀN 07"
+          printedAt="05/12/2026 22:15:00"
+          tickets={[
+            {
+              station: 'BEP_NAU',
+              stationTitle: 'BẾP NẤU (MÌ CAY)',
+              logoType: 'CHEF_HAT_NOODLE',
+              batchNo: 1,
+              items: [
+                {
+                  name: 'Mì Sườn Sụn',
+                  qty: 1,
+                  modifiers: ['Cấp độ 2', 'Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+                  modifierDetails: [
+                    { name: 'Cấp độ 2', quantity: 1 },
+                    { name: 'Bò Mỹ (10k)', quantity: 1 },
+                    { name: 'Xúc xích (5k)', quantity: 2 },
+                  ],
+                  note: '',
+                },
+                {
+                  name: 'Mì Hải Sản',
+                  qty: 2,
+                  // Tests fallback string parsing when modifierDetails is omitted
+                  modifiers: ['Cấp độ 3', 'Tôm viên (5k) x3'],
+                  note: '',
+                },
+              ],
+            },
+          ]}
+        />,
+      );
+
+      // Item 0, Topping 0 (qty=1): blank SL -> plain text row, no SL badge
+      const boMyRow = screen.getByTestId('kitchen-topping-row-0-0');
+      expect(boMyRow).toHaveAttribute('data-print-kind', 'text');
+      expect(boMyRow).toHaveTextContent('+ Bò Mỹ (10k)');
+      expect(screen.queryByTestId('kitchen-topping-qty-0-0')).not.toBeInTheDocument();
+      expect(boMyRow.textContent).not.toContain('x1');
+
+      // Item 0 (item qty=1), Topping 1 (qty=2): pair row with "x2"
+      const xucXichRow = screen.getByTestId('kitchen-topping-row-0-1');
+      expect(xucXichRow).toHaveAttribute('data-print-kind', 'pair');
+      expect(xucXichRow).toHaveAttribute('data-print-indent', '1');
+      expect(xucXichRow).toHaveTextContent('+ Xúc xích (5k)');
+      expect(screen.getByTestId('kitchen-topping-qty-0-1')).toHaveTextContent('x2');
+
+      // Item 1 (item qty=2), Topping 0 (qty=3 fallback parsed from modifiers): "x3/món"
+      expect(screen.getByTestId('kitchen-topping-row-1-0')).toHaveTextContent('+ Tôm viên (5k)');
+      expect(screen.getByTestId('kitchen-topping-qty-1-0')).toHaveTextContent('x3/món');
+    });
+
+    it('renders + Topping x2+ without x1 on ProvisionalVietQrSlip and OfficialReceiptSlip', () => {
+      const receiptItems = [
+        {
+          name: 'Mì Sườn Sụn',
+          quantity: 1,
+          unitPrice: 65000,
+          lineTotal: 65000,
+          modifiers: ['Cấp độ 2', 'Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+          pricedModifiers: ['Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+          note: null,
+          isTakeaway: false,
+        },
+      ];
+
+      const { unmount } = render(
+        <ThermalPrintProvider>
+          <ProvisionalVietQrSlip
+            bill={{
+              orderId: 913,
+              orderCode: 'HD-QTY-002',
+              orderType: 'DINE_IN',
+              tableId: 7,
+              takeawayNumber: null,
+              totalAmount: 65000,
+              status: 'SERVING',
+              paymentAccount: {
+                id: 1,
+                label: 'BIDV',
+                bankName: 'BIDV',
+                bankCode: 'BIDV',
+                accountNo: '8878564012',
+                accountName: 'TRAN VAN HUNG',
+              },
+              vietQrPayload: 'data:image/png;base64,ZmFrZQ==',
+              items: receiptItems,
+            }}
+          />
+        </ThermalPrintProvider>,
+      );
+
+      const provTable = screen.getByTestId('provisional-items-table');
+      expect(provTable).toHaveTextContent('+ Bò Mỹ (10k)');
+      expect(provTable).toHaveTextContent('+ Xúc xích (5k) x2');
+      expect(provTable.textContent).not.toContain('x1');
+      unmount();
+
+      render(
+        <ThermalPrintProvider>
+          <OfficialReceiptSlip
+            orderCode="HD-QTY-002"
+            tableLabel="Bàn 07"
+            paymentMethod="CASH"
+            cashAmount={65000}
+            transferAmount={0}
+            totalAmount={65000}
+            items={receiptItems}
+          />
+        </ThermalPrintProvider>,
+      );
+
+      const officialTable = screen.getByTestId('official-items-table');
+      expect(officialTable).toHaveTextContent('+ Bò Mỹ (10k)');
+      expect(officialTable).toHaveTextContent('+ Xúc xích (5k) x2');
+      expect(officialTable.textContent).not.toContain('x1');
+    });
+  });
 });

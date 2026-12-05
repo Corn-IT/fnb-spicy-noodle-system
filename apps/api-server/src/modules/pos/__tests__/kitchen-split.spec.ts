@@ -86,7 +86,13 @@ describe('KitchenSplitService', () => {
       batchNo: 2,
       batchLabel: '[GỌI THÊM - LƯỢT 2]',
       transferNotice: '[GHI CHÚ ĐỔI BÀN: Chuyển từ Bàn 01 sang Bàn 07]',
-      items: [{ name: 'Mì bò', qty: 2, modifiers: ['Cấp độ 3'], note: 'Ít cay' }],
+      items: [{
+        name: 'Mì bò',
+        qty: 2,
+        modifiers: ['Cấp độ 3'],
+        modifierDetails: [{ name: 'Cấp độ 3', quantity: 1 }],
+        note: 'Ít cay',
+      }],
     })]);
     expect(harness.tx.orderItem.updateMany).toHaveBeenCalledWith({
       where: { id: { in: [3] }, kitchenStatus: 'NEW' },
@@ -390,5 +396,89 @@ describe('KitchenSplitService', () => {
       ],
     });
     await expect(service.reprintKitchen(53)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('emits modifierDetails and subtracts multi-qty extraPrice cleanly in snapshotBaseUnitPrice on split and reprint', async () => {
+    const harness = createHarness({
+      id: 60,
+      orderCode: 'HD-60',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 4,
+      tableTransferLogs: [],
+      items: [
+        {
+          id: 201,
+          productId: 88,
+          quantity: 2,
+          unitPrice: 65000,
+          batchNo: 1,
+          kitchenStatus: 'NEW',
+          modifiersSnapshot: [
+            { groupId: 1, modifierId: 101, name: 'Bò Mỹ (10k)', extraPrice: 10000 },
+            { groupId: 1, modifierId: 102, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },
+          ],
+          itemNote: null,
+          isTakeaway: false,
+          product: { id: 88, name: 'Mì Sườn Sụn', station: 'BEP_NAU', categoryId: 10, price: 45000 },
+        },
+      ],
+    });
+    harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 0 } });
+
+    const splitRes = await harness.service.splitKitchen(60);
+    expect(splitRes.tickets[0]?.items[0]).toMatchObject({
+      name: 'Mì Sườn Sụn',
+      qty: 2,
+      unitPrice: 45000,
+      categoryId: 10,
+      modifiers: ['Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+      modifierDetails: [
+        { name: 'Bò Mỹ (10k)', quantity: 1 },
+        { name: 'Xúc xích (5k)', quantity: 2 },
+      ],
+    });
+
+    // Also test reprintKitchen on COMBO item with qty=3 modifier
+    const reprintPrisma = {
+      order: {
+        findUnique: vi.fn().mockResolvedValueOnce({
+          id: 61,
+          orderCode: 'HD-61',
+          status: 'SERVING',
+          tableId: 4,
+          table: { id: 4, name: 'Bàn 04' },
+          tableTransferLogs: [],
+          items: [
+            {
+              id: 202,
+              productId: 30,
+              quantity: 1,
+              unitPrice: 114000,
+              batchNo: 1,
+              kitchenStatus: 'PRINTED',
+              modifiersSnapshot: [{ name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 3 }],
+              itemNote: null,
+              isTakeaway: false,
+              product: { id: 30, name: 'Combo Đôi', station: 'COMBO', categoryId: 10, price: 99000 },
+            },
+          ],
+        }),
+      },
+      comboItem: {
+        findMany: vi.fn().mockResolvedValueOnce([
+          { parentProductId: 30, quantity: 2, childProduct: { id: 31, name: 'Mì Cay', station: 'BEP_NAU', categoryId: 10, price: 45000 } },
+        ]),
+      },
+    };
+    const reprintSvc = new KitchenSplitService(reprintPrisma as never, harness.gateway as never);
+
+    const reprintRes = await reprintSvc.reprintKitchen(61);
+    expect(reprintRes.tickets[0]?.items[0]).toMatchObject({
+      name: 'Mì Cay',
+      qty: 2,
+      modifiers: ['Xúc xích (5k) x3'],
+      modifierDetails: [{ name: 'Xúc xích (5k)', quantity: 3 }],
+    });
   });
 });

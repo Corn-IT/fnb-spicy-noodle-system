@@ -200,4 +200,82 @@ describe('ModifierSelectorSheet (QR) — allowedSubstituteNames matrix enforceme
 
     nowSpy.mockRestore();
   });
+
+  it('supports allowQuantity inline stepper, cumulative maxSelect cap, live price total, and xN payload', () => {
+    const qtyProduct: Product = {
+      id: 9,
+      name: 'Mì Sườn Sụn',
+      price: 45000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 4,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000, isAvailable: true },
+            { id: 402, name: 'Xúc xích (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 403, name: 'Tôm viên (5k)', extraPrice: 5000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+    const onConfirm = vi.fn();
+
+    render(
+      <ModifierSelectorSheet
+        open
+        product={qtyProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByTestId('modifier-group-count-40')).toHaveTextContent('Tối đa 4 phần');
+
+    // Tap Bò Mỹ -> 1x (stepper shown) & tap Xúc xích -> 1x
+    fireEvent.click(screen.getByTestId('modifier-option-401'));
+    expect(screen.getByTestId('modifier-qty-value-401')).toHaveTextContent('1');
+    fireEvent.click(screen.getByTestId('modifier-option-402'));
+    expect(screen.getByTestId('modifier-group-count-40')).toHaveTextContent('Đã chọn 2/4');
+
+    // Increase Xúc xích twice to 3 -> total 4/4 (limit reached)
+    fireEvent.click(screen.getByTestId('modifier-qty-inc-402'));
+    fireEvent.click(screen.getByTestId('modifier-qty-inc-402'));
+    expect(screen.getByTestId('modifier-qty-value-402')).toHaveTextContent('3');
+    expect(screen.getByTestId('modifier-group-count-40')).toHaveTextContent('Đã chọn 4/4');
+    expect(screen.getByTestId('modifier-qty-inc-401')).toBeDisabled();
+    expect(screen.getByTestId('modifier-qty-inc-402')).toBeDisabled();
+    expect(screen.getByTestId('modifier-option-403')).toBeDisabled();
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/70\.000/);
+
+    // Decrement Bò Mỹ from 1 -> 0 unselects it and unlocks limit
+    fireEvent.click(screen.getByTestId('modifier-qty-dec-401'));
+    expect(screen.queryByTestId('modifier-qty-stepper-401')).not.toBeInTheDocument();
+    expect(screen.getByTestId('modifier-group-count-40')).toHaveTextContent('Đã chọn 3/4');
+    expect(screen.getByTestId('modifier-option-403')).not.toBeDisabled();
+
+    // Select Tôm viên (1x) -> total 4/4 (Xúc xích x3 + Tôm viên x1 = 45k + 15k + 5k = 65k)
+    fireEvent.click(screen.getByTestId('modifier-option-403'));
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unitPriceWithModifiers: 65000,
+        modifiers: [
+          { groupId: 40, modifierId: 402, quantity: 3 },
+          { groupId: 40, modifierId: 403 },
+        ],
+        modifierLabels: ['Xúc xích (5k) x3', 'Tôm viên (5k)'],
+      }),
+    );
+  });
 });

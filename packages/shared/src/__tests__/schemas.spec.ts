@@ -250,6 +250,25 @@ describe('@fnb/shared contracts', () => {
     ).toBe(false);
     expect(contracts.ModifierSchema.safeParse({ ...modifier, extraPrice: 1.001 }).success).toBe(false);
     expect(contracts.ModifierGroupSchema.safeParse({ id: 1, name: 'Cấp độ cay', isRequired: true, maxSelect: 1, modifiers: [modifier] }).success).toBe(true);
+    expect(contracts.ModifierGroupSchema.safeParse({ id: 1, name: 'Đồ ăn thêm', isRequired: false, maxSelect: 10, allowQuantity: true, modifiers: [{ id: 2, name: 'Xúc xích', extraPrice: 5000 }] }).success).toBe(true);
+    expect(contracts.CreateProductSchema.safeParse({
+      name: 'Mì cay',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{ name: 'Đồ ăn thêm', maxSelect: 10, allowQuantity: true, modifiers: [{ name: 'Xúc xích', extraPrice: 5000 }] }],
+    }).success).toBe(true);
+    expect(contracts.CreateProductSchema.safeParse({
+      name: 'Mì cay',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{ name: 'Đồ ăn thêm', maxSelect: 1, allowQuantity: true, modifiers: [{ name: 'Xúc xích', extraPrice: 5000 }] }],
+    }).success).toBe(false);
+    expect(contracts.CreateProductSchema.safeParse({
+      name: 'Mì cay',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{ name: 'Auto', maxSelect: 3, isAutoSelect: true, allowQuantity: true, modifiers: [{ name: 'Rau', extraPrice: 0 }] }],
+    }).success).toBe(false);
     expect(contracts.ModifierGroupSchema.safeParse({ id: 1, name: 'Cấp độ cay', isRequired: true, maxSelect: 0, modifiers: [] }).success).toBe(false);
     expect(contracts.ComboItemSchema.safeParse({ productId: 2, quantity: 1 }).success).toBe(true);
     expect(contracts.ComboItemSchema.safeParse({ productId: 2, quantity: 1, comboItems: [] }).success).toBe(false);
@@ -291,6 +310,31 @@ describe('@fnb/shared contracts', () => {
 
     expect(contracts.CreateOrderItemInputSchema.safeParse({
       productId: 1, quantity: 1, modifiers: [{ groupId: 10, modifierId: 101 }],
+    }).success).toBe(true);
+    expect(contracts.CreateOrderItemInputSchema.safeParse({
+      productId: 1, quantity: 1, modifiers: [{ groupId: 10, modifierId: 101, quantity: 3 }],
+    }).success).toBe(true);
+    expect(contracts.CreateOrderItemInputSchema.safeParse({
+      productId: 1, quantity: 1, modifiers: [{ groupId: 10, modifierId: 101, quantity: 0 }],
+    }).success).toBe(false);
+    expect(contracts.CreateOrderItemInputSchema.safeParse({
+      productId: 1, quantity: 1, modifiers: [{ groupId: 10, modifierId: 101, quantity: 100 }],
+    }).success).toBe(false);
+    expect(contracts.SplitKitchenResponseSchema.safeParse({
+      batchNo: 1,
+      tickets: [{
+        station: 'BEP_NAU',
+        stationTitle: 'BẾP NẤU',
+        logoType: 'CHEF_HAT_NOODLE',
+        batchNo: 1,
+        items: [{
+          name: 'Mì Sườn Sụn',
+          qty: 2,
+          modifiers: ['Cấp độ 2', 'Xúc xích (5k) x2'],
+          modifierDetails: [{ name: 'Cấp độ 2', quantity: 1 }, { name: 'Xúc xích (5k)', quantity: 2 }],
+          note: '',
+        }],
+      }],
     }).success).toBe(true);
     expect(contracts.CreateOrderItemInputSchema.safeParse({
       productId: 1, quantity: 1, modifiers: [{ groupId: 10, modifierId: 101, name: 'Fake', extraPrice: 100000 }],

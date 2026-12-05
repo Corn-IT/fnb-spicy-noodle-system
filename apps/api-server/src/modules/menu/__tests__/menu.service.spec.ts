@@ -1126,4 +1126,113 @@ describe('MenuService', () => {
     await expect(svc.deleteProduct(12)).resolves.toMatchObject({ deleted: true, id: 12 });
     expect(productDelete).toHaveBeenCalledWith({ where: { id: 12 } });
   });
+
+  it('persists allowQuantity, validates incompatible flags, and exposes quantity>1 in activeOrder', async () => {
+    const createFn = vi.fn().mockResolvedValue({
+      ...productRow,
+      id: 88,
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 10,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Xúc xích (5k)', extraPrice: new Prisma.Decimal('5000.00'), isDefaultChecked: false, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: [] },
+          ],
+        },
+      ],
+    });
+    const tx = {
+      product: { findMany: vi.fn().mockResolvedValue([]), create: createFn },
+    };
+    const prisma = {
+      $transaction: vi.fn(async (cb: (client: typeof tx) => Promise<unknown>) => cb(tx)),
+      diningTable: {
+        findUnique: vi.fn().mockResolvedValue({ id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 91 }),
+      },
+      product: { findMany: vi.fn().mockResolvedValue([productRow]) },
+      masterData: { findMany: vi.fn().mockResolvedValue([]) },
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 91,
+          orderCode: 'HD-91',
+          status: 'SERVING',
+          totalAmount: new Prisma.Decimal('65000.00'),
+          createdAt: new Date('2026-12-05T03:00:00.000Z'),
+          items: [
+            {
+              id: 501,
+              productId: 88,
+              product: { name: 'Mì Cay' },
+              quantity: 1,
+              unitPrice: new Prisma.Decimal('65000.00'),
+              batchNo: 1,
+              kitchenStatus: 'NEW',
+              itemNote: null,
+              modifiersSnapshot: [
+                { groupId: 40, modifierId: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000 },
+                { groupId: 40, modifierId: 402, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },
+              ],
+              createdAt: new Date('2026-12-05T03:00:00.000Z'),
+            },
+          ],
+        }),
+      },
+    };
+    const svc = new MenuService(prisma as never);
+
+    // Invalid combinations rejected before DB write
+    await expect(svc.createProduct({
+      name: 'Mì lỗi maxSelect',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{ name: 'Đồ ăn thêm', maxSelect: 1, allowQuantity: true, modifiers: [{ name: 'Xúc xích', extraPrice: 5000 }] }],
+    })).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    await expect(svc.createProduct({
+      name: 'Mì lỗi substitution',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{ name: 'Đồ ăn thêm', maxSelect: 5, allowSubstitution: true, allowQuantity: true, modifiers: [{ name: 'Xúc xích', extraPrice: 5000 }] }],
+    })).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    await expect(svc.createProduct({
+      name: 'Mì lỗi autoSelect',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{ name: 'Đồ ăn thêm', maxSelect: 5, isAutoSelect: true, allowQuantity: true, modifiers: [{ name: 'Xúc xích', extraPrice: 5000 }] }],
+    })).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    const created = await svc.createProduct({
+      name: 'Mì Sườn Sụn',
+      price: 45000,
+      station: 'BEP_NAU',
+      modifierGroups: [{
+        name: 'Đồ ăn thêm',
+        isRequired: false,
+        maxSelect: 10,
+        allowQuantity: true,
+        modifiers: [{ name: 'Xúc xích (5k)', extraPrice: 5000 }],
+      }],
+    });
+    expect(created.modifierGroups[0]?.allowQuantity).toBe(true);
+    expect(createFn).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        modifierGroups: {
+          create: [expect.objectContaining({ allowQuantity: true, maxSelect: 10 })],
+        },
+      }),
+    }));
+
+    const pub = await svc.getPublicMenu('c'.repeat(64));
+    expect(pub.activeOrder?.items[0]?.modifiers).toEqual([
+      { groupId: 40, modifierId: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000 },
+      { groupId: 40, modifierId: 402, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },
+    ]);
+    expect('quantity' in (pub.activeOrder?.items[0]?.modifiers[0] ?? {})).toBe(false);
+  });
 });

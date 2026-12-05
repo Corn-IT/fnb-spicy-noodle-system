@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   computeOrderModifiersPayload,
+  getGroupSelectedQuantityTotal,
   getSubstitutionHintText,
   hydrateModifierSelectionFromExisting,
   inferModifierSelectionsFromLabels,
   isProductModifierSelectionValid,
   resolveSubstituteForUncheckedModifier,
+  stepModifierOptionQuantity,
+  toggleModifierOptionSelection,
 } from '../modifier-selection';
 
 const spicyComboNoodle: Product = {
@@ -242,5 +245,155 @@ describe('modifier-selection hydration & round-trip', () => {
 
     // Empty chosenIds in allowSubstitution violates min-1 guard
     expect(isProductModifierSelectionValid(seafoodMatrixProduct, { 50: [] })).toBe(false);
+  });
+
+  it('supports allowQuantity toggle, cumulative maxSelect cap, extraPrice*qty, hydration and validation', () => {
+    const qtyProduct: Product = {
+      id: 9,
+      name: 'Mì Sườn Sụn',
+      price: 45000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 4,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000, isAvailable: true },
+            { id: 402, name: 'Xúc xích (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 403, name: 'Tôm viên (5k)', extraPrice: 5000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+    const group = qtyProduct.modifierGroups[0]!;
+
+    let selectedByGroup: Record<number, number[]> = { 40: [] };
+    let qtyById: Record<number, number> = {};
+
+    // Tap Bò Mỹ -> qty=1, then tap again -> unselected, then select both Bò Mỹ + Xúc xích
+    let res = toggleModifierOptionSelection({
+      group,
+      modifierId: 401,
+      selectedByGroup,
+      modifierQuantityById: qtyById,
+    });
+    expect(res).toEqual({
+      selectedByGroup: { 40: [401] },
+      modifierQuantityById: { 401: 1 },
+      blockedByMinSubstitute: false,
+    });
+
+    res = toggleModifierOptionSelection({
+      group,
+      modifierId: 401,
+      selectedByGroup: res.selectedByGroup,
+      modifierQuantityById: res.modifierQuantityById,
+    });
+    expect(res).toEqual({
+      selectedByGroup: { 40: [] },
+      modifierQuantityById: {},
+      blockedByMinSubstitute: false,
+    });
+
+    res = toggleModifierOptionSelection({
+      group,
+      modifierId: 401,
+      selectedByGroup: res.selectedByGroup,
+      modifierQuantityById: res.modifierQuantityById,
+    });
+    res = toggleModifierOptionSelection({
+      group,
+      modifierId: 402,
+      selectedByGroup: res.selectedByGroup,
+      modifierQuantityById: res.modifierQuantityById,
+    });
+    selectedByGroup = res.selectedByGroup;
+    qtyById = res.modifierQuantityById;
+    expect(getGroupSelectedQuantityTotal(group, selectedByGroup[40] ?? [], qtyById)).toBe(2);
+
+    // Step Xúc xích up twice: 1 -> 2 -> 3 (total = 4 === maxSelect)
+    let stepRes = stepModifierOptionQuantity({
+      group,
+      modifierId: 402,
+      delta: 1,
+      selectedByGroup,
+      modifierQuantityById: qtyById,
+    });
+    stepRes = stepModifierOptionQuantity({
+      group,
+      modifierId: 402,
+      delta: 1,
+      selectedByGroup: stepRes.selectedByGroup,
+      modifierQuantityById: stepRes.modifierQuantityById,
+    });
+    expect(stepRes.modifierQuantityById[402]).toBe(3);
+    expect(
+      getGroupSelectedQuantityTotal(group, stepRes.selectedByGroup[40] ?? [], stepRes.modifierQuantityById),
+    ).toBe(4);
+
+    // Further increment blocked at cap
+    const blockedInc = stepModifierOptionQuantity({
+      group,
+      modifierId: 402,
+      delta: 1,
+      selectedByGroup: stepRes.selectedByGroup,
+      modifierQuantityById: stepRes.modifierQuantityById,
+    });
+    expect(blockedInc.modifierQuantityById[402]).toBe(3);
+
+    // Selecting new option blocked at cap
+    const blockedNew = toggleModifierOptionSelection({
+      group,
+      modifierId: 403,
+      selectedByGroup: stepRes.selectedByGroup,
+      modifierQuantityById: stepRes.modifierQuantityById,
+    });
+    expect(blockedNew.selectedByGroup[40]).toEqual([401, 402]);
+
+    // Validate payload: Bò Mỹ (qty=1 omitted), Xúc xích (qty=3 kept), extraPrice = 10000 + 15000 = 25000
+    const payload = computeOrderModifiersPayload(
+      qtyProduct,
+      stepRes.selectedByGroup,
+      {},
+      stepRes.modifierQuantityById,
+    );
+    expect(payload.extraPrice).toBe(25000);
+    expect(payload.modifierLabels).toEqual(['Bò Mỹ (10k)', 'Xúc xích (5k) x3']);
+    expect(payload.modifiers).toEqual([
+      { groupId: 40, modifierId: 401 },
+      { groupId: 40, modifierId: 402, quantity: 3 },
+    ]);
+
+    // Round-trip hydration + label inference preserve quantities
+    const hydrated = hydrateModifierSelectionFromExisting(qtyProduct, payload.modifiers);
+    expect(hydrated.selectedByGroup[40]).toEqual([401, 402]);
+    expect(hydrated.modifierQuantityById).toEqual({ 401: 1, 402: 3 });
+    expect(inferModifierSelectionsFromLabels(qtyProduct, payload.modifierLabels)).toEqual(payload.modifiers);
+
+    // Over-cap state rejected by validation helper
+    expect(
+      isProductModifierSelectionValid(qtyProduct, stepRes.selectedByGroup, stepRes.modifierQuantityById),
+    ).toBe(true);
+    expect(isProductModifierSelectionValid(qtyProduct, { 40: [401, 402] }, { 401: 2, 402: 3 })).toBe(false);
+
+    // Decrementing 1 -> 0 unselects option cleanly
+    const afterDec = stepModifierOptionQuantity({
+      group,
+      modifierId: 401,
+      delta: -1,
+      selectedByGroup: stepRes.selectedByGroup,
+      modifierQuantityById: stepRes.modifierQuantityById,
+    });
+    expect(afterDec.selectedByGroup[40]).toEqual([402]);
+    expect(afterDec.modifierQuantityById[401]).toBeUndefined();
   });
 });

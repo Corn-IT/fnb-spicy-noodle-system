@@ -672,4 +672,69 @@ describe('POS parked drafts', () => {
     h.tx.posDraft.findUnique.mockResolvedValueOnce({ tableId: null }).mockResolvedValueOnce({ ...storedDraft, orderType: 'DINE_IN', tableId: null });
     await expect(svc2.submitPosDraft('draft-1', { expectedRevision: 2, idempotencyKey: 'k-1234567890-123456' }, 1)).rejects.toMatchObject({ status: 400 });
   });
+
+  it('preserves multi-quantity topping selections when submitting a parked draft', async () => {
+    const h = createHarness();
+    h.tx.product.findMany.mockResolvedValue([{
+      id: 11,
+      name: 'Mì Sườn Sụn',
+      price: new Prisma.Decimal('45000.00'),
+      station: 'BEP_NAU',
+      isAvailable: true,
+      modifierGroups: [{
+        id: 40,
+        name: 'Đồ ăn thêm',
+        isRequired: false,
+        maxSelect: 10,
+        isAutoSelect: false,
+        allowSubstitution: false,
+        allowQuantity: true,
+        modifiers: [
+          { id: 401, name: 'Bò Mỹ (10k)', extraPrice: new Prisma.Decimal('10000.00'), isDefaultChecked: false, isAvailable: true },
+          { id: 402, name: 'Xúc xích (5k)', extraPrice: new Prisma.Decimal('5000.00'), isDefaultChecked: false, isAvailable: true },
+        ],
+      }],
+    }]);
+    Object.assign(h.tx, {
+      orderItem: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    });
+    const draftWithQty = {
+      ...storedDraft,
+      items: [{
+        productId: 11,
+        quantity: 2,
+        modifiers: [
+          { groupId: 40, modifierId: 401 },
+          { groupId: 40, modifierId: 402, quantity: 3 },
+        ],
+      }],
+    };
+    h.tx.posDraft.findUnique
+      .mockResolvedValueOnce({ tableId: 7 })
+      .mockResolvedValueOnce(draftWithQty);
+    h.tx.order.findUnique.mockResolvedValue({
+      id: 81,
+      orderCode: 'HD-81',
+      orderType: 'DINE_IN',
+      tableId: 7,
+      takeawayNumber: null,
+      status: 'SERVING',
+      subtotalAmount: new Prisma.Decimal('140000.00'),
+      discountAmount: new Prisma.Decimal('0.00'),
+      totalAmount: new Prisma.Decimal('140000.00'),
+      table: { name: 'Bàn 07' },
+    });
+
+    await h.service.submitPosDraft('draft-1', {
+      expectedRevision: 2,
+      idempotencyKey: 'draft-qty-key-123456',
+    }, 3);
+
+    // unitPrice = 45000 + 10000 + 3*5000 = 70000; qty = 2 -> total = 140000
+    expect(h.tx.order.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        totalAmount: new Prisma.Decimal('140000.00'),
+      }),
+    }));
+  });
 });

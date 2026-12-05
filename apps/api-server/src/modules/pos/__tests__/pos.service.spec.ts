@@ -2632,4 +2632,227 @@ describe('PosService', () => {
       data: { status: 'AVAILABLE', activeOrderId: null },
     });
   });
+
+  it('supports allowQuantity multi-topping math, cumulative maxSelect cap, 0đ snapshot retention, and merge keys', async () => {
+    const qtyProduct = {
+      id: 88,
+      name: 'Mì Sườn Sụn',
+      price: new Prisma.Decimal('45000.00'),
+      station: 'BEP_NAU',
+      isAvailable: true,
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 4,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Bò Mỹ (10k)', extraPrice: new Prisma.Decimal('10000.00'), isDefaultChecked: false, isAvailable: true },
+            { id: 402, name: 'Xúc xích (5k)', extraPrice: new Prisma.Decimal('5000.00'), isDefaultChecked: false, isAvailable: true },
+            { id: 403, name: 'Rau thêm', extraPrice: new Prisma.Decimal('0.00'), isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 41,
+          name: 'Cấp độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 411, name: 'Cấp độ 2', extraPrice: new Prisma.Decimal('0.00'), isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    const harness = createHarness();
+    harness.tx.product.findMany.mockResolvedValue([qtyProduct]);
+    const svc = createPosService(harness);
+
+    // Rejects qty > 1 when group allowQuantity = false
+    await expect(svc.createOrder({
+      orderType: 'TAKEAWAY',
+      items: [{
+        productId: 88,
+        quantity: 1,
+        modifiers: [{ groupId: 41, modifierId: 411, quantity: 2 }],
+      }],
+    }, 1)).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // Rejects cumulative group quantity exceeding maxSelect (2 + 3 = 5 > 4)
+    await expect(svc.createOrder({
+      orderType: 'TAKEAWAY',
+      items: [{
+        productId: 88,
+        quantity: 1,
+        modifiers: [
+          { groupId: 41, modifierId: 411 },
+          { groupId: 40, modifierId: 401, quantity: 2 },
+          { groupId: 40, modifierId: 402, quantity: 3 },
+        ],
+      }],
+    }, 1)).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // Valid order: creates items with compact modifiersSnapshot & 0đ allowQuantity retention
+    harness.tx.order.create.mockResolvedValueOnce({
+      id: 95,
+      orderCode: 'HD-95',
+      orderType: 'TAKEAWAY',
+      orderSource: 'POS_COUNTER',
+      tableId: null,
+      takeawayNumber: 1,
+      status: 'SERVING',
+      totalAmount: new Prisma.Decimal('175000.00'),
+    });
+
+    await svc.createOrder({
+      orderType: 'TAKEAWAY',
+      items: [
+        {
+          productId: 88,
+          quantity: 2,
+          modifiers: [
+            { groupId: 41, modifierId: 411 },
+            { groupId: 40, modifierId: 401, quantity: 1 },
+            { groupId: 40, modifierId: 402, quantity: 2 },
+          ],
+        },
+        {
+          productId: 88,
+          quantity: 1,
+          modifiers: [
+            { groupId: 41, modifierId: 411 },
+            { groupId: 40, modifierId: 403, quantity: 2 },
+          ],
+        },
+      ],
+    }, 1);
+
+    const orderCreateCall = harness.tx.order.create.mock.calls[0]?.[0] as {
+      data: {
+        totalAmount: Prisma.Decimal;
+        items: {
+          create: Array<{
+            quantity: number;
+            unitPrice: Prisma.Decimal;
+            modifiersSnapshot: Array<Record<string, unknown>>;
+          }>;
+        };
+      };
+    };
+    const createdItems = orderCreateCall.data.items.create;
+    expect(createdItems).toHaveLength(2);
+    // Line 1: qty = 2, unitPrice = 45000 + 10000*1 + 5000*2 = 65000
+    expect(createdItems[0]?.quantity).toBe(2);
+    expect(Number(createdItems[0]?.unitPrice)).toBe(65000);
+    // Compact snapshot: quantity=1 omitted for Bò Mỹ, quantity=2 stored for Xúc xích
+    expect(createdItems[0]?.modifiersSnapshot).toEqual(expect.arrayContaining([
+      expect.objectContaining({ modifierId: 401, name: 'Bò Mỹ (10k)' }),
+      expect.objectContaining({ modifierId: 402, name: 'Xúc xích (5k)', quantity: 2 }),
+    ]));
+    const boMySnap = createdItems[0]?.modifiersSnapshot.find((m) => m.modifierId === 401);
+    expect('quantity' in (boMySnap ?? {})).toBe(false);
+
+    // 0đ topping inside allowQuantity group is preserved with quantity=2
+    expect(createdItems[1]?.quantity).toBe(1);
+    expect(Number(createdItems[1]?.unitPrice)).toBe(45000);
+    expect(createdItems[1]?.modifiersSnapshot).toEqual(expect.arrayContaining([
+      expect.objectContaining({ modifierId: 403, name: 'Rau thêm', quantity: 2 }),
+    ]));
+
+    // 2 * 65000 + 1 * 45000 = 175000
+    expect(Number(orderCreateCall.data.totalAmount)).toBe(175000);
+
+    // patchOrderItems merge keys: identical reordered topping qty merges; different topping qty creates new row
+    harness.tx.orderItem.findMany = vi.fn().mockResolvedValue([
+      { unitPrice: new Prisma.Decimal('65000.00'), quantity: 3, kitchenStatus: 'NEW' },
+      { unitPrice: new Prisma.Decimal('70000.00'), quantity: 1, kitchenStatus: 'NEW' },
+    ]);
+    harness.tx.orderItem.aggregate.mockResolvedValueOnce({ _max: { batchNo: 1 } });
+    harness.tx.order.findUnique
+      .mockResolvedValueOnce({ id: 95, tableId: null })
+      .mockResolvedValueOnce({
+        id: 95,
+        orderCode: 'HD-95',
+        orderType: 'TAKEAWAY',
+        tableId: null,
+        table: null,
+        status: 'SERVING',
+        discountSnapshot: null,
+        totalAmount: new Prisma.Decimal('130000.00'),
+        items: [
+          {
+            id: 501,
+            productId: 88,
+            quantity: 2,
+            unitPrice: new Prisma.Decimal('65000.00'),
+            itemNote: '',
+            isTakeaway: false,
+            kitchenStatus: 'NEW',
+            itemSource: 'POS_COUNTER',
+            modifiersSnapshot: [
+              { groupId: 41, modifierId: 411, name: 'Cấp độ 2', extraPrice: 0 },
+              { groupId: 40, modifierId: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000 },
+              { groupId: 40, modifierId: 402, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },
+            ],
+            product: { name: 'Mì Sườn Sụn', station: 'BEP_NAU', comboParents: [] },
+          },
+        ],
+      });
+    harness.tx.order.update.mockResolvedValueOnce({
+      id: 95,
+      orderCode: 'HD-95',
+      orderType: 'TAKEAWAY',
+      tableId: null,
+      status: 'SERVING',
+      totalAmount: new Prisma.Decimal('265000.00'),
+    });
+
+    await svc.patchOrderItems(
+      95,
+      {
+        addItems: [
+          {
+            productId: 88,
+            quantity: 1,
+            modifiers: [
+              { groupId: 40, modifierId: 402, quantity: 2 },
+              { groupId: 40, modifierId: 401, quantity: 1 },
+              { groupId: 41, modifierId: 411 },
+            ],
+          },
+          {
+            productId: 88,
+            quantity: 1,
+            modifiers: [
+              { groupId: 41, modifierId: 411 },
+              { groupId: 40, modifierId: 401, quantity: 1 },
+              { groupId: 40, modifierId: 402, quantity: 3 },
+            ],
+          },
+        ],
+      },
+      1,
+    );
+
+    expect(harness.tx.orderItem.update).toHaveBeenCalledWith({
+      where: { id: 501 },
+      data: { quantity: { increment: 1 } },
+    });
+    expect(harness.tx.orderItem.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          orderId: 95,
+          productId: 88,
+          quantity: 1,
+          unitPrice: new Prisma.Decimal('70000.00'),
+        }),
+      ],
+    });
+  });
 });

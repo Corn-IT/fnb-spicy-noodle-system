@@ -309,4 +309,65 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
       }),
     );
   });
+
+  it('enables allowQuantity via Đồ ăn thêm preset, enforces mutual exclusion, and submits allowQuantity', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ProductFormDrawer
+          open
+          onOpenChange={vi.fn()}
+          editingProduct={null}
+          allProducts={[]}
+          categories={[
+            {
+              id: 10,
+              category: 'MENU_CATEGORY',
+              name: 'Mì Cay',
+              normalizedName: 'mi cay',
+              isActive: true,
+              metadata: { defaultStation: 'BEP_NAU' },
+              createdAt: '2026-12-05T00:00:00.000Z',
+            },
+          ]}
+          onOpenCategoryManager={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByTestId('product-name-input'), { target: { value: 'Mì Topping Qty' } });
+    fireEvent.change(screen.getByTestId('product-price-input'), { target: { value: '45000' } });
+
+    // Preset "Đồ ăn thêm" sets allowQuantity=true and maxSelect=10
+    fireEvent.click(screen.getByRole('button', { name: /Đồ ăn thêm/i }));
+    const allowQtyCheckbox = screen.getByTestId('modifier-group-allow-quantity-0') as HTMLInputElement;
+    expect(allowQtyCheckbox.checked).toBe(true);
+    expect(screen.getByText('Tối đa 10 phần')).toBeInTheDocument();
+
+    // Toggling Logic đổi món chính disables allowQuantity; toggling allowQuantity back re-enables
+    fireEvent.click(screen.getByLabelText(/Logic đổi món chính/i));
+    expect(allowQtyCheckbox.checked).toBe(false);
+
+    fireEvent.click(allowQtyCheckbox);
+    expect(allowQtyCheckbox.checked).toBe(true);
+    expect((screen.getByLabelText(/Logic đổi món chính/i) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText(/Auto bật/i) as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(screen.getByTestId('save-product-submit-btn'));
+    await waitFor(() => expect(mockCreateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Mì Topping Qty',
+        modifierGroups: expect.arrayContaining([
+          expect.objectContaining({
+            name: 'Đồ ăn thêm',
+            allowQuantity: true,
+            maxSelect: 10,
+          }),
+        ]),
+      }),
+    );
+  });
 });

@@ -25,6 +25,10 @@ const allowedSubstitutesMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261127074741_add_modifier_allowed_substitutes/migration.sql'),
   'utf8',
 );
+const allowQuantityMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261205221000_add_modifier_group_allow_quantity/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -41,6 +45,8 @@ describe('Prisma schema and initial migration', () => {
     expect(posDraftsMigration).toContain('CREATE TABLE "takeaway_sequences"');
     expect(takeawayFormatMigration).toContain('chk_order_takeaway_label_format');
     expect(allowedSubstitutesMigration).toContain('allowed_substitute_names');
+    expect(allowQuantityMigration).toContain('allow_quantity');
+    expect(allowQuantityMigration).toContain('chk_modifier_group_allow_quantity');
   });
 
   it('should keep every monetary column as Decimal(12, 2)', () => {

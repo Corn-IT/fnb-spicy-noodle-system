@@ -403,7 +403,7 @@ function buildMockDeps() {
     payrollService as never,
   );
 
-  return { service, now };
+  return { service, now, prisma };
 }
 
 describe('DashboardService', () => {
@@ -574,5 +574,35 @@ describe('DashboardService', () => {
     );
     expect(minimalSales.summary.totalQuantity).toBe(0);
     expect(minimalSales.items).toEqual([]);
+  });
+
+  it('aggregates multi-quantity topping modifiers accurately in topProducts.topModifiers', async () => {
+    const { service, prisma, now } = buildMockDeps();
+    prisma.orderItem.findMany.mockImplementation(async (args: { where?: { kitchenStatus?: unknown } }) => {
+      if (args.where?.kitchenStatus === 'NEW' || args.where?.kitchenStatus === 'CANCELLED') {
+        return [];
+      }
+      return [
+        {
+          id: 501,
+          orderId: 101,
+          productId: 88,
+          quantity: 2,
+          unitPrice: dec(70000),
+          modifiersSnapshot: [
+            { groupId: 40, modifierId: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000 },
+            { groupId: 40, modifierId: 402, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 3 },
+          ],
+          kitchenStatus: 'PRINTED',
+          product: { id: 88, name: 'Mì Sườn Sụn', station: 'BEP_NAU', price: dec(45000), category: { name: 'Mỳ Cay' } },
+        },
+      ];
+    });
+
+    const overview = await service.getOverview({ preset: 'today' }, makeSuperAdmin(), now);
+    expect(overview.topProducts?.topModifiers).toEqual([
+      { name: 'Xúc xích (5k)', qty: 6, revenue: 30000 },
+      { name: 'Bò Mỹ (10k)', qty: 2, revenue: 20000 },
+    ]);
   });
 });
