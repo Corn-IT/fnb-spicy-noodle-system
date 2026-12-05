@@ -393,18 +393,31 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       const order2 = (await submit2Res.json()) as { orderId: number };
       createdOrderIds.push(order2.orderId);
 
-      // Verify DINE_IN session lives strictly in sessionStorage (not localStorage)
+      // Verify DINE_IN session lives in sessionStorage AND a 4h HMAC pointer is persisted in localStorage
       const storageOnBan2 = await guestAPage.evaluate((tok) => ({
         session: sessionStorage.getItem(`fnb_qr_session_${tok}`),
         local: localStorage.getItem(`fnb_qr_session_${tok}`),
       }), t2.qrToken);
       expect(storageOnBan2.session).toContain(String(order2.orderId));
-      expect(storageOnBan2.local).toBeNull();
+      expect(storageOnBan2.local).toContain(String(order2.orderId));
+      expect(storageOnBan2.local).toContain('"savedAt":');
 
       // Sleeping tab joins Bàn 2 while order2 is active, then goes offline
       await sleepingPage.goto(`/q/${t2.qrToken}`);
       await expect(sleepingPage.getByTestId('qr-placed-orders-bar')).toBeVisible();
       await sleepingCtx.setOffline(true);
+
+      // Force-closed phone tab simulation: captures localStorage pointer then closes context completely
+      const forceCloseSeedCtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
+      const forceCloseSeedPage = await forceCloseSeedCtx.newPage();
+      await forceCloseSeedPage.goto(`/q/${t2.qrToken}`);
+      await expect(forceCloseSeedPage.getByTestId('qr-placed-orders-bar')).toBeVisible();
+      const capturedLocalPointer = await forceCloseSeedPage.evaluate(
+        (tok) => localStorage.getItem(`fnb_qr_session_${tok}`),
+        t2.qrToken,
+      );
+      expect(capturedLocalPointer).toContain(String(order2.orderId));
+      await forceCloseSeedCtx.close();
 
       // Cashier approves order2 and logs into /pos UI to verify POS grid state
       await adminCtx.request.post(`/api/v1/pos/orders/${order2.orderId}/approve`, {
@@ -508,6 +521,35 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       await sleepingPage.reload();
       await expect(sleepingPage).toHaveURL(new RegExp(`/q/${t1.qrToken}$`), { timeout: 12_000 });
       await expect(sleepingPage.getByTestId('qr-table-header')).toHaveText(t1.name);
+
+      // =====================================================================
+      // SCENARIO 2B: Force-closed phone browser (sessionStorage empty, localStorage kept)
+      // reopens /q/ban02 after 2 -> 4 -> 1 -> redirects straight to Bàn 1 and purges old key
+      // =====================================================================
+      const reopenedCtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
+      const reopenedPage = await reopenedCtx.newPage();
+      await reopenedPage.addInitScript(
+        ({ tok, payload }) => {
+          if (payload && !sessionStorage.getItem('__e2e_reopen_seeded')) {
+            sessionStorage.setItem('__e2e_reopen_seeded', '1');
+            localStorage.setItem(`fnb_qr_session_${tok}`, payload);
+          }
+        },
+        { tok: t2.qrToken, payload: capturedLocalPointer },
+      );
+      await reopenedPage.goto(`/q/${t2.qrToken}`);
+      await expect(reopenedPage).toHaveURL(new RegExp(`/q/${t1.qrToken}$`), { timeout: 12_000 });
+      await expect(reopenedPage.getByTestId('qr-table-header')).toHaveText(t1.name);
+      const oldPointerCleared = await reopenedPage.evaluate(
+        (tok) => localStorage.getItem(`fnb_qr_session_${tok}`),
+        t2.qrToken,
+      );
+      expect(oldPointerCleared).toBeNull();
+      // Even the same device revisiting /q/ban02 afterwards sees Bàn 2 clean & AVAILABLE
+      await reopenedPage.goto(`/q/${t2.qrToken}`);
+      await expect(reopenedPage.getByTestId('qr-table-header')).toHaveText(t2.name);
+      await expect(reopenedPage.getByTestId('qr-placed-orders-bar')).toHaveCount(0);
+      await reopenedCtx.close();
 
       await guestACtx.close();
       await sleepingCtx.close();
