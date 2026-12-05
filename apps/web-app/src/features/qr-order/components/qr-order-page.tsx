@@ -5,6 +5,7 @@ import {
   normalizeQrToken,
   type Product,
   type PublicMenuActiveOrder,
+  type QrMenuLayoutMode,
 } from '@fnb/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
@@ -33,6 +34,10 @@ import {
   type QrTargetRedirect,
 } from '../hooks/use-qr-session-socket';
 import { buildTakeawayKitchenProgress, reconcileCartItems } from '../utils/qr-cart-storage';
+import {
+  readQrGuestMenuLayoutPreference,
+  writeQrGuestMenuLayoutPreference,
+} from '../utils/qr-menu-layout-storage';
 import {
   ModifierSelectorSheet,
   type ModifierSelectorConfirmPayload,
@@ -245,8 +250,55 @@ function QrOrderSession({ token }: { token: string }) {
 
   const [placedOrdersSheetOpen, setPlacedOrdersSheetOpen] = React.useState(false);
   const [selectingProduct, setSelectingProduct] = React.useState<Product | null>(null);
+  const [guestMenuLayoutPref, setGuestMenuLayoutPref] = React.useState<QrMenuLayoutMode | null>(
+    () => readQrGuestMenuLayoutPreference(),
+  );
+  const effectiveMenuLayout: QrMenuLayoutMode =
+    guestMenuLayoutPref ?? settings.qr.menuLayout ?? 'expanded';
+
+  const qrRootRef = React.useRef<HTMLDivElement | null>(null);
 
   const filters = useQrOrderMenuFilters(menuData);
+
+  const handleChangeMenuLayout = React.useCallback(
+    (nextLayout: QrMenuLayoutMode) => {
+      setGuestMenuLayoutPref(nextLayout);
+      writeQrGuestMenuLayoutPreference(nextLayout);
+      if (nextLayout !== 'expanded') {
+        filters.setCategoryFilter('ALL');
+      }
+    },
+    [filters],
+  );
+
+  React.useLayoutEffect(() => {
+    const rootEl = qrRootRef.current;
+    if (!rootEl || typeof window === 'undefined') return;
+    const headerEl = rootEl.querySelector<HTMLElement>('header');
+    if (!headerEl) return;
+
+    const syncStickyTop = () => {
+      const height = Math.round(headerEl.getBoundingClientRect().height);
+      if (height > 0) {
+        rootEl.style.setProperty('--qr-sticky-top', `${height}px`);
+      }
+    };
+
+    syncStickyTop();
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(syncStickyTop);
+      observer.observe(headerEl);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, [
+    isReconnecting,
+    ephemeralNotices.length,
+    endedState,
+    addonAutoCancelNotice,
+    qrStoreName,
+    qrSubtitle,
+  ]);
 
   const isTakeaway = menuData?.orderMode === 'TAKEAWAY';
   const resolvedTableName = currentTableLabel || menuData?.table.tableName || 'Bàn QR';
@@ -540,6 +592,7 @@ function QrOrderSession({ token }: { token: string }) {
       }
     >
     <div
+      ref={qrRootRef}
       data-qr-order-root="true"
       className={`mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl ${bottomSpacerClass} text-foreground`}
     >
@@ -578,7 +631,10 @@ function QrOrderSession({ token }: { token: string }) {
         ) : null}
 
         <QrMenuBrowser
+          menuLayout={effectiveMenuLayout}
+          onChangeMenuLayout={handleChangeMenuLayout}
           filteredProducts={filters.filteredProducts}
+          groupedCategorySections={filters.groupedCategorySections}
           searchQuery={filters.searchQuery}
           menuSearch={filters.menuSearch}
           stationTabs={filters.stationTabs}
@@ -586,6 +642,7 @@ function QrOrderSession({ token }: { token: string }) {
           visibleCategories={filters.visibleCategories}
           effectiveCategoryFilter={filters.effectiveCategoryFilter}
           cartQtyByProductId={cartQtyByProductId}
+          hasBottomFloatingBar={Boolean(activeOrder || cart.length > 0)}
           onSelectStation={(station) => {
             filters.setStationFilter(station);
             filters.setCategoryFilter('ALL');

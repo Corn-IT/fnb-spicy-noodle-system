@@ -37,7 +37,7 @@ function AddonServingModeToggle({
         isBar ? 'bg-muted/40 px-2.5 py-1.5' : 'bg-muted/30 p-2',
       )}
     >
-      <span className={cn('font-bold text-foreground whitespace-nowrap', isBar ? 'text-[11px]' : 'text-xs pl-1')}>
+      <span className={cn('font-bold text-foreground whitespace-nowrap', isBar ? 'text-xs' : 'text-[13px] pl-1')}>
         {isBar ? 'Lượt gọi này:' : 'Hình thức phục vụ lượt này:'}
       </span>
       <div
@@ -52,7 +52,7 @@ function AddonServingModeToggle({
           aria-pressed={!addonIsTakeawayBatch}
           onClick={() => onChange(false)}
           className={cn(
-            'whitespace-nowrap rounded-md text-xs font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-[13px] font-bold transition-colors',
             paddingClass,
             !addonIsTakeawayBatch
               ? 'bg-primary text-primary-foreground shadow-2xs'
@@ -67,7 +67,7 @@ function AddonServingModeToggle({
           aria-pressed={addonIsTakeawayBatch}
           onClick={() => onChange(true)}
           className={cn(
-            'whitespace-nowrap rounded-md text-xs font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-[13px] font-bold transition-colors',
             paddingClass,
             addonIsTakeawayBatch
               ? 'bg-amber-700 text-white shadow-2xs'
@@ -132,20 +132,20 @@ export function QrFloatingActionBars({
             className="flex flex-1 items-center justify-between gap-2 rounded-2xl border border-emerald-500/40 bg-card/95 px-3.5 py-2.5 text-left shadow-lg backdrop-blur-md transition hover:border-emerald-500 active:scale-[0.99] min-w-0"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600/15 text-emerald-600 dark:text-emerald-400">
-                <ClipboardList className="h-4 w-4" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600/15 text-emerald-600 dark:text-emerald-400">
+                <ClipboardList className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-bold text-foreground">
+                <div className="text-[13px] sm:text-sm font-bold text-foreground">
                   Món đã gọi ({placedTotalQty} món)
                 </div>
-                <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+                <div className="text-xs sm:text-[13px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">
                   Tạm tính: {activeOrder.totalAmount.toLocaleString('vi-VN')} đ
                   <span className="hidden sm:inline"> • Bấm xem chi tiết</span>
                 </div>
               </div>
             </div>
-            <Badge variant="outline" className="shrink-0 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px]">
+            <Badge variant="outline" className="shrink-0 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs">
               Xem lại
             </Badge>
           </button>
@@ -158,7 +158,7 @@ export function QrFloatingActionBars({
             <div
               data-testid="qr-cart-unavailable-warning"
               role="alert"
-              className="rounded-lg border border-red-500/40 bg-red-50 px-2.5 py-1.5 text-[11px] font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200"
+              className="rounded-lg border border-red-500/40 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200"
             >
               {unavailableWarningTitle}
             </div>
@@ -177,18 +177,18 @@ export function QrFloatingActionBars({
               className="flex items-center gap-2.5 text-left transition active:scale-[0.98] min-w-0"
               aria-label="Xem chi tiết giỏ hàng"
             >
-              <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <ShoppingBag className="h-5 w-5" />
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1 text-[10px] font-extrabold text-white ring-2 ring-background tabular-nums">
+                <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-700 px-1 text-xs font-extrabold text-white ring-2 ring-background tabular-nums">
                   {cartCount}
                 </span>
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-semibold text-foreground">Giỏ hàng</span>
-                  <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-[13px] sm:text-sm font-semibold text-foreground">Giỏ hàng</span>
+                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
                 </div>
-                <p className="text-sm font-extrabold text-price truncate">
+                <p className="text-[15px] sm:text-base font-extrabold text-price truncate tabular-nums">
                   {cartTotal.toLocaleString('vi-VN')} đ
                 </p>
               </div>
@@ -199,7 +199,7 @@ export function QrFloatingActionBars({
               data-testid="qr-submit-order-btn"
               disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked}
               onClick={onSubmitOrder}
-              className="h-11 rounded-xl bg-primary px-3 sm:px-4 text-xs sm:text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] shrink-0"
+              className="h-12 rounded-xl bg-primary px-3.5 sm:px-4 text-[13px] sm:text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] shrink-0"
             >
               {isSubmitting ? (
                 <>
@@ -279,19 +279,19 @@ export function QrCartSheet({
         side="bottom"
         className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 pb-safe sm:p-6 shadow-2xl flex flex-col"
       >
-        <SheetHeader className="pb-2.5 border-b text-left pr-10">
-          <SheetTitle className="text-base font-bold flex items-center gap-2">
+        <SheetHeader className="pb-3 border-b text-left pr-10">
+          <SheetTitle className="text-lg font-bold flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-accent-text" />
             Giỏ hàng ({cartCount} món)
           </SheetTitle>
-          <SheetDescription className="text-xs text-muted-foreground">
+          <SheetDescription className="text-sm text-muted-foreground">
             Đang gọi món cho {resolvedTableName}
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-2 py-2 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 py-2.5 pr-1">
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-xs font-semibold text-muted-foreground">
+            <span className="text-[13px] font-semibold text-muted-foreground">
               Món đã chọn ({cartCount})
             </span>
             <Button
@@ -302,21 +302,21 @@ export function QrCartSheet({
                 onClearCart();
                 onOpenChange(false);
               }}
-              className="h-10 2xl:h-9 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
+              className="h-10 px-3 text-[13px] font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
               <span>Xoá tất cả</span>
             </Button>
           </div>
           {hasUnavailableCartItem && unavailableWarningTitle ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-500/50 bg-red-50 p-2.5 text-xs font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200"
+              className="rounded-xl border border-red-500/50 bg-red-50 p-3 text-[13px] font-semibold text-red-800 dark:bg-red-950/60 dark:text-red-200"
             >
               {unavailableWarningTitle}
             </div>
           ) : hasPriceChangedCartItem ? (
-            <div className="rounded-xl border border-amber-500/50 bg-amber-50 p-2.5 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+            <div className="rounded-xl border border-amber-500/50 bg-amber-50 p-3 text-[13px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
               {priceChangedTitle}
             </div>
           ) : null}
@@ -329,18 +329,18 @@ export function QrCartSheet({
               <div
                 key={item.key}
                 className={cn(
-                  'flex flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3',
+                  'flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3',
                   item.isUnavailable && 'border-red-500/50 bg-red-50/40 dark:bg-red-950/30',
                 )}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="font-semibold text-sm text-foreground leading-snug break-words">{displayName}</p>
+                    <p className="font-semibold text-[15px] text-foreground leading-snug break-words">{displayName}</p>
                     {item.isUnavailable ? (
                       <Badge
                         variant="outline"
                         data-testid="qr-cart-item-unavailable-badge"
-                        className="border-red-500/60 bg-red-500/15 text-red-700 dark:text-red-300 text-[10px] font-bold"
+                        className="border-red-500/60 bg-red-500/15 text-red-700 dark:text-red-300 text-[11px] font-bold"
                       >
                         Hết món
                       </Badge>
@@ -348,23 +348,23 @@ export function QrCartSheet({
                       <Badge
                         variant="outline"
                         data-testid="qr-cart-item-price-changed-badge"
-                        className="border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[10px] font-bold"
+                        className="border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[11px] font-bold"
                       >
                         Giá mới
                       </Badge>
                     ) : null}
                   </div>
                   {remainingModifiers.length > 0 ? (
-                    <p className="text-xs text-muted-foreground leading-snug break-words">
+                    <p className="text-[13px] text-muted-foreground leading-snug break-words">
                       {remainingModifiers.join(', ')}
                     </p>
                   ) : null}
                   {item.itemNote ? (
-                    <p className="text-xs italic text-amber-600 leading-snug break-words">
+                    <p className="text-[13px] italic text-amber-600 leading-snug break-words">
                       Ghi chú: {item.itemNote}
                     </p>
                   ) : null}
-                  <p className="text-xs font-bold text-price mt-0.5 tabular-nums">
+                  <p className="text-[13px] font-bold text-price mt-0.5 tabular-nums">
                     {(item.effectiveUnitPrice * item.quantity).toLocaleString('vi-VN')} đ
                   </p>
                 </div>
@@ -374,28 +374,28 @@ export function QrCartSheet({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-9 w-9 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-10 w-10 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onUpdateQuantity(item.key, -1)}
                     aria-label="Giảm"
                   >
-                    <Minus className="h-3.5 w-3.5" />
+                    <Minus className="h-4 w-4" />
                   </Button>
-                  <span className="w-6 text-center text-sm font-bold">{item.quantity}</span>
+                  <span className="w-7 text-center text-[15px] font-bold tabular-nums">{item.quantity}</span>
                   <Button
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-9 w-9 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-10 w-10 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onUpdateQuantity(item.key, 1)}
                     aria-label="Tăng"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-4 w-4" />
                   </Button>
                   <Button
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="h-9 w-9 text-rose-500 hover:text-rose-700 ml-1 active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-10 w-10 text-rose-500 hover:text-rose-700 ml-1 active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onRemoveItem(item.key)}
                     aria-label={`Xoá ${item.name}`}
                   >
@@ -413,7 +413,7 @@ export function QrCartSheet({
             >
               <label
                 htmlFor="qr-takeaway-note"
-                className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
               >
                 Ghi chú đơn Mang về (tuỳ chọn)
               </label>
@@ -426,13 +426,13 @@ export function QrCartSheet({
                 placeholder="Ghi chú đơn (VD: Để riêng nước dùng, không hành...)"
                 maxLength={300}
                 data-testid="qr-takeaway-note"
-                className="h-10 sm:h-9 text-base sm:text-xs"
+                className="h-10 text-base sm:text-sm"
               />
             </div>
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t pt-2.5 space-y-2">
+        <div className="shrink-0 border-t pt-3 space-y-2.5">
           {isAddonForDineIn ? (
             <AddonServingModeToggle
               variant="sheet"
@@ -441,8 +441,8 @@ export function QrCartSheet({
             />
           ) : null}
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-muted-foreground">Tổng cộng</span>
-            <span className="text-lg font-extrabold text-price">
+            <span className="text-[15px] font-semibold text-muted-foreground">Tổng cộng</span>
+            <span className="text-xl font-extrabold text-price tabular-nums">
               {cartTotal.toLocaleString('vi-VN')} đ
             </span>
           </div>
@@ -454,7 +454,7 @@ export function QrCartSheet({
               onOpenChange(false);
               onSubmitOrder();
             }}
-            className="w-full min-h-11 h-auto py-2.5 px-3 bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
+            className="w-full min-h-12 h-auto py-3 px-3 bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
           >
             {isSubmitting ? (
               <>

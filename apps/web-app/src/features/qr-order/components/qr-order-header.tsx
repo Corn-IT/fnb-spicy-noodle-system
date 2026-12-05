@@ -77,22 +77,22 @@ export function QrOrderHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b bg-card/95 px-3 sm:px-4 py-2 sm:py-2.5 shadow-xs backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b bg-card/95 px-3 sm:px-4 py-2 shadow-xs backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <StoreBrandLogo
               src={qrLogoUrl}
               storeName={qrStoreName}
               testId="qr-brand-logo"
-              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl shadow-xs"
-              fallbackClassName="text-sm"
+              className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-xl shadow-xs"
+              fallbackClassName="text-base"
             />
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold leading-snug text-foreground break-words">
+              <h1 className="text-base sm:text-lg font-bold leading-tight text-foreground break-words">
                 {qrStoreName}
               </h1>
               {qrSubtitle ? (
-                <p className="text-[11px] sm:text-xs font-medium leading-snug text-muted-foreground break-words">
+                <p className="text-xs sm:text-[13px] font-medium leading-tight text-muted-foreground break-words">
                   {qrSubtitle}
                 </p>
               ) : null}
@@ -110,17 +110,17 @@ export function QrOrderHeader({
                     className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-background/80 text-foreground shadow-2xs transition-colors hover:bg-muted touch-manipulation"
                   >
                     {effectiveQrPreference === 'system' ? (
-                      <Monitor className="h-4 w-4" />
+                      <Monitor className="h-[18px] w-[18px]" />
                     ) : effectiveQrTheme === 'dark' ? (
-                      <Moon className="h-4 w-4" />
+                      <Moon className="h-[18px] w-[18px]" />
                     ) : (
-                      <Sun className="h-4 w-4" />
+                      <Sun className="h-[18px] w-[18px]" />
                     )}
                   </button>
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-52 p-2">
+                <PopoverContent align="end" className="w-56 p-2">
                   <div className="space-y-1" data-testid="qr-theme-switcher-menu">
-                    <p className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
+                    <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">
                       Giao diện hiển thị
                     </p>
                     {GUEST_THEME_OPTIONS.map((option) => {
@@ -137,18 +137,18 @@ export function QrOrderHeader({
                             setThemeOpen(false);
                           }}
                           className={cn(
-                            'flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-semibold transition-colors',
+                            'flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm font-semibold transition-colors',
                             selected
                               ? 'bg-primary text-primary-foreground'
                               : 'text-foreground hover:bg-muted',
                           )}
                         >
                           <span className="flex items-center gap-2">
-                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            <Icon className="h-4 w-4 shrink-0" />
                             <span>{option.label}</span>
                           </span>
                           {option.value === 'system' ? (
-                            <span className="text-[10px] opacity-80">
+                            <span className="text-xs opacity-80">
                               {systemMode === 'dark' ? 'Tối' : 'Sáng'}
                             </span>
                           ) : null}
@@ -161,7 +161,7 @@ export function QrOrderHeader({
             ) : null}
             <Badge
               data-testid="qr-table-header"
-              className="h-8 px-3 sm:px-3.5 py-0 rounded-lg bg-primary text-xs sm:text-sm font-bold text-primary-foreground shadow-xs"
+              className="h-9 px-3.5 sm:px-4 py-0 rounded-lg bg-primary text-sm sm:text-base font-bold text-primary-foreground shadow-xs"
             >
               {resolvedTableName}
             </Badge>
@@ -175,9 +175,9 @@ export function QrOrderHeader({
                 data-testid="qr-reconnecting-indicator"
                 role="status"
                 aria-live="polite"
-                className="flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/70 dark:text-amber-100"
+                className="flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-50 px-3 py-2 text-[13px] sm:text-sm font-semibold text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/70 dark:text-amber-100"
               >
-                <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-600 dark:text-amber-400" />
+                <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-amber-600 dark:text-amber-400" />
                 <span>{resolveMessage('qr.notice.reconnecting').title}</span>
               </div>
             ) : null}
@@ -194,7 +194,7 @@ export function QrOrderHeader({
                     data-testid="qr-realtime-notice"
                     role="status"
                     className={cn(
-                      'flex items-center justify-between gap-2 rounded-lg border pl-3 pr-1 py-1 text-xs font-semibold',
+                      'flex items-center justify-between gap-2 rounded-lg border pl-3 pr-1 py-1 text-[13px] sm:text-sm font-semibold',
                       notice.variant === 'warning'
                         ? 'border-amber-500/50 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/70 dark:text-amber-100'
                         : notice.variant === 'success'
@@ -203,7 +203,7 @@ export function QrOrderHeader({
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                      <RefreshCw className="h-4 w-4 shrink-0" />
                       <span className="break-words">{notice.title}</span>
                     </div>
                     <button
@@ -226,7 +226,7 @@ export function QrOrderHeader({
                 role={endedState.kind === 'VOIDED' ? 'alert' : 'status'}
                 aria-live={endedState.kind === 'VOIDED' ? 'assertive' : 'polite'}
                 className={cn(
-                  'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-semibold',
+                  'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[13px] sm:text-sm font-semibold',
                   endedState.kind === 'VOIDED'
                     ? 'border-red-500/60 bg-red-50 text-red-950 dark:border-red-500/40 dark:bg-red-950/70 dark:text-red-100'
                     : 'border-emerald-500/50 bg-emerald-50 text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/70 dark:text-emerald-100',
@@ -246,7 +246,7 @@ export function QrOrderHeader({
                       {endedState.title} ({endedState.kind === 'PAID' ? 'Đã thanh toán' : 'Đã huỷ'})
                     </p>
                     {endedState.reason ? (
-                      <p className="text-[11px] font-medium opacity-90 break-words">
+                      <p className="text-xs font-medium opacity-90 break-words">
                         Lý do: {endedState.reason}
                       </p>
                     ) : null}
@@ -257,7 +257,7 @@ export function QrOrderHeader({
                   size="sm"
                   data-testid="qr-new-order-btn"
                   onClick={onStartNewOrderSession}
-                  className="h-11 px-3 rounded-lg bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90 shrink-0"
+                  className="h-11 px-3.5 rounded-lg bg-primary text-[13px] sm:text-sm font-bold text-primary-foreground hover:bg-primary/90 shrink-0"
                 >
                   Gọi đơn mới
                 </Button>
@@ -267,7 +267,7 @@ export function QrOrderHeader({
                 data-testid="qr-status-banner"
                 role="alert"
                 aria-live="assertive"
-                className="flex items-center justify-between gap-2 rounded-lg border border-red-500/60 bg-red-50 pl-3 pr-1 py-1 text-xs font-semibold text-red-950 dark:border-red-500/40 dark:bg-red-950/70 dark:text-red-100"
+                className="flex items-center justify-between gap-2 rounded-lg border border-red-500/60 bg-red-50 pl-3 pr-1 py-1 text-[13px] sm:text-sm font-semibold text-red-950 dark:border-red-500/40 dark:bg-red-950/70 dark:text-red-100"
               >
                 <span className="break-words">{addonAutoCancelNotice}</span>
                 <button
@@ -289,7 +289,7 @@ export function QrOrderHeader({
         {welcomeMessage ? (
           <p
             data-testid="qr-welcome-message"
-            className="rounded-lg border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs font-medium text-foreground"
+            className="rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-[13px] sm:text-sm font-medium text-foreground"
           >
             {welcomeMessage}
           </p>
@@ -298,7 +298,7 @@ export function QrOrderHeader({
         {!isTakeaway ? (
           <div
             data-testid="qr-table-transfer-warning"
-            className="flex items-center gap-2 rounded-lg border border-amber-500/70 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-950 dark:border-amber-400/70 dark:bg-amber-950/70 dark:text-amber-100"
+            className="flex items-center gap-2 rounded-lg border border-amber-500/70 bg-amber-500/15 px-3 py-2 text-[13px] sm:text-sm font-bold text-amber-950 dark:border-amber-400/70 dark:bg-amber-950/70 dark:text-amber-100"
           >
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>{resolveMessage('qr.banner.tableMoveNotice').title}</span>
@@ -306,10 +306,10 @@ export function QrOrderHeader({
         ) : (
           <div
             data-testid="qr-takeaway-mode-banner"
-            className="flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-900 dark:border-sky-400/40 dark:bg-sky-950/60 dark:text-sky-100"
+            className="flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-[13px] sm:text-sm font-semibold text-sky-900 dark:border-sky-400/40 dark:bg-sky-950/60 dark:text-sky-100"
           >
-            <span className="flex items-center gap-1.5">
-              <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+            <span className="flex items-center gap-2">
+              <ShoppingBag className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
               Đặt món Mang về — Quầy sẽ gọi theo số thứ tự khi đơn sẵn sàng
             </span>
           </div>
@@ -323,7 +323,7 @@ export function QrOrderHeader({
             data-testid="qr-status-banner"
             role="status"
             aria-live="polite"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/50 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/70 dark:text-sky-100"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/50 bg-sky-50 px-3 py-2 text-[13px] sm:text-sm font-semibold text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/70 dark:text-sky-100"
           >
             <div className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />

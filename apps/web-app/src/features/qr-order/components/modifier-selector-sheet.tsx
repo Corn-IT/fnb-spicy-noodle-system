@@ -123,16 +123,16 @@ export function ModifierSelectorSheet({
         className="mx-auto flex w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[88vh] supports-[height:88dvh]:max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl p-0 pb-safe"
       >
         <SheetHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 text-left sm:px-5 sm:pt-5">
-          <SheetTitle className="flex flex-wrap items-baseline gap-2 text-lg font-bold">
+          <SheetTitle className="flex flex-wrap items-baseline gap-2 text-xl font-bold">
             <Flame className="h-5 w-5 text-accent-text self-center shrink-0" />
             <span>{product.name}</span>
             {product.subtitle ? (
-              <span className="text-sm font-semibold text-muted-foreground">
+              <span className="text-[15px] font-semibold text-muted-foreground">
                 ({product.subtitle})
               </span>
             ) : null}
           </SheetTitle>
-          <SheetDescription>
+          <SheetDescription className="text-sm">
             Giá gốc: <strong>{product.price.toLocaleString('vi-VN')} đ</strong> — Tuỳ chỉnh các phần ăn theo sở thích của bạn.
           </SheetDescription>
         </SheetHeader>
@@ -152,25 +152,25 @@ export function ModifierSelectorSheet({
                 className="space-y-2 rounded-xl border border-border/70 bg-muted/15 p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="text-sm font-bold text-foreground">{group.name}</span>
+                  <span className="text-[15px] font-bold text-foreground">{group.name}</span>
                   {group.allowSubstitution ? (
                     <Badge
                       variant="outline"
-                      className="text-[10px] font-semibold border-blue-500/40 text-blue-700 dark:text-blue-300"
+                      className="text-[11px] font-semibold border-blue-500/40 text-blue-700 dark:text-blue-300"
                     >
                       Bỏ tích tự động đổi sang món còn lại
                     </Badge>
                   ) : isAutoGroup ? (
                     <Badge
                       variant="outline"
-                      className="text-[10px] font-semibold border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                      className="text-[11px] font-semibold border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
                     >
                       Mặc định tích sẵn (0đ)
                     </Badge>
                   ) : (
                     <span
                       className={cn(
-                        'rounded px-2 py-0.5 text-xs font-medium',
+                        'rounded px-2 py-0.5 text-[13px] font-medium',
                         group.isRequired
                           ? 'bg-primary/15 text-accent-text'
                           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
@@ -229,7 +229,7 @@ export function ModifierSelectorSheet({
                           disabled={isOutOfStock}
                           onClick={() => handleToggleModifier(group, mod.id)}
                           className={cn(
-                            'flex w-full min-h-10 flex-1 items-start justify-between gap-2 p-2.5 text-left text-xs sm:text-sm',
+                            'flex w-full min-h-11 flex-1 items-start justify-between gap-2 p-2.5 text-left text-[13px] sm:text-sm',
                             isOutOfStock && 'cursor-not-allowed',
                           )}
                         >
@@ -261,7 +261,7 @@ export function ModifierSelectorSheet({
                               {isOutOfStock ? (
                                 <span
                                   data-testid={`modifier-out-of-stock-${mod.id}`}
-                                  className="mt-0.5 block text-[10px] font-semibold text-rose-600 dark:text-rose-400"
+                                  className="mt-0.5 block text-[11px] font-semibold text-rose-600 dark:text-rose-400"
                                 >
                                   Tạm hết
                                 </span>
@@ -271,7 +271,7 @@ export function ModifierSelectorSheet({
                           {mod.extraPrice > 0 ? (
                             <span
                               className={cn(
-                                'shrink-0 text-xs font-extrabold text-price',
+                                'shrink-0 text-[13px] font-extrabold text-price',
                                 isOutOfStock && 'line-through opacity-60',
                               )}
                             >
@@ -336,7 +336,7 @@ export function ModifierSelectorSheet({
           })}
 
           <div className="space-y-1.5">
-            <label htmlFor="modifier-item-note" className="text-sm font-bold">
+            <label htmlFor="modifier-item-note" className="text-[15px] font-bold">
               Ghi chú
             </label>
             <textarea
@@ -346,29 +346,31 @@ export function ModifierSelectorSheet({
               placeholder="VD: Không hành lá, để riêng nước..."
               value={itemNote}
               onChange={(e) => setItemNote(e.target.value)}
-              className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-[15px] focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
 
           <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
-            <span className="text-sm font-medium">Số lượng</span>
+            <span className="text-[15px] font-medium">Số lượng</span>
             <div className="flex items-center gap-3">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
+                className="h-10 w-10"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Giảm số lượng"
               >
                 <Minus className="h-4 w-4" />
               </Button>
-              <span className="w-6 text-center text-base font-bold" data-testid="modifier-qty">
+              <span className="w-7 text-center text-lg font-bold tabular-nums" data-testid="modifier-qty">
                 {quantity}
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
+                className="h-10 w-10"
                 onClick={() => setQuantity((q) => q + 1)}
                 aria-label="Tăng số lượng"
               >
@@ -384,7 +386,7 @@ export function ModifierSelectorSheet({
             data-testid="confirm-modifier-btn"
             disabled={!isAllRequiredSelected}
             onClick={handleSubmit}
-            className="w-full bg-primary font-bold text-primary-foreground hover:bg-primary/90"
+            className="h-12 w-full bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90"
           >
             Thêm vào giỏ — {lineTotal.toLocaleString('vi-VN')} đ
           </Button>

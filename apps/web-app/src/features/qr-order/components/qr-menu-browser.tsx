@@ -1,13 +1,22 @@
-import type { Product } from '@fnb/shared';
-import { Search, X } from 'lucide-react';
-import type * as React from 'react';
+import type { Product, QrMenuLayoutMode } from '@fnb/shared';
+import { LayoutGrid, PanelLeft, Rows2, Search, X } from 'lucide-react';
+import * as React from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/utils/cn';
+import { QrProductCard } from './qr-product-card';
+
+export interface QrMenuCategorySection {
+  id: number | 'uncategorized';
+  name: string;
+  products: Product[];
+}
 
 interface QrMenuBrowserProps {
+  menuLayout: QrMenuLayoutMode;
+  onChangeMenuLayout: (mode: QrMenuLayoutMode) => void;
   filteredProducts: Product[];
+  groupedCategorySections: QrMenuCategorySection[];
   searchQuery: string;
   menuSearch: {
     containerRef: React.RefObject<HTMLDivElement | null>;
@@ -20,14 +29,43 @@ interface QrMenuBrowserProps {
   visibleCategories: Array<{ id: number; name: string }>;
   effectiveCategoryFilter: 'ALL' | number;
   cartQtyByProductId: Map<number, number>;
+  hasBottomFloatingBar?: boolean;
   onSelectStation: (station: 'ALL' | Product['station']) => void;
   onSelectCategory: (categoryId: 'ALL' | number) => void;
   onProductClick: (product: Product) => void;
 }
 
-/** Renders menu search, station/category filter bars, and responsive product grid for QR ordering. */
+const MENU_LAYOUT_OPTIONS: ReadonlyArray<{
+  mode: QrMenuLayoutMode;
+  label: string;
+  icon: typeof LayoutGrid;
+}> = [
+  { mode: 'expanded', label: 'Xem danh mục mở rộng', icon: LayoutGrid },
+  { mode: 'horizontal', label: 'Xem danh mục cuộn ngang 2 hàng', icon: Rows2 },
+  { mode: 'sidebar', label: 'Xem danh mục cột trái', icon: PanelLeft },
+];
+
+type SectionKey = number | 'uncategorized';
+
+function getVerticalScrollContainer(el: HTMLElement | null): HTMLElement | Window {
+  if (typeof window === 'undefined' || !el) return window;
+  let parent = el.parentElement;
+  while (parent && parent !== document.documentElement) {
+    const style = window.getComputedStyle(parent);
+    if (/(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return window;
+}
+
+/** Renders compact menu search, 3-mode layout switcher, station/category filters, and product views for QR ordering. */
 export function QrMenuBrowser({
+  menuLayout,
+  onChangeMenuLayout,
   filteredProducts,
+  groupedCategorySections,
   searchQuery,
   menuSearch,
   stationTabs,
@@ -35,46 +73,240 @@ export function QrMenuBrowser({
   visibleCategories,
   effectiveCategoryFilter,
   cartQtyByProductId,
+  hasBottomFloatingBar = false,
   onSelectStation,
   onSelectCategory,
   onProductClick,
 }: QrMenuBrowserProps) {
+  const isSectionMode = menuLayout === 'horizontal' || menuLayout === 'sidebar';
+
+  const sectionRefs = React.useRef<Map<SectionKey, HTMLElement>>(new Map());
+  const horizontalWrapperRef = React.useRef<HTMLDivElement | null>(null);
+  const horizontalScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const sidebarScrollRef = React.useRef<HTMLElement | null>(null);
+  const tabButtonRefs = React.useRef<Map<SectionKey, HTMLButtonElement>>(new Map());
+  const manualScrollLockUntilRef = React.useRef(0);
+
+  const [activeSectionId, setActiveSectionId] = React.useState<SectionKey | null>(
+    () => groupedCategorySections[0]?.id ?? null,
+  );
+
+  React.useEffect(() => {
+    if (groupedCategorySections.length === 0) {
+      setActiveSectionId(null);
+      return;
+    }
+    if (
+      activeSectionId === null ||
+      !groupedCategorySections.some((section) => section.id === activeSectionId)
+    ) {
+      setActiveSectionId(groupedCategorySections[0]!.id);
+    }
+  }, [groupedCategorySections, activeSectionId]);
+
+  const resolveStickyOffsetPx = React.useCallback(() => {
+    const rootEl =
+      typeof document !== 'undefined'
+        ? document.querySelector<HTMLElement>('[data-qr-order-root="true"]')
+        : null;
+    const rawStickyTop = rootEl
+      ? Number.parseFloat(getComputedStyle(rootEl).getPropertyValue('--qr-sticky-top') || '58')
+      : 58;
+    const headerHeight = Number.isFinite(rawStickyTop) ? rawStickyTop : 58;
+    const horizontalBarHeight =
+      menuLayout === 'horizontal' && horizontalWrapperRef.current
+        ? horizontalWrapperRef.current.getBoundingClientRect().height
+        : 0;
+    return headerHeight + horizontalBarHeight + 10;
+  }, [menuLayout]);
+
+  React.useEffect(() => {
+    if (!isSectionMode || groupedCategorySections.length === 0) return;
+
+    let rafId = 0;
+    const updateActiveOnScroll = () => {
+      rafId = 0;
+      if (Date.now() < manualScrollLockUntilRef.current) return;
+
+      const threshold = resolveStickyOffsetPx() + 20;
+      let candidateId: SectionKey = groupedCategorySections[0]!.id;
+
+      for (const section of groupedCategorySections) {
+        const el = sectionRefs.current.get(section.id);
+        if (!el) continue;
+        const top = el.getBoundingClientRect().top;
+        if (top <= threshold) {
+          candidateId = section.id;
+        } else {
+          break;
+        }
+      }
+
+      setActiveSectionId((prev) => (prev === candidateId ? prev : candidateId));
+    };
+
+    const handleScroll = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateActiveOnScroll);
+    };
+
+    document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('scroll', handleScroll, { capture: true });
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
+  }, [isSectionMode, groupedCategorySections, resolveStickyOffsetPx]);
+
+  React.useEffect(() => {
+    if (!isSectionMode || activeSectionId === null) return;
+    const activeTab = tabButtonRefs.current.get(activeSectionId);
+    if (!activeTab) return;
+
+    if (menuLayout === 'horizontal' && horizontalScrollRef.current) {
+      const container = horizontalScrollRef.current;
+      const cRect = container.getBoundingClientRect();
+      const tRect = activeTab.getBoundingClientRect();
+      if (tRect.left < cRect.left + 8) {
+        container.scrollLeft += tRect.left - cRect.left - 8;
+      } else if (tRect.right > cRect.right - 8) {
+        container.scrollLeft += tRect.right - cRect.right + 8;
+      }
+    } else if (menuLayout === 'sidebar' && sidebarScrollRef.current) {
+      const container = sidebarScrollRef.current;
+      const cRect = container.getBoundingClientRect();
+      const tRect = activeTab.getBoundingClientRect();
+      if (tRect.top < cRect.top + 8) {
+        container.scrollTop += tRect.top - cRect.top - 8;
+      } else if (tRect.bottom > cRect.bottom - 8) {
+        container.scrollTop += tRect.bottom - cRect.bottom + 8;
+      }
+    }
+  }, [isSectionMode, menuLayout, activeSectionId]);
+
+  const handleJumpToSection = (sectionId: SectionKey) => {
+    setActiveSectionId(sectionId);
+    const el = sectionRefs.current.get(sectionId);
+    if (!el) return;
+
+    manualScrollLockUntilRef.current = Date.now() + 650;
+    const scrollContainer = getVerticalScrollContainer(el);
+    const containerTop =
+      scrollContainer === window ? 0 : (scrollContainer as HTMLElement).getBoundingClientRect().top;
+    const currentScrollTop =
+      scrollContainer === window ? window.scrollY : (scrollContainer as HTMLElement).scrollTop;
+    const targetTop = Math.max(
+      0,
+      currentScrollTop + el.getBoundingClientRect().top - containerTop - resolveStickyOffsetPx(),
+    );
+    scrollContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
+  };
+
+  const setSectionRef = (sectionId: SectionKey) => (el: HTMLElement | null) => {
+    if (el) sectionRefs.current.set(sectionId, el);
+    else sectionRefs.current.delete(sectionId);
+  };
+
+  const setTabRef = (sectionId: SectionKey) => (el: HTMLButtonElement | null) => {
+    if (el) tabButtonRefs.current.set(sectionId, el);
+    else tabButtonRefs.current.delete(sectionId);
+  };
+
+  const hasVisibleItems = isSectionMode
+    ? groupedCategorySections.length > 0
+    : filteredProducts.length > 0;
+
+  const emptyStateNode = (
+    <div
+      data-testid="qr-empty-menu-state"
+      className="col-span-2 md:col-span-3 flex flex-col items-center justify-center rounded-xl border border-dashed py-10 px-4 text-center text-muted-foreground"
+    >
+      <p className="text-base font-semibold">Không tìm thấy món phù hợp</p>
+      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-3">
+        {searchQuery ? (
+          <button
+            type="button"
+            onClick={menuSearch.clear}
+            className="min-h-10 px-2 text-sm font-semibold text-accent-text hover:underline"
+          >
+            Xoá từ khoá tìm kiếm
+          </button>
+        ) : null}
+        {menuLayout === 'expanded' && effectiveCategoryFilter !== 'ALL' ? (
+          <button
+            type="button"
+            onClick={() => onSelectCategory('ALL')}
+            className="min-h-10 px-2 text-sm font-semibold text-accent-text hover:underline"
+          >
+            Xem tất cả danh mục
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+
   return (
     <>
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-muted-foreground">
-            Thực đơn món ăn ({filteredProducts.length})
-          </h2>
-        </div>
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <div ref={menuSearch.containerRef} className="relative flex-1 min-w-0">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              {...menuSearch.inputProps}
+              id="qr-menu-search-input"
+              name="qrMenuSearch"
+              aria-label="Tìm tên món ăn"
+              placeholder="Tìm món ăn, đồ uống..."
+              data-testid="qr-menu-search-input"
+              className="h-10 sm:h-11 pl-9 pr-10 text-base sm:text-[15px] rounded-xl"
+            />
+            {menuSearch.draft ? (
+              <button
+                type="button"
+                aria-label="Xoá tìm kiếm món"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={menuSearch.clear}
+                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground touch-manipulation"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
 
-        <div ref={menuSearch.containerRef} className="relative">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            {...menuSearch.inputProps}
-            id="qr-menu-search-input"
-            name="qrMenuSearch"
-            aria-label="Tìm tên món ăn"
-            placeholder="Tìm món ăn, đồ uống..."
-            data-testid="qr-menu-search-input"
-            className="h-9 pl-9 pr-8 text-base sm:text-sm rounded-xl"
-          />
-          {menuSearch.draft ? (
-            <button
-              type="button"
-              aria-label="Xoá tìm kiếm món"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={menuSearch.clear}
-              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          ) : null}
+          <div
+            role="group"
+            aria-label="Kiểu hiển thị thực đơn"
+            data-testid="qr-menu-layout-switcher"
+            className="inline-flex h-10 sm:h-11 shrink-0 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-0.5 shadow-2xs"
+          >
+            {MENU_LAYOUT_OPTIONS.map((option) => {
+              const Icon = option.icon;
+              const isSelected = menuLayout === option.mode;
+              return (
+                <button
+                  key={option.mode}
+                  type="button"
+                  data-testid={`qr-menu-layout-option-${option.mode}`}
+                  aria-label={option.label}
+                  title={option.label}
+                  aria-pressed={isSelected}
+                  onClick={() => onChangeMenuLayout(option.mode)}
+                  className={cn(
+                    'inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isSelected
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div
           data-testid="qr-station-bar"
-          className="flex flex-wrap items-center gap-1 sm:gap-1.5"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2"
         >
           {stationTabs.map((tab) => {
             const isStationSelected = effectiveStationFilter === tab.value;
@@ -85,11 +317,12 @@ export function QrMenuBrowser({
                 data-testid={`qr-station-tab-${tab.value}`}
                 aria-pressed={isStationSelected}
                 onClick={() => onSelectStation(tab.value)}
-                className={`inline-flex min-h-9 max-w-full shrink-0 items-center justify-center rounded-full px-3 py-1 text-center text-xs font-semibold leading-snug break-words transition-all select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+                className={cn(
+                  'inline-flex min-h-10 max-w-full shrink-0 items-center justify-center rounded-full px-3.5 py-1.5 text-center text-[13px] sm:text-sm font-semibold leading-snug break-words transition-all select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                   isStationSelected
                     ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'bg-card/90 text-muted-foreground border border-border/80 hover:bg-card'
-                }`}
+                    : 'bg-card/90 text-muted-foreground border border-border/80 hover:bg-card',
+                )}
               >
                 {tab.label}
               </button>
@@ -97,21 +330,22 @@ export function QrMenuBrowser({
           })}
         </div>
 
-        {visibleCategories.length > 0 ? (
+        {menuLayout === 'expanded' && visibleCategories.length > 0 ? (
           <div
             data-testid="qr-category-bar"
-            className="flex flex-wrap items-center gap-1 sm:gap-1.5"
+            className="flex flex-wrap items-center gap-1.5 sm:gap-2"
           >
             <button
               type="button"
               data-testid="qr-category-tab-ALL"
               aria-pressed={effectiveCategoryFilter === 'ALL'}
               onClick={() => onSelectCategory('ALL')}
-              className={`inline-flex min-h-8 max-w-full shrink-0 items-center rounded-md px-2 sm:px-2.5 py-0.5 sm:py-1 text-left text-[11px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+              className={cn(
+                'inline-flex min-h-9 max-w-full shrink-0 items-center rounded-lg px-3 py-1.5 text-left text-[13px] sm:text-sm font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                 effectiveCategoryFilter === 'ALL'
                   ? 'bg-primary/15 text-accent-text border border-primary/40'
-                  : 'bg-background text-muted-foreground border border-border hover:text-foreground'
-              }`}
+                  : 'bg-background text-muted-foreground border border-border hover:text-foreground',
+              )}
             >
               Tất cả danh mục ({visibleCategories.length})
             </button>
@@ -124,11 +358,12 @@ export function QrMenuBrowser({
                   data-testid={`qr-category-tab-${cat.id}`}
                   aria-pressed={isSelected}
                   onClick={() => onSelectCategory(isSelected ? 'ALL' : cat.id)}
-                  className={`inline-flex min-h-8 max-w-full shrink-0 items-center rounded-md px-2 sm:px-2.5 py-0.5 sm:py-1 text-left text-[11px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+                  className={cn(
+                    'inline-flex min-h-9 max-w-full shrink-0 items-center rounded-lg px-3 py-1.5 text-left text-[13px] sm:text-sm font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                     isSelected
                       ? 'bg-primary/15 text-accent-text border border-primary/40'
-                      : 'bg-background text-muted-foreground border border-border hover:text-foreground'
-                  }`}
+                      : 'bg-background text-muted-foreground border border-border hover:text-foreground',
+                  )}
                 >
                   {cat.name}
                 </button>
@@ -138,110 +373,176 @@ export function QrMenuBrowser({
         ) : null}
       </div>
 
-      <div
-        data-testid="qr-product-grid"
-        className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3"
-      >
-        {filteredProducts.length === 0 ? (
-          <div className="col-span-2 md:col-span-3 flex flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center text-muted-foreground">
-            <p className="text-sm font-semibold">Không tìm thấy món phù hợp</p>
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-              {searchQuery ? (
-                <button
-                  type="button"
-                  onClick={menuSearch.clear}
-                  className="text-xs font-semibold text-accent-text hover:underline"
+      {menuLayout === 'expanded' ? (
+        <div
+          data-testid="qr-product-grid"
+          className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3"
+        >
+          {!hasVisibleItems
+            ? emptyStateNode
+            : filteredProducts.map((product) => (
+                <QrProductCard
+                  key={product.id}
+                  product={product}
+                  inCartQty={cartQtyByProductId.get(product.id) ?? 0}
+                  showCategoryBadge={effectiveCategoryFilter === 'ALL'}
+                  variant="standard"
+                  onProductClick={onProductClick}
+                />
+              ))}
+        </div>
+      ) : null}
+
+      {menuLayout === 'horizontal' ? (
+        <div className="space-y-3" data-testid="qr-horizontal-layout">
+          {groupedCategorySections.length > 0 ? (
+            <div
+              ref={horizontalWrapperRef}
+              style={{ top: 'var(--qr-sticky-top, 58px)' }}
+              className="sticky z-20 -mx-3 sm:-mx-4 border-b border-border/60 bg-background/95 px-3 sm:px-4 py-2 backdrop-blur-md"
+            >
+              <div
+                ref={horizontalScrollRef}
+                data-testid="qr-category-horizontal-bar"
+                data-scroll-intended="true"
+                className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {groupedCategorySections.map((section) => {
+                  const isActive = activeSectionId === section.id;
+                  return (
+                    <button
+                      key={section.id}
+                      ref={setTabRef(section.id)}
+                      type="button"
+                      data-testid={`qr-horizontal-cat-tab-${section.id}`}
+                      aria-pressed={isActive}
+                      onClick={() => handleJumpToSection(section.id)}
+                      className={cn(
+                        'inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg px-3 py-1.5 text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isActive
+                          ? 'bg-primary text-primary-foreground shadow-xs'
+                          : 'bg-card text-foreground/85 border border-border/80 hover:bg-muted',
+                      )}
+                    >
+                      {section.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {!hasVisibleItems ? (
+            <div className="grid grid-cols-2 md:grid-cols-3">{emptyStateNode}</div>
+          ) : (
+            <div className="space-y-5">
+              {groupedCategorySections.map((section) => (
+                <section
+                  key={section.id}
+                  ref={setSectionRef(section.id)}
+                  data-testid={`qr-category-section-${section.id}`}
+                  className="space-y-2.5"
                 >
-                  Xoá từ khoá tìm kiếm
-                </button>
-              ) : null}
-              {effectiveCategoryFilter !== 'ALL' ? (
-                <button
-                  type="button"
-                  onClick={() => onSelectCategory('ALL')}
-                  className="text-xs font-semibold text-accent-text hover:underline"
+                  <h3 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-foreground pt-0.5">
+                    {section.name}
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
+                    {section.products.map((product) => (
+                      <QrProductCard
+                        key={product.id}
+                        product={product}
+                        inCartQty={cartQtyByProductId.get(product.id) ?? 0}
+                        showCategoryBadge={false}
+                        variant="standard"
+                        onProductClick={onProductClick}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {menuLayout === 'sidebar' ? (
+        !hasVisibleItems ? (
+          <div className="grid grid-cols-2 md:grid-cols-3">{emptyStateNode}</div>
+        ) : (
+          <div
+            data-testid="qr-sidebar-layout"
+            className="flex items-start gap-2 sm:gap-3"
+          >
+            <aside
+              ref={sidebarScrollRef}
+              aria-label="Danh mục món ăn"
+              data-testid="qr-category-sidebar"
+              style={{
+                top: 'calc(var(--qr-sticky-top, 58px) + 6px)',
+                maxHeight: hasBottomFloatingBar
+                  ? 'calc(100dvh - var(--qr-sticky-top, 58px) - 9.5rem)'
+                  : 'calc(100dvh - var(--qr-sticky-top, 58px) - 1rem)',
+              }}
+              className="sticky z-10 w-[100px] sm:w-32 md:w-36 shrink-0 overflow-y-auto overscroll-y-contain rounded-xl border border-border/70 bg-card/90 p-1 shadow-xs space-y-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {groupedCategorySections.map((section) => {
+                const isActive = activeSectionId === section.id;
+                return (
+                  <button
+                    key={section.id}
+                    ref={setTabRef(section.id)}
+                    type="button"
+                    data-testid={`qr-sidebar-cat-tab-${section.id}`}
+                    aria-pressed={isActive}
+                    onClick={() => handleJumpToSection(section.id)}
+                    className={cn(
+                      'w-full min-h-10 rounded-lg px-2 py-2 text-left text-xs sm:text-[13px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isActive
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'text-foreground/85 hover:bg-muted',
+                    )}
+                  >
+                    {section.name}
+                  </button>
+                );
+              })}
+            </aside>
+
+            <div
+              data-testid="qr-sidebar-content"
+              className="min-w-0 flex-1 space-y-4"
+            >
+              {groupedCategorySections.map((section) => (
+                <section
+                  key={section.id}
+                  ref={setSectionRef(section.id)}
+                  data-testid={`qr-category-section-${section.id}`}
+                  className="space-y-2"
                 >
-                  Xem tất cả danh mục
-                </button>
-              ) : null}
+                  <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wide text-foreground">
+                    {section.name}
+                  </h3>
+                  <div
+                    data-testid={`qr-sidebar-product-grid-${section.id}`}
+                    className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-2.5"
+                  >
+                    {section.products.map((product) => (
+                      <QrProductCard
+                        key={product.id}
+                        product={product}
+                        inCartQty={cartQtyByProductId.get(product.id) ?? 0}
+                        showCategoryBadge={false}
+                        variant="compact"
+                        onProductClick={onProductClick}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
             </div>
           </div>
-        ) : (
-          filteredProducts.map((product) => {
-            const inCartQty = cartQtyByProductId.get(product.id) ?? 0;
-            const showCategoryBadge =
-              Boolean(product.categoryName) && effectiveCategoryFilter === 'ALL';
-
-            return (
-              <div
-                key={product.id}
-                data-testid={`qr-product-card-${product.id}`}
-                onClick={() => onProductClick(product)}
-                className={cn(
-                  'relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border bg-card/95 p-2 sm:p-3 shadow-xs transition hover:border-primary/60 active:scale-[0.98] touch-manipulation',
-                  inCartQty > 0
-                    ? 'border-primary/60 bg-card ring-1 ring-primary/30'
-                    : 'border-border/70',
-                )}
-              >
-                {inCartQty > 0 ? (
-                  <span
-                    data-testid={`qr-product-cart-qty-${product.id}`}
-                    aria-label={`Đã chọn ${inCartQty}`}
-                    className="absolute -right-1.5 -top-1.5 z-10 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-extrabold text-primary-foreground shadow-sm ring-2 ring-background tabular-nums"
-                  >
-                    {inCartQty}
-                  </span>
-                ) : null}
-
-                <div className="min-w-0 space-y-1">
-                  {showCategoryBadge ? (
-                    <span
-                      data-testid={`qr-product-category-badge-${product.id}`}
-                      className="inline-block max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
-                    >
-                      {product.categoryName}
-                    </span>
-                  ) : null}
-                  <p className="font-bold text-foreground text-xs sm:text-sm leading-snug line-clamp-2 break-words">
-                    {product.name}
-                  </p>
-                  {product.subtitle ? (
-                    <p className="text-[11px] font-medium text-muted-foreground leading-tight line-clamp-2 break-words">
-                      ({product.subtitle})
-                    </p>
-                  ) : null}
-                  {product.modifierGroups.length > 0 ? (
-                    <p
-                      data-testid={`qr-product-modifier-hint-${product.id}`}
-                      className="text-[10px] sm:text-[11px] font-medium text-muted-foreground/85 line-clamp-1 pt-0.5"
-                    >
-                      Tuỳ chọn: {product.modifierGroups.map((g) => g.name).join(', ')}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="mt-2 flex items-center justify-between gap-1 border-t border-border/40 pt-2">
-                  <p className="text-xs sm:text-sm font-extrabold text-price tabular-nums whitespace-nowrap">
-                    {product.price.toLocaleString('vi-VN')} đ
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onProductClick(product);
-                    }}
-                    className="h-9 min-h-9 rounded-full bg-primary px-2.5 sm:px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
-                  >
-                    <span>Chọn</span>
-                  </Button>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+        )
+      ) : null}
     </>
   );
 }

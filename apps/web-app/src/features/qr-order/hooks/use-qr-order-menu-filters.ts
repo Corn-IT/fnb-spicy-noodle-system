@@ -110,7 +110,7 @@ export function useQrOrderMenuFilters(menuData: PublicMenuResponse | undefined) 
     return new Set(menuData.categories.map((c) => c.id));
   }, [menuData?.categories]);
 
-  const filteredProducts = React.useMemo(() => {
+  const stationAndSearchProducts = React.useMemo(() => {
     if (!menuData) return [];
     return menuData.products.filter((p) => {
       if (visibleStationCodes && !visibleStationCodes.has(p.station)) return false;
@@ -118,18 +118,57 @@ export function useQrOrderMenuFilters(menuData: PublicMenuResponse | undefined) 
         return false;
       }
       if (effectiveStationFilter !== 'ALL' && p.station !== effectiveStationFilter) return false;
-      if (effectiveCategoryFilter !== 'ALL' && p.categoryId !== effectiveCategoryFilter) return false;
       if (!matchesVietnameseQuery(searchQuery, p.name, p.subtitle, p.categoryName)) return false;
       return true;
     });
-  }, [
-    menuData,
-    visibleStationCodes,
-    visibleCategoryIds,
-    effectiveStationFilter,
-    effectiveCategoryFilter,
-    searchQuery,
-  ]);
+  }, [menuData, visibleStationCodes, visibleCategoryIds, effectiveStationFilter, searchQuery]);
+
+  const filteredProducts = React.useMemo(() => {
+    if (effectiveCategoryFilter === 'ALL') return stationAndSearchProducts;
+    return stationAndSearchProducts.filter((p) => p.categoryId === effectiveCategoryFilter);
+  }, [stationAndSearchProducts, effectiveCategoryFilter]);
+
+  const groupedCategorySections = React.useMemo(() => {
+    const byCategoryId = new Map<number, Product[]>();
+    const uncategorized: Product[] = [];
+
+    for (const product of stationAndSearchProducts) {
+      if (product.categoryId !== null && product.categoryId !== undefined) {
+        const list = byCategoryId.get(product.categoryId);
+        if (list) list.push(product);
+        else byCategoryId.set(product.categoryId, [product]);
+      } else {
+        uncategorized.push(product);
+      }
+    }
+
+    const sections: Array<{
+      id: number | 'uncategorized';
+      name: string;
+      products: Product[];
+    }> = [];
+
+    for (const cat of visibleCategories) {
+      const items = byCategoryId.get(cat.id);
+      if (items && items.length > 0) {
+        sections.push({
+          id: cat.id,
+          name: cat.name,
+          products: items,
+        });
+      }
+    }
+
+    if (uncategorized.length > 0) {
+      sections.push({
+        id: 'uncategorized',
+        name: 'Khác',
+        products: uncategorized,
+      });
+    }
+
+    return sections;
+  }, [stationAndSearchProducts, visibleCategories]);
 
   return {
     setStationFilter,
@@ -141,5 +180,7 @@ export function useQrOrderMenuFilters(menuData: PublicMenuResponse | undefined) 
     effectiveStationFilter,
     effectiveCategoryFilter,
     filteredProducts,
+    stationAndSearchProducts,
+    groupedCategorySections,
   };
 }

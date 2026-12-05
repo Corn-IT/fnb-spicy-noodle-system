@@ -53,8 +53,8 @@ export function QrRotatedLockScreen() {
           <RefreshCw className="h-7 w-7" />
         </div>
         <div className="space-y-1.5">
-          <h1 className="text-lg font-bold text-foreground break-words">{rotatedCopy.title}</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed break-words">
+          <h1 className="text-xl font-bold text-foreground break-words">{rotatedCopy.title}</h1>
+          <p className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed break-words">
             {rotatedCopy.description}
           </p>
         </div>
@@ -94,19 +94,19 @@ export function QrSecurityLockScreen({
         </div>
 
         <div className="space-y-1.5">
-          <h1 className="text-lg font-bold text-foreground break-words">{securityBlock.title}</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed break-words">
+          <h1 className="text-xl font-bold text-foreground break-words">{securityBlock.title}</h1>
+          <p className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed break-words">
             {securityBlock.message}
           </p>
         </div>
 
         {(securityBlock.wifiSsid || securityBlock.wifiPassword) && (
           <div className="rounded-xl border bg-muted/50 p-3.5 text-left space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
               Thông tin Wi-Fi tại quán
             </div>
             {securityBlock.wifiSsid ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[15px]">
                 <span className="text-muted-foreground">Tên Wi-Fi:</span>
                 <span
                   data-testid="qr-lock-wifi-ssid"
@@ -117,12 +117,12 @@ export function QrSecurityLockScreen({
               </div>
             ) : null}
             {securityBlock.wifiPassword ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[15px]">
                 <span className="text-muted-foreground">Mật khẩu:</span>
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <code
                     data-testid="qr-lock-wifi-password"
-                    className="rounded bg-background px-2 py-0.5 font-mono font-bold text-foreground border break-all"
+                    className="rounded bg-background px-2.5 py-0.5 font-mono font-bold text-foreground border break-all"
                   >
                     {securityBlock.wifiPassword}
                   </code>
@@ -141,9 +141,9 @@ export function QrSecurityLockScreen({
                         setCopyErrorMsg('Không thể tự động sao chép — vui lòng chạm giữ vào mật khẩu để sao chép thủ công.');
                       }
                     }}
-                    className="h-9 px-3 text-xs gap-1 shrink-0"
+                    className="h-10 px-3 text-[13px] gap-1 shrink-0"
                   >
-                    <Copy className="h-3 w-3" />
+                    <Copy className="h-3.5 w-3.5" />
                     Chép
                   </Button>
                 </div>
