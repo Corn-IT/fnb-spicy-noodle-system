@@ -27,38 +27,64 @@ function makeStoreSettings(overrides?: Partial<PublicStoreSettingsResponse>): Pu
   };
 }
 
-function mockMatchMedia(initialDark: boolean) {
+function mockMatchMedia(
+  initialDark: boolean,
+  initialDevice: 'mobile' | 'tablet' | 'desktop' = 'desktop',
+) {
   let dark = initialDark;
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  let device = initialDevice;
+  const listenersByQuery = new Map<string, Set<(event: MediaQueryListEvent) => void>>();
 
-  const mql = {
-    get matches() {
-      return dark;
-    },
-    media: '(prefers-color-scheme: dark)',
-    onchange: null,
-    addEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => {
-      listeners.add(listener);
-    },
-    removeEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => {
-      listeners.delete(listener);
-    },
-    addListener: (listener: (event: MediaQueryListEvent) => void) => {
-      listeners.add(listener);
-    },
-    removeListener: (listener: (event: MediaQueryListEvent) => void) => {
-      listeners.delete(listener);
-    },
-    dispatchEvent: () => true,
-  } as unknown as MediaQueryList;
+  const evaluateQuery = (query: string): boolean => {
+    if (query.includes('prefers-color-scheme: dark')) return dark;
+    if (query.includes('767px')) return device === 'mobile';
+    if (query.includes('768px') && query.includes('1023px')) return device === 'tablet';
+    return false;
+  };
 
-  vi.spyOn(window, 'matchMedia').mockImplementation(() => mql);
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    let listeners = listenersByQuery.get(query);
+    if (!listeners) {
+      listeners = new Set();
+      listenersByQuery.set(query, listeners);
+    }
+    return {
+      get matches() {
+        return evaluateQuery(query);
+      },
+      media: query,
+      onchange: null,
+      addEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.delete(listener);
+      },
+      addListener: (listener: (event: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      },
+      removeListener: (listener: (event: MediaQueryListEvent) => void) => {
+        listeners.delete(listener);
+      },
+      dispatchEvent: () => true,
+    } as unknown as MediaQueryList;
+  });
+
+  const emitAll = () => {
+    for (const [query, listeners] of listenersByQuery.entries()) {
+      const evt = { matches: evaluateQuery(query), media: query } as MediaQueryListEvent;
+      for (const listener of listeners) listener(evt);
+    }
+  };
 
   return {
     setDark(nextDark: boolean) {
       dark = nextDark;
-      const evt = { matches: nextDark, media: '(prefers-color-scheme: dark)' } as MediaQueryListEvent;
-      for (const listener of listeners) listener(evt);
+      emitAll();
+    },
+    setDevice(nextDevice: 'mobile' | 'tablet' | 'desktop') {
+      device = nextDevice;
+      emitAll();
     },
   };
 }
@@ -74,6 +100,7 @@ describe('ThemeSwitcherPopover & OS system theme auto-switching', () => {
       theme: 'system',
       hasExplicitTheme: false,
       themeCustomization: null,
+      userBackgroundPatternEnabled: undefined,
       accountSyncPending: false,
     });
   });
@@ -174,5 +201,76 @@ describe('ThemeSwitcherPopover & OS system theme auto-switching', () => {
     expect(useUiPreferencesStore.getState().hasExplicitTheme).toBe(false);
     expect(useUiPreferencesStore.getState().themeCustomization).toBeNull();
     expect(document.documentElement.classList.contains('light')).toBe(true);
+  });
+
+  it('switches the "Theo thiết bị" icon dynamically across mobile, tablet, and desktop breakpoints and supports per-user wallpaper toggles', async () => {
+    const media = mockMatchMedia(false, 'mobile');
+    const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({} as never);
+    useAuthStore.getState().setAuth({
+      accessToken: 'cashier-token',
+      user: {
+        id: 8,
+        employeeId: 8,
+        username: 'cashier01',
+        fullName: 'Thu Ngân',
+        isSuperAdmin: false,
+        permissions: UserPermissionsSchema.parse({ pos: { view: true } }),
+      },
+    });
+
+    render(
+      <StoreSettingsContext.Provider value={{ settings: makeStoreSettings({ defaultTheme: 'system' }) }}>
+        <ThemeProvider>
+          <ThemeSwitcherPopover />
+        </ThemeProvider>
+      </StoreSettingsContext.Provider>,
+    );
+
+    const trigger = screen.getByTestId('theme-switcher-trigger');
+    expect(trigger.querySelector('svg.lucide-smartphone')).toBeTruthy();
+
+    fireEvent.click(trigger);
+    expect(
+      screen.getByTestId('personal-theme-mode-system').querySelector('svg.lucide-smartphone'),
+    ).toBeTruthy();
+
+    act(() => {
+      media.setDevice('tablet');
+    });
+    expect(trigger.querySelector('svg.lucide-tablet')).toBeTruthy();
+    expect(
+      screen.getByTestId('personal-theme-mode-system').querySelector('svg.lucide-tablet'),
+    ).toBeTruthy();
+
+    act(() => {
+      media.setDevice('desktop');
+    });
+    expect(trigger.querySelector('svg.lucide-monitor')).toBeTruthy();
+    expect(
+      screen.getByTestId('personal-theme-mode-system').querySelector('svg.lucide-monitor'),
+    ).toBeTruthy();
+
+    // Toggle per-account food wallpaper off, then restore via store default reset
+    const wallpaperSwitch = screen.getByTestId('personal-wallpaper-toggle');
+    expect(wallpaperSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(wallpaperSwitch);
+    expect(wallpaperSwitch).toHaveAttribute('aria-checked', 'false');
+    expect(useUiPreferencesStore.getState().userBackgroundPatternEnabled).toBe(false);
+
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith(
+        '/api/v1/profile/ui-prefs',
+        expect.objectContaining({ backgroundPatternEnabled: false }),
+      );
+    });
+
+    fireEvent.click(screen.getByTestId('personal-wallpaper-follow-store-btn'));
+    expect(useUiPreferencesStore.getState().userBackgroundPatternEnabled).toBeUndefined();
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith(
+        '/api/v1/profile/ui-prefs',
+        expect.objectContaining({ backgroundPatternEnabled: null }),
+      );
+    });
   });
 });

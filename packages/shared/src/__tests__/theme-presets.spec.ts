@@ -77,6 +77,7 @@ describe('theme presets and default terracotta contracts', () => {
         theme: 'system',
         themeFollowStore: false,
         themeCustomization: custom,
+        backgroundPatternEnabled: false,
       }).success,
     ).toBe(true);
 
@@ -85,6 +86,7 @@ describe('theme presets and default terracotta contracts', () => {
         theme: 'system',
         themeFollowStore: true,
         themeCustomization: null,
+        backgroundPatternEnabled: null,
       }).success,
     ).toBe(true);
   });

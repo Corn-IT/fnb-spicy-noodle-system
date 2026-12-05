@@ -30,6 +30,10 @@ export async function captureAndAudit(
   const dir = ensureModuleScreenshotDir(moduleId);
   const safeName = label.replace(/[^a-zA-Z0-9._-]+/g, '_');
   const vp = page.viewportSize() ?? { width: 1366, height: 768 };
+  if ((await page.getByRole('dialog').count()) > 0) {
+    // Allow 260ms bottom-sheet slide-up / dialog transition to settle before geometry audit
+    await page.waitForTimeout(300);
+  }
   const isDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
   const file = path.join(dir, `${safeName}_${vp.width}x${vp.height}_${isDark ? 'dark' : 'light'}.png`);
   await page.screenshot({ path: file, fullPage: options.fullPage ?? false });

@@ -416,6 +416,7 @@ describe('IamService', () => {
       theme: 'system',
       themeFollowStore: false,
       themeCustomization: custom,
+      backgroundPatternEnabled: false,
     });
     expect(prisma.user.update).toHaveBeenNthCalledWith(1, {
       where: { id: 4 },
@@ -424,6 +425,7 @@ describe('IamService', () => {
           theme: 'system',
           theme_follow_store: false,
           theme_customization: custom,
+          background_pattern_enabled: false,
         }),
       },
       select: { uiPreferences: true },
@@ -431,17 +433,21 @@ describe('IamService', () => {
     expect(saved.theme).toBe('system');
     expect(saved.themeFollowStore).toBe(false);
     expect(saved.themeCustomization).toEqual(custom);
+    expect(saved.backgroundPatternEnabled).toBe(false);
 
     const reset = await service.updateUiPreferences(4, {
       theme: 'system',
       themeFollowStore: true,
       themeCustomization: null,
+      backgroundPatternEnabled: null,
     });
     const resetPersisted = prisma.user.update.mock.calls[1]?.[0].data.uiPreferences as Record<string, unknown>;
     expect(resetPersisted).not.toHaveProperty('theme_follow_store');
     expect(resetPersisted).not.toHaveProperty('theme_customization');
+    expect(resetPersisted).not.toHaveProperty('background_pattern_enabled');
     expect(reset.theme).toBe('system');
     expect(reset.themeCustomization).toBeUndefined();
+    expect(reset.backgroundPatternEnabled).toBeUndefined();
   });
 
   it('should lock the account row before reading and write inside the same transaction', async () => {
