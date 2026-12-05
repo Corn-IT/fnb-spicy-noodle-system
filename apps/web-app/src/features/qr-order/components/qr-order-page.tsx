@@ -271,35 +271,6 @@ function QrOrderSession({ token }: { token: string }) {
     [filters],
   );
 
-  React.useLayoutEffect(() => {
-    const rootEl = qrRootRef.current;
-    if (!rootEl || typeof window === 'undefined') return;
-    const headerEl = rootEl.querySelector<HTMLElement>('header');
-    if (!headerEl) return;
-
-    const syncStickyTop = () => {
-      const height = Math.round(headerEl.getBoundingClientRect().height);
-      if (height > 0) {
-        rootEl.style.setProperty('--qr-sticky-top', `${height}px`);
-      }
-    };
-
-    syncStickyTop();
-    if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver(syncStickyTop);
-      observer.observe(headerEl);
-      return () => observer.disconnect();
-    }
-    return undefined;
-  }, [
-    isReconnecting,
-    ephemeralNotices.length,
-    endedState,
-    addonAutoCancelNotice,
-    qrStoreName,
-    qrSubtitle,
-  ]);
-
   const isTakeaway = menuData?.orderMode === 'TAKEAWAY';
   const resolvedTableName = currentTableLabel || menuData?.table.tableName || 'Bàn QR';
   const resolvedActiveOrderId = activeOrderId ?? menuData?.table.activeOrderId ?? undefined;
@@ -328,6 +299,49 @@ function QrOrderSession({ token }: { token: string }) {
   );
   const hasUnavailableCartItem = unavailableCartNames.length > 0;
   const hasPriceChangedCartItem = reconciledCart.some((item) => item.priceChanged);
+  const hasActiveOrder = Boolean(activeOrder);
+  const hasCartItems = cart.length > 0;
+  const hasFloatingBar = hasActiveOrder || hasCartItems;
+
+  React.useLayoutEffect(() => {
+    const rootEl = qrRootRef.current;
+    if (!rootEl || typeof window === 'undefined') return;
+    const headerEl = rootEl.querySelector<HTMLElement>('header');
+    const floatingBarEl = rootEl.querySelector<HTMLElement>('[data-qr-floating-bars="true"]');
+
+    const syncLayoutVars = () => {
+      if (headerEl) {
+        const headerHeight = Math.round(headerEl.getBoundingClientRect().height);
+        if (headerHeight > 0) {
+          rootEl.style.setProperty('--qr-sticky-top', `${headerHeight}px`);
+        }
+      }
+      const barHeight = floatingBarEl
+        ? Math.round(floatingBarEl.getBoundingClientRect().height)
+        : 0;
+      rootEl.style.setProperty('--qr-bottom-bar-height', `${barHeight}px`);
+    };
+
+    syncLayoutVars();
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(syncLayoutVars);
+      if (headerEl) observer.observe(headerEl);
+      if (floatingBarEl) observer.observe(floatingBarEl);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, [
+    isReconnecting,
+    ephemeralNotices.length,
+    endedState,
+    addonAutoCancelNotice,
+    qrStoreName,
+    qrSubtitle,
+    hasActiveOrder,
+    hasCartItems,
+    isAddonForDineIn,
+    hasUnavailableCartItem,
+  ]);
 
   const placedTotalQty = React.useMemo(
     () => (activeOrder ? activeOrder.items.reduce((sum, item) => sum + item.quantity, 0) : 0),
@@ -573,14 +587,14 @@ function QrOrderSession({ token }: { token: string }) {
   const unavailableWarningTitle = hasUnavailableCartItem
     ? resolveMessage('qr.cart.unavailableItem', { names: unavailableCartNames.join(', ') }).title
     : null;
-  const bottomSpacerClass =
-    activeOrder && cart.length > 0
+  const fallbackBottomPx =
+    hasActiveOrder && hasCartItems
       ? isAddonForDineIn
-        ? 'pb-60'
-        : 'pb-48'
-      : activeOrder || cart.length > 0
-        ? 'pb-40'
-        : 'pb-12';
+        ? 210
+        : 168
+      : hasFloatingBar
+        ? 88
+        : 16;
 
   return (
     <div
@@ -594,7 +608,12 @@ function QrOrderSession({ token }: { token: string }) {
     <div
       ref={qrRootRef}
       data-qr-order-root="true"
-      className={`mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl ${bottomSpacerClass} text-foreground`}
+      style={{
+        paddingBottom: hasFloatingBar
+          ? `calc(var(--qr-bottom-bar-height, ${fallbackBottomPx}px) + 4px)`
+          : '16px',
+      }}
+      className="mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl text-foreground"
     >
       <QrOrderHeader
         qrLogoUrl={qrLogoUrl}

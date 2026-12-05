@@ -157,6 +157,60 @@ export function QrMenuBrowser({
     };
   }, [isSectionMode, groupedCategorySections, resolveStickyOffsetPx]);
 
+  React.useLayoutEffect(() => {
+    if (menuLayout !== 'sidebar' || typeof window === 'undefined') return;
+
+    const syncSidebarMaxHeight = () => {
+      const sidebarEl = sidebarScrollRef.current;
+      if (!sidebarEl) return;
+      const sRect = sidebarEl.getBoundingClientRect();
+      if (window.innerHeight <= 0 || sRect.bottom <= 0) return;
+
+      const rootEl = document.querySelector<HTMLElement>('[data-qr-order-root="true"]');
+      const stickyTopRaw = rootEl
+        ? Number.parseFloat(getComputedStyle(rootEl).getPropertyValue('--qr-sticky-top') || '58')
+        : 58;
+      const stickyTop = Number.isFinite(stickyTopRaw) ? stickyTopRaw : 58;
+      const floatingBarEl = document.querySelector<HTMLElement>('[data-qr-floating-bars="true"]');
+      const bottomBarHeight = floatingBarEl
+        ? Math.round(floatingBarEl.getBoundingClientRect().height)
+        : 0;
+      const effectiveTop = Math.max(sRect.top, stickyTop + 6);
+      const bottomReserve = bottomBarHeight > 0 ? bottomBarHeight + 8 : 16;
+      const available = Math.max(180, Math.floor(window.innerHeight - effectiveTop - bottomReserve));
+      sidebarEl.style.maxHeight = `${available}px`;
+    };
+
+    let rafId = 0;
+    const scheduleSync = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        syncSidebarMaxHeight();
+      });
+    };
+
+    syncSidebarMaxHeight();
+    document.addEventListener('scroll', scheduleSync, { capture: true, passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(scheduleSync);
+      const floatingBarEl = document.querySelector<HTMLElement>('[data-qr-floating-bars="true"]');
+      const headerEl = document.querySelector<HTMLElement>('[data-qr-order-root="true"] > header');
+      if (floatingBarEl) observer.observe(floatingBarEl);
+      if (headerEl) observer.observe(headerEl);
+    }
+
+    return () => {
+      document.removeEventListener('scroll', scheduleSync, { capture: true });
+      window.removeEventListener('resize', scheduleSync);
+      observer?.disconnect();
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
+  }, [menuLayout, hasBottomFloatingBar, groupedCategorySections.length]);
+
   React.useEffect(() => {
     if (!isSectionMode || activeSectionId === null) return;
     const activeTab = tabButtonRefs.current.get(activeSectionId);
@@ -480,8 +534,8 @@ export function QrMenuBrowser({
               style={{
                 top: 'calc(var(--qr-sticky-top, 58px) + 6px)',
                 maxHeight: hasBottomFloatingBar
-                  ? 'calc(100dvh - var(--qr-sticky-top, 58px) - 9.5rem)'
-                  : 'calc(100dvh - var(--qr-sticky-top, 58px) - 1rem)',
+                  ? 'calc(100dvh - var(--qr-sticky-top, 58px) - var(--qr-bottom-bar-height, 88px) - 8px)'
+                  : 'calc(100dvh - var(--qr-sticky-top, 58px) - 16px)',
               }}
               className="sticky z-10 w-[100px] sm:w-32 md:w-36 shrink-0 overflow-y-auto overscroll-y-contain rounded-xl border border-border/70 bg-card/90 p-1 shadow-xs space-y-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >

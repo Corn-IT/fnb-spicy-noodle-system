@@ -27,18 +27,18 @@ function AddonServingModeToggle({
 }: AddonServingModeToggleProps) {
   const isBar = variant === 'bar';
   const modePrefix = isBar ? 'qr-addon-mode' : 'qr-sheet-addon-mode';
-  const paddingClass = isBar ? 'min-h-8 px-2.5 py-1' : 'min-h-9 px-3 py-1.5';
+  const paddingClass = isBar ? 'min-h-8 px-2.5 py-1' : 'min-h-8 sm:min-h-9 px-2.5 sm:px-3 py-1';
 
   return (
     <div
       data-testid={isBar ? 'qr-addon-serving-mode-bar' : 'qr-sheet-addon-serving-mode'}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-1.5 rounded-xl border',
-        isBar ? 'bg-muted/40 px-2.5 py-1.5' : 'bg-muted/30 p-2',
+        'flex items-center justify-between gap-2 rounded-xl border',
+        isBar ? 'bg-muted/40 px-2.5 py-1.5' : 'bg-muted/30 px-2.5 py-2',
       )}
     >
-      <span className={cn('font-bold text-foreground whitespace-nowrap', isBar ? 'text-xs' : 'text-[13px] pl-1')}>
-        {isBar ? 'Lượt gọi này:' : 'Hình thức phục vụ lượt này:'}
+      <span className="text-xs sm:text-[13px] font-bold text-foreground whitespace-nowrap shrink-0">
+        Lượt gọi này:
       </span>
       <div
         className={cn(
@@ -52,7 +52,7 @@ function AddonServingModeToggle({
           aria-pressed={!addonIsTakeawayBatch}
           onClick={() => onChange(false)}
           className={cn(
-            'whitespace-nowrap rounded-md text-[13px] font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-xs sm:text-[13px] font-bold transition-colors',
             paddingClass,
             !addonIsTakeawayBatch
               ? 'bg-primary text-primary-foreground shadow-2xs'
@@ -67,7 +67,7 @@ function AddonServingModeToggle({
           aria-pressed={addonIsTakeawayBatch}
           onClick={() => onChange(true)}
           className={cn(
-            'whitespace-nowrap rounded-md text-[13px] font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-xs sm:text-[13px] font-bold transition-colors',
             paddingClass,
             addonIsTakeawayBatch
               ? 'bg-amber-700 text-white shadow-2xs'
@@ -122,7 +122,10 @@ export function QrFloatingActionBars({
   if (!activeOrder && cartLength === 0) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md md:max-w-2xl lg:max-w-3xl space-y-2 p-3 pb-safe">
+    <div
+      data-qr-floating-bars="true"
+      className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md md:max-w-2xl lg:max-w-3xl space-y-2 px-3 pt-2 pb-safe"
+    >
       {activeOrder ? (
         <div className="flex items-stretch gap-2">
           <button
@@ -277,7 +280,7 @@ export function QrCartSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 pb-safe sm:p-6 shadow-2xl flex flex-col"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3"
       >
         <SheetHeader className="pb-3 border-b text-left pr-10">
           <SheetTitle className="text-lg font-bold flex items-center gap-2">

@@ -120,9 +120,9 @@ export function ModifierSelectorSheet({
       <SheetContent
         side="bottom"
         data-testid="modifier-selector-sheet"
-        className="mx-auto flex w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[88vh] supports-[height:88dvh]:max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl p-0 pb-safe"
+        className="mx-auto flex w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-t-2xl border-t p-0"
       >
-        <SheetHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 text-left sm:px-5 sm:pt-5">
+        <SheetHeader className="shrink-0 border-b px-4 pt-1.5 pb-3 pr-12 text-left sm:px-5 sm:pt-2">
           <SheetTitle className="flex flex-wrap items-baseline gap-2 text-xl font-bold">
             <Flame className="h-5 w-5 text-accent-text self-center shrink-0" />
             <span>{product.name}</span>
@@ -229,14 +229,14 @@ export function ModifierSelectorSheet({
                           disabled={isOutOfStock}
                           onClick={() => handleToggleModifier(group, mod.id)}
                           className={cn(
-                            'flex w-full min-h-11 flex-1 items-start justify-between gap-2 p-2.5 text-left text-[13px] sm:text-sm',
+                            'flex w-full min-h-11 flex-1 items-center justify-between gap-2 px-2.5 py-2 text-left text-[13px] sm:text-sm',
                             isOutOfStock && 'cursor-not-allowed',
                           )}
                         >
-                          <div className="flex items-start gap-2 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
                             <span
                               className={cn(
-                                'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                                'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
                                 isOutOfStock
                                   ? 'border-muted-foreground/30 bg-muted'
                                   : isSelected
@@ -380,7 +380,7 @@ export function ModifierSelectorSheet({
           </div>
         </div>
 
-        <SheetFooter className="shrink-0 border-t bg-background/95 px-4 py-3 sm:px-5">
+        <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           <Button
             type="button"
             data-testid="confirm-modifier-btn"
