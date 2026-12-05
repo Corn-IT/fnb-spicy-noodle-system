@@ -127,7 +127,7 @@ sequenceDiagram
 
 ### 3.4. Phân hệ 4: Khách Quét QR Gọi món (`qr-order` — `/q/:token`, `/qr/:token`)
 - Hỗ trợ cả đường dẫn rút gọn `/q/:token` và `/qr/:token`, cho cả **Bàn vật lý** và **QR Mang về** (dùng `guestSessionToken` riêng cho từng phiên mang về).
-- Kết nối Socket.io Dual-Mode (`table_session_{tableId}`, `order_session_{orderId}`) nhận realtime trạng thái đơn, thông báo tức thời từ thu ngân (`qr:order_notice`), tự động đồng bộ chuyển/gộp/đổi bàn (`order:session_redirected`), tự động khoá khi đổi mã QR bàn (`table:qr_rotated`), cập nhật thực đơn (`menu:updated`) và cấu hình cửa hàng (`store-settings:updated`).
+- Kết nối Socket.io Dual-Mode (`table_session_{tableId}`, `order_session_{orderId}`, `qrCredentialRoom`) nhận realtime trạng thái đơn, thông báo tức thời từ thu ngân (`qr:order_notice`), tự động đồng bộ chuyển/gộp/đổi bàn (`order:session_redirected`), tự động khoá khi đổi mã QR bàn hoặc QR Mang về (`table:qr_rotated` với `tableId: number | null`), cập nhật thực đơn (`menu:updated`) và cấu hình cửa hàng (`store-settings:updated`). Màn hình lỗi `/q` và `/q/:token` được cô lập hoàn toàn khỏi giao diện POS nội bộ.
 
 ### 3.5. Phân hệ 5: Quản lý Mã Giảm giá (`discounts` — `/discounts`, `/pos/touch/discounts`)
 - API: `/api/v1/discounts` (`GET`, `POST`, `PUT :id`, `PATCH :id/status`, `DELETE :id`) và POS `/api/v1/pos/orders/:id/applicable-discounts`, `POST/DELETE /api/v1/pos/orders/:id/discount`.

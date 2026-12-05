@@ -216,7 +216,7 @@ Trên host Docker Linux, chạy `sudo sh scripts/provision-internal-tls.sh /etc/
 
 DSN của API và image bảo trì cần `sslmode=require&sslaccept=strict&sslcert=/etc/fnb-tls/ca.crt`. Dùng hostname `postgres` trong URL. PostgreSQL cho phép TCP qua TLS với SCRAM. Các lệnh DB trong container chạy `docker compose exec -u postgres postgres ...` để dùng local peer. Với DB nâng cấp, kiểm các role dùng SCRAM trước khi chuyển bản. Bot nghiệp vụ và job backup dùng `PGSSLMODE=verify-full` và CA công khai, với tên DNS phải khớp chứng chỉ.
 
-Chứng chỉ tự cấp có hạn 90 ngày. Tạo bộ mới trong thư mục khác trước khi hết hạn. Cập nhật `FNB_TLS_DIR`, chuyển đồng bộ PostgreSQL, API, Caddy và các job dùng CA trong cửa sổ bảo trì. Sau đó kiểm health, WSS, migration và bản backup thử. Giữ bộ cũ trong nơi bảo mật để quay lui trong cửa sổ chuyển đổi, rồi hủy theo chính sách vận hành.
+Chứng chỉ tự cấp có hạn 90 ngày. Tạo bộ mới trong thư mục khác trước khi hết hạn. Cập nhật `FNB_TLS_DIR`, chuyển đồng bộ PostgreSQL, API, Caddy và các job dùng CA trong cửa sổ bảo trì. Sau đó kiểm health, WSS, migration và bản backup thử. Giữ bộ cũ trong nơi bảo mật để quay lui trong cửa sổ chuyển đổi, rồi hủy theo chính sách vận hành. Script `scripts/monitoring/health-probe.sh` tự động kiểm tra hạn `api-server.crt`, `postgres.crt`, `ca.crt` trong `FNB_INTERNAL_TLS_DIR` và gửi cảnh báo Telegram (cooldown `12` giờ qua `FNB_INTERNAL_TLS_COOLDOWN_SEC`) khi còn `<= 21` ngày (`FNB_INTERNAL_TLS_WARN_DAYS`). Trên host VPS, bật kèm `fail2ban` cho jail `sshd` (`backend = systemd`, `maxretry = 5`) bên cạnh cấu hình khoá mật khẩu SSH.
 
 ### Quét ảnh cửa hàng và ảnh đại diện
 
