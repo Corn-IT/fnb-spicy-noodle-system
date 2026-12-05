@@ -13,8 +13,10 @@ import {
   normalizeQrToken,
   type CreateQrOrderInput,
   type PublicMenuRedirect,
+  type QrNoteGuardSettings,
   type QrOrderResponse,
 } from '@fnb/shared';
+import { resolveStoreQrNoteGuardConfig } from '../../../common/utils/qr-note-guard-config.util';
 import {
   formatTakeawayCustomerNote,
   getOrCreateTakeawayQrToken,
@@ -57,6 +59,7 @@ export async function createTakeawayQrOrderTx(
   tx: Prisma.TransactionClient,
   parsed: CreateQrOrderInput,
   extraLockOrderIds: number[] = [],
+  noteGuardConfig?: QrNoteGuardSettings,
 ): Promise<{ kind: 'new' | 'addon'; response: ReturnType<typeof QrOrderResponseSchema.parse>; payload: unknown }> {
   if (parsed.activeOrderId !== undefined) {
     const sourceBeforeLock = await tx.order.findUnique({
@@ -126,7 +129,9 @@ export async function createTakeawayQrOrderTx(
 
     const takeawayFormat = normalizeTakeawayLabelFormat(target.takeawayLabelFormat) ?? 'NUMBER';
     const takeawayLabel = formatOrderTakeawayLabel(target.takeawayNumber, takeawayFormat);
-    const addon = await appendOrderItems(tx, target, parsed.items);
+    const addon = await appendOrderItems(tx, target, parsed.items, {
+      enforceQrNoteGuard: noteGuardConfig,
+    });
     const guestSessionToken = signTakeawayGuestSessionToken(target.id, target.orderCode);
     const response = QrOrderResponseSchema.parse({
       orderId: target.id,
@@ -160,7 +165,10 @@ export async function createTakeawayQrOrderTx(
   const orderCode = await nextOrderCode(tx, day);
   const takeawayNumber = await allocateTakeawayNumber(tx, now);
   const takeawayLabelFormat = await resolveStoreTakeawayLabelFormat(tx);
-  const items = await resolveOrderItems(tx, parsed.items);
+  const items = await resolveOrderItems(tx, parsed.items, {
+    enforceQrNoteGuard: noteGuardConfig,
+    orderLevelNote: parsed.note,
+  });
   const totalAmount = totalForItems(items);
   const formattedNote = formatTakeawayCustomerNote({
     customerName: parsed.customerName,
@@ -224,9 +232,12 @@ export async function createQrOrderHelper(
   input: CreateQrOrderInput,
   attempt = 0,
   extraLockOrderIds: number[] = [],
+  preloadedNoteGuardConfig?: QrNoteGuardSettings,
 ): Promise<QrOrderResponse> {
   const parsed = parseRequest(CreateQrOrderSchema, input);
   const normalizedQrToken = normalizeQrToken(parsed.qrToken);
+  const noteGuardConfig =
+    preloadedNoteGuardConfig ?? (await resolveStoreQrNoteGuardConfig(deps.prisma));
   let result: { kind: 'new' | 'addon'; response: ReturnType<typeof QrOrderResponseSchema.parse>; payload: unknown };
   try {
     result = await deps.prisma.$transaction(async (tx) => {
@@ -236,7 +247,12 @@ export async function createQrOrderHelper(
         if (!isTakeaway) {
           throw new NotFoundException({ message: 'Mã QR bàn không hợp lệ' });
         }
-        return createTakeawayQrOrderTx(tx, { ...parsed, qrToken: normalizedQrToken }, extraLockOrderIds);
+        return createTakeawayQrOrderTx(
+          tx,
+          { ...parsed, qrToken: normalizedQrToken },
+          extraLockOrderIds,
+          noteGuardConfig,
+        );
       }
 
       const existingOrderId = parsed.activeOrderId ?? qrTable.activeOrderId;
@@ -343,7 +359,9 @@ export async function createQrOrderHelper(
         const addonItems = parsed.isTakeawayBatch
           ? parsed.items.map((item) => ({ ...item, isTakeaway: true }))
           : parsed.items;
-        const response = await appendOrderItems(tx, target, addonItems);
+        const response = await appendOrderItems(tx, target, addonItems, {
+          enforceQrNoteGuard: noteGuardConfig,
+        });
         const resolvedTableLabel = target.table!.name;
         const guestSessionToken = signTableGuestSessionToken(
           target.id,
@@ -383,7 +401,10 @@ export async function createQrOrderHelper(
       const day = businessDay(now);
       await lockOrderSequence(tx, day.key);
       const orderCode = await nextOrderCode(tx, day);
-      const items = await resolveOrderItems(tx, parsed.items);
+      const items = await resolveOrderItems(tx, parsed.items, {
+        enforceQrNoteGuard: noteGuardConfig,
+        orderLevelNote: parsed.note,
+      });
       const totalAmount = totalForItems(items);
       const order = await tx.order.create({
         data: {
@@ -424,7 +445,7 @@ export async function createQrOrderHelper(
     if (error instanceof RetryQrOrderWithActiveSession) {
       if (attempt >= 31) throw posConflict('POS_CONCURRENT_MODIFICATION', 'Phiên đơn hàng vừa thay đổi. Vui lòng tải lại thực đơn.');
       const nextInput = parsed.activeOrderId !== undefined ? parsed : { ...parsed, activeOrderId: error.activeOrderId };
-      return createQrOrderHelper(deps, nextInput, attempt + 1, error.extraLockOrderIds);
+      return createQrOrderHelper(deps, nextInput, attempt + 1, error.extraLockOrderIds, noteGuardConfig);
     }
     throw error;
   }

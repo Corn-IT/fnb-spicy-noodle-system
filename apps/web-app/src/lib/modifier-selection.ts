@@ -8,6 +8,7 @@ import {
   type ModifierGroup,
   type OrderItemModifierSelection,
   type Product,
+  type QrItemNoteIssue,
 } from '@fnb/shared';
 
 export function buildInitialSelectedByGroup(product: Product): Record<number, number[]> {
@@ -580,4 +581,97 @@ export function inferModifierSelectionsFromLabels(
   }
 
   return inferred;
+}
+
+/**
+ * Applies one or more QR note guard issues (`BLOCK_CONVERT` or `SOFT_INCREASE_QTY`)
+ * cleanly to modifier selection maps while honoring single-select radio switching,
+ * group `maxSelect` bounds, and `allowQuantity` step counts.
+ */
+export function applyQrNoteIssuesToSelections(params: {
+  product: Product;
+  issues: readonly Pick<QrItemNoteIssue, 'groupId' | 'modifierId' | 'detectedQuantity' | 'kind'>[];
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+}): {
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+  appliedModifierIds: number[];
+} {
+  let nextSelected = params.selectedByGroup;
+  let nextQtyMap = params.modifierQuantityById;
+  const appliedModifierIds: number[] = [];
+  const groupById = new Map(params.product.modifierGroups.map((g) => [g.id, g]));
+
+  for (const issue of params.issues) {
+    if (issue.kind !== 'BLOCK_CONVERT' && issue.kind !== 'SOFT_INCREASE_QTY') {
+      continue;
+    }
+    const group = groupById.get(issue.groupId);
+    if (!group) continue;
+    const mod = group.modifiers.find((m) => m.id === issue.modifierId);
+    if (!mod || mod.isAvailable === false) continue;
+
+    const currentIds = nextSelected[group.id] ?? [];
+    const isChosen = currentIds.includes(mod.id);
+
+    if (group.allowQuantity) {
+      const currentQty = isChosen ? normalizeModifierQuantity(nextQtyMap[mod.id]) : 0;
+      const desiredQty = Math.max(1, Math.min(MAX_MODIFIER_QUANTITY, issue.detectedQuantity));
+      const delta = desiredQty - currentQty;
+      if (delta > 0) {
+        const res = stepModifierOptionQuantity({
+          group,
+          modifierId: mod.id,
+          delta,
+          selectedByGroup: nextSelected,
+          modifierQuantityById: nextQtyMap,
+        });
+        if ((res.modifierQuantityById[mod.id] ?? 0) > currentQty) {
+          nextSelected = res.selectedByGroup;
+          nextQtyMap = res.modifierQuantityById;
+          appliedModifierIds.push(mod.id);
+        }
+      }
+      continue;
+    }
+
+    if (!isChosen) {
+      const res = toggleModifierOptionSelection({
+        group,
+        modifierId: mod.id,
+        selectedByGroup: nextSelected,
+        modifierQuantityById: nextQtyMap,
+      });
+      if ((res.selectedByGroup[group.id] ?? []).includes(mod.id)) {
+        nextSelected = res.selectedByGroup;
+        nextQtyMap = res.modifierQuantityById;
+        appliedModifierIds.push(mod.id);
+      }
+    }
+  }
+
+  return {
+    selectedByGroup: nextSelected,
+    modifierQuantityById: nextQtyMap,
+    appliedModifierIds,
+  };
+}
+
+/**
+ * Toggles a preset cooking-prep chip cleanly in a comma-separated QR note input.
+ */
+export function toggleQuickNoteChipText(currentNote: string, chipText: string): string {
+  const target = chipText.trim();
+  if (!target) return currentNote;
+  const targetLower = target.toLowerCase();
+  const segments = currentNote
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const exists = segments.some((seg) => seg.toLowerCase() === targetLower);
+  if (exists) {
+    return segments.filter((seg) => seg.toLowerCase() !== targetLower).join(', ');
+  }
+  return [...segments, target].join(', ');
 }

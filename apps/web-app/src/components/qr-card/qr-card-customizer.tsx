@@ -1,5 +1,6 @@
 import {
   cloneDefaultQrCardSettings,
+  cloneDefaultQrNoteGuardSettings,
   DEFAULT_BRAND_COLOR,
   QR_CARD_DEFAULTS,
   resolveQrCardDisplay,
@@ -86,6 +87,7 @@ export function QrCardCustomizer({
           theme: 'system',
           backgroundPatternEnabled: true,
           menuLayout: 'expanded',
+          noteGuard: cloneDefaultQrNoteGuardSettings(),
         },
         qrCard: value,
       }),

@@ -5,6 +5,7 @@ import {
 } from '../constants/message-catalog';
 import { TakeawayLabelFormat, TakeawayLabelFormatSchema } from '../enums/order.enum';
 import { DEFAULT_BRAND_COLOR } from '../constants/theme-presets';
+import { DEFAULT_QR_QUICK_NOTE_CHIPS, type QrNoteGuardSettings } from '../utils/qr-note-guard.util';
 import { IsoDateTimeSchema } from './common.schema';
 
 const PlainText = (max: number) => z.string().trim().max(max);
@@ -437,6 +438,35 @@ export function cloneDefaultAiAssistantSettings(): AiAssistantSettings {
   return { ...DEFAULT_AI_ASSISTANT_SETTINGS };
 }
 
+export const QrNoteGuardSynonymSchema = z
+  .object({
+    canonical: z.string().trim().min(1, 'Tên chuẩn không được để trống').max(80),
+    aliases: z
+      .array(z.string().trim().min(1, 'Từ viết tắt không được để trống').max(80))
+      .min(1, 'Cần ít nhất một từ đồng nghĩa hoặc viết tắt')
+      .max(20),
+  })
+  .strict();
+
+export const QrNoteGuardSettingsSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    quickNoteChips: z
+      .array(z.string().trim().min(1).max(60))
+      .max(20)
+      .default([...DEFAULT_QR_QUICK_NOTE_CHIPS]),
+    customSynonyms: z.array(QrNoteGuardSynonymSchema).max(50).default([]),
+  })
+  .strict();
+
+export function cloneDefaultQrNoteGuardSettings(): QrNoteGuardSettings {
+  return {
+    enabled: true,
+    quickNoteChips: [...DEFAULT_QR_QUICK_NOTE_CHIPS],
+    customSynonyms: [],
+  };
+}
+
 export const StoreSettingsSchema = z.object({
   storeName: PlainText(60).min(1, 'Tên cửa hàng không được để trống'),
   subtitle: PlainText(80),
@@ -453,6 +483,7 @@ export const StoreSettingsSchema = z.object({
     theme: QrThemeModeSchema,
     backgroundPatternEnabled: z.boolean().default(true),
     menuLayout: QrMenuLayoutModeSchema.default(QrMenuLayoutMode.EXPANDED),
+    noteGuard: QrNoteGuardSettingsSchema.default(cloneDefaultQrNoteGuardSettings()),
   }).strict(),
   qrCard: QrCardSettingsSchema,
   receipt: z.object({
@@ -583,6 +614,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     theme: 'system',
     backgroundPatternEnabled: true,
     menuLayout: QrMenuLayoutMode.EXPANDED,
+    noteGuard: cloneDefaultQrNoteGuardSettings(),
   },
   qrCard: cloneDefaultQrCardSettings(),
   receipt: {
@@ -619,6 +651,7 @@ export const NEUTRAL_STORE_SETTINGS: PublicStoreSettingsResponse = {
     theme: 'system',
     backgroundPatternEnabled: true,
     menuLayout: QrMenuLayoutMode.EXPANDED,
+    noteGuard: cloneDefaultQrNoteGuardSettings(),
   },
   qrCard: cloneDefaultQrCardSettings(),
   receipt: {
@@ -847,6 +880,28 @@ function mergePrintTemplatesDefaults(hasKey: boolean, candidateValue: unknown): 
   };
 }
 
+function mergeQrSettingsDefaults(hasKey: boolean, candidateValue: unknown): unknown {
+  if (!hasKey) {
+    return {
+      ...DEFAULT_STORE_SETTINGS.qr,
+      noteGuard: cloneDefaultQrNoteGuardSettings(),
+    };
+  }
+  if (!isPlainObjectRecord(candidateValue)) {
+    return candidateValue;
+  }
+  const definedEntries = pickDefinedEntries(candidateValue);
+  return {
+    ...DEFAULT_STORE_SETTINGS.qr,
+    ...definedEntries,
+    noteGuard: mergeNestedDefaults(
+      cloneDefaultQrNoteGuardSettings() as unknown as Record<string, unknown>,
+      'noteGuard' in definedEntries,
+      definedEntries.noteGuard,
+    ),
+  };
+}
+
 /**
  * Merges legacy v1/v1.5 store-settings JSON objects with v2 defaults without masking corrupted field types.
  */
@@ -874,11 +929,7 @@ export function mergeStoreSettingsWithDefaults(rawCandidate: unknown): unknown {
       'priceColor' in definedEntries,
       definedEntries.priceColor,
     ),
-    qr: mergeNestedDefaults(
-      DEFAULT_STORE_SETTINGS.qr,
-      'qr' in definedEntries,
-      definedEntries.qr,
-    ),
+    qr: mergeQrSettingsDefaults('qr' in definedEntries, definedEntries.qr),
     qrCard: mergeNestedDefaults(
       DEFAULT_STORE_SETTINGS.qrCard,
       'qrCard' in definedEntries,

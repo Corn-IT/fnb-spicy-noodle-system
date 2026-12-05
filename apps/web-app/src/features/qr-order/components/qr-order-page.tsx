@@ -2,6 +2,7 @@ import {
   ErrorCodes,
   PublicMenuRedirectSchema,
   StoreAssetKind,
+  analyzeQrTakeawayNote,
   normalizeQrToken,
   type Product,
   type PublicMenuActiveOrder,
@@ -33,7 +34,11 @@ import {
   useQrSessionSocket,
   type QrTargetRedirect,
 } from '../hooks/use-qr-session-socket';
-import { buildTakeawayKitchenProgress, reconcileCartItems } from '../utils/qr-cart-storage';
+import {
+  buildTakeawayKitchenProgress,
+  buildTakeawayNoteGuardContext,
+  reconcileCartItems,
+} from '../utils/qr-cart-storage';
 import {
   readQrGuestMenuLayoutPreference,
   writeQrGuestMenuLayoutPreference,
@@ -243,6 +248,12 @@ function QrOrderSession({ token }: { token: string }) {
 
   const [takeawayNote, setTakeawayNote] = React.useState('');
   const [addonIsTakeawayBatch, setAddonIsTakeawayBatch] = React.useState(false);
+  const [editingCartKey, setEditingCartKey] = React.useState<string | null>(null);
+  const [reopenCartAfterEdit, setReopenCartAfterEdit] = React.useState(false);
+  const [noteErrorCartKeys, setNoteErrorCartKeys] = React.useState<Set<string>>(() => new Set());
+  const [noteErrorMessagesByKey, setNoteErrorMessagesByKey] = React.useState<Map<string, string>>(
+    () => new Map(),
+  );
 
   React.useEffect(() => {
     writeStoredDraftCart(token, cart);
@@ -293,6 +304,31 @@ function QrOrderSession({ token }: { token: string }) {
     () => reconcileCartItems(cart, menuData, productById),
     [cart, menuData, productById],
   );
+  const {
+    cartProducts: cartProductsForNoteGuard,
+    standaloneAddonProducts,
+  } = React.useMemo(
+    () => buildTakeawayNoteGuardContext(reconciledCart, menuData?.products ?? [], productById),
+    [reconciledCart, menuData?.products, productById],
+  );
+  const takeawayNoteAnalysis = React.useMemo(() => {
+    if (!isTakeaway || Boolean(resolvedActiveOrderId)) {
+      return { blockingIssues: [], posReviewFlags: [], hasBlockingIssue: false };
+    }
+    return analyzeQrTakeawayNote({
+      note: takeawayNote,
+      cartProducts: cartProductsForNoteGuard,
+      standaloneAddonProducts,
+      config: settings.qr.noteGuard,
+    });
+  }, [
+    isTakeaway,
+    resolvedActiveOrderId,
+    takeawayNote,
+    cartProductsForNoteGuard,
+    standaloneAddonProducts,
+    settings.qr.noteGuard,
+  ]);
   const unavailableCartNames = React.useMemo(
     () => reconciledCart.filter((item) => item.isUnavailable).map((item) => item.effectiveName),
     [reconciledCart],
@@ -425,20 +461,61 @@ function QrOrderSession({ token }: { token: string }) {
     });
   };
 
+  const editingCartLine = React.useMemo(
+    () => (editingCartKey ? cart.find((item) => item.key === editingCartKey) ?? null : null),
+    [cart, editingCartKey],
+  );
+
+  const handleEditCartItem = (key: string) => {
+    const targetLine = cart.find((item) => item.key === key);
+    if (!targetLine) return;
+    const prod = productById.get(targetLine.productId);
+    if (!prod) return;
+    setEditingCartKey(key);
+    setReopenCartAfterEdit(true);
+    setCartSheetOpen(false);
+    setSelectingProduct(prod);
+  };
+
   const handleConfirmModifier = (payload: ModifierSelectorConfirmPayload) => {
-    const key = qrCartLineKey(payload.product.id, payload.modifiers, payload.itemNote);
+    const newKey = qrCartLineKey(payload.product.id, payload.modifiers, payload.itemNote);
 
     setCart((prev) => {
-      const existing = prev.find((item) => item.key === key);
+      if (editingCartKey) {
+        const editIdx = prev.findIndex((item) => item.key === editingCartKey);
+        const remaining = prev.filter((item) => item.key !== editingCartKey);
+        const existingTarget = remaining.find((item) => item.key === newKey);
+        if (existingTarget) {
+          return remaining.map((item) =>
+            item.key === newKey ? { ...item, quantity: item.quantity + payload.quantity } : item,
+          );
+        }
+        const updatedLine: CartLineItem = {
+          key: newKey,
+          productId: payload.product.id,
+          name: payload.product.name,
+          quantity: payload.quantity,
+          unitPrice: payload.unitPriceWithModifiers,
+          modifiers: payload.modifiers,
+          modifierLabels: payload.modifierLabels,
+          itemNote: payload.itemNote,
+        };
+        if (editIdx >= 0) {
+          const next = [...prev];
+          next[editIdx] = updatedLine;
+          return next;
+        }
+      }
+      const existing = prev.find((item) => item.key === newKey);
       if (existing) {
         return prev.map((item) =>
-          item.key === key ? { ...item, quantity: item.quantity + payload.quantity } : item,
+          item.key === newKey ? { ...item, quantity: item.quantity + payload.quantity } : item,
         );
       }
       return [
         ...prev,
         {
-          key,
+          key: newKey,
           productId: payload.product.id,
           name: payload.product.name,
           quantity: payload.quantity,
@@ -449,19 +526,80 @@ function QrOrderSession({ token }: { token: string }) {
         },
       ];
     });
+    if (editingCartKey) {
+      setNoteErrorCartKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(editingCartKey);
+        return next;
+      });
+      setNoteErrorMessagesByKey((prev) => {
+        const next = new Map(prev);
+        next.delete(editingCartKey);
+        return next;
+      });
+      setEditingCartKey(null);
+    }
+    if (reopenCartAfterEdit) {
+      setReopenCartAfterEdit(false);
+      setCartSheetOpen(true);
+    }
+  };
+
+  const handleQuickAddStandaloneProduct = (productId: number, addQuantity: number) => {
+    const targetProd = productById.get(productId);
+    if (!targetProd || targetProd.isAvailable === false) return;
+    const qtyToAdd = Math.max(1, addQuantity);
+    setCart((prev) => {
+      const key = `${targetProd.id}-plain`;
+      const existing = prev.find((item) => item.key === key);
+      if (existing) {
+        return prev.map((item) =>
+          item.key === key ? { ...item, quantity: item.quantity + qtyToAdd } : item,
+        );
+      }
+      return [
+        ...prev,
+        {
+          key,
+          productId: targetProd.id,
+          name: targetProd.name,
+          quantity: qtyToAdd,
+          unitPrice: targetProd.price,
+          modifiers: [],
+          modifierLabels: [],
+        },
+      ];
+    });
   };
 
   const handleRemoveCartItem = (key: string) => {
     setCart((prev) => prev.filter((item) => item.key !== key));
+    setNoteErrorCartKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+    setNoteErrorMessagesByKey((prev) => {
+      const next = new Map(prev);
+      next.delete(key);
+      return next;
+    });
   };
 
   const handleSubmitOrder = async () => {
     if (cart.length === 0 || submitMutation.isPending || isPaidLocked) return;
+    setNoteErrorCartKeys(new Set());
+    setNoteErrorMessagesByKey(new Map());
     if (hasUnavailableCartItem) {
       notify('qr.cart.unavailableItem', {
         variant: 'destructive',
         vars: { names: unavailableCartNames.join(', ') },
       });
+      return;
+    }
+    if (takeawayNoteAnalysis.hasBlockingIssue) {
+      setCartSheetOpen(true);
+      notify('qr.noteGuard.blockingBannerTitle', { variant: 'warning' });
       return;
     }
 
@@ -537,6 +675,40 @@ function QrOrderSession({ token }: { token: string }) {
           apiErr.statusCode === 422)
       ) {
         void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
+      }
+      if (apiErr?.code === ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER) {
+        const errDetails = (
+          apiErr.details as
+            | { items?: Array<{ itemIndex?: number; modifierName?: string; extraPrice?: number }> }
+            | undefined
+        )?.items;
+        if (Array.isArray(errDetails)) {
+          const nextKeys = new Set<string>();
+          const nextMsgs = new Map<string, string>();
+          for (const detail of errDetails) {
+            if (
+              typeof detail.itemIndex === 'number' &&
+              detail.itemIndex >= 0 &&
+              detail.itemIndex < cart.length
+            ) {
+              const targetLine = cart[detail.itemIndex]!;
+              nextKeys.add(targetLine.key);
+              const existingMsg = nextMsgs.get(targetLine.key);
+              const modLabel = detail.modifierName ?? 'tuỳ chọn trả phí';
+              nextMsgs.set(
+                targetLine.key,
+                existingMsg
+                  ? `${existingMsg}, "${modLabel}"`
+                  : `Ghi chú có "${modLabel}" chưa chọn ở mục Tuỳ chọn`,
+              );
+            }
+          }
+          setNoteErrorCartKeys(nextKeys);
+          setNoteErrorMessagesByKey(nextMsgs);
+        }
+        setCartSheetOpen(true);
+        notify('qr.noteGuard.serverRejected', { variant: 'destructive' });
+        return;
       }
       const resolvedErr = resolveErrorMessage('qr.order.submitError', err);
       notify('qr.order.submitError', {
@@ -724,15 +896,32 @@ function QrOrderSession({ token }: { token: string }) {
         onTakeawayNoteChange={setTakeawayNote}
         onAddonModeChange={setAddonIsTakeawayBatch}
         onSubmitOrder={() => void handleSubmitOrder()}
+        cartProductsForNoteGuard={cartProductsForNoteGuard}
+        standaloneAddonProducts={standaloneAddonProducts}
+        onQuickAddStandaloneProduct={handleQuickAddStandaloneProduct}
+        onEditItem={handleEditCartItem}
+        noteErrorCartKeys={noteErrorCartKeys}
+        noteErrorMessagesByKey={noteErrorMessagesByKey}
       />
 
       <ModifierSelectorSheet
         product={selectingProduct}
         open={Boolean(selectingProduct)}
         onOpenChange={(open) => {
-          if (!open) setSelectingProduct(null);
+          if (!open) {
+            setSelectingProduct(null);
+            setEditingCartKey(null);
+            if (reopenCartAfterEdit) {
+              setReopenCartAfterEdit(false);
+              setCartSheetOpen(true);
+            }
+          }
         }}
         onConfirm={handleConfirmModifier}
+        initialQuantity={editingCartLine?.quantity}
+        initialModifiers={editingCartLine?.modifiers}
+        initialItemNote={editingCartLine?.itemNote}
+        confirmLabel={editingCartLine ? 'Cập nhật món' : undefined}
       />
     </div>
     </div>

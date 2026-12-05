@@ -5,6 +5,7 @@ import {
   DEFAULT_STORE_SETTINGS,
   ErrorCodes,
   TakeawayLabelFormat,
+  cloneDefaultQrNoteGuardSettings,
   formatTakeawayLabel,
   normalizeQrCardSettings,
   sanitizeNavGroupLabels,
@@ -43,6 +44,7 @@ import * as React from 'react';
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
 import { SystemErrorView } from '@/components/error-display';
 import { AiAssistantSettingsPanel } from './ai-assistant-settings-panel';
+import { QrNoteGuardSettingsCard } from './qr-note-guard-settings-card';
 import { APP_NAVIGATION_ROUTES } from '@/lib/app-navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { QrCardCustomizer } from '@/components/qr-card';
@@ -187,6 +189,16 @@ function extractFormSettings(source: StoreSettings): StoreSettings {
     qr: {
       ...source.qr,
       menuLayout: source.qr?.menuLayout ?? 'expanded',
+      noteGuard: source.qr?.noteGuard
+        ? {
+            enabled: source.qr.noteGuard.enabled,
+            quickNoteChips: [...source.qr.noteGuard.quickNoteChips],
+            customSynonyms: source.qr.noteGuard.customSynonyms.map((entry) => ({
+              canonical: entry.canonical,
+              aliases: [...entry.aliases],
+            })),
+          }
+        : cloneDefaultQrNoteGuardSettings(),
     },
     qrCard: { ...source.qrCard },
     receipt: { ...source.receipt },
@@ -226,6 +238,19 @@ function normalizeDraftBeforeSubmit(draft: StoreSettings): StoreSettings {
       storeName: draft.qr.storeName.trim(),
       subtitle: draft.qr.subtitle.trim(),
       welcomeMessage: draft.qr.welcomeMessage.trim(),
+      noteGuard: {
+        enabled: draft.qr.noteGuard.enabled,
+        quickNoteChips: draft.qr.noteGuard.quickNoteChips
+          .map((c) => c.trim())
+          .filter(Boolean)
+          .slice(0, 12),
+        customSynonyms: draft.qr.noteGuard.customSynonyms
+          .map((entry) => ({
+            canonical: entry.canonical.trim(),
+            aliases: entry.aliases.map((a) => a.trim()).filter(Boolean),
+          }))
+          .filter((entry) => entry.canonical.length > 0 && entry.aliases.length > 0),
+      },
     },
     qrCard: normalizeQrCardSettings(draft.qrCard),
     receipt: {
@@ -1094,6 +1119,17 @@ export function StoreSettingsPage() {
 
             {renderFoodWallpaperControl('qr-bg-pattern-toggle', 'qr-bg-pattern-toggle')}
           </div>
+
+          <QrNoteGuardSettingsCard
+            value={draft.qr.noteGuard}
+            disabled={!canUpdate}
+            onChange={(nextNoteGuard) =>
+              setDraft((prev) => ({
+                ...prev,
+                qr: { ...prev.qr, noteGuard: nextNoteGuard },
+              }))
+            }
+          />
 
           <div className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
             <div>

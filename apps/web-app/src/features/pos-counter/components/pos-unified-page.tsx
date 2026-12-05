@@ -45,6 +45,7 @@ export function PosUnifiedPage() {
     gridData,
     productsQuery,
     products,
+    productsById,
     currentOrder,
     selectedOrderId,
     draftTarget,
@@ -269,6 +270,7 @@ export function PosUnifiedPage() {
           order={currentOrder}
           draftTarget={draftTarget}
           draftItems={draftItems}
+          productsById={productsById}
           canCreate={canCreateOrder}
           canSaveDraft={canSaveDraft}
           canUpdate={canUpdateOrder}

@@ -367,6 +367,37 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     label: 'Cảnh báo giá món trong giỏ vừa cập nhật',
     defaultTitle: 'Giá một số món trong giỏ vừa được cập nhật theo thực đơn mới',
   }),
+  defineMessage({
+    key: 'qr.noteGuard.helperHint',
+    module: 'QR_CUSTOMER',
+    kind: 'status',
+    label: 'Hướng dẫn ngắn dưới ô ghi chú món QR',
+    defaultTitle: 'Ghi chú chỉ dùng cho cách chế biến; đồ ăn gọi thêm tính phí vui lòng chọn ở mục phía trên.',
+  }),
+  defineMessage({
+    key: 'qr.noteGuard.blockingBannerTitle',
+    module: 'QR_CUSTOMER',
+    kind: 'banner',
+    label: 'Cảnh báo phát hiện món tính phí trong ghi chú QR',
+    defaultTitle: 'Phát hiện món gọi thêm tính phí trong ghi chú',
+    defaultDescription: 'Vui lòng bấm chọn ở mục tuỳ chọn phía trên (hoặc xoá khỏi ghi chú) để tiếp tục.',
+  }),
+  defineMessage({
+    key: 'qr.noteGuard.convertedToast',
+    module: 'QR_CUSTOMER',
+    kind: 'toast',
+    label: 'Thông báo sau khi chuyển món từ ghi chú sang mục tính phí',
+    defaultTitle: 'Đã chọn {itemName} (+{price}đ) và làm gọn ghi chú',
+    variables: ['itemName', 'price'],
+  }),
+  defineMessage({
+    key: 'qr.noteGuard.serverRejected',
+    module: 'QR_CUSTOMER',
+    kind: 'toast',
+    label: 'Thông báo máy chủ từ chối ghi chú chứa món tính phí',
+    defaultTitle: 'Ghi chú có chứa món tính phí chưa được chọn',
+    defaultDescription: 'Vui lòng chọn ở mục tuỳ chọn phía trên hoặc thêm món topping tương ứng trước khi gửi đơn.',
+  }),
 
   // =========================================================================
   // 2. POS — Bán hàng & Bàn (POS)
@@ -2717,6 +2748,13 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     defaultTitle: 'Đơn hàng của bạn vừa được chuyển sang bàn mới. Vui lòng bấm Gửi lại để xác nhận.',
   }),
   defineMessage({
+    key: `error.${ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER}`,
+    module: 'SYSTEM_ERROR',
+    kind: 'error',
+    label: 'Ghi chú QR chứa đồ gọi thêm tính phí chưa chọn (QR_NOTE_CONTAINS_PAID_MODIFIER)',
+    defaultTitle: 'Ghi chú có chứa món tính phí chưa được chọn. Vui lòng chọn ở mục tuỳ chọn trước khi gửi đơn.',
+  }),
+  defineMessage({
     key: `error.${ErrorCodes.PAYMENT_QR_NOT_CONFIGURED}`,
     module: 'SYSTEM_ERROR',
     kind: 'error',
@@ -2887,6 +2925,7 @@ const QR_ERROR_KEYS = new Set<string>([
   `error.${ErrorCodes.QR_GEO_REQUIRED}`,
   `error.${ErrorCodes.QR_GEO_OUT_OF_RANGE}`,
   `error.${ErrorCodes.QR_SESSION_REDIRECTED}`,
+  `error.${ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER}`,
 ]);
 
 export const TOTAL_ERROR_CODE_COUNT: number = Object.keys(ErrorCodes).length;

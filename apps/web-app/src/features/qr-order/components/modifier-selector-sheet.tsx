@@ -1,10 +1,16 @@
 import {
+  analyzeQrItemNote,
+  buildProductNoteGuardIndex,
+  cleanQrNoteAfterConversion,
+  cleanQrNoteForIssues,
+  formatModifierLabel,
   normalizeModifierQuantity,
   type ModifierGroup,
   type OrderItemModifierSelection,
   type Product,
+  type QrItemNoteIssue,
 } from '@fnb/shared';
-import { Check, Flame, Minus, Plus, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Flame, Info, Minus, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -18,15 +24,19 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import {
+  applyQrNoteIssuesToSelections,
   buildInitialSelectedByGroup,
   computeOrderModifiersPayload,
   getGroupSelectedQuantityTotal,
   getSubstitutionHintText,
+  hydrateModifierSelectionFromExisting,
   isProductModifierSelectionValid,
   resolveSubstituteForUncheckedModifier,
   stepModifierOptionQuantity,
   toggleModifierOptionSelection,
+  toggleQuickNoteChipText,
 } from '@/lib/modifier-selection';
 import { cn } from '@/utils/cn';
 
@@ -44,6 +54,10 @@ export interface ModifierSelectorSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (payload: ModifierSelectorConfirmPayload) => void;
+  initialQuantity?: number;
+  initialModifiers?: readonly OrderItemModifierSelection[];
+  initialItemNote?: string;
+  confirmLabel?: string;
 }
 
 export function ModifierSelectorSheet({
@@ -51,8 +65,14 @@ export function ModifierSelectorSheet({
   open,
   onOpenChange,
   onConfirm,
+  initialQuantity,
+  initialModifiers,
+  initialItemNote,
+  confirmLabel,
 }: ModifierSelectorSheetProps) {
-  const { notify } = useAppMessages();
+  const { notify, resolveMessage } = useAppMessages();
+  const { settings } = useStoreSettings();
+  const noteGuardConfig = settings.qr.noteGuard;
   const [quantity, setQuantity] = React.useState(1);
   const [selectedByGroup, setSelectedByGroup] = React.useState<Record<number, number[]>>({});
   const [modifierQuantityById, setModifierQuantityById] = React.useState<Record<number, number>>({});
@@ -60,16 +80,83 @@ export function ModifierSelectorSheet({
     Record<number, number>
   >({});
   const [itemNote, setItemNote] = React.useState('');
+  const [debouncedNote, setDebouncedNote] = React.useState('');
+  const [dismissedSoftKeys, setDismissedSoftKeys] = React.useState<Set<string>>(() => new Set());
 
   React.useEffect(() => {
     if (open && product) {
-      setQuantity(1);
-      setSelectedByGroup(buildInitialSelectedByGroup(product));
-      setModifierQuantityById({});
-      setManualSubstituteByModifierId({});
-      setItemNote('');
+      setQuantity(initialQuantity && initialQuantity > 0 ? initialQuantity : 1);
+      if (initialModifiers && initialModifiers.length > 0) {
+        const hydrated = hydrateModifierSelectionFromExisting(product, initialModifiers);
+        setSelectedByGroup(hydrated.selectedByGroup);
+        setManualSubstituteByModifierId(hydrated.manualSubstituteByModifierId);
+        setModifierQuantityById(hydrated.modifierQuantityById);
+      } else {
+        setSelectedByGroup(buildInitialSelectedByGroup(product));
+        setModifierQuantityById({});
+        setManualSubstituteByModifierId({});
+      }
+      const nextNote = initialItemNote ?? '';
+      setItemNote(nextNote);
+      setDebouncedNote(nextNote);
+      setDismissedSoftKeys(new Set());
     }
-  }, [open, product]);
+  }, [open, product, initialQuantity, initialModifiers, initialItemNote]);
+
+  React.useEffect(() => {
+    if (!itemNote.trim()) {
+      setDebouncedNote('');
+      setDismissedSoftKeys(new Set());
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedNote(itemNote);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [itemNote]);
+
+  const noteGuardIndex = React.useMemo(
+    () => (product ? buildProductNoteGuardIndex(product, noteGuardConfig.customSynonyms) : null),
+    [product, noteGuardConfig.customSynonyms],
+  );
+
+  const liveAnalysis = React.useMemo(() => {
+    if (!product || !noteGuardIndex) {
+      return {
+        blockingIssues: [] as QrItemNoteIssue[],
+        softSuggestions: [] as QrItemNoteIssue[],
+        posReviewFlags: [],
+        hasBlockingIssue: false,
+      };
+    }
+    return analyzeQrItemNote({
+      product,
+      index: noteGuardIndex,
+      itemNote,
+      selectedByGroup,
+      modifierQuantityById,
+      config: noteGuardConfig,
+    });
+  }, [product, noteGuardIndex, itemNote, selectedByGroup, modifierQuantityById, noteGuardConfig]);
+
+  const uiAnalysis = React.useMemo(() => {
+    if (!product || !noteGuardIndex) {
+      return {
+        blockingIssues: [] as QrItemNoteIssue[],
+        softSuggestions: [] as QrItemNoteIssue[],
+        posReviewFlags: [],
+        hasBlockingIssue: false,
+      };
+    }
+    return analyzeQrItemNote({
+      product,
+      index: noteGuardIndex,
+      itemNote: debouncedNote,
+      selectedByGroup,
+      modifierQuantityById,
+      config: noteGuardConfig,
+    });
+  }, [product, noteGuardIndex, debouncedNote, selectedByGroup, modifierQuantityById, noteGuardConfig]);
 
   if (!product) return null;
 
@@ -120,8 +207,92 @@ export function ModifierSelectorSheet({
   const unitPriceWithModifiers = product.price + extraTotal;
   const lineTotal = unitPriceWithModifiers * quantity;
 
+  const convertibleIssues = liveAnalysis.blockingIssues.filter(
+    (issue) => issue.kind === 'BLOCK_CONVERT',
+  );
+  const canConvertAllIssues =
+    convertibleIssues.length >= 2 && !liveAnalysis.hasConflictingSingleSelect;
+  const activeSoftSuggestions = uiAnalysis.softSuggestions.filter((issue) => {
+    const key = `${issue.modifierId}:${issue.clauseIndex}:${issue.detectedQuantity}`;
+    return !dismissedSoftKeys.has(key);
+  });
+
+  const handleConvertIssue = (issue: QrItemNoteIssue) => {
+    const applied = applyQrNoteIssuesToSelections({
+      product,
+      issues: [issue],
+      selectedByGroup,
+      modifierQuantityById,
+    });
+    if (applied.appliedModifierIds.length > 0) {
+      setSelectedByGroup(applied.selectedByGroup);
+      setModifierQuantityById(applied.modifierQuantityById);
+      const cleaned = cleanQrNoteAfterConversion(itemNote, issue);
+      setItemNote(cleaned);
+      setDebouncedNote(cleaned);
+      notify('qr.noteGuard.convertedToast', {
+        variant: 'success',
+        vars: {
+          itemName: issue.modifierName,
+          price: (issue.extraPrice * issue.detectedQuantity).toLocaleString('vi-VN'),
+        },
+      });
+    }
+  };
+
+  const handleConvertAllIssues = () => {
+    if (!canConvertAllIssues) return;
+    const applied = applyQrNoteIssuesToSelections({
+      product,
+      issues: convertibleIssues,
+      selectedByGroup,
+      modifierQuantityById,
+    });
+    if (applied.appliedModifierIds.length > 0) {
+      setSelectedByGroup(applied.selectedByGroup);
+      setModifierQuantityById(applied.modifierQuantityById);
+      const appliedSet = new Set(applied.appliedModifierIds);
+      const issuesToClean = convertibleIssues.filter((issue) => appliedSet.has(issue.modifierId));
+      const cleaned = cleanQrNoteForIssues(itemNote, issuesToClean);
+      setItemNote(cleaned);
+      setDebouncedNote(cleaned);
+      const totalPrice = issuesToClean.reduce(
+        (sum, issue) => sum + issue.extraPrice * issue.detectedQuantity,
+        0,
+      );
+      notify('qr.noteGuard.convertedToast', {
+        variant: 'success',
+        vars: {
+          itemName: issuesToClean.map((i) => i.modifierName).join(', '),
+          price: totalPrice.toLocaleString('vi-VN'),
+        },
+      });
+    }
+  };
+
+  const handleRemoveIssueFromNote = (issue: QrItemNoteIssue) => {
+    const cleaned = cleanQrNoteAfterConversion(itemNote, issue);
+    setItemNote(cleaned);
+    setDebouncedNote(cleaned);
+  };
+
+  const handleDismissSoftIssue = (issue: QrItemNoteIssue) => {
+    const key = `${issue.modifierId}:${issue.clauseIndex}:${issue.detectedQuantity}`;
+    setDismissedSoftKeys((prev) => new Set(prev).add(key));
+  };
+
+  const handleQuickChipClick = (chip: string) => {
+    const next = toggleQuickNoteChipText(itemNote, chip);
+    setItemNote(next);
+    setDebouncedNote(next);
+  };
+
   const handleSubmit = () => {
     if (!isAllRequiredSelected) return;
+    if (liveAnalysis.hasBlockingIssue) {
+      setDebouncedNote(itemNote);
+      return;
+    }
     onConfirm({
       product,
       quantity,
@@ -417,10 +588,39 @@ export function ModifierSelectorSheet({
             );
           })}
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label htmlFor="modifier-item-note" className="text-[15px] font-bold">
-              Ghi chú
+              Ghi chú chế biến
             </label>
+
+            {noteGuardConfig.quickNoteChips.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5" data-testid="qr-quick-note-chips">
+                {noteGuardConfig.quickNoteChips.map((chip) => {
+                  const isActive = itemNote
+                    .split(',')
+                    .map((s) => s.trim().toLowerCase())
+                    .includes(chip.trim().toLowerCase());
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      data-testid="qr-quick-note-chip"
+                      aria-pressed={isActive}
+                      onClick={() => handleQuickChipClick(chip)}
+                      className={cn(
+                        'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                        isActive
+                          ? 'border-primary bg-primary/10 text-accent-text'
+                          : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted',
+                      )}
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
             <textarea
               id="modifier-item-note"
               data-testid="modifier-note-input"
@@ -428,8 +628,174 @@ export function ModifierSelectorSheet({
               placeholder="VD: Không hành lá, để riêng nước..."
               value={itemNote}
               onChange={(e) => setItemNote(e.target.value)}
-              className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-base sm:text-[15px] focus:outline-none focus:ring-2 focus:ring-ring"
+              onBlur={() => setDebouncedNote(itemNote)}
+              className={cn(
+                'flex w-full rounded-xl border bg-background px-3 py-2 text-base sm:text-[15px] focus:outline-none focus:ring-2',
+                liveAnalysis.blockingIssues.length > 0
+                  ? 'border-amber-500 focus:ring-amber-500/40'
+                  : 'border-input focus:ring-ring',
+              )}
             />
+
+            {noteGuardConfig.enabled ? (
+              <p className="text-xs text-muted-foreground" data-testid="qr-note-helper-hint">
+                {resolveMessage('qr.noteGuard.helperHint').title}
+              </p>
+            ) : null}
+
+            {liveAnalysis.blockingIssues.length > 0 ? (
+              <div
+                role="alert"
+                data-testid="qr-note-guard-blocking-card"
+                className="space-y-2 rounded-xl border border-amber-400/80 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100"
+              >
+                <div className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>{resolveMessage('qr.noteGuard.blockingBannerTitle').title}</span>
+                </div>
+
+                {liveAnalysis.hasConflictingSingleSelect ? (
+                  <p
+                    data-testid="qr-note-guard-conflict-hint"
+                    className="text-xs font-medium text-amber-900 dark:text-amber-200"
+                  >
+                    Bạn đang nhắc nhiều tuỳ chọn trong cùng một nhóm chọn 1 — vui lòng chọn 1 tuỳ chọn phù hợp hoặc xoá bớt khỏi ghi chú.
+                  </p>
+                ) : null}
+
+                <div className="space-y-2">
+                  {liveAnalysis.blockingIssues.map((issue) => {
+                    const formattedName = formatModifierLabel(
+                      issue.modifierName,
+                      issue.detectedQuantity,
+                    );
+                    const totalExtra = issue.extraPrice * issue.detectedQuantity;
+                    return (
+                      <div
+                        key={`${issue.modifierId}-${issue.clauseIndex}-${issue.removeStart}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 bg-background/80 px-2.5 py-2 dark:border-amber-800/60"
+                      >
+                        <div className="min-w-0 flex-1 text-xs">
+                          <span className="font-semibold">{formattedName}</span>{' '}
+                          <span className="text-amber-700 dark:text-amber-300">
+                            (+{totalExtra.toLocaleString('vi-VN')} đ)
+                          </span>
+                          {issue.kind === 'BLOCK_OUT_OF_STOCK' ? (
+                            <p className="mt-0.5 text-[11px] text-destructive">
+                              Mục này hiện đang tạm hết, không thể gọi thêm.
+                            </p>
+                          ) : issue.kind === 'BLOCK_LIMIT_REACHED' ? (
+                            <p className="mt-0.5 text-[11px] text-destructive">
+                              Nhóm "{issue.groupName}" đã đạt tối đa {issue.groupMaxSelect} lựa chọn.
+                            </p>
+                          ) : issue.groupIsSingleSelect ? (
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              Nhấn để đổi lựa chọn trong nhóm "{issue.groupName}".
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {issue.kind === 'BLOCK_CONVERT' ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              data-testid="qr-note-guard-convert-btn"
+                              onClick={() => handleConvertIssue(issue)}
+                              className="h-8 gap-1 bg-amber-600 px-2.5 text-xs font-semibold text-white hover:bg-amber-700"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              {issue.groupIsSingleSelect ? 'Đổi sang' : 'Chọn'} {formattedName}
+                            </Button>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            data-testid="qr-note-guard-remove-btn"
+                            onClick={() => handleRemoveIssueFromNote(issue)}
+                            className="h-8 px-2 text-xs"
+                          >
+                            <X className="mr-1 h-3 w-3" />
+                            Xoá khỏi ghi chú
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {canConvertAllIssues ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-testid="qr-note-guard-convert-all-btn"
+                    onClick={handleConvertAllIssues}
+                    className="h-8 w-full bg-amber-700 text-xs font-semibold text-white hover:bg-amber-800"
+                  >
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                    Chuyển tất cả ({convertibleIssues.length} món) vào tuỳ chọn
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {activeSoftSuggestions.length > 0 ? (
+              <div
+                data-testid="qr-note-guard-soft-card"
+                className="space-y-2 rounded-xl border border-sky-300/80 bg-sky-50/80 p-3 text-xs text-sky-950 dark:border-sky-800 dark:bg-sky-950/35 dark:text-sky-100"
+              >
+                {activeSoftSuggestions.map((issue) => {
+                  const targetQty = issue.detectedQuantity;
+                  const deltaQty = Math.max(1, targetQty - issue.currentSelectedQty);
+                  const deltaExtra = issue.extraPrice * deltaQty;
+                  const canStepMore = issue.groupAllowQuantity && !issue.limitReached && targetQty > issue.currentSelectedQty;
+                  return (
+                    <div
+                      key={`soft-${issue.modifierId}-${issue.clauseIndex}`}
+                      className="flex flex-col gap-2"
+                    >
+                      <div className="flex items-start gap-2">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                        <span>
+                          Bạn đã chọn <strong>{issue.modifierName}</strong> (x
+                          {issue.currentSelectedQty}).{' '}
+                          {canStepMore
+                            ? `Nếu muốn gọi lên x${targetQty}, bấm nút bên dưới:`
+                            : issue.groupAllowQuantity && issue.limitReached
+                              ? `Nhóm "${issue.groupName}" đã chọn đủ tối đa ${issue.groupMaxSelect} phần.`
+                              : 'Mỗi tô tối đa 1 lựa chọn này; nếu muốn thêm phần, bạn có thể tăng Số lượng món.'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                        {canStepMore ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            data-testid="qr-note-guard-soft-increase-btn"
+                            onClick={() => handleConvertIssue({ ...issue, detectedQuantity: targetQty })}
+                            className="h-7 bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700"
+                          >
+                            Tăng lên x{targetQty} (+
+                            {deltaExtra.toLocaleString('vi-VN')} đ)
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          data-testid="qr-note-guard-soft-dismiss-btn"
+                          onClick={() => handleDismissSoftIssue(issue)}
+                          className="h-7 px-2 text-xs text-sky-800 hover:bg-sky-200/60 dark:text-sky-200"
+                        >
+                          Giữ làm ghi chú chế biến
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
@@ -466,11 +832,11 @@ export function ModifierSelectorSheet({
           <Button
             type="button"
             data-testid="confirm-modifier-btn"
-            disabled={!isAllRequiredSelected}
+            disabled={!isAllRequiredSelected || liveAnalysis.hasBlockingIssue}
             onClick={handleSubmit}
             className="h-12 w-full bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90"
           >
-            Thêm vào giỏ — {lineTotal.toLocaleString('vi-VN')} đ
+            {confirmLabel ?? 'Thêm vào giỏ'} — {lineTotal.toLocaleString('vi-VN')} đ
           </Button>
         </SheetFooter>
       </SheetContent>

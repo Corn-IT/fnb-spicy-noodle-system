@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -9,19 +10,25 @@ import {
   MAX_MODIFIER_QUANTITY,
   OrderDetailResponseSchema,
   PosOrderCreationResponseSchema,
+  analyzeQrItemNote,
+  analyzeQrTakeawayNote,
   extractKitchenModifierDetails,
   extractModifierDisplayLabels,
   extractModifierSelections,
   extractPricedModifierLabels,
   filterAllowedSubstituteModifiers,
   formatTakeawayShortCode,
+  isStandaloneAddonMenuProduct,
   isSubstituteTargetAllowed,
   normalizeModifierQuantity,
   parseAllowedSubstituteNamesFromJson,
   type CreateOrderItemInput,
+  type QrNoteGuardProductLike,
+  type QrNoteGuardSettings,
 } from '@fnb/shared';
 import type { ZodType } from 'zod';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
+import { getRequestContext } from '../../../common/context/request-context';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import {
   formatOrderTakeawayLabel,
@@ -63,6 +70,7 @@ export type PricingProduct = {
   price: Prisma.Decimal;
   station: string;
   isAvailable: boolean;
+  category?: { name: string } | null;
   modifierGroups: PricingGroup[];
 };
 
@@ -424,7 +432,61 @@ export async function cancellationSlips(
   });
 }
 
-export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs: CreateOrderItemInput[]): Promise<ResolvedOrderItem[]> {
+const qrNoteGuardLogger = new Logger('QrNoteGuard');
+
+export interface ResolveOrderItemsOptions {
+  enforceQrNoteGuard?: QrNoteGuardSettings;
+  orderLevelNote?: string;
+}
+
+function toQrNoteGuardProduct(product: PricingProduct): QrNoteGuardProductLike {
+  return {
+    id: product.id,
+    name: product.name,
+    categoryName: product.category?.name ?? null,
+    price: product.price.toNumber(),
+    isAvailable: product.isAvailable,
+    modifierGroups: product.modifierGroups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      isRequired: group.isRequired,
+      maxSelect: group.maxSelect,
+      isAutoSelect: group.isAutoSelect,
+      allowSubstitution: group.allowSubstitution,
+      allowQuantity: group.allowQuantity,
+      modifiers: group.modifiers.map((mod) => ({
+        id: mod.id,
+        name: mod.name,
+        extraPrice: mod.extraPrice.toNumber(),
+        isDefaultChecked: mod.isDefaultChecked,
+        isAvailable: mod.isAvailable,
+      })),
+    })),
+  };
+}
+
+function buildGuardSelectionsFromInput(
+  modifiers: CreateOrderItemInput['modifiers'],
+): { selectedByGroup: Record<number, number[]>; modifierQuantityById: Record<number, number> } {
+  const selectedByGroup: Record<number, number[]> = {};
+  const modifierQuantityById: Record<number, number> = {};
+  for (const sel of modifiers) {
+    if (sel.action && sel.action !== 'SELECTED') continue;
+    const list = selectedByGroup[sel.groupId] ?? [];
+    list.push(sel.modifierId);
+    selectedByGroup[sel.groupId] = list;
+    if (sel.quantity !== undefined) {
+      modifierQuantityById[sel.modifierId] = normalizeModifierQuantity(sel.quantity);
+    }
+  }
+  return { selectedByGroup, modifierQuantityById };
+}
+
+export async function resolveOrderItems(
+  tx: Prisma.TransactionClient,
+  itemInputs: CreateOrderItemInput[],
+  options?: ResolveOrderItemsOptions,
+): Promise<ResolvedOrderItem[]> {
   const productIds = [...new Set(itemInputs.map(({ productId }) => productId))];
   const products = await tx.product.findMany({
     where: { id: { in: productIds }, isAvailable: true },
@@ -433,7 +495,7 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
   const productsById = new Map(products.map((product) => [product.id, product]));
   if (products.length !== productIds.length) throw new NotFoundException({ message: 'Một hoặc nhiều món không tồn tại hoặc đã ngừng bán' });
 
-  return itemInputs.map((input) => {
+  const resolvedItems = itemInputs.map((input) => {
     const product = productsById.get(input.productId);
     if (!product) throw new NotFoundException({ message: 'Không tìm thấy sản phẩm' });
     const selectedIds = new Set<number>();
@@ -685,10 +747,113 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
       isTakeaway: Boolean(input.isTakeaway),
     };
   });
+
+  if (options?.enforceQrNoteGuard?.enabled) {
+    const guardConfig = options.enforceQrNoteGuard;
+    const guardProductsById = new Map<number, QrNoteGuardProductLike>();
+    const violations: Array<{
+      itemIndex: number;
+      modifierId: number | null;
+      productName: string;
+      modifierName: string;
+      extraPrice: number;
+    }> = [];
+    const cartProducts: Array<{
+      product: QrNoteGuardProductLike;
+      selectedByGroup: Record<number, number[]>;
+    }> = [];
+
+    for (let itemIndex = 0; itemIndex < itemInputs.length; itemIndex++) {
+      const input = itemInputs[itemIndex]!;
+      const product = productsById.get(input.productId)!;
+      let guardProduct = guardProductsById.get(product.id);
+      if (!guardProduct) {
+        guardProduct = toQrNoteGuardProduct(product);
+        guardProductsById.set(product.id, guardProduct);
+      }
+      const { selectedByGroup, modifierQuantityById } = buildGuardSelectionsFromInput(input.modifiers);
+      cartProducts.push({ product: guardProduct, selectedByGroup });
+
+      if (input.itemNote && input.itemNote.trim()) {
+        const analysis = analyzeQrItemNote({
+          product: guardProduct,
+          itemNote: input.itemNote,
+          selectedByGroup,
+          modifierQuantityById,
+          config: guardConfig,
+        });
+        for (const issue of analysis.blockingIssues) {
+          violations.push({
+            itemIndex,
+            modifierId: issue.modifierId,
+            productName: product.name,
+            modifierName: issue.modifierName,
+            extraPrice: issue.extraPrice,
+          });
+        }
+      }
+    }
+
+    if (options.orderLevelNote && options.orderLevelNote.trim() && cartProducts.length > 0) {
+      let standaloneAddonProducts: QrNoteGuardProductLike[] = [];
+      if (typeof tx.product?.findMany === 'function') {
+        const rawCandidates = await tx.product.findMany({
+          where: { isAvailable: true, price: { gt: 0 }, modifierGroups: { none: { isRequired: true } } },
+          include: { category: { select: { name: true } }, modifierGroups: { include: { modifiers: true } } },
+        });
+        if (Array.isArray(rawCandidates)) {
+          standaloneAddonProducts = (rawCandidates as PricingProduct[])
+            .map(toQrNoteGuardProduct)
+            .filter(isStandaloneAddonMenuProduct);
+        }
+      }
+      const orderNoteAnalysis = analyzeQrTakeawayNote({
+        note: options.orderLevelNote,
+        cartProducts,
+        standaloneAddonProducts,
+        config: guardConfig,
+      });
+      for (const issue of orderNoteAnalysis.blockingIssues) {
+        violations.push({
+          itemIndex: -1,
+          modifierId: issue.standaloneProductId ?? null,
+          productName: issue.sourceProductName,
+          modifierName: issue.modifierName,
+          extraPrice: issue.extraPrice,
+        });
+      }
+    }
+
+    if (violations.length > 0) {
+      const requestId = getRequestContext()?.requestId;
+      qrNoteGuardLogger.warn(
+        JSON.stringify({
+          event: 'QR_NOTE_GUARD_REJECTED',
+          code: ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER,
+          requestId,
+          violationCount: violations.length,
+          products: [...new Set(violations.map((v) => v.productName))],
+        }),
+      );
+      const summaryNames = [...new Set(violations.map((v) => v.modifierName))].slice(0, 3).join(', ');
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER,
+        message: `Ghi chú có chứa món tính phí chưa được chọn (${summaryNames}). Vui lòng chọn trực tiếp ở mục tuỳ chọn trước khi gửi đơn.`,
+        details: { items: violations },
+      });
+    }
+  }
+
+  return resolvedItems;
 }
 
-export async function appendOrderItems(tx: Prisma.TransactionClient, order: OrderRow, itemInputs: CreateOrderItemInput[]) {
-  const items = await resolveOrderItems(tx, itemInputs);
+export async function appendOrderItems(
+  tx: Prisma.TransactionClient,
+  order: OrderRow,
+  itemInputs: CreateOrderItemInput[],
+  options?: ResolveOrderItemsOptions,
+) {
+  const items = await resolveOrderItems(tx, itemInputs, options);
   const aggregate = await tx.orderItem.aggregate({ where: { orderId: order.id }, _max: { batchNo: true } });
   const batchNo = (aggregate._max.batchNo ?? 0) + 1;
   const addedTotal = totalForItems(items);

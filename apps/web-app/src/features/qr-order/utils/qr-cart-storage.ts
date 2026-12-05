@@ -1,4 +1,5 @@
 import {
+  isStandaloneAddonMenuProduct,
   normalizeModifierQuantity,
   type ModifierGroup,
   type Product,
@@ -163,4 +164,48 @@ export function buildTakeawayKitchenProgress(
     detail: 'Tất cả các món đã được chuyển xuống bếp chế biến',
     badgeClassName: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
   };
+}
+
+export interface TakeawayCartProductContext {
+  product: Product;
+  selectedByGroup: Record<number, number[]>;
+}
+
+const STANDALONE_ADDON_CATEGORY_REGEX = /topping|gọi\s*thêm|đồ\s*thêm|món\s*thêm|ăn\s*kèm/i;
+
+/**
+ * Builds the product/selection context and candidate standalone addon menu items
+ * required by `analyzeQrTakeawayNote`.
+ */
+export function buildTakeawayNoteGuardContext(
+  reconciledCart: readonly ReconciledCartLineItem[],
+  products: readonly Product[],
+  productById: ReadonlyMap<number, Product>,
+): {
+  cartProducts: TakeawayCartProductContext[];
+  standaloneAddonProducts: Product[];
+} {
+  const cartProducts: TakeawayCartProductContext[] = [];
+  for (const item of reconciledCart) {
+    const product = productById.get(item.productId);
+    if (!product) continue;
+    const selectedByGroup: Record<number, number[]> = {};
+    for (const sel of item.modifiers) {
+      if (sel.action && sel.action !== 'SELECTED') continue;
+      const list = selectedByGroup[sel.groupId] ?? [];
+      list.push(sel.modifierId);
+      selectedByGroup[sel.groupId] = list;
+    }
+    cartProducts.push({ product, selectedByGroup });
+  }
+
+  const standaloneAddonProducts = products
+    .filter((p) => isStandaloneAddonMenuProduct(p))
+    .sort((a, b) => {
+      const aMatch = STANDALONE_ADDON_CATEGORY_REGEX.test(a.categoryName ?? '') ? 0 : 1;
+      const bMatch = STANDALONE_ADDON_CATEGORY_REGEX.test(b.categoryName ?? '') ? 0 : 1;
+      return aMatch - bMatch;
+    });
+
+  return { cartProducts, standaloneAddonProducts };
 }

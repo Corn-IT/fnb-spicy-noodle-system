@@ -446,9 +446,51 @@ export class StoreSettingsService {
     };
   }
 
+  private sanitizeQrNoteGuard(noteGuard: StoreSettings['qr']['noteGuard']): StoreSettings['qr']['noteGuard'] {
+    const seenChips = new Set<string>();
+    const quickNoteChips: string[] = [];
+    for (const rawChip of noteGuard.quickNoteChips) {
+      const trimmed = rawChip.trim();
+      const key = trimmed.toLowerCase();
+      if (!trimmed || seenChips.has(key)) continue;
+      seenChips.add(key);
+      quickNoteChips.push(trimmed);
+    }
+
+    const seenCanonicals = new Set<string>();
+    const customSynonyms: StoreSettings['qr']['noteGuard']['customSynonyms'] = [];
+    for (const entry of noteGuard.customSynonyms) {
+      const canonical = entry.canonical.trim();
+      const canonicalKey = canonical.toLowerCase();
+      if (!canonical || seenCanonicals.has(canonicalKey)) continue;
+      const seenAliases = new Set<string>();
+      const aliases: string[] = [];
+      for (const rawAlias of entry.aliases) {
+        const trimmedAlias = rawAlias.trim();
+        const aliasKey = trimmedAlias.toLowerCase();
+        if (!trimmedAlias || seenAliases.has(aliasKey)) continue;
+        seenAliases.add(aliasKey);
+        aliases.push(trimmedAlias);
+      }
+      if (aliases.length === 0) continue;
+      seenCanonicals.add(canonicalKey);
+      customSynonyms.push({ canonical, aliases });
+    }
+
+    return {
+      enabled: Boolean(noteGuard.enabled),
+      quickNoteChips,
+      customSynonyms,
+    };
+  }
+
   private sanitizeNavigationFields(settings: StoreSettings): StoreSettings {
     return {
       ...settings,
+      qr: {
+        ...settings.qr,
+        noteGuard: this.sanitizeQrNoteGuard(settings.qr.noteGuard),
+      },
       qrCard: normalizeQrCardSettings(settings.qrCard),
       navLabels: sanitizeNavLabels(settings.navLabels),
       navGroupLabels: sanitizeNavGroupLabels(settings.navGroupLabels),

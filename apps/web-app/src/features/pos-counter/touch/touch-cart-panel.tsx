@@ -1,4 +1,9 @@
-import { formatProductNameWithSize, type OrderDetailResponse } from '@fnb/shared';
+import {
+  analyzePosOrderNoteFlags,
+  formatProductNameWithSize,
+  type OrderDetailResponse,
+  type PosOrderNoteItemFlag,
+} from '@fnb/shared';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -21,6 +26,7 @@ import {
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { cn } from '@/utils/cn';
 import { DraftDiscardButton } from '../components/draft-discard-button';
 import { CancelOrderConfirmDialog } from '../components/cancel-order-confirm-dialog';
@@ -218,12 +224,24 @@ function LiveOrderCart({
   order: OrderDetailResponse;
   askConfirm: AskConfirm;
 }) {
-  const { permissions, pending, actions, dialogs, selectedPendingAlert, addonIsTakeaway, setAddonIsTakeaway } = workspace;
+  const { permissions, pending, actions, dialogs, selectedPendingAlert, addonIsTakeaway, setAddonIsTakeaway, productsById } = workspace;
+  const { settings } = useStoreSettings();
   const { canUpdateOrder, canSplitKitchen, canTableAction, canCheckout } = permissions;
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   // Màn thấp: gom Đổi/Gộp bàn và Giảm giá vào "Thêm…" để danh sách món còn đủ chỗ hiển thị.
   const isShortScreen = useMediaQuery(SHORT_SCREEN_QUERY);
+
+  const noteFlags = React.useMemo(() => {
+    if (!productsById || productsById.size === 0) {
+      return { hasAnyFlag: false, flaggedCount: 0, itemFlagsById: {}, orderNoteReasons: [] };
+    }
+    return analyzePosOrderNoteFlags({
+      order,
+      productsById,
+      config: settings.qr.noteGuard,
+    });
+  }, [order, productsById, settings.qr.noteGuard]);
 
   const isOrderActive = order.status === 'PENDING' || order.status === 'SERVING';
   const isServing = order.status === 'SERVING';
@@ -387,6 +405,26 @@ function LiveOrderCart({
         </div>
       ) : null}
 
+      {noteFlags.hasAnyFlag ? (
+        <div
+          data-testid="touch-note-review-banner"
+          role="status"
+          className="mx-3 mt-2 shrink-0 space-y-1 rounded-xl border border-amber-500/70 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-600/70 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <div className="flex items-center gap-1.5 font-bold">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>Kiểm tra ghi chú QR ({noteFlags.flaggedCount} mục cần chú ý)</span>
+          </div>
+          {noteFlags.orderNoteReasons.length > 0 ? (
+            <ul className="list-disc pl-5 text-[11px] text-amber-900/90 dark:text-amber-200">
+              {noteFlags.orderNoteReasons.map((reason, idx) => (
+                <li key={`${reason}-${idx}`}>{reason}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
         {order.items.length === 0 ? (
           <EmptyCart title="Đơn chưa có món nào" hint="Chạm vào món bên trái để thêm." />
@@ -416,6 +454,7 @@ function LiveOrderCart({
                   <LiveItemRow
                     key={item.id}
                     item={item}
+                    noteFlag={noteFlags.itemFlagsById[item.id]}
                     isTableOrder={order.orderType === 'DINE_IN'}
                     canEdit={canUpdateOrder && isOrderActive}
                     onEdit={
@@ -689,6 +728,7 @@ function MoreButton({
 
 function LiveItemRow({
   item,
+  noteFlag,
   isTableOrder,
   canEdit,
   onEdit,
@@ -697,6 +737,7 @@ function LiveItemRow({
   onRemove,
 }: {
   item: OrderItem;
+  noteFlag?: PosOrderNoteItemFlag;
   isTableOrder: boolean;
   canEdit: boolean;
   onEdit?: () => void;
@@ -713,6 +754,7 @@ function LiveItemRow({
       data-testid={`touch-order-item-${item.id}`}
       className={cn(
         'space-y-2 rounded-xl border bg-background p-2.5',
+        noteFlag && !isCancelled && 'border-amber-400/80 bg-amber-50/40 dark:border-amber-600/60 dark:bg-amber-950/20',
         isCancelled && 'opacity-55',
       )}
     >
@@ -731,18 +773,38 @@ function LiveItemRow({
                 note={item.itemNote}
                 lineTotal={item.lineTotal}
               />
+              {noteFlag ? (
+                <div
+                  data-testid={`touch-item-note-flag-${item.id}`}
+                  className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-500 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200"
+                >
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  <span>Kiểm tra ghi chú: {noteFlag.summary}</span>
+                </div>
+              ) : null}
               <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-accent-text">
                 <Pencil className="h-3 w-3" />
                 Chạm để sửa món
               </span>
             </button>
           ) : (
-            <ItemText
-              name={`${item.quantity} x ${item.name}`}
-              modifiers={item.modifiers}
-              note={item.itemNote}
-              lineTotal={item.lineTotal}
-            />
+            <div>
+              <ItemText
+                name={`${item.quantity} x ${item.name}`}
+                modifiers={item.modifiers}
+                note={item.itemNote}
+                lineTotal={item.lineTotal}
+              />
+              {noteFlag ? (
+                <div
+                  data-testid={`touch-item-note-flag-${item.id}`}
+                  className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-500 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200"
+                >
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  <span>Kiểm tra ghi chú: {noteFlag.summary}</span>
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
         <div className="flex flex-col items-end gap-1 shrink-0">

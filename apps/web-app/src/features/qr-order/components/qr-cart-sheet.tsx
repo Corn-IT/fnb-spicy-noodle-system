@@ -1,5 +1,26 @@
-import { formatProductNameWithSize, type PublicMenuActiveOrder } from '@fnb/shared';
-import { ChevronUp, ClipboardList, Loader2, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import {
+  analyzeQrTakeawayNote,
+  cleanQrNoteAfterConversion,
+  formatModifierLabel,
+  formatProductNameWithSize,
+  type Product,
+  type PublicMenuActiveOrder,
+  type QrTakeawayNoteIssue,
+} from '@fnb/shared';
+import {
+  AlertTriangle,
+  ChevronUp,
+  ClipboardList,
+  Loader2,
+  Minus,
+  Pencil,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,8 +32,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { useAppMessages } from '@/hooks/use-app-messages';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { cn } from '@/utils/cn';
-import type { ReconciledCartLineItem } from '../utils/qr-cart-storage';
+import type {
+  ReconciledCartLineItem,
+  TakeawayCartProductContext,
+} from '../utils/qr-cart-storage';
 
 interface AddonServingModeToggleProps {
   variant: 'bar' | 'sheet';
@@ -248,6 +274,12 @@ interface QrCartSheetProps {
   onTakeawayNoteChange: (note: string) => void;
   onAddonModeChange: (takeaway: boolean) => void;
   onSubmitOrder: () => void;
+  cartProductsForNoteGuard?: readonly TakeawayCartProductContext[];
+  standaloneAddonProducts?: readonly Product[];
+  onQuickAddStandaloneProduct?: (productId: number, quantity: number) => void;
+  onEditItem?: (key: string) => void;
+  noteErrorCartKeys?: ReadonlySet<string>;
+  noteErrorMessagesByKey?: ReadonlyMap<string, string>;
 }
 
 /** Bottom cart drawer for reviewing selected items, updating quantities, and confirming submission. */
@@ -275,7 +307,52 @@ export function QrCartSheet({
   onTakeawayNoteChange,
   onAddonModeChange,
   onSubmitOrder,
+  cartProductsForNoteGuard = [],
+  standaloneAddonProducts = [],
+  onQuickAddStandaloneProduct,
+  onEditItem,
+  noteErrorCartKeys,
+  noteErrorMessagesByKey,
 }: QrCartSheetProps) {
+  const { notify, resolveMessage } = useAppMessages();
+  const { settings } = useStoreSettings();
+  const noteGuardConfig = settings.qr.noteGuard;
+
+  const shouldCheckTakeawayNote = isTakeaway && !resolvedActiveOrderId;
+
+  const liveTakeawayAnalysis = React.useMemo(() => {
+    if (!shouldCheckTakeawayNote) {
+      return { blockingIssues: [] as QrTakeawayNoteIssue[], posReviewFlags: [], hasBlockingIssue: false };
+    }
+    return analyzeQrTakeawayNote({
+      note: takeawayNote,
+      cartProducts: cartProductsForNoteGuard,
+      standaloneAddonProducts,
+      config: noteGuardConfig,
+    });
+  }, [shouldCheckTakeawayNote, takeawayNote, cartProductsForNoteGuard, standaloneAddonProducts, noteGuardConfig]);
+
+  const handleAddStandaloneAndCleanNote = (issue: QrTakeawayNoteIssue) => {
+    if (issue.standaloneProductId != null && onQuickAddStandaloneProduct) {
+      onQuickAddStandaloneProduct(issue.standaloneProductId, issue.detectedQuantity);
+      const cleaned = cleanQrNoteAfterConversion(takeawayNote, issue);
+      onTakeawayNoteChange(cleaned);
+      const addedPrice =
+        (issue.standaloneProductPrice ?? issue.extraPrice) * issue.detectedQuantity;
+      notify('qr.noteGuard.convertedToast', {
+        variant: 'success',
+        vars: {
+          itemName: issue.standaloneProductName ?? issue.modifierName,
+          price: addedPrice.toLocaleString('vi-VN'),
+        },
+      });
+    }
+  };
+
+  const handleRemoveTakeawayIssue = (issue: QrTakeawayNoteIssue) => {
+    const cleaned = cleanQrNoteAfterConversion(takeawayNote, issue);
+    onTakeawayNoteChange(cleaned);
+  };
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -328,12 +405,16 @@ export function QrCartSheet({
               item.effectiveName,
               item.modifierLabels,
             );
+            const hasNoteError = Boolean(noteErrorCartKeys?.has(item.key));
+            const noteErrorMessage = noteErrorMessagesByKey?.get(item.key);
             return (
               <div
                 key={item.key}
+                data-testid={`qr-cart-item-${item.key}`}
                 className={cn(
                   'flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3',
                   item.isUnavailable && 'border-red-500/50 bg-red-50/40 dark:bg-red-950/30',
+                  hasNoteError && !item.isUnavailable && 'border-amber-500 bg-amber-50/50 dark:bg-amber-950/30',
                 )}
               >
                 <div className="min-w-0 flex-1">
@@ -356,6 +437,15 @@ export function QrCartSheet({
                         Giá mới
                       </Badge>
                     ) : null}
+                    {hasNoteError ? (
+                      <Badge
+                        variant="outline"
+                        data-testid="qr-cart-item-note-error-badge"
+                        className="border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 text-[11px] font-bold"
+                      >
+                        Cần sửa ghi chú
+                      </Badge>
+                    ) : null}
                   </div>
                   {remainingModifiers.length > 0 ? (
                     <p className="text-[13px] text-muted-foreground leading-snug break-words">
@@ -367,12 +457,34 @@ export function QrCartSheet({
                       Ghi chú: {item.itemNote}
                     </p>
                   ) : null}
+                  {hasNoteError && noteErrorMessage ? (
+                    <p className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                      {noteErrorMessage}
+                    </p>
+                  ) : null}
                   <p className="text-[13px] font-bold text-price mt-0.5 tabular-nums">
                     {(item.effectiveUnitPrice * item.quantity).toLocaleString('vi-VN')} đ
                   </p>
                 </div>
 
                 <div className="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-center">
+                  {onEditItem && !item.isUnavailable ? (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant={hasNoteError ? 'default' : 'outline'}
+                      data-testid="qr-cart-edit-item-btn"
+                      onClick={() => onEditItem(item.key)}
+                      aria-label={`Sửa ${item.name}`}
+                      title="Sửa tuỳ chọn & ghi chú"
+                      className={cn(
+                        'h-10 w-10 rounded-lg active:scale-95 transition-transform select-none touch-manipulation',
+                        hasNoteError && 'bg-amber-600 text-white hover:bg-amber-700',
+                      )}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     size="icon"
@@ -412,7 +524,7 @@ export function QrCartSheet({
           {isTakeaway && !resolvedActiveOrderId ? (
             <div
               data-testid="qr-takeaway-customer-fields"
-              className="space-y-1.5 rounded-xl border bg-muted/30 p-3"
+              className="space-y-2 rounded-xl border bg-muted/30 p-3"
             >
               <label
                 htmlFor="qr-takeaway-note"
@@ -429,8 +541,89 @@ export function QrCartSheet({
                 placeholder="Ghi chú đơn (VD: Để riêng nước dùng, không hành...)"
                 maxLength={300}
                 data-testid="qr-takeaway-note"
-                className="h-10 text-base sm:text-sm"
+                className={cn(
+                  'h-10 text-base sm:text-sm',
+                  liveTakeawayAnalysis.blockingIssues.length > 0 && 'border-amber-500',
+                )}
               />
+
+              {noteGuardConfig.enabled ? (
+                <p className="text-[11px] text-muted-foreground">
+                  {resolveMessage('qr.noteGuard.helperHint').title}
+                </p>
+              ) : null}
+
+              {liveTakeawayAnalysis.blockingIssues.length > 0 ? (
+                <div
+                  role="alert"
+                  data-testid="qr-takeaway-note-guard-card"
+                  className="space-y-2 rounded-xl border border-amber-400/80 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100"
+                >
+                  <div className="flex items-start gap-1.5 font-semibold">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>{resolveMessage('qr.noteGuard.blockingBannerTitle').title}</span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {liveTakeawayAnalysis.blockingIssues.map((issue) => {
+                      const canAddStandalone =
+                        issue.kind === 'BLOCK_TAKEAWAY_CONVERT' &&
+                        issue.standaloneProductId != null &&
+                        Boolean(onQuickAddStandaloneProduct);
+                      const label = formatModifierLabel(
+                        issue.standaloneProductName ?? issue.modifierName,
+                        issue.detectedQuantity,
+                      );
+                      const addPrice =
+                        (issue.standaloneProductPrice ?? issue.extraPrice) * issue.detectedQuantity;
+
+                      return (
+                        <div
+                          key={`${issue.modifierName}-${issue.removeStart}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 bg-background/80 px-2.5 py-2 dark:border-amber-800/60"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-semibold">{label}</span>{' '}
+                            <span className="text-amber-700 dark:text-amber-300">
+                              (+{addPrice.toLocaleString('vi-VN')} đ)
+                            </span>
+                            {!canAddStandalone ? (
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                Vui lòng chọn topping ngay trong chi tiết món hoặc xoá khỏi ghi chú.
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {canAddStandalone ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                data-testid="qr-takeaway-note-convert-btn"
+                                onClick={() => handleAddStandaloneAndCleanNote(issue)}
+                                className="h-7 gap-1 bg-amber-600 px-2 text-xs font-semibold text-white hover:bg-amber-700"
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                Thêm {label}
+                              </Button>
+                            ) : null}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              data-testid="qr-takeaway-note-remove-btn"
+                              onClick={() => handleRemoveTakeawayIssue(issue)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              <X className="mr-1 h-3 w-3" />
+                              Xoá khỏi ghi chú
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -452,8 +645,16 @@ export function QrCartSheet({
           <Button
             type="button"
             data-testid="qr-cart-submit-btn"
-            disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked}
+            disabled={
+              isSubmitting ||
+              hasUnavailableCartItem ||
+              isPaidLocked ||
+              liveTakeawayAnalysis.hasBlockingIssue
+            }
             onClick={() => {
+              if (liveTakeawayAnalysis.hasBlockingIssue) {
+                return;
+              }
               onOpenChange(false);
               onSubmitOrder();
             }}

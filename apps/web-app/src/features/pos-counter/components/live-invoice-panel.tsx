@@ -1,4 +1,11 @@
-import { formatProductNameWithSize, formatTakeawayLabel, type OrderDetailResponse } from '@fnb/shared';
+import {
+  analyzePosOrderNoteFlags,
+  formatProductNameWithSize,
+  formatTakeawayLabel,
+  type OrderDetailResponse,
+  type PosOrderNoteFlagsResult,
+  type Product,
+} from '@fnb/shared';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -30,6 +37,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { type OrderPendingAlertState } from '@/lib/qr-pending-reminder';
 import { cn } from '@/utils/cn';
 import { DraftDiscardButton } from './draft-discard-button';
@@ -51,6 +59,7 @@ export interface LiveInvoicePanelProps {
   order: OrderDetailResponse | null;
   draftTarget: LiveInvoiceDraftTarget | null;
   draftItems: PosMenuSelectedItem[];
+  productsById?: ReadonlyMap<number, Product>;
   canCreate?: boolean;
   canSaveDraft?: boolean;
   canUpdate?: boolean;
@@ -99,6 +108,7 @@ export function LiveInvoicePanel({
   order,
   draftTarget,
   draftItems,
+  productsById,
   canCreate = true,
   canSaveDraft = canCreate,
   canUpdate = true,
@@ -148,6 +158,17 @@ export function LiveInvoicePanel({
   const [checkoutMenuOpen, setCheckoutMenuOpen] = React.useState(false);
   const [zoomOpen, setZoomOpen] = React.useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
+  const { settings } = useStoreSettings();
+  const noteFlags = React.useMemo<PosOrderNoteFlagsResult>(() => {
+    if (!order || !productsById || productsById.size === 0) {
+      return { hasAnyFlag: false, flaggedCount: 0, itemFlagsById: {}, orderNoteReasons: [] };
+    }
+    return analyzePosOrderNoteFlags({
+      order,
+      productsById,
+      config: settings.qr.noteGuard,
+    });
+  }, [order, productsById, settings.qr.noteGuard]);
   const canPerformAnyAction =
     canCreate || canUpdate || canSplitKitchen || canTableAction || canCheckout;
 
@@ -545,6 +566,28 @@ export function LiveInvoicePanel({
         </div>
       ) : null}
 
+      {noteFlags.hasAnyFlag ? (
+        <div
+          data-testid="pos-note-review-banner"
+          role="status"
+          className="mt-2 space-y-1 rounded-lg border border-amber-500/70 bg-amber-50 px-2.5 py-2 text-xs text-amber-950 dark:border-amber-600/70 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <div className="flex items-center gap-1.5 font-bold">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Kiểm tra ghi chú QR ({noteFlags.flaggedCount} mục có thể gọi thêm ngoài tuỳ chọn)
+            </span>
+          </div>
+          {noteFlags.orderNoteReasons.length > 0 ? (
+            <ul className="list-disc pl-5 text-[11px] text-amber-900/90 dark:text-amber-200">
+              {noteFlags.orderNoteReasons.map((reason, idx) => (
+                <li key={`${reason}-${idx}`}>{reason}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="my-2 flex-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain touch-pan-y pr-1">
         {order.items.length === 0 ? (
           <div className="flex h-36 flex-col items-center justify-center rounded-xl border border-dashed text-center text-muted-foreground p-4">
@@ -587,6 +630,7 @@ export function LiveInvoicePanel({
                 );
                 const isTableOrder = order.orderType === 'DINE_IN';
                 const itemIsTakeaway = Boolean(item.isTakeaway);
+                const itemNoteFlag = noteFlags.itemFlagsById[item.id];
 
                 const isItemEditable = isNew && canUpdate && isOrderActive && Boolean(onEditOrderItem);
                 const statusBadge = (
@@ -622,6 +666,7 @@ export function LiveInvoicePanel({
                     data-testid={`invoice-item-${item.id}`}
                     className={cn(
                       'flex items-center justify-between rounded-lg border p-2.5 text-sm',
+                      itemNoteFlag && !isCancelled && 'border-amber-400/80 bg-amber-50/40 dark:border-amber-600/60 dark:bg-amber-950/20',
                       isCancelled && 'bg-muted/40 opacity-60 line-through',
                     )}
                   >
@@ -641,6 +686,17 @@ export function LiveInvoicePanel({
                             <Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-75 group-hover:text-accent-text group-hover:opacity-100" />
                             {statusBadge}
                             {takeawayBadge}
+                            {itemNoteFlag ? (
+                              <Badge
+                                variant="outline"
+                                data-testid={`pos-item-note-flag-${item.id}`}
+                                title={itemNoteFlag.reasons.join(' • ')}
+                                className="text-[10px] px-1.5 py-0.5 font-bold shrink-0 border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 gap-1"
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                                Kiểm tra ghi chú
+                              </Badge>
+                            ) : null}
                           </div>
                           {remainingModifiers.length > 0 ? (
                             <p className="text-xs text-muted-foreground">
@@ -650,6 +706,11 @@ export function LiveInvoicePanel({
                           {item.itemNote ? (
                             <p className="text-xs italic font-medium text-amber-700 dark:text-amber-300">
                               Ghi chú: {item.itemNote}
+                            </p>
+                          ) : null}
+                          {itemNoteFlag ? (
+                            <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                              {itemNoteFlag.summary}
                             </p>
                           ) : null}
                           <p className="text-xs font-bold text-price tabular-nums">
@@ -664,6 +725,17 @@ export function LiveInvoicePanel({
                             </span>
                             {statusBadge}
                             {takeawayBadge}
+                            {itemNoteFlag ? (
+                              <Badge
+                                variant="outline"
+                                data-testid={`pos-item-note-flag-${item.id}`}
+                                title={itemNoteFlag.reasons.join(' • ')}
+                                className="text-[10px] px-1.5 py-0.5 font-bold shrink-0 border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 gap-1"
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                                Kiểm tra ghi chú
+                              </Badge>
+                            ) : null}
                           </div>
                           {remainingModifiers.length > 0 ? (
                             <p className="text-xs text-muted-foreground">
@@ -673,6 +745,11 @@ export function LiveInvoicePanel({
                           {item.itemNote ? (
                             <p className="text-xs italic font-medium text-amber-700 dark:text-amber-300">
                               Ghi chú: {item.itemNote}
+                            </p>
+                          ) : null}
+                          {itemNoteFlag ? (
+                            <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                              {itemNoteFlag.summary}
                             </p>
                           ) : null}
                           <p className="text-xs font-bold text-price tabular-nums">

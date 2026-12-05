@@ -307,6 +307,7 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
     gridData,
     productsQuery,
     products,
+    productsById,
     draftsQuery,
     parkedDrafts,
     activeDraftId: drafts.activeSavedDraft?.id ?? null,
