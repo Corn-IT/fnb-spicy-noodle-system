@@ -16,7 +16,7 @@
   - **Đa engine di động:** Xác thực thành công trên **Chromium Desktop**, **Android Pixel 7 (`412×915`)**, **Safari WebKit Mobile iOS (`390×844`)**, và **Safari WebKit Tablet iPad (`1180×820`)**.
   - **Docker Compose & Disaster Recovery Production Gate (Wave 16):** Đã build và khởi chạy trọn bộ 4 image thật (`postgres` TLS + `db-maintenance` 28 migrations + `fnb_runtime` + `api-server` `probe.js` healthy + `caddy` `:18080/:18443`) trên Colima `fnb-security-build`, kiểm chứng HTTP `404`/`308`, HTTPS HSTS/strict CSP (**0 vi phạm**), `__Host-refreshToken`, `wss://`, `/sw.js`, `/manifest.webmanifest`, F5 reload & UI Logout `204`, **Fail-Closed ClamAV `503 STORE_ASSET_SCAN_UNAVAILABLE`**, toàn bộ **7/7 route `/internal/biz/*`** trên Unix socket + loopback `/internal/metrics` `200`, và **Dry `pg_dump --compress=6` + `gzip -t` + `sha256sum` + Full Restore `fnb_pos_restore_verify`** (khớp 23/23 bảng & toàn bộ số dòng).
   - **First-Boot Clean Empty States & Benchmark 20.000 Đơn / 40 VUs (Wave 17):** Chạy chuỗi khởi tạo thật không `--demo` (`migrate deploy` → `seed.ts` → `bootstrap-superadmin.ts` + `provision-mfa.ts` qua PTY TOTP → 18 route DB trắng `0` lỗi 500/`NaN`/`undefined`), và nạp 20.000 hoá đơn lịch sử 90 ngày kiểm tra chịu tải 40 VUs (`GET /public/menu` `p95 = 117.95 ms`, `POST /public/orders/qr` `201` `p95 = 86.00 ms`, `0` lỗi ngoài `429`; UI `/invoices` `19,200` đơn PAID / `960` trang tải `330.2 ms`).
-  - **86 lỗi (`PRE-01`..`PRE-86`)** đã được phát hiện, **sửa trực tiếp** trong mã nguồn và kiểm chứng hồi quy đầy đủ.
+  - **90 lỗi (`PRE-01`..`PRE-90`)** đã được phát hiện, **sửa trực tiếp** trong mã nguồn và kiểm chứng hồi quy đầy đủ.
   - **Hạng mục phần cứng vật lý cần test nhanh tại quán (15 phút):** Lập sẵn tại [HARDWARE-UAT-CHECKLIST.md](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 
 ---
@@ -46,10 +46,11 @@ Chi tiết nhật ký từng bước xem tại [PROGRESS-LEDGER.md](file:///Volu
 | **16** | Full Docker Compose Stack (`caddy`+`api-server`+`postgres`), Backup/Restore & Final Release Gate | PASS | Build & boot 4 container thật trên Colima; HTTP `404`/`308`, HTTPS CSP `0 violations`, `__Host-refreshToken`, `wss://`, Fail-Closed ClamAV `503`, 7/7 `/internal/biz/*` + `/internal/metrics` `200`; `pg_dump --compress=6` + `gzip -t` + `sha256` + Restore `fnb_pos_restore_verify` (`23` bảng khớp 100%); Final Gate PASS & dọn sạch môi trường |
 | **17** | 18 Inline Dialogs Dark, First-Boot Clean Empty States, 20k Orders + 40 VUs & Final Closure | FAIL→FIXED | Sửa `PRE-75`–`PRE-79` (`LoginSessionConflict`, `Payroll` configs/override, `MdmUpsertDialog`, `Cashflow` compensate, `DashboardAlertsStrip` price wrap); **17A** 18 inline overlays (`1 passed`), **17B** First-boot không `--demo` + `bootstrap-superadmin` + `provision-mfa` TOTP (`1 passed`), **17C** 20k đơn + 40 VUs (`menu p95=117.95ms`, `order 201 p95=86.00ms`, Chromium `/invoices` `19,200` dòng `330.2ms`); Bot `35/35` & `pnpm audit --prod` 0 CVE; Hồi quy `wave1/2/3/7/17A` & Final Gate PASS |
 | **18** | Mobile/Tablet Cards, Portrait Tablet `768–1023px`, Sticky Opacity & Guest QR Full UX Polish | FAIL→FIXED | Sửa `PRE-80`–`PRE-86` (nền sticky đặc 100% trên `BaseTable` & `SchedulesMatrixPage`, nới cột `actions`, thẻ 2 cột Portrait Tablet + nút `Thẻ/Bảng`, 5 custom `renderMobileCard`, `PaymentQrOrdersDrawer` mobile cards, bộ lọc `/inventory` & 25 chip `/menu`, ẩn Lona Pet `< 768px`, Guest QR header gọn + `pb-*` động + sheet căn giữa + `QrTakeawayTicketCard`); `wave18` (`2 passed, 14.4s`, rà 23 ảnh `320/390/768/1024/1366px`) + `ai-assistant-responsive` (`10 passed`) + `wave2/4/6/7` PASS |
+| **18B** | Guest QR Real-Device Edge-Case Hardening | FAIL→FIXED | Sửa `PRE-87`–`PRE-90` (sticky realtime notices & `Gọi đơn mới`, phân biệt lỗi mạng vs 404 QR, tự làm mới menu/khoá Wi-Fi-GPS khi submit lỗi `403/404/409/422`, spinner `"Đang gửi..."` & fallback sao chép WebView); `qr-order-messages.test.tsx` (`15/15`) & toàn bộ cổng tĩnh/unit/build PASS |
 
 ---
 
-## 3. Tóm Tắt 86 Bản Vá Đã Triển Khai (`PRE-01`..`PRE-86`)
+## 3. Tóm Tắt 90 Bản Vá Đã Triển Khai (`PRE-01`..`PRE-90`)
 
 Danh sách đầy đủ nguyên nhân gốc rễ, file đã sửa và kết quả hồi quy lưu tại [DEFECT-REGISTRY.md](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/docs/qa/preprod-e2e-2026-12/DEFECT-REGISTRY.md).
 
@@ -64,19 +65,20 @@ Danh sách đầy đủ nguyên nhân gốc rễ, file đã sửa và kết qu�
 - **Responsive Phone `320px`, Tablet `768–1480px`, Safari WebKit & Touch Targets (P2):**
   - `PRE-01..PRE-09`, `PRE-11..PRE-15`, `PRE-17`, `PRE-21..PRE-27`, `PRE-29..PRE-36`, `PRE-39..PRE-43`, `PRE-46`, `PRE-48`, `PRE-49`, `PRE-53..PRE-57`, `PRE-62`, `PRE-63`, `PRE-72`, `PRE-77`..`PRE-79`: Sửa flex WebKit `TouchBoardCard`, `useGridColumns` listener `resize`, bọc row checkbox `<label>`, nâng vùng chạm lên `2xl:` (`>= 36–44px`, kể cả nút `"Theo bảng công"`, `"Đồng bộ từ tên"`, nút bù trừ `/cashflow`), xuống dòng nút dài mobile (`QrCartSheet`, `QrSecurityLockScreen`, `ProductFormDrawer`, `PaymentQrFormDrawer` bank selector, `PosDiscountDialog`), và bọc `whitespace-nowrap` cho giá tiền (kể cả strip Takeaway `/dashboard` `320px` và tất cả 3 nhánh cảnh báo trong `DashboardAlertsStrip`).
   - `PRE-80`..`PRE-86` (Wave 18): Khoá nền đặc 100% cho sticky headers (`BaseTable` & `SchedulesMatrixPage`), nới cột `actions` chống cắt mép `1024×600`, thêm lưới thẻ 2 cột + nút `Thẻ/Bảng` cho Portrait Tablet (`768–1023px`), 5 custom `renderMobileCard` + `PaymentQrOrdersDrawer` mobile cards, tối ưu bộ lọc `/inventory` & `/menu` + ẩn `LonaFloatingPet` `< 768px`, và hoàn thiện Guest QR (`/q/:token`: sticky header gọn, `pb-*` động, `AddonServingModeToggle` `min-h-8`/`min-h-9`, 3 Bottom Sheet căn giữa Tablet/Desktop, `QrTakeawayTicketCard`).
+  - `PRE-87`..`PRE-90` (Wave 18B): Giữ realtime notices & nút `Gọi đơn mới` trong sticky header while keeping static banners non-sticky ([qr-order-header.tsx](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/features/qr-order/components/qr-order-header.tsx)), không báo nhầm `404` khi lỗi mạng & tự phục hồi menu/khoá Wi-Fi-GPS khi submit lỗi ([qr-order-page.tsx](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/features/qr-order/components/qr-order-page.tsx)), thêm spinner `"Đang gửi..."` ([qr-cart-sheet.tsx](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/features/qr-order/components/qr-cart-sheet.tsx)) và fallback `execCommand('copy')` cho Zalo/WebView ([qr-lock-screens.tsx](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/features/qr-order/components/qr-lock-screens.tsx)).
 
 ---
 
-## 4. Kết Quả Cổng Kiểm Tra Cuối Cùng (Wave 18 — Sau Bản Sửa Cuối)
+## 4. Kết Quả Cổng Kiểm Tra Cuối Cùng (Wave 18B — Sau Bản Sửa Cuối)
 
 ### 4.1 Cổng Tĩnh, Unit Tests, Coverage & Build (`pnpm -r ...`)
 - **`pnpm -r typecheck`:** PASS (3/3 workspaces).
 - **`pnpm -r lint`:** PASS (3/3 workspaces, `0` errors, `0` warnings).
-- **`pnpm -r test` (sau sửa cuối Wave 18) & `pnpm -r test:coverage` (`@fnb/api-server` Wave 17):**
-  - **Tổng cộng:** **196 test files / 1,415 tests PASS (`100%`)**:
+- **`pnpm -r test` (sau sửa cuối Wave 18B) & `pnpm -r test:coverage` (`@fnb/api-server` Wave 17):**
+  - **Tổng cộng:** **196 test files / 1,419 tests PASS (`100%`)**:
   - `@fnb/shared`: **11 files / 105 tests PASS** (`Stmts 98.19% · Branch 92.42% · Funcs 96.73% · Lines 98.49%`).
   - `@fnb/api-server`: **62 files / 638 tests PASS** (`Stmts 91.89% · Branch 80.07% · Funcs 93.15% · Lines 94.21%` — vượt ngưỡng `80%` branch nhờ `CashDrawerService`, `escpos-receipt`, `iam-totp`, `iam-mfa-session` và `pos-order-code.spec.ts`).
-  - `@fnb/web-app`: **123 files / 672 tests PASS** (gồm test Portrait Tablet & Opaque Sticky Header mới trong `responsive-mobile-ui.test.tsx`).
+  - `@fnb/web-app`: **123 files / 676 tests PASS** (gồm 4 test mới trong `qr-order-messages.test.tsx` + `responsive-mobile-ui.test.tsx`).
 - **`pnpm -r build`:** PASS (`@fnb/shared`, `@fnb/api-server`, và `@fnb/web-app` `vite build` clean).
 - **`pnpm audit --prod` & Monitoring Python Tests:** `pnpm audit --prod` đạt **0 lỗ hổng** (1 cảnh báo `low` dev-only ở `eslint/minimatch` không vào Production, giữ nguyên lockfile); `scripts/monitoring/tests/` đạt **35/35 tests PASS**.
 

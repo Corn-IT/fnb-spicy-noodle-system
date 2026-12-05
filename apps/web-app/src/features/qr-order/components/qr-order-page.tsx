@@ -321,6 +321,19 @@ function QrOrderSession({ token }: { token: string }) {
       });
     } catch (err) {
       clearSubmittingAddon();
+      const apiErr = err instanceof ApiClientError ? err : null;
+      if (
+        apiErr !== null &&
+        (apiErr.code === 'QR_WIFI_REQUIRED' ||
+          apiErr.code === 'QR_GEO_REQUIRED' ||
+          apiErr.code === 'QR_GEO_OUT_OF_RANGE' ||
+          apiErr.statusCode === 403 ||
+          apiErr.statusCode === 404 ||
+          apiErr.statusCode === 409 ||
+          apiErr.statusCode === 422)
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
+      }
       const resolvedErr = resolveErrorMessage('qr.order.submitError', err);
       notify('qr.order.submitError', {
         variant: 'destructive',
@@ -348,7 +361,8 @@ function QrOrderSession({ token }: { token: string }) {
   }
   if (!menuData) {
     const apiErr = error instanceof ApiClientError ? error : null;
-    const isInvalidQrStatus = !apiErr || apiErr.statusCode === 404 || apiErr.statusCode === 400;
+    const isInvalidQrStatus =
+      !error || (apiErr !== null && (apiErr.statusCode === 404 || apiErr.statusCode === 400));
     const invalidQrCopy = resolveMessage('qr.lock.invalidQr');
 
     return (

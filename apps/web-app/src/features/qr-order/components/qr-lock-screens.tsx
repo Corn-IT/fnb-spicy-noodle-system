@@ -1,8 +1,42 @@
+import * as React from 'react';
 import { Copy, MapPin, RefreshCw, Wifi } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import type { QrSecurityBlockState } from '../hooks/use-qr-order-security';
+
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback for restricted/in-app WebViews.
+    }
+  }
+  if (typeof document === 'undefined' || !document.body) {
+    return false;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+  } catch {
+    copied = false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return copied;
+}
 
 /** Renders the full-screen notice when the scanned QR token has been rotated. */
 export function QrRotatedLockScreen() {
@@ -46,6 +80,7 @@ export function QrSecurityLockScreen({
   onRetryMenu,
 }: QrSecurityLockScreenProps) {
   const { notify } = useAppMessages();
+  const [copyErrorMsg, setCopyErrorMsg] = React.useState<string | null>(null);
   const isWifiBlock = securityBlock.code === 'QR_WIFI_REQUIRED';
 
   return (
@@ -96,10 +131,14 @@ export function QrSecurityLockScreen({
                     variant="outline"
                     size="sm"
                     data-testid="qr-copy-wifi-password-btn"
-                    onClick={() => {
-                      if (navigator.clipboard && securityBlock.wifiPassword) {
-                        void navigator.clipboard.writeText(securityBlock.wifiPassword);
+                    onClick={async () => {
+                      if (!securityBlock.wifiPassword) return;
+                      const copied = await copyTextWithFallback(securityBlock.wifiPassword);
+                      if (copied) {
+                        setCopyErrorMsg(null);
                         notify('qr.lock.wifiPasswordCopiedToast', { variant: 'success' });
+                      } else {
+                        setCopyErrorMsg('Không thể tự động sao chép — vui lòng chạm giữ vào mật khẩu để sao chép thủ công.');
                       }
                     }}
                     className="h-9 px-3 text-xs gap-1 shrink-0"
@@ -109,6 +148,11 @@ export function QrSecurityLockScreen({
                   </Button>
                 </div>
               </div>
+            ) : null}
+            {copyErrorMsg ? (
+              <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                {copyErrorMsg}
+              </p>
             ) : null}
           </div>
         )}

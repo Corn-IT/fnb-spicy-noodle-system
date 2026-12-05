@@ -1,5 +1,5 @@
 import { formatProductNameWithSize, type PublicMenuActiveOrder } from '@fnb/shared';
-import { ChevronUp, ClipboardList, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { ChevronUp, ClipboardList, Loader2, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -201,11 +201,18 @@ export function QrFloatingActionBars({
               onClick={onSubmitOrder}
               className="h-11 rounded-xl bg-primary px-3 sm:px-4 text-xs sm:text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] shrink-0"
             >
-              {isPaidLocked
-                ? "Bấm 'Gọi đơn mới'"
-                : hasUnavailableCartItem
-                  ? 'Có món hết hàng'
-                  : `${resolvedActiveOrderId ? 'Gửi gọi thêm' : 'Gửi đặt món'} (${cartCount})`}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <span>Đang gửi...</span>
+                </>
+              ) : isPaidLocked ? (
+                "Bấm 'Gọi đơn mới'"
+              ) : hasUnavailableCartItem ? (
+                'Có món hết hàng'
+              ) : (
+                `${resolvedActiveOrderId ? 'Gửi gọi thêm' : 'Gửi đặt món'} (${cartCount})`
+              )}
             </Button>
           </div>
         </div>
@@ -448,14 +455,23 @@ export function QrCartSheet({
             }}
             className="w-full min-h-11 h-auto py-2.5 px-3 bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
           >
-            <ShoppingBag className="h-4 w-4 shrink-0" />
-            <span>
-              {isPaidLocked
-                ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
-                : hasUnavailableCartItem
-                  ? 'Vui lòng xoá món hết hàng trước khi gửi'
-                  : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món — ${cartTotal.toLocaleString('vi-VN')} đ)`}
-            </span>
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                <span>Đang gửi đơn...</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="h-4 w-4 shrink-0" />
+                <span>
+                  {isPaidLocked
+                    ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
+                    : hasUnavailableCartItem
+                      ? 'Vui lòng xoá món hết hàng trước khi gửi'
+                      : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món — ${cartTotal.toLocaleString('vi-VN')} đ)`}
+                </span>
+              </>
+            )}
           </Button>
         </div>
       </SheetContent>
