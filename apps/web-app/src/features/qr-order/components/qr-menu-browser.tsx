@@ -303,7 +303,7 @@ export function QrMenuBrowser({
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <div ref={menuSearch.containerRef} className="relative flex-1 min-w-0">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               {...menuSearch.inputProps}
               id="qr-menu-search-input"
@@ -311,7 +311,10 @@ export function QrMenuBrowser({
               aria-label="Tìm tên món ăn"
               placeholder="Tìm món ăn, đồ uống..."
               data-testid="qr-menu-search-input"
-              className="h-10 sm:h-11 pl-9 pr-10 text-base sm:text-[15px] rounded-xl"
+              className={cn(
+                'h-10 sm:h-11 pl-8 text-base sm:text-[15px] rounded-xl',
+                menuSearch.draft ? 'pr-9' : 'pr-2.5',
+              )}
             />
             {menuSearch.draft ? (
               <button
@@ -319,7 +322,7 @@ export function QrMenuBrowser({
                 aria-label="Xoá tìm kiếm món"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={menuSearch.clear}
-                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground touch-manipulation"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground touch-manipulation"
               >
                 <X className="h-4 w-4" />
               </button>
