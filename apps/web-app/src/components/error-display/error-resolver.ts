@@ -9,6 +9,7 @@ import {
   type SystemErrorSeverity,
 } from '@fnb/shared';
 import { ZodError } from 'zod';
+import * as React from 'react';
 import { isRouteErrorResponse } from 'react-router-dom';
 
 import { APP_NAVIGATION_ROUTES } from '@/lib/app-navigation';
@@ -86,6 +87,40 @@ export function isGuestQrPathname(pathname: string): boolean {
     pathname.startsWith('/q/') ||
     pathname === '/qr' ||
     pathname.startsWith('/qr/')
+  );
+}
+
+let activeErrorViewCount = 0;
+const errorViewListeners = new Set<() => void>();
+
+function notifyErrorViewListeners(): void {
+  for (const listener of errorViewListeners) {
+    listener();
+  }
+}
+
+export function registerActiveErrorView(): () => void {
+  activeErrorViewCount += 1;
+  notifyErrorViewListeners();
+  let cleanedUp = false;
+  return () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    activeErrorViewCount = Math.max(0, activeErrorViewCount - 1);
+    notifyErrorViewListeners();
+  };
+}
+
+export function useHasActiveErrorView(): boolean {
+  return React.useSyncExternalStore(
+    (listener) => {
+      errorViewListeners.add(listener);
+      return () => {
+        errorViewListeners.delete(listener);
+      };
+    },
+    () => activeErrorViewCount > 0,
+    () => false,
   );
 }
 

@@ -22,6 +22,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
   normalizeClientError,
+  registerActiveErrorView,
   safeErrorClass,
   resolveStaffHomeDestination,
   type ErrorAudience,
@@ -141,6 +142,10 @@ export function SystemErrorView({
   const [copiedTrace, setCopiedTrace] = React.useState(false);
   const copyTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   React.useEffect(() => () => clearTimeout(copyTimer.current), []);
+  React.useEffect(() => {
+    if (previewMode || variant !== 'section') return;
+    return registerActiveErrorView();
+  }, [previewMode, variant]);
   const [occurredAt] = React.useState(() => new Date().toISOString());
 
   const audience: ErrorAudience = variant === 'guest' ? 'guest' : 'staff';
@@ -269,10 +274,10 @@ export function SystemErrorView({
 
   const wrapperCls =
     variant === 'page'
-      ? 'flex min-h-screen w-full items-center justify-center bg-background p-4 sm:p-6 text-foreground'
+      ? 'flex min-h-screen w-full justify-center bg-background p-4 sm:p-6 text-foreground'
       : variant === 'guest'
-        ? 'mx-auto flex min-h-screen w-full max-w-md items-center justify-center bg-background p-4 text-foreground'
-        : 'flex min-h-[60vh] w-full items-center justify-center p-3 sm:p-6';
+        ? 'mx-auto flex min-h-screen w-full max-w-md justify-center bg-background p-4 text-foreground'
+        : 'flex min-h-[60vh] w-full justify-center p-3 sm:p-6';
 
   const cardWidthCls = variant === 'guest' ? 'max-w-md' : 'max-w-xl';
 
@@ -280,7 +285,7 @@ export function SystemErrorView({
     <div data-testid={testId} data-error-key={normalized.key} className={cn(wrapperCls, className)}>
       <div
         className={cn(
-          'w-full rounded-2xl border bg-card p-5 sm:p-7 shadow-sm space-y-4 text-left',
+          'my-auto w-full rounded-2xl border bg-card p-4 sm:p-7 shadow-sm space-y-4 text-left',
           cardWidthCls,
         )}
       >
@@ -292,15 +297,20 @@ export function SystemErrorView({
           <Badge
             variant="outline"
             data-testid="error-status-badge"
-            className={cn('px-2.5 py-0.5 font-mono text-xs font-bold tracking-wide', badgeCls)}
+            className={cn(
+              'max-w-full whitespace-normal text-center px-2.5 py-0.5 font-mono text-xs font-bold tracking-wide',
+              badgeCls,
+            )}
           >
             {normalized.statusLabel}
           </Badge>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground break-words">
             {normalized.title}
           </h1>
           {accountContextNote ? (
-            <div className="text-xs sm:text-sm text-muted-foreground">{accountContextNote}</div>
+            <div className="text-xs sm:text-sm text-muted-foreground break-words">
+              {accountContextNote}
+            </div>
           ) : null}
         </div>
 
@@ -308,7 +318,7 @@ export function SystemErrorView({
         <div className="space-y-2.5 rounded-xl border bg-muted/40 p-3.5 sm:p-4 text-xs sm:text-sm">
           <div>
             <div className="font-semibold text-foreground mb-0.5">Vì sao lỗi này xảy ra?</div>
-            <p className="text-muted-foreground leading-relaxed">{normalized.reason}</p>
+            <p className="text-muted-foreground leading-relaxed break-words">{normalized.reason}</p>
           </div>
 
           {normalized.fieldErrors.length > 0 ? (
@@ -316,7 +326,7 @@ export function SystemErrorView({
               <div className="font-semibold text-amber-900 dark:text-amber-200">
                 Chi tiết dữ liệu chưa hợp lệ:
               </div>
-              <ul className="list-disc pl-4 space-y-0.5 text-amber-900/90 dark:text-amber-200/90">
+              <ul className="list-disc pl-4 space-y-0.5 text-amber-900/90 dark:text-amber-200/90 break-words">
                 {normalized.fieldErrors.map((entry) => (
                   <li key={entry.field}>
                     <span className="font-mono font-semibold">{entry.field}</span>:{' '}
@@ -329,7 +339,9 @@ export function SystemErrorView({
 
           <div className="border-t pt-2.5">
             <div className="font-semibold text-foreground mb-0.5">Hướng dẫn xử lý & Quay lại</div>
-            <p className="text-muted-foreground leading-relaxed">{normalized.recoveryHint}</p>
+            <p className="text-muted-foreground leading-relaxed break-words">
+              {normalized.recoveryHint}
+            </p>
           </div>
         </div>
 
@@ -340,12 +352,12 @@ export function SystemErrorView({
               type="button"
               data-testid="error-retry-btn"
               onClick={handleRetry}
-              className="w-full h-11 font-bold gap-2"
+              className="w-full min-h-11 h-auto py-2.5 px-3 font-bold gap-2 whitespace-normal text-center leading-snug"
             >
-              <RefreshCw className="h-4 w-4" />
-              Tải lại thực đơn
+              <RefreshCw className="h-4 w-4 shrink-0" />
+              <span>Tải lại thực đơn</span>
             </Button>
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="text-center text-xs text-muted-foreground break-words">
               Nếu vẫn chưa mở được, vui lòng gọi nhân viên quầy hoặc quét lại mã QR đặt trên bàn.
             </p>
           </div>
@@ -367,10 +379,12 @@ export function SystemErrorView({
                 variant={normalized.key === '404' || normalized.key === '403' ? 'outline' : 'default'}
                 data-testid="error-retry-btn"
                 onClick={handleRetry}
-                className="gap-1.5"
+                className="min-h-10 h-auto py-2 gap-1.5 whitespace-normal text-center leading-snug"
               >
-                <RefreshCw className="h-4 w-4" />
-                {normalized.key === 'CHUNK_LOAD_ERROR' ? 'Tải lại trang mới' : 'Thử tải lại'}
+                <RefreshCw className="h-4 w-4 shrink-0" />
+                <span>
+                  {normalized.key === 'CHUNK_LOAD_ERROR' ? 'Tải lại trang mới' : 'Thử tải lại'}
+                </span>
               </Button>
             )}
 
@@ -380,10 +394,10 @@ export function SystemErrorView({
                 variant="outline"
                 data-testid="error-back-btn"
                 onClick={handleBack}
-                className="gap-1.5"
+                className="min-h-10 h-auto py-2 gap-1.5 whitespace-normal text-center leading-snug"
               >
-                <ArrowLeft className="h-4 w-4" />
-                Quay lại trang trước
+                <ArrowLeft className="h-4 w-4 shrink-0" />
+                <span>Quay lại trang trước</span>
               </Button>
             ) : null}
 
@@ -396,17 +410,17 @@ export function SystemErrorView({
               }
               data-testid="error-home-btn"
               onClick={handleGoHome}
-              className="gap-1.5"
+              className="min-h-10 h-auto py-2 gap-1.5 whitespace-normal text-center leading-snug"
             >
               {normalized.key === '401' || !user ? (
                 <>
-                  <LogIn className="h-4 w-4" />
-                  Đăng nhập lại
+                  <LogIn className="h-4 w-4 shrink-0" />
+                  <span>Đăng nhập lại</span>
                 </>
               ) : (
                 <>
-                  <Home className="h-4 w-4" />
-                  Về {staffHome.label}
+                  <Home className="h-4 w-4 shrink-0" />
+                  <span>Về {staffHome.label}</span>
                 </>
               )}
             </Button>
@@ -419,10 +433,14 @@ export function SystemErrorView({
             type="button"
             data-testid="error-tech-details-toggle"
             onClick={() => setShowTechDetails((prev) => !prev)}
-            className="flex min-h-10 2xl:min-h-8 w-full items-center justify-between py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="flex min-h-10 2xl:min-h-8 w-full items-center justify-between gap-2 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             <span>Chi tiết kỹ thuật (dành cho tra cứu sự cố)</span>
-            {showTechDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {showTechDetails ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            )}
           </button>
 
           {showTechDetails ? (
@@ -430,20 +448,43 @@ export function SystemErrorView({
               data-testid="error-tech-details-panel"
               className="mt-2.5 space-y-2 rounded-lg border bg-muted/30 p-3 text-xs font-mono text-muted-foreground"
             >
-              <div className="grid grid-cols-[110px_1fr] gap-x-2 gap-y-1 break-all">
-                <span>Mã trạng thái:</span>
-                <span className="text-foreground font-semibold">{normalized.statusLabel}</span>
-                <span>Mã hệ thống:</span>
-                <span className="text-foreground">{normalized.errorCode ?? normalized.key}</span>
-                <span>Request ID:</span>
-                <span className="text-foreground">{safeRequestId ?? 'Không có (Lỗi client/proxy)'}</span>
-                <span>Đường dẫn:</span>
-                <span className="text-foreground">{normalized.path ?? '/'}</span>
-                <span>Thời điểm:</span>
-                <span className="text-foreground">{occurredAt}</span>
-                <span>Loại lỗi:</span><span>{errorClass}</span>
-                <span>Trình duyệt:</span><span>{browser}</span>
-                {entryAsset ? <><span>Phiên bản:</span><span>{entryAsset}</span></> : null}
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Mã trạng thái:</span>
+                  <span className="text-foreground font-semibold">{normalized.statusLabel}</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Mã hệ thống:</span>
+                  <span className="text-foreground">{normalized.errorCode ?? normalized.key}</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Request ID:</span>
+                  <span className="text-foreground">
+                    {safeRequestId ?? 'Không có (Lỗi client/proxy)'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Đường dẫn:</span>
+                  <span className="text-foreground">{normalized.path ?? '/'}</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Thời điểm:</span>
+                  <span className="text-foreground">{occurredAt}</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Loại lỗi:</span>
+                  <span>{errorClass}</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                  <span>Trình duyệt:</span>
+                  <span>{browser}</span>
+                </div>
+                {entryAsset ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-2 gap-y-0.5 break-all">
+                    <span>Phiên bản:</span>
+                    <span>{entryAsset}</span>
+                  </div>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t font-sans">
                 <span className="text-[11px] text-muted-foreground">

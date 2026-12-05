@@ -5,6 +5,7 @@ import * as React from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { AiAssistantDrawer, LonaFloatingPet } from '@/components/ai-assistant';
+import { useHasActiveErrorView } from '@/components/error-display';
 import { CommandPalette } from '@/components/layout/command-palette';
 import {
   APP_NAVIGATION_ROUTES,
@@ -146,9 +147,14 @@ export function AppShell() {
     canReceivePosAlerts && isPosTouchShellPath(location.pathname);
   const path = location.pathname.toLowerCase().replace(/\/+$/, '');
   const isTabletOrDesktopForPet = useMediaQuery('(min-width: 768px)');
-  // Menu, Desktop POS (/pos), Touch Shell (/pos/touch*), and phone screens (< 768px) use navbar/menu launchers so cards & bottom CTAs stay unobstructed.
+  const hasActiveErrorView = useHasActiveErrorView();
+  // Menu, Desktop POS (/pos), Touch Shell (/pos/touch*), active error screens, and phone screens (< 768px) use navbar/menu launchers so cards & bottom CTAs stay unobstructed.
   const showFloatingPet =
-    isTabletOrDesktopForPet && path !== '/menu' && path !== '/pos' && !isPosTouchRoute;
+    isTabletOrDesktopForPet &&
+    !hasActiveErrorView &&
+    path !== '/menu' &&
+    path !== '/pos' &&
+    !isPosTouchRoute;
   useDisplayScale(location.pathname);
 
   const globalTableGridQuery = useQuery<PosTableGridResponse>({
