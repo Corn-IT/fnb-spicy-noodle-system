@@ -199,8 +199,11 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     await page.getByTestId('confirm-modifier-btn').click();
     await expect(sheet).toBeHidden();
 
-    // Open QrCartSheet -> verify flexible height (< 90dvh for 1 item) & single-row "Lượt gọi này:" toggle
+    // Open QrCartSheet -> verify flexible height (< 90dvh for 1 item), CTA omits price, & single-row "Lượt gọi này:" toggle
     await page.getByRole('button', { name: 'Xem chi tiết giỏ hàng' }).click();
+    const cartSubmitBtn = page.getByTestId('qr-cart-submit-btn');
+    await expect(cartSubmitBtn).toContainText('Xác nhận gọi thêm món (1 món)');
+    await expect(cartSubmitBtn).not.toContainText('đ');
     const cartToggle = page.getByTestId('qr-sheet-addon-serving-mode');
     await expect(cartToggle).toBeVisible();
     await expect(cartToggle).toContainText('Lượt gọi này:');

@@ -472,7 +472,7 @@ export function QrCartSheet({
                     ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
                     : hasUnavailableCartItem
                       ? 'Vui lòng xoá món hết hàng trước khi gửi'
-                      : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món — ${cartTotal.toLocaleString('vi-VN')} đ)`}
+                      : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món)`}
                 </span>
               </>
             )}
