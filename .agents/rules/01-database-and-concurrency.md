@@ -72,8 +72,9 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 ### 2.5. `products`, `combo_items`, `modifier_groups`, `modifiers`
 - `products`: `id`, `name`, `subtitle` (`VARCHAR(255)`), `category_id` (FK → `master_data` `ON DELETE SET NULL`), `price` (`DECIMAL(12,2)`), `station` (`BEP_NAU | BEP_CHIEN | PHA_CHE | COMBO | BEP_*`), `is_available`, `image_url`, `sort_order`, `created_at`.
 - `combo_items`: composite PK `(parent_product_id, child_product_id)`, `quantity > 0`, CHECK `parent_product_id <> child_product_id`.
-- `modifier_groups`: `id`, `product_id` (`ON DELETE CASCADE`), `name`, `is_required`, `max_select`, `is_auto_select`, `allow_substitution`.
+- `modifier_groups`: `id`, `product_id` (`ON DELETE CASCADE`), `name`, `is_required`, `max_select`, `is_auto_select`, `allow_substitution`, `allow_quantity` (`BOOLEAN NOT NULL DEFAULT FALSE`, kèm `chk_modifier_group_allow_quantity`: không đồng thời `is_auto_select`, `allow_substitution` hoặc `max_select < 2`).
 - `modifiers`: `id`, `group_id` (`ON DELETE CASCADE`), `name`, `extra_price` (`DECIMAL(12,2)`), `is_default_checked`, `is_available`, `default_substitute_name`, `allowed_substitute_names` (`JSONB` nullable: `null` = mọi món anh em hợp lệ, `[]` = cấm đổi).
+  *(Lưu ý `order_items.modifiers_snapshot`: mỗi phần tử có trường tuỳ chọn `quantity`, chỉ lưu khi `>= 2`; mặc định khi thiếu field là `1`.)*
 
 ### 2.6. `payment_accounts`
 - `id`, `label`, `bank_code`, `account_no`, `account_name`, `priority`, `is_active`, `daily_limit`, `monthly_limit`, `yearly_limit` (`DECIMAL(12,2)` nullable > 0), `created_at`, `updated_at`.

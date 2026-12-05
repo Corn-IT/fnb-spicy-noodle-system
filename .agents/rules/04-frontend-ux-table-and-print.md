@@ -79,7 +79,7 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - Lệnh mở két tách khỏi dữ liệu in, kể cả khi in lại hóa đơn tiền mặt. Mở thủ công qua `POST /api/v1/pos/print/cash-drawer` yêu cầu `pos:openCashDrawer || settings:update || isSuperAdmin`. Mở theo thanh toán qua `POST /api/v1/pos/orders/:id/cash-drawer` dùng quyền `pos:checkout` và quyền một lần trong hai phút, gắn với hóa đơn có tiền mặt và phiên đã trả tiền. Với tách đơn, dùng ID hóa đơn vừa thanh toán. Máy chủ chọn đích két LAN, ghi nhận lượt sử dụng trước khi gửi lệnh và ghi audit kết quả. Khi gửi lỗi hoặc chưa rõ thiết bị đã nhận lệnh, yêu cầu lặp không tự mở lại. RawBT trực tiếp cần ranh giới quản trị thiết bị Android.
 
 ### 5 Mẫu Phiếu Chuẩn (Cấu hình động qua `storeSettings.printTemplates`, cỡ chữ `6pt–16pt` bước `0.5pt`):
-1. `kitchen` — Phiếu tách bếp cắt rời từng trạm (`BEP_NAU`, `BEP_CHIEN`, `PHA_CHE`, `BEP_*`, nhãn `GỌI THÊM - LƯỢT N`, nhãn `[MANG VỀ]`).
+1. `kitchen` — Phiếu tách bếp cắt rời từng trạm (`BEP_NAU`, `BEP_CHIEN`, `PHA_CHE`, `BEP_*`, nhãn `GỌI THÊM - LƯỢT N`, nhãn `[MANG VỀ]`). Quy tắc hiển thị SL tuỳ chọn: topping có `quantity === 1` để trống cột SL (`data-print-kind="text"`); topping có `quantity >= 2` hiển thị căn phải (`data-print-kind="pair"`, `data-print-indent="1"`) là `xN` khi món chính có `qty === 1` và `xN/món` khi món chính có `qty >= 2`. Trên tạm tính (`provisional`) và hoá đơn (`official`) chỉ gắn hậu tố `xN` từ `2` trở lên.
 2. `tableTransfer` — Phiếu thông báo đổi/gộp/chuyển bàn (`EC-POS-04`).
 3. `kitchenCancel` — Phiếu báo huỷ món đã in bếp (`EC-POS-06` Nhánh B).
 4. `provisional` — Phiếu tạm tính kèm mã VietQR động xoay vòng (giữ nguyên `SERVING` — Invariant 4).

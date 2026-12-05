@@ -107,7 +107,9 @@ sequenceDiagram
   - Nhóm bắt buộc chọn 1 (Cấp độ cay 0–7, Size M / Size L `+5.000đ` tự động cho nhóm đồ uống).
   - Nhóm **Auto-Check (`is_auto_select`)**: Tự tích sẵn đồ ăn mặc định (0đ); bỏ tích sẽ in rõ `Không ...` xuống bếp.
   - Nhóm **Đổi món chính (`allow_substitution` + `default_substitute_name`)**: Bỏ tích món chính (VD: Tôm/Ngao/Mực) tự suy luận đổi sang món thay thế hoặc khoá sang món duy nhất còn lại.
-  - Nhóm **Thêm Topping (`extra_price > 0`)**: Có cờ `is_available` riêng cho từng topping để báo tạm hết nguyên liệu thành phần.
+  - Nhóm **Chọn nhiều phần / Topping có số lượng (`allow_quantity`, `extra_price >= 0`)**: Bật mặc định cho nhóm **Đồ ăn thêm**, tái sử dụng `max_select` làm trần tổng số phần cộng dồn trong nhóm (`SUM(quantity) <= max_select`, loại trừ lẫn nhau với `is_auto_select` và `allow_substitution`); hỗ trợ stepper `- / +` ngay trên thẻ món QR và POS.
+  - Phiếu tách bếp 80mm tách biệt rõ cột SL topping: số lượng `= 1` giữ trống cột SL, từ `2` trở lên hiển thị `xN` (khi món chính `qty = 1`) hoặc `xN/món` (khi món chính `qty >= 2`); tạm tính, hoá đơn chính thức và lịch sử chỉ đính kèm hậu tố `xN` từ `2` trở lên.
+  - Mỗi topping có cờ `is_available` riêng để báo tạm hết nguyên liệu thành phần.
 - **Nhập / Xuất Excel thực đơn:** `POST /api/v1/menu/products/import-excel` (`menu:import`) và xuất Excel (`menu:export`).
 - **Màn Báo hết món 1 chạm (`/pos/touch/stock-status`):** Tối ưu cảm ứng cho quầy POS để bật/tắt `is_available` của món và topping ngay trong giờ cao điểm.
 

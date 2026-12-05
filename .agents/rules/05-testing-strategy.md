@@ -35,7 +35,8 @@ Ngoài các test TypeScript, CI còn kiểm cú pháp script shell và chạy un
 ## 4. Các Kịch bản Test BẮT BUỘC (MANDATORY)
 
 ### 4.1. POS, QR Realtime & Discounts:
-- `splitKitchen`: chỉ xử lý `kitchen_status = 'NEW'`, phân rã `COMBO` qua `combo_items` về trạm vật lý (`BEP_NAU`, `BEP_CHIEN`, `PHA_CHE`, `BEP_*`), nâng `PENDING → SERVING`, tăng `batch_no`, trả HTTP `200 OK` idempotent `{ tickets: [] }` khi không có món `NEW`.
+- `splitKitchen`: chỉ xử lý `kitchen_status = 'NEW'`, phân rã `COMBO` qua `combo_items` về trạm vật lý (`BEP_NAU`, `BEP_CHIEN`, `PHA_CHE`, `BEP_*`), nâng `PENDING → SERVING`, tăng `batch_no`, trả HTTP `200 OK` idempotent `{ tickets: [] }` khi không có món `NEW`, trừ đúng `extraPrice * quantity` khi tính `snapshotBaseUnitPrice`, và xuất `modifierDetails` (`SL = 1` bỏ trống cột SL, `>= 2` hiện `xN` / `xN/món`).
+- `allowQuantity` & Topping Multi-Qty: ràng buộc giới hạn cộng dồn `SUM(quantity) <= group.maxSelect`, từ chối `quantity > 1` ở nhóm `allowQuantity = false`, tính đơn giá `Decimal(extraPrice).mul(quantity)`, giữ topping `0đ` trong nhóm `allowQuantity`, và tách dòng giỏ/đơn theo `buildCanonicalModifierKey`.
 - `cancelOrModifyItem`: xoá cứng không in phiếu khi còn `NEW`; chuyển `CANCELLED` + in phiếu huỷ khi đã `PRINTED` (`EC-POS-06`).
 - `provisionalBill` / `splitProvisionalBill`: giữ `status = 'SERVING'`, xoay vòng `payment_accounts` theo hạn mức Ngày/Tháng/Năm (`+07:00`), fallback priority #1 kèm `qrOverLimit = true` khi tất cả vượt hạn mức.
 - `checkout` / `splitCheckout`: enforce `chk_order_payment_amounts` (`CASH`/`TRANSFER`/`SPLIT`), giải phóng bàn về `AVAILABLE` (khi thanh toán trọn đơn), tăng `discounts.used_count` atomic.
