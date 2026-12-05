@@ -1633,8 +1633,9 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 02');
     });
-    // DINE_IN session must be in sessionStorage ONLY, legacy localStorage cleaned
-    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    // Valid 4h TTL DINE_IN pointer persists to localStorage alongside sessionStorage; legacy entry was purged
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"activeOrderId":200');
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"savedAt":');
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"activeOrderId":200');
 
     // 1. Cashier MOVEs Bàn 02 -> Bàn 04 -> URL & header automatically redirect to Bàn 04, draft cart migrated
@@ -1658,6 +1659,7 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
       expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 04');
     });
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban02Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toContain('Mì Cay Bò');
 
@@ -1686,6 +1688,7 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
       expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 01');
     });
     expect(sessionStorage.getItem(`fnb_qr_session_${ban04Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${ban04Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban01Token}`)).toContain('Mì Cay Bò');
   });
@@ -2104,8 +2107,9 @@ describe('QrOrderPage real-device edge cases (Wave 18B)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 02');
     });
-    // DINE_IN session must be in sessionStorage ONLY, legacy localStorage cleaned
-    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    // Valid 4h TTL DINE_IN pointer persists to localStorage alongside sessionStorage; legacy entry was purged
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"activeOrderId":200');
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"savedAt":');
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"activeOrderId":200');
 
     // 1. Cashier MOVEs Bàn 02 -> Bàn 04 -> URL & header automatically redirect to Bàn 04, draft cart migrated
@@ -2129,6 +2133,7 @@ describe('QrOrderPage real-device edge cases (Wave 18B)', () => {
       expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 04');
     });
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban02Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toContain('Mì Cay Bò');
 
@@ -2157,6 +2162,7 @@ describe('QrOrderPage real-device edge cases (Wave 18B)', () => {
       expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 01');
     });
     expect(sessionStorage.getItem(`fnb_qr_session_${ban04Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${ban04Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toBeNull();
     expect(localStorage.getItem(`fnb_qr_draft_cart_${ban01Token}`)).toContain('Mì Cay Bò');
   });

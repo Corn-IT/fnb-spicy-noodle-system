@@ -402,8 +402,9 @@ describe('useQrSessionSocket', () => {
     );
 
     expect(result.current.activeOrderId).toBe(200);
-    expect(localStorage.getItem(`fnb_qr_session_${ban02}`)).toBeNull();
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"activeOrderId":200');
+    expect(localStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"activeOrderId":200');
+    expect(localStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"savedAt":');
 
     act(() => {
       socketHarness.emitServer(SocketEvents.ORDER_SESSION_REDIRECTED, {
@@ -428,7 +429,60 @@ describe('useQrSessionSocket', () => {
       message: 'Đơn hàng của bạn đã được chuyển sang Bàn 04.',
     });
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${ban02}`)).toBeNull();
     expect(sessionStorage.getItem(`fnb_qr_session_${ban04}`)).toContain('"activeOrderId":200');
+    expect(localStorage.getItem(`fnb_qr_session_${ban04}`)).toContain('"activeOrderId":200');
+  });
+
+  it('recovers DINE_IN session pointer from localStorage after force-close within 4h TTL and purges expired/legacy entries', () => {
+    const validTok = 'c'.repeat(64);
+    const expiredTok = 'e'.repeat(64);
+    const legacyTok = 'f'.repeat(64);
+
+    localStorage.setItem(
+      `fnb_qr_session_${validTok}`,
+      JSON.stringify({
+        activeOrderId: 301,
+        guestSessionToken: 's'.repeat(64),
+        currentTableLabel: 'Bàn 02',
+        orderMode: 'DINE_IN',
+        savedAt: Date.now() - 30 * 60_000,
+      }),
+    );
+    localStorage.setItem(
+      `fnb_qr_session_${expiredTok}`,
+      JSON.stringify({
+        activeOrderId: 302,
+        guestSessionToken: 'x'.repeat(64),
+        currentTableLabel: 'Bàn 03',
+        orderMode: 'DINE_IN',
+        savedAt: Date.now() - 5 * 60 * 60_000,
+      }),
+    );
+    localStorage.setItem(
+      `fnb_qr_session_${legacyTok}`,
+      JSON.stringify({ activeOrderId: 303, currentTableLabel: 'Bàn 04' }),
+    );
+
+    const { result: validHook } = renderHook(() => useQrSessionSocket(validTok, 'Bàn 02'), { wrapper });
+    expect(validHook.current.activeOrderId).toBe(301);
+    expect(validHook.current.guestSessionToken).toBe('s'.repeat(64));
+
+    const { result: expiredHook } = renderHook(() => useQrSessionSocket(expiredTok, 'Bàn 03'), { wrapper });
+    expect(expiredHook.current.activeOrderId).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${expiredTok}`)).toBeNull();
+
+    const { result: legacyHook } = renderHook(() => useQrSessionSocket(legacyTok, 'Bàn 04'), { wrapper });
+    expect(legacyHook.current.activeOrderId).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_session_${legacyTok}`)).toBeNull();
+
+    act(() => {
+      socketHarness.emitServer(SocketEvents.ORDER_STATUS_UPDATED, {
+        orderId: 301,
+        status: 'PAID',
+      });
+    });
+    expect(localStorage.getItem(`fnb_qr_session_${validTok}`)).toBeNull();
   });
 
   it('preserves source sessionStorage if ORDER_SESSION_REDIRECTED arrives after pagehide/beforeunload', () => {

@@ -68,6 +68,7 @@ interface StoredQrSession {
   guestSessionToken: string | null;
   currentTableLabel: string;
   orderMode?: 'DINE_IN' | 'TAKEAWAY';
+  savedAt?: number;
 }
 
 interface TabSyncMessage {
@@ -83,9 +84,26 @@ const EPHEMERAL_AUTO_DISMISS_MS = 6000;
 const MAX_EPHEMERAL_NOTICES = 2;
 const NOTICE_DEDUPE_WINDOW_MS = 2000;
 const SELF_SUBMIT_SUPPRESS_MS = 5000;
+const DINE_IN_LOCAL_SESSION_TTL_MS = 4 * 60 * 60_000;
 
 const getSessionKey = (qrToken: string) => `fnb_qr_session_${qrToken}`;
 const getTabSyncChannelName = (qrToken: string) => `fnb_qr_tab_sync_${qrToken}`;
+
+function hasValidDineInLocalPointer(
+  parsed: Partial<StoredQrSession>,
+  now = Date.now(),
+): parsed is Partial<StoredQrSession> & { activeOrderId: number; guestSessionToken: string; savedAt: number } {
+  return (
+    typeof parsed.activeOrderId === 'number' &&
+    parsed.activeOrderId > 0 &&
+    typeof parsed.guestSessionToken === 'string' &&
+    parsed.guestSessionToken.trim().length > 0 &&
+    typeof parsed.savedAt === 'number' &&
+    Number.isFinite(parsed.savedAt) &&
+    now - parsed.savedAt <= DINE_IN_LOCAL_SESSION_TTL_MS &&
+    parsed.savedAt <= now + 60_000
+  );
+}
 
 function formatVnd(amount: number | undefined | null): string {
   return `${Number(amount ?? 0).toLocaleString('vi-VN')} đ`;
@@ -113,27 +131,37 @@ function readStoredSession(qrToken: string): Partial<StoredQrSession> {
       };
     }
 
-    // DINE_IN sessions live strictly in tab-scoped sessionStorage; only TAKEAWAY persists in localStorage.
+    // TAKEAWAY persists cleanly; DINE_IN stores only a 4h HMAC-signed order pointer so force-closed
+    // apps on the guest's phone still recover/redirect to their moved table without leaking onto other devices.
     const localRaw = localStorage.getItem(key);
     if (!localRaw) return {};
     const parsed = JSON.parse(localRaw) as Partial<StoredQrSession & { orderStatus?: OrderStatus | null }>;
-    if (parsed.orderMode !== 'TAKEAWAY') {
-      localStorage.removeItem(key);
-      return {};
-    }
-    if (!parsed.activeOrderId && (parsed.orderStatus === 'PAID' || parsed.orderStatus === 'VOIDED')) {
+    if (parsed.orderMode === 'TAKEAWAY') {
+      if (!parsed.activeOrderId && (parsed.orderStatus === 'PAID' || parsed.orderStatus === 'VOIDED')) {
+        return {
+          activeOrderId: null,
+          guestSessionToken: null,
+          currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
+          orderMode: 'TAKEAWAY',
+        };
+      }
       return {
-        activeOrderId: null,
-        guestSessionToken: null,
+        activeOrderId: typeof parsed.activeOrderId === 'number' ? parsed.activeOrderId : null,
+        guestSessionToken: typeof parsed.guestSessionToken === 'string' ? parsed.guestSessionToken : null,
         currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
         orderMode: 'TAKEAWAY',
       };
     }
+
+    if (!hasValidDineInLocalPointer(parsed)) {
+      localStorage.removeItem(key);
+      return {};
+    }
     return {
-      activeOrderId: typeof parsed.activeOrderId === 'number' ? parsed.activeOrderId : null,
-      guestSessionToken: typeof parsed.guestSessionToken === 'string' ? parsed.guestSessionToken : null,
+      activeOrderId: parsed.activeOrderId,
+      guestSessionToken: parsed.guestSessionToken,
       currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
-      orderMode: 'TAKEAWAY',
+      orderMode: 'DINE_IN',
     };
   } catch {
     return {};
@@ -159,6 +187,20 @@ function writeStoredSession(
     sessionStorage.setItem(key, serialized);
     if (effectiveMode === 'TAKEAWAY') {
       localStorage.setItem(key, serialized);
+    } else if (
+      typeof state.activeOrderId === 'number' &&
+      state.activeOrderId > 0 &&
+      typeof state.guestSessionToken === 'string' &&
+      state.guestSessionToken.trim().length > 0
+    ) {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...minimal,
+          orderMode: 'DINE_IN',
+          savedAt: Date.now(),
+        }),
+      );
     } else {
       localStorage.removeItem(key);
     }
