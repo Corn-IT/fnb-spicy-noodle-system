@@ -156,8 +156,12 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 
 ### 3.1. Nhóm POS, Đặt món QR & Tách Bếp
 
-#### `EC-POS-01`: Khách quét QR ở Bàn 01, dọn sang Bàn 07 và gọi thêm từ Tab cũ
-- `sessionStorage` giữ `activeOrderId` + WebSocket `order:session_redirected` tự đổi nhãn sang `Bàn 07`; backend kiểm tra đơn theo `activeOrderId` (kể cả khi đã `MOVE` hoặc `MERGE` sang `merged_into_order_id`) để nối món vào đúng Bàn 07, không tạo đơn ảo tại Bàn 01.
+#### `EC-POS-01`: Khách quét QR ở Bàn 01, dọn sang Bàn 07 hoặc gộp sang bàn khác
+- Mỗi URL `/q/:token` gắn chặt 1-1 với đúng bàn vật lý đó (`DINE_IN` chỉ lưu phiên theo tab trong `sessionStorage`, không lưu `localStorage`).
+- Khi thu ngân `MOVE`/`MERGE`/`SWAP`/`TO_TAKEAWAY` (hoặc đưa đơn `TAKEAWAY` vào bàn):
+  - Tab khách đang mở nhận WebSocket `order:session_redirected` kèm `targetQrToken` + `guestSessionToken` đã ký HMAC → tự động điều hướng trình duyệt (`replace: true`) sang URL QR đích, mang theo giỏ nháp sang key mới và xoá sạch phiên ở bàn nguồn.
+  - Nếu tab cũ bị tắt màn hình lúc chuyển/gộp bàn, khi mở lại tab đó gửi `activeOrderId` + `guestSessionToken` (ký theo `orderId + tableId + qrRevision`), `GET /api/v1/public/menu` trả trường `redirect` tới đúng URL đích (kể cả qua nhiều chặng `MOVE` → `MERGE`) thay vì hiển thị đơn của bàn khác dưới URL bàn cũ; mọi lần quét mới / F5 không kèm chữ ký phiên cũ luôn thấy đúng trạng thái hiện tại của bàn.
+  - Nếu khách bấm Gửi món đúng tích tắc bàn vừa chuyển/gộp, `POST /api/v1/public/orders/qr` trả `409 Conflict` (`QR_SESSION_REDIRECTED`) kèm thông tin redirect để frontend giữ nguyên giỏ nháp, chuyển sang URL mới và nhắc khách bấm Gửi lại xác nhận.
 
 #### `EC-POS-02`: Bàn đích khi `MOVE` đang có khách (`OCCUPIED`)
 - Backend kiểm tra trong `$transaction` và trả `409 Conflict` (`POS_TABLE_NOT_AVAILABLE`), rollback toàn bộ giao dịch.
