@@ -189,6 +189,7 @@ Khi nạp rõ chế độ demo và giữ mật khẩu mẫu, bốn tài khoản 
 ### NGHIỆP VỤ 5: KHÁCH QUÉT QR GỌI MÓN, BẢO MẬT QR & CẢNH BÁO REALTIME
 
 - **Đường dẫn đặt món QR:** Hỗ trợ `/q/:token` và `/qr/:token` cho cả bàn vật lý và Mang về. Có thể đổi từng mã và xuất ảnh để in.
+- **3 kiểu xem thực đơn trang QR:** Ngay cạnh ô tìm kiếm trên trang QR, khách có thể bấm chọn 1 chạm giữa **Mở rộng** (mặc định), **Cuộn ngang 2 hàng**, hoặc **Danh mục cột trái** (kèm Scroll-Spy tự sáng danh mục đang xem); quản lý có thể đặt kiểu mặc định cho quán trong **Cài đặt → Trang khách QR**.
 - **Thay mã đã in:** Mã QR cũ tiếp tục dùng được đến khi người quản lý đổi mã. Trong **Quản lý Sơ đồ Bàn Vật lý**, chọn **Đổi các mã QR cũ** rồi xác nhận vào lúc có thể thay toàn bộ thẻ liên quan. Mã cũ hết hiệu lực ngay sau khi đổi (cả bàn vật lý và QR Mang về đều phát `table:qr_rotated` để khoá phiên QR cũ tức thì trên điện thoại khách). Các đơn đang mở vẫn còn trong POS. Xuất hoặc in lại thẻ đã đổi, thay thẻ giấy và đường dẫn đã gửi, rồi quét thử mã mới cho bàn và Mang về. Giao diện lỗi cho `/q` và `/q/:token` được cô lập hoàn toàn khỏi điều hướng POS nội bộ.
 - **Bảo mật QR (Wi-Fi / GPS):** Quản lý có quyền `pos:qrSecurity` bật khoá theo IP Wi-Fi quán và/hoặc bán kính GPS trong `/settings` để chặn đơn đặt từ xa.
 - **Cảnh báo Đa kênh & Tự động huỷ quá hạn:**
