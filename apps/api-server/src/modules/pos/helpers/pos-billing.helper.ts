@@ -282,6 +282,7 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
     tableId: result.tableId,
     totalAmount: result.detail.totalAmount,
   });
+  deps.gateway.emitDiscountsUpdated?.({ reason: 'order_discount', orderId: id });
   await deps.auditLogService?.record({
     module: 'POS',
     action: isManual ? 'Áp giảm giá tay' : 'Áp mã giảm giá',
@@ -384,6 +385,9 @@ export async function removeDiscountHelper(deps: PosRuntimeDeps, id: number, use
     tableId: result.tableId,
     totalAmount: result.detail.totalAmount,
   });
+  if (result.hadDiscount) {
+    deps.gateway.emitDiscountsUpdated?.({ reason: 'order_discount_removed', orderId: id });
+  }
   if (userId && result.hadDiscount) {
     await deps.auditLogService?.record({
       module: 'POS',
@@ -447,7 +451,10 @@ export async function createProvisionalBillHelper(deps: PosRuntimeDeps, id: numb
     return { order, bill, selection };
   });
 
-  if (selection) await recordQrSelectionAudit(deps, selection, order.orderCode, order.totalAmount.toNumber(), userId);
+  if (selection) {
+    await recordQrSelectionAudit(deps, selection, order.orderCode, order.totalAmount.toNumber(), userId);
+    deps.gateway.emitPaymentQrUpdated?.({ reason: 'provisional_bill', orderId: order.id });
+  }
   deps.gateway.emitQrOrderNotice?.(order.id, {
     orderId: order.id,
     tableId: order.tableId,
@@ -544,7 +551,10 @@ export async function getSplitProvisionalBillHelper(
   });
 
   const splitTotal = split.total;
-  if (isNew) await recordQrSelectionAudit(deps, qrSelection, `${order.orderCode} (Tách đơn)`, transferAmount.toNumber(), userId);
+  if (isNew) {
+    await recordQrSelectionAudit(deps, qrSelection, `${order.orderCode} (Tách đơn)`, transferAmount.toNumber(), userId);
+    deps.gateway.emitPaymentQrUpdated?.({ reason: 'split_provisional_bill', orderId: order.id });
+  }
   deps.gateway.emitQrOrderNotice?.(order.id, {
     orderId: order.id,
     tableId: order.tableId,
@@ -671,6 +681,12 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
   const payload = { orderId: id, status: 'PAID', paidAt: result.paidAt.toISOString() };
   deps.gateway.emitOrderStatusUpdated(id, payload);
   deps.gateway.emitTableGridSync({ orderId: id, tableId: result.tableId, status: 'PAID' });
+  deps.gateway.emitInvoicesUpdated?.({ reason: 'checkout', orderId: id });
+  deps.gateway.emitCashflowUpdated?.({ reason: 'checkout', orderId: id });
+  deps.gateway.emitPaymentQrUpdated?.({ reason: 'checkout', orderId: id });
+  if ((result.order as { discountId?: number | null }).discountId) {
+    deps.gateway.emitDiscountsUpdated?.({ reason: 'checkout', orderId: id });
+  }
   const methodLabel = formatPaymentMethodVi(parsed.paymentMethod);
   const totalFormatted = `${result.order.totalAmount.toNumber().toLocaleString('vi-VN')}đ`;
   await deps.auditLogService?.record({
@@ -901,6 +917,9 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
     tableId: result.tableId,
     status: result.status,
   });
+  deps.gateway.emitInvoicesUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
+  deps.gateway.emitCashflowUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
+  deps.gateway.emitPaymentQrUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
   const splitMethodLabel = formatPaymentMethodVi(parsed.paymentMethod);
   const paidFormatted = `${result.paidTotalAmount.toLocaleString('vi-VN')}đ`;
   await deps.auditLogService?.record({

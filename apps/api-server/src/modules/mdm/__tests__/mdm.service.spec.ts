@@ -552,6 +552,7 @@ describe('MdmService', () => {
 
   it('should guard UNIT / KITCHEN_STATION / MENU_CATEGORY deletion and record rich Vietnamese audit diffs on update', async () => {
     const emitMenuUpdated = vi.fn();
+    const emitMdmUpdated = vi.fn();
     const record = vi.fn().mockResolvedValue(undefined);
     const updatedRow = {
       id: 21,
@@ -576,7 +577,7 @@ describe('MdmService', () => {
       },
       product: { count: vi.fn().mockResolvedValue(1) },
     };
-    const service = new MdmService(prisma as never, { emitMenuUpdated } as never, { record } as never);
+    const service = new MdmService(prisma as never, { emitMenuUpdated, emitMdmUpdated } as never, { record } as never);
 
     await service.update(
       21,
@@ -584,6 +585,7 @@ describe('MdmService', () => {
       { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never,
     );
     expect(emitMenuUpdated).toHaveBeenCalledTimes(1);
+    expect(emitMdmUpdated).toHaveBeenCalledWith({ category: MdmCategory.MENU_CATEGORY });
     expect(record).toHaveBeenCalledWith(expect.objectContaining({
       module: 'MENU',
       action: 'Cập nhật danh mục món',

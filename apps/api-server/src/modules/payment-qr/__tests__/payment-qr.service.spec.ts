@@ -710,5 +710,37 @@ describe('PaymentQrService', () => {
         service.listOrders(999, { page: 1, limit: 10 }),
       ).rejects.toThrow();
     });
+
+    it('emits PAYMENT_QR_UPDATED after commit on create, update, reorder, and remove', async () => {
+      const { prisma } = createQrHarness([
+        makeAccount({ id: 1, priority: 1, bankCode: 'MB', accountNo: '111111', isActive: true }),
+      ]);
+      const gateway = { emitPaymentQrUpdated: vi.fn() };
+      const svc = new PaymentQrService(prisma as never, undefined, gateway as never);
+
+      const created = await svc.create(
+        {
+          label: 'QR phụ',
+          bankCode: 'VCB',
+          accountNo: '222222',
+          accountName: 'TRAN VAN A',
+          isActive: true,
+          dailyLimit: null,
+          monthlyLimit: null,
+          yearlyLimit: null,
+        },
+        1,
+      );
+      expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'created', paymentAccountId: created.id });
+
+      await svc.reorder({ orderedIds: [created.id, 1] }, 1);
+      expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'reordered' });
+
+      await svc.update(created.id, { isActive: false }, 1);
+      expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'updated', paymentAccountId: created.id });
+
+      await svc.remove(created.id, 1);
+      expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'removed', paymentAccountId: created.id });
+    });
   });
 });

@@ -143,11 +143,29 @@ export function SocketProvider({ children }: SocketProviderProps) {
     const ownsSession = () => !disposed && useAuthStore.getState().sessionRevision === revision && useAuthStore.getState().user?.id === userId;
     const reconcile = () => {
       if (!ownsSession()) return;
-      for (const prefix of ['store-settings', 'store-messages', 'mdm', 'menu-products', 'menu', 'pos', 'public-menu', 'employees', 'schedules', 'payroll']) {
+      for (const prefix of [
+        'store-settings',
+        'store-messages',
+        'mdm',
+        'menu-products',
+        'menu',
+        'pos',
+        'public-menu',
+        'employees',
+        'schedules',
+        'payroll',
+        'dashboard',
+        'invoices',
+        'cashflow',
+        'inventory-imports',
+        'discounts',
+        'payment-qr',
+        'users',
+        'rbac-employee-candidates',
+        'user-session-history',
+        'audit-logs',
+      ]) {
         void queryClient.invalidateQueries({ queryKey: [prefix] });
-      }
-      for (const module of ['SCHEDULES', 'PAYROLL', 'SETTINGS']) {
-        void queryClient.invalidateQueries({ queryKey: ['audit-logs', module] });
       }
       void queryClient.invalidateQueries({ queryKey: ['admin-store-settings'], refetchType: 'none' });
     };
@@ -227,6 +245,56 @@ export function SocketProvider({ children }: SocketProviderProps) {
       void queryClient.invalidateQueries({ queryKey: ['menu'] });
       void queryClient.invalidateQueries({ queryKey: ['pos'] });
       void queryClient.invalidateQueries({ queryKey: ['public-menu'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'MENU'] });
+    };
+
+    const handleInvoicesUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'INVOICES'] });
+    };
+
+    const handleCashflowUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['cashflow'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'CASHFLOW'] });
+    };
+
+    const handleInventoryUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['inventory-imports'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'INVENTORY'] });
+    };
+
+    const handleDiscountsUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['discounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'DISCOUNTS'] });
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey[0] === 'pos' && query.queryKey[3] === 'applicable-discounts',
+      });
+    };
+
+    const handlePaymentQrUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['payment-qr'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'PAYMENT_QR'] });
+    };
+
+    const handleEmployeesUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['employees'] });
+      void queryClient.invalidateQueries({ queryKey: ['schedules'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['rbac-employee-candidates'] });
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'EMPLOYEES'] });
+    };
+
+    const handleMdmUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['mdm'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'MDM'] });
+    };
+
+    const handleRbacUpdated = () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      void queryClient.invalidateQueries({ queryKey: ['rbac-employee-candidates'] });
+      void queryClient.invalidateQueries({ queryKey: ['user-session-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'RBAC'] });
     };
 
     const handleScheduleUpdated = () => {
@@ -329,8 +397,16 @@ export function SocketProvider({ children }: SocketProviderProps) {
     };
 
     socket.on(SocketEvents.MENU_UPDATED, handleMenuUpdated);
+    socket.on(SocketEvents.INVOICES_UPDATED, handleInvoicesUpdated);
+    socket.on(SocketEvents.CASHFLOW_UPDATED, handleCashflowUpdated);
+    socket.on(SocketEvents.INVENTORY_UPDATED, handleInventoryUpdated);
+    socket.on(SocketEvents.DISCOUNTS_UPDATED, handleDiscountsUpdated);
+    socket.on(SocketEvents.PAYMENT_QR_UPDATED, handlePaymentQrUpdated);
+    socket.on(SocketEvents.EMPLOYEES_UPDATED, handleEmployeesUpdated);
     socket.on(SocketEvents.SCHEDULE_UPDATED, handleScheduleUpdated);
     socket.on(SocketEvents.PAYROLL_UPDATED, handlePayrollUpdated);
+    socket.on(SocketEvents.MDM_UPDATED, handleMdmUpdated);
+    socket.on(SocketEvents.RBAC_UPDATED, handleRbacUpdated);
     socket.on(SocketEvents.STORE_SETTINGS_UPDATED, handleStoreSettingsUpdated);
     socket.on(SocketEvents.SESSION_REVOKED, handleSessionRevoked);
     socket.on(SocketEvents.PERMISSIONS_UPDATED, handlePermissionsUpdated);
@@ -338,8 +414,16 @@ export function SocketProvider({ children }: SocketProviderProps) {
     socket.on(SocketEvents.TABLE_GRID_SYNC, handleTableGridSync);
     return () => {
       socket.off(SocketEvents.MENU_UPDATED, handleMenuUpdated);
+      socket.off(SocketEvents.INVOICES_UPDATED, handleInvoicesUpdated);
+      socket.off(SocketEvents.CASHFLOW_UPDATED, handleCashflowUpdated);
+      socket.off(SocketEvents.INVENTORY_UPDATED, handleInventoryUpdated);
+      socket.off(SocketEvents.DISCOUNTS_UPDATED, handleDiscountsUpdated);
+      socket.off(SocketEvents.PAYMENT_QR_UPDATED, handlePaymentQrUpdated);
+      socket.off(SocketEvents.EMPLOYEES_UPDATED, handleEmployeesUpdated);
       socket.off(SocketEvents.SCHEDULE_UPDATED, handleScheduleUpdated);
       socket.off(SocketEvents.PAYROLL_UPDATED, handlePayrollUpdated);
+      socket.off(SocketEvents.MDM_UPDATED, handleMdmUpdated);
+      socket.off(SocketEvents.RBAC_UPDATED, handleRbacUpdated);
       socket.off(SocketEvents.STORE_SETTINGS_UPDATED, handleStoreSettingsUpdated);
       socket.off(SocketEvents.SESSION_REVOKED, handleSessionRevoked);
       socket.off(SocketEvents.PERMISSIONS_UPDATED, handlePermissionsUpdated);

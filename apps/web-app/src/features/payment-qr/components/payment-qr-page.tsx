@@ -1,7 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { type ColumnDef } from '@tanstack/react-table';
 import {
-  SocketEvents,
   type CreatePaymentAccountRequest,
   type PaymentAccount,
   type UpdatePaymentAccountRequest,
@@ -32,13 +30,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAppMessages } from '@/hooks/use-app-messages';
-import { usePosSocketContext } from '@/providers/socket-provider';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
 import { matchesVietnameseQuery } from '@/utils/search';
 
 import {
-  paymentQrQueryKeys,
   useCreatePaymentAccountMutation,
   useDeletePaymentAccountMutation,
   usePaymentAccountsQuery,
@@ -139,9 +135,6 @@ export function PaymentQrPage() {
   const canUpdate = Boolean(user?.isSuperAdmin || user?.permissions?.paymentQr?.update);
   const canDelete = Boolean(user?.isSuperAdmin || user?.permissions?.paymentQr?.delete);
 
-  const queryClient = useQueryClient();
-  const { socket } = usePosSocketContext();
-
   const accountsQuery = usePaymentAccountsQuery();
   const accounts = accountsQuery.data ?? [];
   const isLoading = accountsQuery.isLoading;
@@ -157,20 +150,6 @@ export function PaymentQrPage() {
   const [ordersDrawerAccount, setOrdersDrawerAccount] = React.useState<PaymentAccount | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<PaymentAccount | null>(null);
   const [deactivateTarget, setDeactivateTarget] = React.useState<PaymentAccount | null>(null);
-
-  // Realtime sync when POS prints provisional bill or completes checkout
-  React.useEffect(() => {
-    if (!socket) return;
-    const handleSync = () => {
-      void queryClient.invalidateQueries({ queryKey: paymentQrQueryKeys.all });
-    };
-    socket.on(SocketEvents.ORDER_STATUS_UPDATED, handleSync);
-    socket.on(SocketEvents.TABLE_GRID_SYNC, handleSync);
-    return () => {
-      socket.off(SocketEvents.ORDER_STATUS_UPDATED, handleSync);
-      socket.off(SocketEvents.TABLE_GRID_SYNC, handleSync);
-    };
-  }, [socket, queryClient]);
 
   const filteredAccounts = React.useMemo(() => {
     const trimmed = keyword.trim();

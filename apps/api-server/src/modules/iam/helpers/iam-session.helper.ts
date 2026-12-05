@@ -213,6 +213,7 @@ export async function loginHelper(
     });
   }
 
+  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
   return result;
 }
 
@@ -348,6 +349,7 @@ async function completeLogout(
     ?.deleteMany?.({ where: { userId, ...(sessionId ? { sessionId } : {}) } })
     .catch(() => undefined);
   if (sessionId) deps.posSocketGateway?.emitSessionRevoked(sessionId, { reason: 'LOGGED_OUT', at }, userId);
+  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Đăng xuất',
@@ -463,6 +465,7 @@ export async function revokeUserSessionHelper(
       ?.deleteMany?.({ where: { userId: targetUserId, sessionId } })
       .catch(() => undefined);
     deps.posSocketGateway?.emitSessionRevoked(sessionId, notice);
+    deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
   }
 
   await deps.auditLogService?.record({

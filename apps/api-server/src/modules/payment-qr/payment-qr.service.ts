@@ -33,6 +33,7 @@ import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { formatOrderTakeawayLabel } from '../../common/utils/takeaway-format.util';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
+import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -97,6 +98,7 @@ export class PaymentQrService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(AuditLogService) private readonly auditLogService?: AuditLogService,
+    @Optional() @Inject(PosSocketGateway) private readonly posSocketGateway?: PosSocketGateway,
   ) {}
 
   async list(now = new Date()): Promise<PaymentAccount[]> {
@@ -173,6 +175,7 @@ export class PaymentQrService {
       },
     });
 
+    this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'created', paymentAccountId: created.id });
     const usageMap = await this.computeUsageMap(this.prisma, now);
     return this.toPaymentAccountDto(
       created,
@@ -315,6 +318,7 @@ export class PaymentQrService {
       },
     });
 
+    this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'updated', paymentAccountId: updated.id });
     const usageMap = await this.computeUsageMap(this.prisma, now);
     return this.toPaymentAccountDto(
       updated,
@@ -349,6 +353,7 @@ export class PaymentQrService {
       metadata: { orderedIds: parsed.orderedIds },
     });
 
+    this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'reordered' });
     return this.list(now);
   }
 
@@ -407,6 +412,7 @@ export class PaymentQrService {
       metadata: { paymentAccountId: id, label: deleted.label },
     });
 
+    this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'removed', paymentAccountId: id });
     return { deletedId: id };
   }
 

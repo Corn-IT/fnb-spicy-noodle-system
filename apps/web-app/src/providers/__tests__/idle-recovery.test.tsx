@@ -89,10 +89,13 @@ describe('idle stability audit: transport regression', () => {
     vi.spyOn(sockets, 'disconnectPosSocket').mockImplementation(() => undefined);
     const client = new QueryClient({ defaultOptions: defaultQueryClient.getDefaultOptions() });
     client.setQueryData(['menu-products'], ['old catalog']);
+    client.setQueryData(['invoices'], ['old invoices']);
     const queryFn = vi.fn().mockResolvedValue(['new server catalog']);
+    const invoicesQueryFn = vi.fn().mockResolvedValue(['fresh invoices']);
     function ActiveMenu() {
       const query = useQuery({ queryKey: ['menu-products'], queryFn });
-      return <div>{JSON.stringify(query.data)}</div>;
+      const invoices = useQuery({ queryKey: ['invoices'], queryFn: invoicesQueryFn });
+      return <div>{JSON.stringify(query.data)}{JSON.stringify(invoices.data)}</div>;
     }
     render(<QueryClientProvider client={client}><SocketProvider><ActiveMenu /></SocketProvider></QueryClientProvider>);
     await act(async () => {
@@ -105,7 +108,9 @@ describe('idle stability audit: transport regression', () => {
       window.dispatchEvent(new Event('focus'));
     });
     expect(queryFn).toHaveBeenCalled();
+    expect(invoicesQueryFn).toHaveBeenCalled();
     expect(client.getQueryData(['menu-products'])).toEqual(['new server catalog']);
+    expect(client.getQueryData(['invoices'])).toEqual(['fresh invoices']);
     client.clear();
   });
 
@@ -242,8 +247,16 @@ describe('idle stability audit: transport regression', () => {
 
     act(() => {
       handlers.get(SocketEvents.MENU_UPDATED)?.();
+      handlers.get(SocketEvents.INVOICES_UPDATED)?.();
+      handlers.get(SocketEvents.CASHFLOW_UPDATED)?.();
+      handlers.get(SocketEvents.INVENTORY_UPDATED)?.();
+      handlers.get(SocketEvents.DISCOUNTS_UPDATED)?.();
+      handlers.get(SocketEvents.PAYMENT_QR_UPDATED)?.();
+      handlers.get(SocketEvents.EMPLOYEES_UPDATED)?.();
       handlers.get(SocketEvents.SCHEDULE_UPDATED)?.();
       handlers.get(SocketEvents.PAYROLL_UPDATED)?.();
+      handlers.get(SocketEvents.MDM_UPDATED)?.();
+      handlers.get(SocketEvents.RBAC_UPDATED)?.();
       handlers.get(SocketEvents.STORE_SETTINGS_UPDATED)?.();
       handlers.get(SocketEvents.TABLE_GRID_SYNC)?.({ orderId: 42, status: 'PAID' });
       const nowIso = new Date().toISOString();
@@ -253,9 +266,34 @@ describe('idle stability audit: transport regression', () => {
     });
 
     expect(invSpy).toHaveBeenCalledWith({ queryKey: ['menu-products'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['invoices'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['audit-logs', 'INVOICES'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['cashflow'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['inventory-imports'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['discounts'] });
+    expect(invSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        predicate: expect.any(Function),
+      }),
+    );
+    const discountPredicateCall = invSpy.mock.calls.find(
+      ([arg]) => typeof (arg as { predicate?: unknown })?.predicate === 'function',
+    );
+    const discountPredicate = (
+      discountPredicateCall?.[0] as unknown as { predicate: (q: { queryKey: unknown[] }) => boolean }
+    ).predicate;
+    expect(discountPredicate({ queryKey: ['pos', 'order', 55, 'applicable-discounts'] })).toBe(true);
+    expect(discountPredicate({ queryKey: ['pos', 'table-grid'] })).toBe(false);
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['payment-qr'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['employees'] });
     expect(invSpy).toHaveBeenCalledWith({ queryKey: ['schedules'] });
     expect(invSpy).toHaveBeenCalledWith({ queryKey: ['payroll'] });
-    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['store-settings'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['mdm'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['audit-logs', 'MDM'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['users'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['rbac-employee-candidates'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['user-session-history'] });
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['audit-logs', 'RBAC'] });
     expect(swPostMessage).toHaveBeenCalledWith({ type: 'POS_CLOSE_ORDER_NOTIFICATIONS', orderId: 42 });
     expect(useAuthStore.getState().user?.permissions.pos.create).toBe(true);
 

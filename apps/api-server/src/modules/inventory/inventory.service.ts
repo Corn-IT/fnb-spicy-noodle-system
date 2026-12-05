@@ -24,6 +24,7 @@ import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../common/utils/search-normalize.util';
 import { businessDateString, dateOnly, nextDateOnly } from '../../common/utils/business-date.util';
+import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { MdmService } from '../mdm/mdm.service';
 
 const DECIMAL_ROUNDING = Prisma.Decimal.ROUND_HALF_UP;
@@ -36,6 +37,7 @@ export class InventoryService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(MdmService) private readonly mdmService: MdmService,
     @Optional() @Inject(AuditLogService) private readonly auditLogService?: AuditLogService,
+    @Optional() @Inject(PosSocketGateway) private readonly posSocketGateway?: PosSocketGateway,
   ) {}
 
   async createBatch(input: CreateInventoryImportBatchInput, userId: number) {
@@ -112,6 +114,11 @@ export class InventoryService {
         paymentSourceLabel: sourceLabel,
       },
     });
+    this.posSocketGateway?.emitInventoryUpdated?.({ reason: 'created' });
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'inventory_created' });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'inventory_created' });
+    this.posSocketGateway?.emitMdmUpdated?.({ category: 'INGREDIENT' });
+
     return {
       items: created.imports.map((item) => this.toImportResponse(item)),
       totalCost: created.totalCost.toNumber(),
@@ -196,7 +203,7 @@ export class InventoryService {
     }
 
     const dto = parsed.data;
-    return this.prisma.$transaction(async (tx) => {
+    const response = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM inventory_imports WHERE id = ${id} FOR UPDATE`;
       const existing = await tx.inventoryImport.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Không tìm thấy phiếu nhập hàng');
@@ -348,10 +355,16 @@ export class InventoryService {
 
       return this.toImportResponse(updated);
     });
+
+    this.posSocketGateway?.emitInventoryUpdated?.({ reason: 'updated', importId: id });
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'inventory_updated', importId: id });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'inventory_updated' });
+    this.posSocketGateway?.emitMdmUpdated?.({ category: 'INGREDIENT' });
+    return response;
   }
 
   async softDelete(id: number, user: AuthPrincipal) {
-    return this.prisma.$transaction(async (tx) => {
+    const response = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM inventory_imports WHERE id = ${id} FOR UPDATE`;
       const inventoryImport = await tx.inventoryImport.findUnique({ where: { id } });
       if (!inventoryImport) throw new NotFoundException('Không tìm thấy phiếu nhập hàng');
@@ -390,6 +403,11 @@ export class InventoryService {
       });
       return this.toImportResponse(deleted);
     });
+
+    this.posSocketGateway?.emitInventoryUpdated?.({ reason: 'deleted', importId: id });
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'inventory_deleted', importId: id });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'inventory_deleted' });
+    return response;
   }
 
   private async resolveIngredientName(
