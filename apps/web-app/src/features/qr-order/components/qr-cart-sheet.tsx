@@ -27,22 +27,22 @@ function AddonServingModeToggle({
 }: AddonServingModeToggleProps) {
   const isBar = variant === 'bar';
   const modePrefix = isBar ? 'qr-addon-mode' : 'qr-sheet-addon-mode';
-  const paddingClass = isBar ? 'px-2.5 py-1' : 'px-3 py-1.5';
+  const paddingClass = isBar ? 'min-h-8 px-2.5 py-1' : 'min-h-9 px-3 py-1.5';
 
   return (
     <div
       data-testid={isBar ? 'qr-addon-serving-mode-bar' : 'qr-sheet-addon-serving-mode'}
       className={cn(
-        'flex items-center justify-between gap-2 rounded-xl border',
+        'flex flex-wrap items-center justify-between gap-1.5 rounded-xl border',
         isBar ? 'bg-muted/40 px-2.5 py-1.5' : 'bg-muted/30 p-2',
       )}
     >
-      <span className={cn('font-bold text-foreground', isBar ? 'text-[11px]' : 'text-xs pl-1')}>
+      <span className={cn('font-bold text-foreground whitespace-nowrap', isBar ? 'text-[11px]' : 'text-xs pl-1')}>
         {isBar ? 'Lượt gọi này:' : 'Hình thức phục vụ lượt này:'}
       </span>
       <div
         className={cn(
-          'inline-flex rounded-lg border bg-background p-0.5',
+          'inline-flex shrink-0 rounded-lg border bg-background p-0.5',
           isBar && 'shadow-2xs',
         )}
       >
@@ -52,7 +52,7 @@ function AddonServingModeToggle({
           aria-pressed={!addonIsTakeawayBatch}
           onClick={() => onChange(false)}
           className={cn(
-            'rounded-md text-xs font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-xs font-bold transition-colors',
             paddingClass,
             !addonIsTakeawayBatch
               ? 'bg-primary text-primary-foreground shadow-2xs'
@@ -67,7 +67,7 @@ function AddonServingModeToggle({
           aria-pressed={addonIsTakeawayBatch}
           onClick={() => onChange(true)}
           className={cn(
-            'rounded-md text-xs font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-xs font-bold transition-colors',
             paddingClass,
             addonIsTakeawayBatch
               ? 'bg-amber-700 text-white shadow-2xs'
@@ -179,7 +179,7 @@ export function QrFloatingActionBars({
             >
               <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <ShoppingBag className="h-5 w-5" />
-                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-700 text-[10px] font-extrabold text-white ring-2 ring-background">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1 text-[10px] font-extrabold text-white ring-2 ring-background tabular-nums">
                   {cartCount}
                 </span>
               </div>
@@ -270,9 +270,9 @@ export function QrCartSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 sm:p-6 shadow-2xl flex flex-col"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 pb-safe sm:p-6 shadow-2xl flex flex-col"
       >
-        <SheetHeader className="pb-3 border-b text-left pr-10">
+        <SheetHeader className="pb-2.5 border-b text-left pr-10">
           <SheetTitle className="text-base font-bold flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-accent-text" />
             Giỏ hàng ({cartCount} món)
@@ -282,8 +282,8 @@ export function QrCartSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 py-3 pr-1">
-          <div className="flex items-center justify-between pb-1 px-0.5">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2 py-2 pr-1">
+          <div className="flex items-center justify-between px-0.5">
             <span className="text-xs font-semibold text-muted-foreground">
               Món đã chọn ({cartCount})
             </span>
@@ -322,11 +322,11 @@ export function QrCartSheet({
               <div
                 key={item.key}
                 className={cn(
-                  'flex items-center justify-between rounded-xl border bg-card p-3 shadow-xs',
+                  'flex flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3',
                   item.isUnavailable && 'border-red-500/50 bg-red-50/40 dark:bg-red-950/30',
                 )}
               >
-                <div className="min-w-0 flex-1 pr-3">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="font-semibold text-sm text-foreground leading-snug break-words">{displayName}</p>
                     {item.isUnavailable ? (
@@ -357,12 +357,12 @@ export function QrCartSheet({
                       Ghi chú: {item.itemNote}
                     </p>
                   ) : null}
-                  <p className="text-xs font-bold text-price mt-0.5">
+                  <p className="text-xs font-bold text-price mt-0.5 tabular-nums">
                     {(item.effectiveUnitPrice * item.quantity).toLocaleString('vi-VN')} đ
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-center">
                   <Button
                     type="button"
                     size="icon"
@@ -425,7 +425,7 @@ export function QrCartSheet({
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t pt-3 space-y-3">
+        <div className="shrink-0 border-t pt-2.5 space-y-2">
           {isAddonForDineIn ? (
             <AddonServingModeToggle
               variant="sheet"

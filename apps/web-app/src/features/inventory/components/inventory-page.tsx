@@ -115,6 +115,51 @@ export function InventoryPage() {
     }
   };
 
+  const renderRowActions = React.useCallback(
+    (item: InventoryImportRecord) => {
+      const allowedToDelete =
+        Boolean(user?.isSuperAdmin || user?.permissions.inventory?.delete) &&
+        (canDeleteAnyShift || isSameDayRecord(item));
+
+      return (
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          {canUpdateImport ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              data-testid={`edit-import-btn-${item.id}`}
+              className="h-9 w-9 lg:h-8 lg:w-8"
+              onClick={() => setEditTarget(item)}
+              title="Chỉnh sửa phiếu nhập"
+              aria-label="Chỉnh sửa phiếu nhập"
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-testid={`delete-import-btn-${item.id}`}
+            className="h-9 w-9 lg:h-8 lg:w-8"
+            disabled={!allowedToDelete}
+            onClick={() => setDeleteTarget(item)}
+            title={
+              allowedToDelete
+                ? 'Xoá mềm phiếu nhập'
+                : 'Thu ngân chỉ được xoá phiếu nhập trong ca hiện tại'
+            }
+            aria-label="Xoá phiếu nhập"
+          >
+            <Trash2 className="h-4 w-4 text-destructive" />
+          </Button>
+        </div>
+      );
+    },
+    [user, canUpdateImport, canDeleteAnyShift, isSameDayRecord],
+  );
+
   // 9+1 cột: thêm nhà cung cấp để truy ngược nguồn nhập hàng.
   const columns = React.useMemo<ColumnDef<InventoryImportRecord, unknown>[]>(
     () => [
@@ -202,52 +247,12 @@ export function InventoryPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 100,
-        cell: ({ row }) => {
-          const item = row.original;
-          const allowedToDelete =
-            Boolean(user?.isSuperAdmin || user?.permissions.inventory?.delete) &&
-            (canDeleteAnyShift || isSameDayRecord(item));
-
-          return (
-            <div className="flex items-center gap-1">
-              {canUpdateImport ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-testid={`edit-import-btn-${item.id}`}
-                  className="h-8 w-8"
-                  onClick={() => setEditTarget(item)}
-                  title="Chỉnh sửa phiếu nhập"
-                  aria-label="Chỉnh sửa phiếu nhập"
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-testid={`delete-import-btn-${item.id}`}
-                className="h-8 w-8"
-                disabled={!allowedToDelete}
-                onClick={() => setDeleteTarget(item)}
-                title={
-                  allowedToDelete
-                    ? 'Xoá mềm phiếu nhập'
-                    : 'Thu ngân chỉ được xoá phiếu nhập trong ca hiện tại'
-                }
-                aria-label="Xoá phiếu nhập"
-              >
-                <Trash2 className="h-4 w-4 text-destructive" />
-              </Button>
-            </div>
-          );
-        },
+        size: 108,
+        minSize: 102,
+        cell: ({ row }) => renderRowActions(row.original),
       },
     ],
-    [page, limit, user, canUpdateImport, canDeleteAnyShift, isSameDayRecord],
+    [page, limit, renderRowActions],
   );
 
   const handleExportExcel = async () => {
@@ -361,36 +366,84 @@ export function InventoryPage() {
           setPage(1);
         }}
         toolbarLeft={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <Calendar className="h-4 w-4 text-accent-text" />
+              <Calendar className="h-4 w-4 shrink-0 text-accent-text" />
               <span>Kỳ nhập:</span>
             </div>
-            <Input
-              type="date"
-              aria-label="Từ ngày nhập"
-              data-testid="inventory-history-from-date"
-              value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-36 touch-ui:w-44 text-xs"
-            />
-            <span className="text-xs text-muted-foreground">→</span>
-            <Input
-              type="date"
-              aria-label="Đến ngày nhập"
-              data-testid="inventory-history-to-date"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-36 touch-ui:w-44 text-xs"
-            />
+            <div className="flex w-full sm:w-auto items-center gap-1.5">
+              <Input
+                type="date"
+                aria-label="Từ ngày nhập"
+                data-testid="inventory-history-from-date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 lg:h-8 min-w-0 flex-1 sm:flex-none sm:w-36 touch-ui:w-44 text-xs"
+              />
+              <span className="shrink-0 text-xs text-muted-foreground">→</span>
+              <Input
+                type="date"
+                aria-label="Đến ngày nhập"
+                data-testid="inventory-history-to-date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 lg:h-8 min-w-0 flex-1 sm:flex-none sm:w-36 touch-ui:w-44 text-xs"
+              />
+            </div>
           </div>
         }
+        renderMobileCard={(item, rowIndex) => (
+          <div className="space-y-2.5">
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/60">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="font-bold text-sm text-foreground leading-snug break-words">
+                  {item.itemNameSnapshot}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className="tabular-nums">{formatDateVi(item.importDate)}</span>
+                  <span>•</span>
+                  <span className="break-words">{item.supplierNameSnapshot || 'Chưa rõ NCC'}</span>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Badge
+                  variant={item.paymentSource === 'CASH_DRAWER' ? 'warning' : 'info'}
+                  data-testid={`import-source-badge-${item.id}`}
+                >
+                  {item.paymentSource === 'CASH_DRAWER' ? 'Tiền két' : 'Quỹ ngoài'}
+                </Badge>
+                <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
+                  #{(page - 1) * limit + rowIndex + 1}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+              <span className="text-muted-foreground tabular-nums">
+                {item.quantity.toLocaleString('vi-VN')} {item.unitName} × {item.unitPrice.toLocaleString('vi-VN')} đ
+              </span>
+              <span className="text-sm font-extrabold text-price tabular-nums whitespace-nowrap">
+                {item.totalCost.toLocaleString('vi-VN')} đ
+              </span>
+            </div>
+
+            {item.note ? (
+              <p className="text-xs text-muted-foreground break-words">
+                <span className="font-medium text-foreground">Ghi chú:</span> {item.note}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-1 pt-2 border-t border-border/60">
+              {renderRowActions(item)}
+            </div>
+          </div>
+        )}
         footerSummary={
           <div
             data-testid="inventory-footer-total"

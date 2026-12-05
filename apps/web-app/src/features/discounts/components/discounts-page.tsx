@@ -496,8 +496,8 @@ export function DiscountsPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 88,
-        minSize: 82,
+        size: 112,
+        minSize: 108,
         enableResizing: false,
         cell: ({ row }) => {
           const item = row.original;

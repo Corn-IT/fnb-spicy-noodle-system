@@ -217,6 +217,130 @@ export function EmployeesPage() {
     }
   };
 
+  const renderEmployeeStatus = React.useCallback(
+    (emp: EmployeeListItem) => {
+      const isDeleted = emp.isDeleted;
+      const isSuperAdminAccount = Boolean(emp.user?.isSuperAdmin);
+      if (isSuperAdminAccount) {
+        const superAdminTooltip =
+          'Tài khoản Super Admin mặc định luôn hoạt động và không thể tạm ngưng';
+        return (
+          <span title={superAdminTooltip} className="inline-flex cursor-not-allowed">
+            <button
+              type="button"
+              disabled
+              title={superAdminTooltip}
+              aria-label={`${superAdminTooltip}: ${emp.fullName}`}
+              data-testid={`toggle-employee-active-btn-${emp.id}`}
+              className="inline-flex cursor-not-allowed items-center rounded-md opacity-100"
+            >
+              <Badge variant="success" className="cursor-not-allowed opacity-100">
+                Đang hoạt động
+              </Badge>
+            </button>
+          </span>
+        );
+      }
+      const badge = (
+        <Badge
+          variant={isDeleted ? 'secondary' : 'success'}
+          className={canUpdate ? 'cursor-pointer transition-opacity hover:opacity-85' : undefined}
+        >
+          {isDeleted ? 'Tạm ngưng' : 'Đang hoạt động'}
+        </Badge>
+      );
+      if (!canUpdate) {
+        return badge;
+      }
+      const tooltip = isDeleted
+        ? 'Bấm để kích hoạt lại nhân sự'
+        : 'Bấm để tạm ngưng nhân sự';
+      return (
+        <button
+          type="button"
+          title={tooltip}
+          aria-label={`${tooltip}: ${emp.fullName}`}
+          data-testid={`toggle-employee-active-btn-${emp.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setStatusTarget({ employee: emp, isActive: isDeleted });
+          }}
+          className="inline-flex min-h-9 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring 2xl:min-h-0"
+        >
+          {badge}
+        </button>
+      );
+    },
+    [canUpdate],
+  );
+
+  const renderEmployeeActions = React.useCallback(
+    (emp: EmployeeListItem) => {
+      const { canPermanentDelete, remainingDays } = getPermanentDeleteEligibility(emp);
+      const deleteTooltip = canPermanentDelete
+        ? 'Xoá vĩnh viễn nhân sự'
+        : `Cần đủ ${PERMANENT_DELETE_WAIT_DAYS} ngày tạm ngưng trước khi xoá vĩnh viễn (còn ${remainingDays} ngày)`;
+      return (
+        <div
+          className="flex items-center gap-1 whitespace-nowrap"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            title="Xem chi tiết hồ sơ"
+            aria-label="Xem chi tiết hồ sơ"
+            className="h-9 w-9 lg:h-8 lg:w-8 p-0 active:scale-95 transition-transform"
+            data-testid={`view-employee-btn-${emp.id}`}
+            onClick={() => handleView(emp)}
+          >
+            <Eye className="h-4 w-4" />
+          </Button>
+          {canUpdate && !emp.isDeleted ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              title="Chỉnh sửa hồ sơ"
+              aria-label="Chỉnh sửa hồ sơ"
+              className="h-9 w-9 lg:h-8 lg:w-8 p-0 active:scale-95 transition-transform"
+              data-testid={`edit-employee-btn-${emp.id}`}
+              onClick={() => handleEdit(emp)}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          ) : null}
+          {canDelete && emp.isDeleted && !emp.user?.isSuperAdmin ? (
+            <span
+              title={deleteTooltip}
+              className={canPermanentDelete ? 'inline-flex' : 'inline-flex cursor-not-allowed'}
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!canPermanentDelete}
+                title={deleteTooltip}
+                aria-label={deleteTooltip}
+                className="h-9 w-9 lg:h-8 lg:w-8 p-0 active:scale-95 transition-transform disabled:pointer-events-none disabled:opacity-40"
+                data-testid={`delete-employee-btn-${emp.id}`}
+                onClick={() => {
+                  if (canPermanentDelete) {
+                    setPermanentDeleteTarget(emp);
+                  }
+                }}
+              >
+                <Trash2 className="h-4 w-4 text-destructive" />
+              </Button>
+            </span>
+          ) : null}
+        </div>
+      );
+    },
+    [canUpdate, canDelete],
+  );
+
   const columns = React.useMemo<ColumnDef<EmployeeListItem, unknown>[]>(
     () => [
       {
@@ -273,62 +397,7 @@ export function EmployeesPage() {
         id: 'status',
         header: 'Trạng thái',
         size: 148,
-        cell: ({ row }) => {
-          const isDeleted = row.original.isDeleted;
-          const isSuperAdminAccount = Boolean(row.original.user?.isSuperAdmin);
-          if (isSuperAdminAccount) {
-            const superAdminTooltip =
-              'Tài khoản Super Admin mặc định luôn hoạt động và không thể tạm ngưng';
-            return (
-              <span
-                title={superAdminTooltip}
-                className="inline-flex cursor-not-allowed"
-              >
-                <button
-                  type="button"
-                  disabled
-                  title={superAdminTooltip}
-                  aria-label={`${superAdminTooltip}: ${row.original.fullName}`}
-                  data-testid={`toggle-employee-active-btn-${row.original.id}`}
-                  className="inline-flex cursor-not-allowed items-center rounded-md opacity-100"
-                >
-                  <Badge variant="success" className="cursor-not-allowed opacity-100">
-                    Đang hoạt động
-                  </Badge>
-                </button>
-              </span>
-            );
-          }
-          const badge = (
-            <Badge
-              variant={isDeleted ? 'secondary' : 'success'}
-              className={canUpdate ? 'cursor-pointer transition-opacity hover:opacity-85' : undefined}
-            >
-              {isDeleted ? 'Tạm ngưng' : 'Đang hoạt động'}
-            </Badge>
-          );
-          if (!canUpdate) {
-            return badge;
-          }
-          const tooltip = isDeleted
-            ? 'Bấm để kích hoạt lại nhân sự'
-            : 'Bấm để tạm ngưng nhân sự';
-          return (
-            <button
-              type="button"
-              title={tooltip}
-              aria-label={`${tooltip}: ${row.original.fullName}`}
-              data-testid={`toggle-employee-active-btn-${row.original.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setStatusTarget({ employee: row.original, isActive: isDeleted });
-              }}
-              className="inline-flex min-h-9 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring 2xl:min-h-0"
-            >
-              {badge}
-            </button>
-          );
-        },
+        cell: ({ row }) => renderEmployeeStatus(row.original),
       },
       {
         accessorKey: 'note',
@@ -343,80 +412,13 @@ export function EmployeesPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 120,
-        minSize: 112,
+        size: 132,
+        minSize: 124,
         enableResizing: false,
-        cell: ({ row }) => {
-          const emp = row.original;
-          const { canPermanentDelete, remainingDays } = getPermanentDeleteEligibility(emp);
-          const deleteTooltip = canPermanentDelete
-            ? 'Xoá vĩnh viễn nhân sự'
-            : `Cần đủ ${PERMANENT_DELETE_WAIT_DAYS} ngày tạm ngưng trước khi xoá vĩnh viễn (còn ${remainingDays} ngày)`;
-          return (
-            <div className="flex items-center gap-1 whitespace-nowrap">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                title="Xem chi tiết hồ sơ"
-                aria-label="Xem chi tiết hồ sơ"
-                className="h-8 w-8 p-0 active:scale-95 transition-transform"
-                data-testid={`view-employee-btn-${emp.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleView(emp);
-                }}
-              >
-                <Eye className="h-4 w-4" />
-              </Button>
-              {canUpdate && !emp.isDeleted ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  title="Chỉnh sửa hồ sơ"
-                  aria-label="Chỉnh sửa hồ sơ"
-                  className="h-8 w-8 p-0 active:scale-95 transition-transform"
-                  data-testid={`edit-employee-btn-${emp.id}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleEdit(emp);
-                  }}
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-              ) : null}
-              {canDelete && emp.isDeleted && !emp.user?.isSuperAdmin ? (
-                <span
-                  title={deleteTooltip}
-                  className={canPermanentDelete ? 'inline-flex' : 'inline-flex cursor-not-allowed'}
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={!canPermanentDelete}
-                    title={deleteTooltip}
-                    aria-label={deleteTooltip}
-                    className="h-8 w-8 p-0 active:scale-95 transition-transform disabled:pointer-events-none disabled:opacity-40"
-                    data-testid={`delete-employee-btn-${emp.id}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (canPermanentDelete) {
-                        setPermanentDeleteTarget(emp);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </span>
-              ) : null}
-            </div>
-          );
-        },
+        cell: ({ row }) => renderEmployeeActions(row.original),
       },
     ],
-    [page, limit, canUpdate, canDelete],
+    [page, limit, renderEmployeeStatus, renderEmployeeActions],
   );
 
   const totalPages = data ? Math.ceil(data.total / limit) : 1;
@@ -536,6 +538,66 @@ export function EmployeesPage() {
             </select>
           </div>
         }
+        renderMobileCard={(emp, rowIndex) => (
+          <div className="space-y-2.5">
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/60">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="font-bold text-sm text-foreground break-words">
+                  {emp.fullName}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge
+                    variant="secondary"
+                    className="w-fit text-xs"
+                    data-testid={`short-name-badge-${emp.id}`}
+                  >
+                    {emp.shortName}
+                  </Badge>
+                  {emp.user?.username ? (
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      @{emp.user.username}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                {renderEmployeeStatus(emp)}
+                <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
+                  #{(page - 1) * limit + rowIndex + 1}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+              <div>
+                <span className="text-muted-foreground">SĐT: </span>
+                <span className="font-medium tabular-nums">{emp.phone || '—'}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Năm sinh: </span>
+                <span className="font-medium tabular-nums">{emp.birthYear ?? '—'}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Chức vụ: </span>
+                <span className="font-medium">{emp.position?.name ?? '—'}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Chuyên môn: </span>
+                <span className="font-medium">{emp.specialty?.name ?? '—'}</span>
+              </div>
+            </div>
+
+            {emp.note ? (
+              <p className="text-xs text-muted-foreground break-words">
+                <span className="font-medium text-foreground">Ghi chú:</span> {emp.note}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end pt-2 border-t border-border/60">
+              {renderEmployeeActions(emp)}
+            </div>
+          </div>
+        )}
         pagination={{
           page,
           limit,

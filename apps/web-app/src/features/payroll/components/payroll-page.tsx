@@ -371,7 +371,8 @@ export function PayrollPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 120,
+        size: 132,
+        minSize: 120,
         enableResizing: false,
         cell: ({ row }) =>
           canUpdatePayroll ? (

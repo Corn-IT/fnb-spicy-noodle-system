@@ -41,9 +41,9 @@ export function QrMenuBrowser({
 }: QrMenuBrowserProps) {
   return (
     <>
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+          <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-muted-foreground">
             Thực đơn món ăn ({filteredProducts.length})
           </h2>
         </div>
@@ -55,7 +55,7 @@ export function QrMenuBrowser({
             id="qr-menu-search-input"
             name="qrMenuSearch"
             aria-label="Tìm tên món ăn"
-            placeholder="Tìm tên món ăn (VD: mì cay, tokbokki, trà đào...)"
+            placeholder="Tìm món ăn, đồ uống..."
             data-testid="qr-menu-search-input"
             className="h-9 pl-9 pr-8 text-base sm:text-sm rounded-xl"
           />
@@ -74,7 +74,7 @@ export function QrMenuBrowser({
 
         <div
           data-testid="qr-station-bar"
-          className="flex flex-wrap items-center gap-1.5 py-0.5"
+          className="flex flex-wrap items-center gap-1 sm:gap-1.5"
         >
           {stationTabs.map((tab) => {
             const isStationSelected = effectiveStationFilter === tab.value;
@@ -85,7 +85,7 @@ export function QrMenuBrowser({
                 data-testid={`qr-station-tab-${tab.value}`}
                 aria-pressed={isStationSelected}
                 onClick={() => onSelectStation(tab.value)}
-                className={`inline-flex min-h-9 max-w-full shrink-0 items-center justify-center rounded-full px-3.5 py-1.5 text-center text-xs font-semibold leading-snug break-words transition-all select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+                className={`inline-flex min-h-9 max-w-full shrink-0 items-center justify-center rounded-full px-3 py-1 text-center text-xs font-semibold leading-snug break-words transition-all select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
                   isStationSelected
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'bg-muted/70 text-muted-foreground border border-border/50'
@@ -100,14 +100,14 @@ export function QrMenuBrowser({
         {visibleCategories.length > 0 ? (
           <div
             data-testid="qr-category-bar"
-            className="flex flex-wrap items-center gap-1.5 py-0.5"
+            className="flex flex-wrap items-center gap-1 sm:gap-1.5"
           >
             <button
               type="button"
               data-testid="qr-category-tab-ALL"
               aria-pressed={effectiveCategoryFilter === 'ALL'}
               onClick={() => onSelectCategory('ALL')}
-              className={`inline-flex min-h-8 max-w-full shrink-0 items-center rounded-md px-2.5 py-1 text-left text-[11px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+              className={`inline-flex min-h-8 max-w-full shrink-0 items-center rounded-md px-2 sm:px-2.5 py-0.5 sm:py-1 text-left text-[11px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
                 effectiveCategoryFilter === 'ALL'
                   ? 'bg-primary/15 text-accent-text border border-primary/40'
                   : 'bg-background text-muted-foreground border border-border hover:text-foreground'
@@ -124,7 +124,7 @@ export function QrMenuBrowser({
                   data-testid={`qr-category-tab-${cat.id}`}
                   aria-pressed={isSelected}
                   onClick={() => onSelectCategory(isSelected ? 'ALL' : cat.id)}
-                  className={`inline-flex min-h-8 max-w-full shrink-0 items-center rounded-md px-2.5 py-1 text-left text-[11px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
+                  className={`inline-flex min-h-8 max-w-full shrink-0 items-center rounded-md px-2 sm:px-2.5 py-0.5 sm:py-1 text-left text-[11px] font-semibold leading-snug break-words transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
                     isSelected
                       ? 'bg-primary/15 text-accent-text border border-primary/40'
                       : 'bg-background text-muted-foreground border border-border hover:text-foreground'
@@ -178,7 +178,7 @@ export function QrMenuBrowser({
                 data-testid={`qr-product-card-${product.id}`}
                 onClick={() => onProductClick(product)}
                 className={cn(
-                  'relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border bg-card p-2.5 sm:p-3 shadow-xs transition hover:border-primary/60 active:scale-[0.98] touch-manipulation',
+                  'relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border bg-card p-2 sm:p-3 shadow-xs transition hover:border-primary/60 active:scale-[0.98] touch-manipulation',
                   inCartQty > 0
                     ? 'border-primary/60 bg-primary/[0.03] ring-1 ring-primary/20'
                     : 'border-border/70',
@@ -221,7 +221,7 @@ export function QrMenuBrowser({
                   ) : null}
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/40 pt-2">
+                <div className="mt-2 flex items-center justify-between gap-1 border-t border-border/40 pt-2">
                   <p className="text-xs sm:text-sm font-extrabold text-price tabular-nums whitespace-nowrap">
                     {product.price.toLocaleString('vi-VN')} đ
                   </p>
@@ -232,7 +232,7 @@ export function QrMenuBrowser({
                       event.stopPropagation();
                       onProductClick(product);
                     }}
-                    className="min-h-9 rounded-full bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
+                    className="h-9 min-h-9 rounded-full bg-primary px-2.5 sm:px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
                   >
                     <span>Chọn</span>
                   </Button>

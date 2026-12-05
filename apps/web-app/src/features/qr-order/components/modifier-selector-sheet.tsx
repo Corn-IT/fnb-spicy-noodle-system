@@ -120,7 +120,7 @@ export function ModifierSelectorSheet({
       <SheetContent
         side="bottom"
         data-testid="modifier-selector-sheet"
-        className="flex max-h-[88vh] supports-[height:88dvh]:max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl p-0"
+        className="mx-auto flex w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[88vh] supports-[height:88dvh]:max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl p-0 pb-safe"
       >
         <SheetHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 text-left sm:px-5 sm:pt-5">
           <SheetTitle className="flex flex-wrap items-baseline gap-2 text-lg font-bold">

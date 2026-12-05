@@ -20,6 +20,7 @@ import {
   isPosTouchShellPath,
   TOUCH_PATHS,
 } from '@/components/touch-shell';
+import { useMediaQuery } from '@/components/touch-shell/use-media-query';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { useDisplayScale } from '@/hooks/use-display-scale';
@@ -144,8 +145,10 @@ export function AppShell() {
   const isPosTouchRoute =
     canReceivePosAlerts && isPosTouchShellPath(location.pathname);
   const path = location.pathname.toLowerCase().replace(/\/+$/, '');
-  // Menu, Desktop POS (/pos), and Touch Shell (/pos/touch*) use toolbar/menu launchers so bottom-right POS CTAs stay unobstructed.
-  const showFloatingPet = path !== '/menu' && path !== '/pos' && !isPosTouchRoute;
+  const isTabletOrDesktopForPet = useMediaQuery('(min-width: 768px)');
+  // Menu, Desktop POS (/pos), Touch Shell (/pos/touch*), and phone screens (< 768px) use navbar/menu launchers so cards & bottom CTAs stay unobstructed.
+  const showFloatingPet =
+    isTabletOrDesktopForPet && path !== '/menu' && path !== '/pos' && !isPosTouchRoute;
   useDisplayScale(location.pathname);
 
   const globalTableGridQuery = useQuery<PosTableGridResponse>({

@@ -49,7 +49,7 @@ export function QrTakeawayTicketCard({
             >
               {resolvedTableName}
             </span>
-            <span className="text-xs font-semibold text-muted-foreground">
+            <span className="whitespace-nowrap text-xs font-semibold text-muted-foreground">
               • #{activeOrder.orderCode}
             </span>
           </div>
@@ -81,10 +81,10 @@ export function QrTakeawayTicketCard({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-emerald-500/20">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-emerald-500/20">
         <div className="text-xs">
           <span className="text-muted-foreground">Tạm tính ({placedTotalQty} món): </span>
-          <span className="font-extrabold text-emerald-700 dark:text-emerald-300">
+          <span className="font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
             {activeOrder.totalAmount.toLocaleString('vi-VN')} đ
           </span>
         </div>
@@ -94,10 +94,10 @@ export function QrTakeawayTicketCard({
           variant="outline"
           data-testid="qr-takeaway-view-items-btn"
           onClick={onOpenPlacedOrders}
-          className="h-8 rounded-xl border-emerald-500/50 bg-background px-3 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+          className="h-9 rounded-xl border-emerald-500/50 bg-background px-3 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 shrink-0"
         >
           <ClipboardList className="h-3.5 w-3.5" />
-          <span>Xem chi tiết món đã gọi</span>
+          <span>Xem món đã gọi</span>
         </Button>
       </div>
     </div>
@@ -129,7 +129,7 @@ export function QrPlacedOrdersSheet({
       <SheetContent
         side="bottom"
         data-testid="qr-placed-orders-sheet"
-        className="max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 sm:p-6 shadow-2xl flex flex-col"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 pb-safe sm:p-6 shadow-2xl flex flex-col"
       >
         <SheetHeader className="pb-3 border-b text-left pr-10">
           <SheetTitle className="text-base font-bold flex items-center gap-2">
@@ -153,7 +153,7 @@ export function QrPlacedOrdersSheet({
           ) : null}
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto space-y-4 py-3 pr-1 max-h-[55vh]">
+        <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-3 pr-1">
           {placedBatches.map((batch) => (
             <div key={batch.batchNo} className="space-y-2">
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted-foreground">

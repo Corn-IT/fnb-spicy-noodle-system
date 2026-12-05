@@ -33,12 +33,12 @@ const sampleData: SampleRow[] = [
   },
 ];
 
-function mockMatchMedia(matches: boolean) {
+function mockMatchMedia(matcher: boolean | ((query: string) => boolean)) {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     configurable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches,
+      matches: typeof matcher === 'function' ? matcher(query) : matcher,
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -80,6 +80,41 @@ describe('Responsive Mobile & Tablet UI primitives', () => {
     expect(table).toBeInTheDocument();
     expect(table.parentElement).not.toHaveClass('touch-pan-x');
     expect(screen.queryByTestId('base-table-mobile-cards')).not.toBeInTheDocument();
+  });
+
+  it('defaults wide BaseTable (>= 7 cols) to 2-col cards on portrait tablet (768-1023px) with toggle and keeps opaque sticky action header', () => {
+    mockMatchMedia((query) => query.includes('768px') && query.includes('1023px'));
+
+    const wideColumns: ColumnDef<SampleRow, unknown>[] = [
+      { id: 'stt', header: 'STT', cell: ({ row }) => row.index + 1 },
+      { accessorKey: 'code', header: 'Mã HĐ' },
+      { id: 'col3', header: 'Bàn', cell: () => 'Bàn 01' },
+      { id: 'col4', header: 'Thời điểm', cell: () => '08:00' },
+      { id: 'col5', header: 'Giảm giá', cell: () => '0 đ' },
+      { accessorKey: 'amount', header: 'Tổng tiền' },
+      {
+        id: 'actions',
+        header: 'Thao tác',
+        cell: () => <button type="button">Chi tiết</button>,
+      },
+    ];
+
+    render(
+      <BaseTable<SampleRow>
+        tableId="responsive-tablet-wide-table"
+        data={sampleData}
+        columns={wideColumns}
+      />,
+    );
+
+    const cardGrid = screen.getByTestId('base-table-mobile-cards');
+    expect(cardGrid).toHaveClass('md:grid-cols-2');
+    expect(screen.getByTestId('base-table-view-toggle')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('base-table-view-toggle'));
+    const actionTh = screen.getByText('Thao tác').closest('th');
+    expect(actionTh).toHaveClass('md:bg-muted');
+    expect(actionTh).not.toHaveClass('md:bg-muted/95');
   });
 
   it('allows touch users to tap TruncatedTextWithTooltip to expand truncated text', () => {

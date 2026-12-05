@@ -369,11 +369,19 @@ function QrOrderSession({ token }: { token: string }) {
   const unavailableWarningTitle = hasUnavailableCartItem
     ? resolveMessage('qr.cart.unavailableItem', { names: unavailableCartNames.join(', ') }).title
     : null;
+  const bottomSpacerClass =
+    activeOrder && cart.length > 0
+      ? isAddonForDineIn
+        ? 'pb-60'
+        : 'pb-48'
+      : activeOrder || cart.length > 0
+        ? 'pb-40'
+        : 'pb-12';
 
   return (
     <div
       data-qr-order-root="true"
-      className="mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl bg-background pb-36 text-foreground"
+      className={`mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl bg-background ${bottomSpacerClass} text-foreground`}
     >
       <QrOrderHeader
         qrLogoUrl={qrLogoUrl}

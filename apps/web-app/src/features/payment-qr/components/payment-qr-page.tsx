@@ -408,6 +408,216 @@ export function PaymentQrPage() {
     }
   };
 
+  const renderPriorityControls = React.useCallback(
+    (item: PaymentAccount) => {
+      const isInactive = !item.isActive;
+      const activeIdx = accounts.filter((a) => a.isActive).findIndex((a) => a.id === item.id);
+      const isPrimaryActive = activePrimaryAccount?.id === item.id;
+      const moveUpTitle = isInactive
+        ? 'Mã QR đang tắt nằm ở cuối danh sách ưu tiên'
+        : isReorderLockedByFilter
+          ? 'Tắt bộ lọc/tìm kiếm để sắp xếp thứ tự ưu tiên'
+          : 'Tăng độ ưu tiên (Lên)';
+      const moveDownTitle = isInactive
+        ? 'Mã QR đang tắt nằm ở cuối danh sách ưu tiên'
+        : isReorderLockedByFilter
+          ? 'Tắt bộ lọc/tìm kiếm để sắp xếp thứ tự ưu tiên'
+          : 'Giảm độ ưu tiên (Xuống)';
+      return (
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Badge
+            variant={isPrimaryActive ? 'default' : 'outline'}
+            className={cn('font-mono text-xs font-extrabold', isInactive && 'opacity-50')}
+            data-testid={`qr-priority-badge-${item.id}`}
+          >
+            #{item.priority}
+          </Badge>
+          {canUpdate ? (
+            <div className="flex items-center gap-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 2xl:h-6 2xl:w-6"
+                disabled={
+                  isInactive ||
+                  isReorderLockedByFilter ||
+                  activeIdx <= 0 ||
+                  reorderMutation.isPending
+                }
+                data-testid={`qr-move-up-${item.id}`}
+                title={moveUpTitle}
+                aria-label={moveUpTitle}
+                onClick={() => handleMovePriority(activeIdx, 'UP')}
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 2xl:h-6 2xl:w-6"
+                disabled={
+                  isInactive ||
+                  isReorderLockedByFilter ||
+                  activeIdx < 0 ||
+                  activeIdx >= activeAccountsCount - 1 ||
+                  reorderMutation.isPending
+                }
+                data-testid={`qr-move-down-${item.id}`}
+                title={moveDownTitle}
+                aria-label={moveDownTitle}
+                onClick={() => handleMovePriority(activeIdx, 'DOWN')}
+              >
+                <ArrowDown className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      );
+    },
+    [
+      accounts,
+      activePrimaryAccount?.id,
+      isReorderLockedByFilter,
+      canUpdate,
+      reorderMutation.isPending,
+      activeAccountsCount,
+      handleMovePriority,
+    ],
+  );
+
+  const renderStatusControl = React.useCallback(
+    (item: PaymentAccount) => {
+      const isPrimaryActive = activePrimaryAccount?.id === item.id;
+      const meta = getStatusBadgeMeta(item.status, isPrimaryActive);
+      const isLastActive = item.isActive && activeAccountsCount <= 1;
+      const statusTitle = !canUpdate
+        ? meta.label
+        : !item.isActive
+          ? activePrimaryAccount
+            ? 'Bấm để bật mã QR (Chuyển sang Dự phòng)'
+            : 'Bấm để bật mã QR (Chuyển thành Đang dùng)'
+          : isLastActive
+            ? 'Không thể tắt mã QR đang bật duy nhất trong hệ thống'
+            : isPrimaryActive
+              ? 'Bấm để tắt mã QR đang dùng (cần xác nhận)'
+              : 'Bấm để chuyển sang Đang tắt';
+
+      if (!canUpdate) {
+        return (
+          <Badge variant={meta.variant} data-testid={meta.testId}>
+            {meta.label}
+          </Badge>
+        );
+      }
+
+      return (
+        <div onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            data-testid={`qr-status-btn-${item.id}`}
+            title={statusTitle}
+            disabled={updateMutation.isPending}
+            onClick={() => handleStatusActionClick(item)}
+            className={cn(
+              'inline-flex min-h-9 2xl:min-h-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
+              isLastActive
+                ? 'cursor-not-allowed opacity-85'
+                : 'cursor-pointer hover:brightness-95 active:scale-[0.98]',
+            )}
+          >
+            <Badge
+              variant={meta.variant}
+              data-testid={meta.testId}
+              className="pointer-events-none"
+            >
+              {meta.label}
+            </Badge>
+          </button>
+        </div>
+      );
+    },
+    [activePrimaryAccount, activeAccountsCount, canUpdate, updateMutation.isPending, handleStatusActionClick],
+  );
+
+  const renderAccountActions = React.useCallback(
+    (item: PaymentAccount) => {
+      const isPrimaryActive = activePrimaryAccount?.id === item.id;
+      const isLastAccount = accounts.length <= 1;
+      const isDeleteDisabled =
+        item.hasOrders || item.isActive || isLastAccount || deleteMutation.isPending;
+
+      const deleteTitle = isLastAccount
+        ? 'Không thể xoá mã QR duy nhất còn lại trong hệ thống'
+        : item.hasOrders
+          ? 'Mã QR đã phát sinh hoá đơn nên không thể xoá cứng (chỉ được giữ ở trạng thái Đang tắt)'
+          : item.isActive
+            ? 'Mã QR đang ở trạng thái bật. Vui lòng bấm Trạng thái để chuyển sang Đang tắt trước khi xoá'
+            : 'Xoá mã QR chưa phát sinh giao dịch';
+
+      const editTitle = isPrimaryActive
+        ? 'Không thể chỉnh sửa mã QR đang ở trạng thái Đang dùng. Vui lòng chuyển sang Đang tắt hoặc đổi ưu tiên xuống Dự phòng trước khi sửa'
+        : 'Chỉnh sửa cấu hình & hạn mức';
+
+      return (
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 min-w-9 2xl:h-7 2xl:min-w-0 px-2.5 2xl:px-2 text-xs"
+            data-testid={`qr-view-orders-${item.id}`}
+            title="Xem các hoá đơn chuyển khoản của mã QR này"
+            aria-label={`Xem các hoá đơn chuyển khoản của ${item.label}`}
+            onClick={() => setOrdersDrawerAccount(item)}
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </Button>
+          {canUpdate ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 min-w-9 2xl:h-7 2xl:min-w-0 px-2.5 2xl:px-2 text-xs"
+              disabled={isPrimaryActive || updateMutation.isPending}
+              data-testid={`qr-edit-${item.id}`}
+              title={editTitle}
+              aria-label={editTitle}
+              onClick={() => handleOpenEdit(item)}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
+          {canDelete ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="h-9 min-w-9 2xl:h-7 2xl:min-w-0 px-2.5 2xl:px-2 text-xs"
+              disabled={isDeleteDisabled}
+              data-testid={`qr-delete-${item.id}`}
+              title={deleteTitle}
+              aria-label={deleteTitle}
+              onClick={() => setDeleteTarget(item)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
+        </div>
+      );
+    },
+    [
+      activePrimaryAccount?.id,
+      accounts.length,
+      deleteMutation.isPending,
+      canUpdate,
+      canDelete,
+      updateMutation.isPending,
+      handleOpenEdit,
+    ],
+  );
+
   const columns = React.useMemo<ColumnDef<PaymentAccount, unknown>[]>(
     () => [
       {
@@ -415,76 +625,7 @@ export function PaymentQrPage() {
         header: 'Ưu tiên',
         size: 140,
         minSize: 132,
-        cell: ({ row }) => {
-          const isInactive = !row.original.isActive;
-          const activeIdx = accounts
-            .filter((a) => a.isActive)
-            .findIndex((a) => a.id === row.original.id);
-          const isPrimaryActive = activePrimaryAccount?.id === row.original.id;
-          const moveUpTitle = isInactive
-            ? 'Mã QR đang tắt nằm ở cuối danh sách ưu tiên'
-            : isReorderLockedByFilter
-              ? 'Tắt bộ lọc/tìm kiếm để sắp xếp thứ tự ưu tiên'
-              : 'Tăng độ ưu tiên (Lên)';
-          const moveDownTitle = isInactive
-            ? 'Mã QR đang tắt nằm ở cuối danh sách ưu tiên'
-            : isReorderLockedByFilter
-              ? 'Tắt bộ lọc/tìm kiếm để sắp xếp thứ tự ưu tiên'
-              : 'Giảm độ ưu tiên (Xuống)';
-          return (
-            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-              <Badge
-                variant={isPrimaryActive ? 'default' : 'outline'}
-                className={cn(
-                  'font-mono text-xs font-extrabold',
-                  isInactive && 'opacity-50',
-                )}
-                data-testid={`qr-priority-badge-${row.original.id}`}
-              >
-                #{row.original.priority}
-              </Badge>
-              {canUpdate ? (
-                <div className="flex items-center gap-0.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-9 w-9 2xl:h-6 2xl:w-6"
-                    disabled={
-                      isInactive ||
-                      isReorderLockedByFilter ||
-                      activeIdx <= 0 ||
-                      reorderMutation.isPending
-                    }
-                    data-testid={`qr-move-up-${row.original.id}`}
-                    title={moveUpTitle}
-                    onClick={() => handleMovePriority(activeIdx, 'UP')}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-9 w-9 2xl:h-6 2xl:w-6"
-                    disabled={
-                      isInactive ||
-                      isReorderLockedByFilter ||
-                      activeIdx < 0 ||
-                      activeIdx >= activeAccountsCount - 1 ||
-                      reorderMutation.isPending
-                    }
-                    data-testid={`qr-move-down-${row.original.id}`}
-                    title={moveDownTitle}
-                    onClick={() => handleMovePriority(activeIdx, 'DOWN')}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          );
-        },
+        cell: ({ row }) => renderPriorityControls(row.original),
       },
       {
         accessorKey: 'label',
@@ -524,57 +665,7 @@ export function PaymentQrPage() {
         header: 'Trạng thái',
         size: 136,
         minSize: 124,
-        cell: ({ row }) => {
-          const item = row.original;
-          const isPrimaryActive = activePrimaryAccount?.id === item.id;
-          const meta = getStatusBadgeMeta(item.status, isPrimaryActive);
-          const isLastActive = item.isActive && activeAccountsCount <= 1;
-          const statusTitle = !canUpdate
-            ? meta.label
-            : !item.isActive
-              ? activePrimaryAccount
-                ? 'Bấm để bật mã QR (Chuyển sang Dự phòng)'
-                : 'Bấm để bật mã QR (Chuyển thành Đang dùng)'
-              : isLastActive
-                ? 'Không thể tắt mã QR đang bật duy nhất trong hệ thống'
-                : isPrimaryActive
-                  ? 'Bấm để tắt mã QR đang dùng (cần xác nhận)'
-                  : 'Bấm để chuyển sang Đang tắt';
-
-          if (!canUpdate) {
-            return (
-              <Badge variant={meta.variant} data-testid={meta.testId}>
-                {meta.label}
-              </Badge>
-            );
-          }
-
-          return (
-            <div onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                data-testid={`qr-status-btn-${item.id}`}
-                title={statusTitle}
-                disabled={updateMutation.isPending}
-                onClick={() => handleStatusActionClick(item)}
-                className={cn(
-                  'inline-flex min-h-9 2xl:min-h-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
-                  isLastActive
-                    ? 'cursor-not-allowed opacity-85'
-                    : 'cursor-pointer hover:brightness-95 active:scale-[0.98]',
-                )}
-              >
-                <Badge
-                  variant={meta.variant}
-                  data-testid={meta.testId}
-                  className="pointer-events-none"
-                >
-                  {meta.label}
-                </Badge>
-              </button>
-            </div>
-          );
-        },
+        cell: ({ row }) => renderStatusControl(row.original),
       },
       {
         id: 'dailyUsage',
@@ -618,90 +709,13 @@ export function PaymentQrPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 144,
-        minSize: 136,
+        size: 152,
+        minSize: 144,
         enableResizing: false,
-        cell: ({ row }) => {
-          const item = row.original;
-          const isPrimaryActive = activePrimaryAccount?.id === item.id;
-          const isLastAccount = accounts.length <= 1;
-          const isDeleteDisabled =
-            item.hasOrders || item.isActive || isLastAccount || deleteMutation.isPending;
-
-          const deleteTitle = isLastAccount
-            ? 'Không thể xoá mã QR duy nhất còn lại trong hệ thống'
-            : item.hasOrders
-              ? 'Mã QR đã phát sinh hoá đơn nên không thể xoá cứng (chỉ được giữ ở trạng thái Đang tắt)'
-              : item.isActive
-                ? 'Mã QR đang ở trạng thái bật. Vui lòng bấm Trạng thái để chuyển sang Đang tắt trước khi xoá'
-                : 'Xoá mã QR chưa phát sinh giao dịch';
-
-          const editTitle = isPrimaryActive
-            ? 'Không thể chỉnh sửa mã QR đang ở trạng thái Đang dùng. Vui lòng chuyển sang Đang tắt hoặc đổi ưu tiên xuống Dự phòng trước khi sửa'
-            : 'Chỉnh sửa cấu hình & hạn mức';
-
-          return (
-            <div
-              className="flex items-center gap-1"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 min-w-9 2xl:h-7 2xl:min-w-0 px-2.5 2xl:px-2 text-xs"
-                data-testid={`qr-view-orders-${item.id}`}
-                title="Xem các hoá đơn chuyển khoản của mã QR này"
-                onClick={() => setOrdersDrawerAccount(item)}
-              >
-                <Eye className="h-3.5 w-3.5" />
-              </Button>
-              {canUpdate ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 min-w-9 2xl:h-7 2xl:min-w-0 px-2.5 2xl:px-2 text-xs"
-                  disabled={isPrimaryActive || updateMutation.isPending}
-                  data-testid={`qr-edit-${item.id}`}
-                  title={editTitle}
-                  onClick={() => handleOpenEdit(item)}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </Button>
-              ) : null}
-              {canDelete ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="h-9 min-w-9 2xl:h-7 2xl:min-w-0 px-2.5 2xl:px-2 text-xs"
-                  disabled={isDeleteDisabled}
-                  data-testid={`qr-delete-${item.id}`}
-                  title={deleteTitle}
-                  onClick={() => setDeleteTarget(item)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              ) : null}
-            </div>
-          );
-        },
+        cell: ({ row }) => renderAccountActions(row.original),
       },
     ],
-    [
-      accounts,
-      activeAccountsCount,
-      activePrimaryAccount,
-      canUpdate,
-      canDelete,
-      reorderMutation.isPending,
-      updateMutation.isPending,
-      deleteMutation.isPending,
-      handleMovePriority,
-      handleOpenEdit,
-      handleStatusActionClick,
-    ],
+    [renderPriorityControls, renderStatusControl, renderAccountActions],
   );
 
   if (!accountsQuery.data && accountsQuery.isError) {
@@ -815,7 +829,7 @@ export function PaymentQrPage() {
         searchValue={keyword}
         onSearchChange={setKeyword}
         toolbarLeft={
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { key: 'ALL', label: `Tất cả (${accounts.length})` },
@@ -841,7 +855,7 @@ export function PaymentQrPage() {
                 type="button"
                 size="sm"
                 variant={statusFilter === tab.key ? 'default' : 'outline'}
-                className="h-8 text-xs font-semibold"
+                className="h-9 lg:h-8 text-xs font-semibold whitespace-nowrap"
                 onClick={() => setStatusFilter(tab.key)}
               >
                 {tab.label}
@@ -849,6 +863,65 @@ export function PaymentQrPage() {
             ))}
           </div>
         }
+        renderMobileCard={(item) => (
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/60">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="font-bold text-sm text-foreground leading-snug break-words">
+                  {item.label}
+                </div>
+                <div className="text-xs font-semibold text-foreground break-words">
+                  {item.bankName} ({item.bankCode})
+                </div>
+                <div className="font-mono text-xs font-semibold text-accent-text break-words">
+                  STK: {item.accountNo} • {item.accountName}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {item.orderCount} hoá đơn CK đã thu
+                </div>
+              </div>
+              <div className="shrink-0">{renderStatusControl(item)}</div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-2.5">
+              <div>
+                <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Hạn mức Ngày
+                </div>
+                <UsageLimitCell
+                  used={item.usedDay}
+                  limit={item.dailyLimit}
+                  testIdPrefix={`qr-daily-usage-${item.id}`}
+                />
+              </div>
+              <div className="border-t border-border/50 pt-1.5">
+                <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Hạn mức Tháng
+                </div>
+                <UsageLimitCell
+                  used={item.usedMonth}
+                  limit={item.monthlyLimit}
+                  testIdPrefix={`qr-monthly-usage-${item.id}`}
+                />
+              </div>
+              <div className="border-t border-border/50 pt-1.5">
+                <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Hạn mức Năm
+                </div>
+                <UsageLimitCell
+                  used={item.usedYear}
+                  limit={item.yearlyLimit}
+                  testIdPrefix={`qr-yearly-usage-${item.id}`}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+              {renderPriorityControls(item)}
+              {renderAccountActions(item)}
+            </div>
+          </div>
+        )}
         toolbarRight={
           <div className="flex items-center gap-2">
             <AuditHistoryButton module="PAYMENT_QR" label="Lịch sử xoay vòng QR" />
