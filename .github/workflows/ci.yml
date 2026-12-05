@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  monorepo-checks:
+    name: Monorepo Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @fnb/shared build
+
+      - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/fnb_ci
+        run: pnpm --filter @fnb/api-server db:generate
+
+      - name: Typecheck monorepo
+        run: pnpm -r typecheck
+
+      - name: Lint monorepo
+        run: pnpm -r lint
+
+      - name: Run Vitest unit & integration tests
+        run: pnpm -r test
+
+      - name: Build all packages & apps
+        run: pnpm -r build
+
+      - name: Audit production dependencies (high/critical)
+        run: pnpm audit --prod --audit-level=high
+
+  ops-monitoring:
+    name: Ops & Monitoring Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate shell script syntax
+        run: bash -n scripts/*.sh scripts/monitoring/*.sh apps/api-server/docker-entrypoint.sh
+
+      - name: Run Python monitoring unit tests
+        run: python3 -m unittest discover -s scripts/monitoring/tests -v

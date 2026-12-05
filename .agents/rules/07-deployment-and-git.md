@@ -69,7 +69,7 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 
 ## 4. Production Deploy Checklist
 
-1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` trước khi merge vào `main`.
+1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` tại local và đảm bảo GitHub Actions CI (`.github/workflows/ci.yml`: `Monorepo Quality Gate` & `Ops & Monitoring Checks`) xanh 100% trên PR trước khi merge vào `develop` / `main`.
 2. Chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
 3. Chỉ seed một lần trên DB mới hoàn toàn. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
 4. Giữ `FNB_MFA_ENCRYPTION_KEY` hiện hành cho API để đọc các seed đã mã hóa. Kiểm tra tài khoản đã bật MFA và tài khoản chưa bật sau migration. Tài khoản tự quản lý MFA trong Hồ sơ.
