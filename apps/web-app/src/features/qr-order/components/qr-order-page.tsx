@@ -434,31 +434,9 @@ function QrOrderSession({ token }: { token: string }) {
   };
 
   const handleProductClick = (product: Product) => {
-    if (product.modifierGroups.length > 0) {
-      setSelectingProduct(product);
-      return;
-    }
-    setCart((prev) => {
-      const key = `${product.id}-plain`;
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        return prev.map((item) =>
-          item.key === key ? { ...item, quantity: item.quantity + 1 } : item,
-        );
-      }
-      return [
-        ...prev,
-        {
-          key,
-          productId: product.id,
-          name: product.name,
-          quantity: 1,
-          unitPrice: product.price,
-          modifiers: [],
-          modifierLabels: [],
-        },
-      ];
-    });
+    setEditingCartKey(null);
+    setReopenCartAfterEdit(false);
+    setSelectingProduct(product);
   };
 
   const editingCartLine = React.useMemo(

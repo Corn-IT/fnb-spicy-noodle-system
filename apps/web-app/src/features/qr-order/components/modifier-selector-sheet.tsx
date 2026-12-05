@@ -183,6 +183,7 @@ export function ModifierSelectorSheet({
 
   if (!product) return null;
 
+  const hasModifierGroups = product.modifierGroups.length > 0;
   const isAllRequiredSelected = isProductModifierSelectionValid(
     product,
     selectedByGroup,
@@ -344,8 +345,16 @@ export function ModifierSelectorSheet({
               </span>
             ) : null}
           </SheetTitle>
-          <SheetDescription className="text-sm">
-            Giá gốc: <strong>{product.price.toLocaleString('vi-VN')} đ</strong> — Tuỳ chỉnh các phần ăn theo sở thích của bạn.
+          <SheetDescription className="text-sm" data-testid="modifier-sheet-description">
+            {hasModifierGroups ? (
+              <>
+                Giá gốc: <strong>{product.price.toLocaleString('vi-VN')} đ</strong> — Tuỳ chỉnh các phần ăn theo sở thích của bạn.
+              </>
+            ) : (
+              <>
+                Giá: <strong>{product.price.toLocaleString('vi-VN')} đ</strong> — Chọn số lượng hoặc thêm ghi chú theo ý bạn.
+              </>
+            )}
           </SheetDescription>
         </SheetHeader>
 
@@ -635,7 +644,7 @@ export function ModifierSelectorSheet({
                       aria-pressed={isActive}
                       onClick={() => handleQuickChipClick(chip)}
                       className={cn(
-                        'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                        'min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
                         isActive
                           ? 'border-primary bg-primary/10 text-accent-text'
                           : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted',
@@ -652,6 +661,7 @@ export function ModifierSelectorSheet({
               id="modifier-item-note"
               data-testid="modifier-note-input"
               rows={2}
+              maxLength={500}
               placeholder={noteContext.placeholder}
               value={itemNote}
               onChange={(e) => setItemNote(e.target.value)}
@@ -666,7 +676,11 @@ export function ModifierSelectorSheet({
 
             {noteGuardConfig.enabled ? (
               <p className="text-xs text-muted-foreground" data-testid="qr-note-helper-hint">
-                {resolveMessage(noteContext.helperMessageKey).title}
+                {resolveMessage(
+                  hasModifierGroups
+                    ? noteContext.helperMessageKey
+                    : noteContext.noModifiersHelperMessageKey,
+                ).title}
               </p>
             ) : null}
 

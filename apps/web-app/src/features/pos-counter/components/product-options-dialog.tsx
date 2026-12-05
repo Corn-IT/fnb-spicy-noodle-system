@@ -1,4 +1,10 @@
-import { normalizeModifierQuantity, type ModifierGroup, type Product } from '@fnb/shared';
+import {
+  normalizeModifierQuantity,
+  resolveQrNoteProductContext,
+  resolveQrQuickNoteChipsForProduct,
+  type ModifierGroup,
+  type Product,
+} from '@fnb/shared';
 import { Check, Flame, Minus, Plus, RefreshCw } from 'lucide-react';
 import * as React from 'react';
 
@@ -13,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import {
   buildInitialSelectedByGroup,
   computeOrderModifiersPayload,
@@ -22,6 +29,7 @@ import {
   resolveSubstituteForUncheckedModifier,
   stepModifierOptionQuantity,
   toggleModifierOptionSelection,
+  toggleQuickNoteChipText,
 } from '@/lib/modifier-selection';
 import { cn } from '@/utils/cn';
 
@@ -103,6 +111,7 @@ function ProductOptionsForm({
   onConfirm,
 }: ProductOptionsFormProps) {
   const { notify } = useAppMessages();
+  const { settings } = useStoreSettings();
   const [quantity, setQuantity] = React.useState(() => Math.max(1, initialValue?.quantity ?? 1));
   const [selectedByGroup, setSelectedByGroup] = React.useState<Record<number, number[]>>(() =>
     initialValue ? { ...initialValue.selectedByGroup } : buildInitialSelectedByGroup(product),
@@ -114,6 +123,12 @@ function ProductOptionsForm({
     Record<number, number>
   >(() => (initialValue ? { ...initialValue.manualSubstituteByModifierId } : {}));
   const [itemNote, setItemNote] = React.useState(() => initialValue?.itemNote ?? '');
+
+  const noteContext = React.useMemo(() => resolveQrNoteProductContext(product), [product]);
+  const quickNoteChips = React.useMemo(
+    () => resolveQrQuickNoteChipsForProduct(product, settings.qr.noteGuard),
+    [product, settings.qr.noteGuard],
+  );
 
   const handleToggleModifier = (group: ModifierGroup, modifierId: number) => {
     const result = toggleModifierOptionSelection({
@@ -481,14 +496,46 @@ function ProductOptionsForm({
         })}
 
         <div className="space-y-1.5">
-          <label htmlFor="pos-item-note" className="text-xs font-bold text-foreground touch-ui:text-sm">
-            Ghi chú
+          <label
+            htmlFor="pos-item-note"
+            data-testid="pos-note-label"
+            className="text-xs font-bold text-foreground touch-ui:text-sm"
+          >
+            {noteContext.label}
           </label>
+          {quickNoteChips.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5" data-testid="pos-quick-note-chips">
+              {quickNoteChips.map((chip) => {
+                const isActive = itemNote
+                  .split(',')
+                  .map((s) => s.trim().toLowerCase())
+                  .includes(chip.trim().toLowerCase());
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    data-testid="pos-quick-note-chip"
+                    aria-pressed={isActive}
+                    onClick={() => setItemNote((prev) => toggleQuickNoteChipText(prev, chip))}
+                    className={cn(
+                      'min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors touch-ui:min-h-10 touch-ui:px-3.5 touch-ui:text-sm',
+                      isActive
+                        ? 'border-primary bg-primary/10 text-accent-text'
+                        : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted',
+                    )}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           <textarea
             id="pos-item-note"
             data-testid="pos-item-note-input"
             rows={2}
-            placeholder="Nhập ghi chú riêng cho bếp (VD: Ít cay, nấu chín kỹ, để riêng nước...)"
+            maxLength={500}
+            placeholder={noteContext.placeholder}
             value={itemNote}
             onChange={(e) => setItemNote(e.target.value)}
             className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring touch-ui:text-base"

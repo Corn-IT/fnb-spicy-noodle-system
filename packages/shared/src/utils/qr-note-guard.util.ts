@@ -36,6 +36,16 @@ export const DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION: Record<string, readonly str
 
 export const DEFAULT_QR_QUICK_NOTE_CHIPS = DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION.BEP_NAU!;
 
+export const PACKAGED_DRINK_CHIP_STATION_KEY = 'PHA_CHE_DONG_CHAI';
+export const DEFAULT_QR_QUICK_NOTE_CHIPS_PACKAGED_DRINK: readonly string[] = [
+  'Thêm đá',
+  'Không đá',
+  'Để đá riêng',
+  'Ướp lạnh',
+];
+
+const PACKAGED_DRINK_CATEGORY_RE = /\b(?:nuoc ngot|bia|ruou|dong chai|dong lon)\b/;
+
 export interface QrNoteGuardSynonym {
   canonical: string;
   aliases: string[];
@@ -59,6 +69,9 @@ export interface QrNoteProductContext {
     | 'qr.noteGuard.helperHint'
     | 'qr.noteGuard.helperHintDrink'
     | 'qr.noteGuard.helperHintCombo';
+  noModifiersHelperMessageKey:
+    | 'qr.noteGuard.helperHintNoModifiers'
+    | 'qr.noteGuard.helperHintDrinkNoModifiers';
 }
 
 export interface QrNoteGuardModifierLike {
@@ -605,6 +618,10 @@ const AUTO_INITIAL_BLACKLIST = new Set([
   'chin',
 ]);
 
+function isPackagedDrinkCategory(categoryName: string | null | undefined): boolean {
+  return PACKAGED_DRINK_CATEGORY_RE.test(normalizeNoteText(categoryName ?? ''));
+}
+
 /**
  * Resolves UI context (label, placeholder, helper catalog key, station chip key) from product station and category.
  */
@@ -614,6 +631,8 @@ export function resolveQrNoteProductContext(
   const rawStation = (product?.station ?? '').trim().toUpperCase();
   const catNorm = normalizeNoteText(product?.categoryName ?? '');
   const isSnackInDrinkBar = rawStation === 'PHA_CHE' && catNorm.includes('an vat');
+  const isPackagedDrink =
+    rawStation === 'PHA_CHE' && !isSnackInDrinkBar && isPackagedDrinkCategory(product?.categoryName);
 
   if (rawStation === 'COMBO') {
     return {
@@ -622,6 +641,18 @@ export function resolveQrNoteProductContext(
       label: 'Ghi chú chế biến & pha chế',
       placeholder: 'VD: Ít cay, ít đá, để sốt riêng...',
       helperMessageKey: 'qr.noteGuard.helperHintCombo',
+      noModifiersHelperMessageKey: 'qr.noteGuard.helperHintNoModifiers',
+    };
+  }
+
+  if (isPackagedDrink) {
+    return {
+      kind: 'DRINK',
+      chipStationKey: PACKAGED_DRINK_CHIP_STATION_KEY,
+      label: 'Ghi chú đồ uống',
+      placeholder: 'VD: Thêm đá, để đá riêng, ướp lạnh...',
+      helperMessageKey: 'qr.noteGuard.helperHintDrink',
+      noModifiersHelperMessageKey: 'qr.noteGuard.helperHintDrinkNoModifiers',
     };
   }
 
@@ -632,6 +663,7 @@ export function resolveQrNoteProductContext(
       label: 'Ghi chú pha chế',
       placeholder: 'VD: Ít đá, ít ngọt, để đá riêng...',
       helperMessageKey: 'qr.noteGuard.helperHintDrink',
+      noModifiersHelperMessageKey: 'qr.noteGuard.helperHintDrinkNoModifiers',
     };
   }
 
@@ -642,6 +674,7 @@ export function resolveQrNoteProductContext(
       label: 'Ghi chú chế biến',
       placeholder: 'VD: Chiên giòn, ít dầu mỡ, để sốt riêng...',
       helperMessageKey: 'qr.noteGuard.helperHint',
+      noModifiersHelperMessageKey: 'qr.noteGuard.helperHintNoModifiers',
     };
   }
 
@@ -652,6 +685,7 @@ export function resolveQrNoteProductContext(
       label: 'Ghi chú chế biến',
       placeholder: 'VD: Không hành lá, để riêng nước...',
       helperMessageKey: 'qr.noteGuard.helperHint',
+      noModifiersHelperMessageKey: 'qr.noteGuard.helperHintNoModifiers',
     };
   }
 
@@ -661,6 +695,7 @@ export function resolveQrNoteProductContext(
     label: 'Ghi chú chế biến',
     placeholder: 'VD: Không hành lá, để riêng nước...',
     helperMessageKey: 'qr.noteGuard.helperHint',
+    noModifiersHelperMessageKey: 'qr.noteGuard.helperHintNoModifiers',
   };
 }
 
@@ -673,6 +708,12 @@ export function resolveQrQuickNoteChipsForProduct(
 ): readonly string[] {
   const ctx = resolveQrNoteProductContext(product);
   const byStation = config?.quickNoteChipsByStation;
+  if (ctx.chipStationKey === PACKAGED_DRINK_CHIP_STATION_KEY) {
+    if (byStation && PACKAGED_DRINK_CHIP_STATION_KEY in byStation) {
+      return byStation[PACKAGED_DRINK_CHIP_STATION_KEY]!;
+    }
+    return DEFAULT_QR_QUICK_NOTE_CHIPS_PACKAGED_DRINK;
+  }
   if (ctx.chipStationKey !== 'DEFAULT') {
     if (byStation && ctx.chipStationKey in byStation) {
       return byStation[ctx.chipStationKey]!;

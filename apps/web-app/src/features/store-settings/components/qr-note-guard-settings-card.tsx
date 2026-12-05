@@ -1,6 +1,7 @@
 import {
   DEFAULT_QR_QUICK_NOTE_CHIPS,
   DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION,
+  PACKAGED_DRINK_CHIP_STATION_KEY,
   analyzeQrItemNote,
   formatModifierLabel,
   resolveQrNoteProductContext,
@@ -235,7 +236,9 @@ export function QrNoteGuardSettingsCard({
     if (!nextProd) return;
     const paid = getFirstPaidModifierOf(nextProd);
     const ctx = resolveQrNoteProductContext(nextProd);
-    if (ctx.kind === 'DRINK') {
+    if (ctx.chipStationKey === PACKAGED_DRINK_CHIP_STATION_KEY) {
+      setSimNote('Thêm đá, để đá riêng');
+    } else if (ctx.kind === 'DRINK') {
       setSimNote(paid ? `Ít đá, thêm ${paid.name.replace(/\([^)]*\)/g, '').trim()}` : 'Ít đá, ít ngọt');
     } else if (paid) {
       setSimNote(`Không hành lá, lấy thêm ${paid.name.replace(/\([^)]*\)/g, '').trim()}`);

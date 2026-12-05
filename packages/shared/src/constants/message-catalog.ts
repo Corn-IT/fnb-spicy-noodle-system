@@ -389,6 +389,20 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     defaultTitle: 'Ghi chú chỉ dùng cho cách chế biến & pha chế; phần gọi thêm tính phí vui lòng chọn ở mục phía trên.',
   }),
   defineMessage({
+    key: 'qr.noteGuard.helperHintNoModifiers',
+    module: 'QR_CUSTOMER',
+    kind: 'status',
+    label: 'Hướng dẫn dưới ô ghi chú món không có tuỳ chọn QR',
+    defaultTitle: 'Ghi chú dùng cho yêu cầu chế biến hoặc phục vụ; nếu gọi thêm món tính phí, vui lòng chọn trực tiếp trong thực đơn.',
+  }),
+  defineMessage({
+    key: 'qr.noteGuard.helperHintDrinkNoModifiers',
+    module: 'QR_CUSTOMER',
+    kind: 'status',
+    label: 'Hướng dẫn dưới ô ghi chú đồ uống không có tuỳ chọn QR',
+    defaultTitle: 'Ghi chú dùng cho yêu cầu dùng kèm (thêm đá, để đá riêng, ướp lạnh...); nếu gọi thêm đồ uống hoặc món tính phí, vui lòng chọn trực tiếp trong thực đơn.',
+  }),
+  defineMessage({
     key: 'qr.noteGuard.blockingBannerTitle',
     module: 'QR_CUSTOMER',
     kind: 'banner',
