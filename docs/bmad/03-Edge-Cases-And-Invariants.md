@@ -157,10 +157,10 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 ### 3.1. Nhóm POS, Đặt món QR & Tách Bếp
 
 #### `EC-POS-01`: Khách quét QR ở Bàn 01, dọn sang Bàn 07 hoặc gộp sang bàn khác
-- Mỗi URL `/q/:token` gắn chặt 1-1 với đúng bàn vật lý đó (`DINE_IN` chỉ lưu phiên theo tab trong `sessionStorage`, không lưu `localStorage`).
+- Mỗi URL `/q/:token` gắn chặt 1-1 với đúng bàn vật lý đó (phiên `DINE_IN` dùng `sessionStorage` theo tab kèm con trỏ HMAC `activeOrderId + guestSessionToken` có TTL 4 giờ trong `localStorage` để phục hồi ngay cả khi khách xoá tác vụ nền mở lại link cũ, và tự xoá khi đã chuyển hướng hoặc đơn `PAID`/`VOIDED`).
 - Khi thu ngân `MOVE`/`MERGE`/`SWAP`/`TO_TAKEAWAY` (hoặc đưa đơn `TAKEAWAY` vào bàn):
   - Tab khách đang mở nhận WebSocket `order:session_redirected` kèm `targetQrToken` + `guestSessionToken` đã ký HMAC → tự động điều hướng trình duyệt (`replace: true`) sang URL QR đích, mang theo giỏ nháp sang key mới và xoá sạch phiên ở bàn nguồn.
-  - Nếu tab cũ bị tắt màn hình lúc chuyển/gộp bàn, khi mở lại tab đó gửi `activeOrderId` + `guestSessionToken` (ký theo `orderId + tableId + qrRevision`), `GET /api/v1/public/menu` trả trường `redirect` tới đúng URL đích (kể cả qua nhiều chặng `MOVE` → `MERGE`) thay vì hiển thị đơn của bàn khác dưới URL bàn cũ; mọi lần quét mới / F5 không kèm chữ ký phiên cũ luôn thấy đúng trạng thái hiện tại của bàn.
+  - Nếu tab cũ bị tắt màn hình hoặc khách xoá tác vụ nền rồi mở lại link cũ (trong vòng 4 giờ TTL), trang gửi `activeOrderId` + `guestSessionToken` (ký theo `orderId + tableId + qrRevision`), `GET /api/v1/public/menu` trả trường `redirect` tới đúng URL đích (kể cả qua nhiều chặng `MOVE` → `MERGE`) thay vì hiển thị đơn của bàn khác dưới URL bàn cũ; mọi máy khách mới chưa có con trỏ phiên cũ luôn thấy đúng trạng thái hiện tại của bàn.
   - Nếu khách bấm Gửi món đúng tích tắc bàn vừa chuyển/gộp, `POST /api/v1/public/orders/qr` trả `409 Conflict` (`QR_SESSION_REDIRECTED`) kèm thông tin redirect để frontend giữ nguyên giỏ nháp, chuyển sang URL mới và nhắc khách bấm Gửi lại xác nhận.
 
 #### `EC-POS-02`: Bàn đích khi `MOVE` đang có khách (`OCCUPIED`)
