@@ -153,7 +153,7 @@ describe('QrOrderPage 2-column product grid layout & cart feedback', () => {
     expect(emptyMessage.parentElement).toHaveClass('col-span-2');
   });
 
-  it('shows compact category badges when viewing ALL and hides them when a specific subcategory is selected', async () => {
+  it('shows compact category badges when viewing ALL, hides them when a subcategory is selected, and omits subtitle and modifier hints on cards', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue(makeSampleMenuResponse());
 
     renderQrPage();
@@ -162,10 +162,8 @@ describe('QrOrderPage 2-column product grid layout & cart feedback', () => {
     const badge101 = screen.getByTestId('qr-product-category-badge-101');
     expect(badge101).toHaveTextContent('Mỳ Cay Kim Chi Hàn Quốc');
     expect(badge101).toHaveClass('truncate');
-    expect(within(card101).getByTestId('qr-product-modifier-hint-101')).toHaveTextContent(
-      'Tuỳ chọn: Cấp độ cay',
-    );
-    expect(within(card101).getByText('(Thịt bò, tôm, mực, xúc xích, cá viên)')).toBeInTheDocument();
+    expect(within(card101).queryByTestId('qr-product-modifier-hint-101')).not.toBeInTheDocument();
+    expect(within(card101).queryByText('(Thịt bò, tôm, mực, xúc xích, cá viên)')).not.toBeInTheDocument();
     expect(within(card101).getByRole('button', { name: 'Chọn' })).toBeInTheDocument();
 
     // Selecting a specific subcategory hides redundant per-card category badges

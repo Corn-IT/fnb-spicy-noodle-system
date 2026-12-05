@@ -14,14 +14,21 @@ import { apiClient } from '@/lib/api-client';
 import * as socketClient from '@/lib/socket-client';
 
 import { QrOrderPage } from '../components/qr-order-page';
+import { QR_GUEST_MENU_LAYOUT_STORAGE_KEY } from '../utils/qr-menu-layout-storage';
 
 vi.mock('@/providers/socket-provider', () => ({
   useSocket: () => ({ socket: null, status: 'disconnected' }),
 }));
 
-function makePublicSettings(): PublicStoreSettingsResponse {
+function makePublicSettings(
+  overrides?: Partial<PublicStoreSettingsResponse['qr']>,
+): PublicStoreSettingsResponse {
   return {
     ...DEFAULT_STORE_SETTINGS,
+    qr: {
+      ...DEFAULT_STORE_SETTINGS.qr,
+      ...overrides,
+    },
     updatedAt: '2026-11-23T03:00:00.000Z',
     assets: { logo: null, favicon: null, qrLogo: null },
   };
@@ -55,7 +62,7 @@ const SAMPLE_25_CATEGORIES: NonNullable<PublicMenuResponse['categories']> = [
   { id: 25, code: 'C25', name: 'Đồ Ăn Vặt (Quầy Nước)', stationCode: 'PHA_CHE', sortOrder: 25 },
 ];
 
-function renderQrPage() {
+function renderQrPage(qrOverrides?: Partial<PublicStoreSettingsResponse['qr']>) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -63,7 +70,7 @@ function renderQrPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <StoreSettingsContext.Provider
-        value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+        value={{ settings: makePublicSettings(qrOverrides), messages: undefined, query: {} as never }}
       >
         <MemoryRouter
           initialEntries={['/q/ban01-tok']}
@@ -322,5 +329,81 @@ describe('QrOrderPage level-2 subcategories responsive & filtering behavior', ()
     fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả danh mục' }));
     expect(screen.getByTestId('qr-product-card-1')).toBeInTheDocument();
     expect(screen.getByTestId('qr-category-tab-ALL')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('switches among expanded, horizontal 2-row, and 2-column sidebar modes, persists choice in localStorage, and inherits store default', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      orderMode: 'DINE_IN',
+      table: { tableId: 1, tableName: 'Bàn 01', status: 'AVAILABLE', activeOrderId: null },
+      stations: [
+        { id: 1, code: 'BEP_NAU', name: 'Bếp Nấu', sortOrder: 1 },
+        { id: 2, code: 'PHA_CHE', name: 'Pha Chế', sortOrder: 2 },
+      ],
+      categories: [
+        { id: 10, code: 'MI_CAY', name: 'Mỳ Cay', stationCode: 'BEP_NAU', sortOrder: 1 },
+        { id: 20, code: 'TRA', name: 'Trà Trái Cây', stationCode: 'PHA_CHE', sortOrder: 2 },
+      ],
+      activeOrder: null,
+      products: [
+        {
+          id: 1,
+          name: 'Mì Sườn Sụn',
+          price: 45000,
+          station: 'BEP_NAU',
+          categoryId: 10,
+          categoryName: 'Mỳ Cay',
+          subtitle: 'Mô tả ẩn trên thẻ',
+          imageUrl: null,
+          isAvailable: true,
+          sortOrder: 1,
+          modifierGroups: [],
+          comboItems: [],
+        },
+        {
+          id: 2,
+          name: 'Trà Đào Cam Sả',
+          price: 30000,
+          station: 'PHA_CHE',
+          categoryId: 20,
+          categoryName: 'Trà Trái Cây',
+          subtitle: null,
+          imageUrl: null,
+          isAvailable: true,
+          sortOrder: 2,
+          modifierGroups: [],
+          comboItems: [],
+        },
+      ],
+      updatedAt: '2026-11-23T03:00:00.000Z',
+    });
+
+    const firstRender = renderQrPage({ menuLayout: 'horizontal' });
+
+    const horizontalBar = await screen.findByTestId('qr-category-horizontal-bar');
+    expect(horizontalBar).toHaveClass('grid-rows-2', 'overflow-x-auto');
+    expect(screen.getByTestId('qr-menu-layout-option-horizontal')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('qr-category-section-10')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-category-section-20')).toBeInTheDocument();
+
+    // Switch to sidebar mode -> keeps 2-column grid with circular + add buttons
+    fireEvent.click(screen.getByTestId('qr-menu-layout-option-sidebar'));
+    expect(screen.getByTestId('qr-category-sidebar')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-sidebar-product-grid-10')).toHaveClass('grid', 'grid-cols-2');
+    expect(localStorage.getItem(QR_GUEST_MENU_LAYOUT_STORAGE_KEY)).toBe('sidebar');
+
+    // Add item using compact + button
+    fireEvent.click(screen.getByTestId('qr-product-add-btn-1'));
+    expect(screen.getByTestId('qr-product-cart-qty-1')).toHaveTextContent('1');
+
+    // Station filter narrows visible sections cleanly in sidebar mode
+    fireEvent.click(screen.getByTestId('qr-station-tab-PHA_CHE'));
+    expect(screen.queryByTestId('qr-category-section-10')).not.toBeInTheDocument();
+    expect(screen.getByTestId('qr-category-section-20')).toBeInTheDocument();
+
+    // Reload keeps guest's saved preference ('sidebar') over store default ('expanded')
+    firstRender.unmount();
+    renderQrPage({ menuLayout: 'expanded' });
+    expect(await screen.findByTestId('qr-category-sidebar')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-menu-layout-option-sidebar')).toHaveAttribute('aria-pressed', 'true');
   });
 });
