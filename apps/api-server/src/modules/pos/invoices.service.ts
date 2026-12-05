@@ -9,6 +9,8 @@ import {
   StoredPendingPaymentEditSchema,
   UpdateInvoicePaymentMethodSchema,
   VoidInvoiceRequestSchema,
+  extractModifierDisplayLabels,
+  extractPricedModifierLabels,
   parseTakeawayLabelNumber,
   type AuthPrincipal,
   type InvoiceFilterQuery,
@@ -272,8 +274,8 @@ export class InvoicesService {
         quantity: item.quantity,
         unitPrice: item.unitPrice.toNumber(),
         lineTotal: item.unitPrice.mul(item.quantity).toNumber(),
-        modifiers: this.modifierNames(item.modifiersSnapshot),
-        pricedModifiers: this.pricedModifierNames(item.modifiersSnapshot),
+        modifiers: extractModifierDisplayLabels(item.modifiersSnapshot),
+        pricedModifiers: extractPricedModifierLabels(item.modifiersSnapshot),
         itemNote: item.itemNote,
         batchNo: item.batchNo,
         kitchenStatus: item.kitchenStatus,
@@ -668,22 +670,6 @@ export class InvoicesService {
     }
 
     return outcome;
-  }
-
-  private modifierNames(value: Prisma.JsonValue): string[] {
-    if (!Array.isArray(value)) return [];
-    return value.flatMap((entry) => entry && typeof entry === 'object' && 'name' in entry && typeof entry.name === 'string'
-      ? [entry.name]
-      : []);
-  }
-
-  private pricedModifierNames(value: Prisma.JsonValue): string[] {
-    if (!Array.isArray(value)) return [];
-    return value.flatMap((entry) => {
-      if (!entry || typeof entry !== 'object' || !('name' in entry) || typeof entry.name !== 'string') return [];
-      const extra = 'extraPrice' in entry ? Number((entry as { extraPrice?: unknown }).extraPrice) : 0;
-      return Number.isFinite(extra) && extra > 0 ? [entry.name] : [];
-    });
   }
 
   private businessDate(now: Date): string {

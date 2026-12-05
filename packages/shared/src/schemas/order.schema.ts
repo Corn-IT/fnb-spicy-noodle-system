@@ -12,12 +12,14 @@ import { IdSchema, IsoDateTimeSchema, MoneyAmountSchema, PaginationFields, QrTok
 import { DiscountWarningCodeSchema } from '../enums/discount.enum';
 import { DiscountSnapshotSchema } from './discount.schema';
 import { PaymentAccountBriefSchema } from './payment-qr.schema';
+import { MAX_MODIFIER_QUANTITY } from '../utils/modifier-quantity.util';
 
 export const OrderItemModifierSnapshotSchema = z.object({
   groupId: IdSchema,
   modifierId: IdSchema,
   name: z.string().trim().min(1),
   extraPrice: MoneyAmountSchema,
+  quantity: z.number().int().positive().max(MAX_MODIFIER_QUANTITY).optional(),
   action: z.enum(['SELECTED', 'REMOVED_DEFAULT', 'SUBSTITUTED']).optional(),
   substituteModifierId: IdSchema.optional(),
   substituteName: z.string().trim().max(120).optional(),
@@ -27,6 +29,7 @@ export type OrderItemModifierSnapshot = z.infer<typeof OrderItemModifierSnapshot
 export const OrderItemModifierSelectionSchema = z.object({
   groupId: IdSchema,
   modifierId: IdSchema,
+  quantity: z.number().int().positive().max(MAX_MODIFIER_QUANTITY).optional(),
   action: z.enum(['SELECTED', 'REMOVED_DEFAULT', 'SUBSTITUTED']).optional(),
   substituteModifierId: IdSchema.optional(),
   substituteName: z.string().trim().max(120).optional(),
@@ -429,10 +432,17 @@ export const PatchOrderItemsResponseSchema = z.object({
 }).strict();
 export type PatchOrderItemsResponse = z.infer<typeof PatchOrderItemsResponseSchema>;
 
+export const KitchenTicketModifierSchema = z.object({
+  name: z.string().trim().min(1),
+  quantity: z.number().int().positive().max(MAX_MODIFIER_QUANTITY),
+}).strict();
+export type KitchenTicketModifier = z.infer<typeof KitchenTicketModifierSchema>;
+
 const KitchenTicketItemSchema = z.object({
   name: z.string().trim().min(1),
   qty: z.number().int().positive(),
   modifiers: z.array(z.string()),
+  modifierDetails: z.array(KitchenTicketModifierSchema).optional(),
   note: z.string(),
   unitPrice: MoneyAmountSchema.optional(),
   categoryId: IdSchema.nullable().optional(),

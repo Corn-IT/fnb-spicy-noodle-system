@@ -1,5 +1,9 @@
 import {
+  MAX_MODIFIER_QUANTITY,
   filterAllowedSubstituteModifiers,
+  formatModifierLabel,
+  normalizeModifierQuantity,
+  parseModifierLabelQuantity,
   type Modifier,
   type ModifierGroup,
   type OrderItemModifierSelection,
@@ -131,9 +135,134 @@ export function getSubstitutionHintText(
   return null;
 }
 
+export function getGroupSelectedQuantityTotal(
+  group: ModifierGroup,
+  chosenIds: readonly number[],
+  modifierQuantityById: Record<number, number> = {},
+): number {
+  if (!group.allowQuantity) {
+    return chosenIds.length;
+  }
+  return chosenIds.reduce(
+    (sum, modId) => sum + normalizeModifierQuantity(modifierQuantityById[modId]),
+    0,
+  );
+}
+
+export function toggleModifierOptionSelection(params: {
+  group: ModifierGroup;
+  modifierId: number;
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+}): {
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+  blockedByMinSubstitute: boolean;
+} {
+  const { group, modifierId, selectedByGroup, modifierQuantityById } = params;
+  const targetMod = group.modifiers.find((m) => m.id === modifierId);
+  if (targetMod && targetMod.isAvailable === false) {
+    return { selectedByGroup, modifierQuantityById, blockedByMinSubstitute: false };
+  }
+
+  const current = selectedByGroup[group.id] ?? [];
+  if (group.maxSelect === 1 && !group.isAutoSelect && !group.allowSubstitution) {
+    return {
+      selectedByGroup: { ...selectedByGroup, [group.id]: [modifierId] },
+      modifierQuantityById,
+      blockedByMinSubstitute: false,
+    };
+  }
+
+  if (current.includes(modifierId)) {
+    if (group.allowSubstitution && current.length <= 1) {
+      return { selectedByGroup, modifierQuantityById, blockedByMinSubstitute: true };
+    }
+    const nextQtyMap = { ...modifierQuantityById };
+    delete nextQtyMap[modifierId];
+    return {
+      selectedByGroup: {
+        ...selectedByGroup,
+        [group.id]: current.filter((id) => id !== modifierId),
+      },
+      modifierQuantityById: nextQtyMap,
+      blockedByMinSubstitute: false,
+    };
+  }
+
+  const currentTotal = getGroupSelectedQuantityTotal(group, current, modifierQuantityById);
+  if (currentTotal >= group.maxSelect) {
+    return { selectedByGroup, modifierQuantityById, blockedByMinSubstitute: false };
+  }
+
+  return {
+    selectedByGroup: { ...selectedByGroup, [group.id]: [...current, modifierId] },
+    modifierQuantityById: group.allowQuantity
+      ? { ...modifierQuantityById, [modifierId]: 1 }
+      : modifierQuantityById,
+    blockedByMinSubstitute: false,
+  };
+}
+
+export function stepModifierOptionQuantity(params: {
+  group: ModifierGroup;
+  modifierId: number;
+  delta: number;
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+}): {
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+} {
+  const { group, modifierId, delta, selectedByGroup, modifierQuantityById } = params;
+  if (!group.allowQuantity || delta === 0) {
+    return { selectedByGroup, modifierQuantityById };
+  }
+  const targetMod = group.modifiers.find((m) => m.id === modifierId);
+  if (targetMod && targetMod.isAvailable === false) {
+    return { selectedByGroup, modifierQuantityById };
+  }
+
+  const current = selectedByGroup[group.id] ?? [];
+  const isChosen = current.includes(modifierId);
+  const currentQty = isChosen ? normalizeModifierQuantity(modifierQuantityById[modifierId]) : 0;
+  const nextQty = currentQty + delta;
+
+  if (nextQty <= 0) {
+    const nextQtyMap = { ...modifierQuantityById };
+    delete nextQtyMap[modifierId];
+    return {
+      selectedByGroup: {
+        ...selectedByGroup,
+        [group.id]: current.filter((id) => id !== modifierId),
+      },
+      modifierQuantityById: nextQtyMap,
+    };
+  }
+
+  if (delta > 0) {
+    const currentTotal = getGroupSelectedQuantityTotal(group, current, modifierQuantityById);
+    if (currentTotal + delta > group.maxSelect || nextQty > MAX_MODIFIER_QUANTITY) {
+      return { selectedByGroup, modifierQuantityById };
+    }
+  }
+
+  return {
+    selectedByGroup: {
+      ...selectedByGroup,
+      [group.id]: isChosen ? current : [...current, modifierId],
+    },
+    modifierQuantityById: {
+      ...modifierQuantityById,
+      [modifierId]: Math.min(MAX_MODIFIER_QUANTITY, nextQty),
+    },
+  };
+}
+
 export function isProductModifierSelectionValid(
   product: Product,
   selectedByGroup: Record<number, number[]>,
+  modifierQuantityById: Record<number, number> = {},
 ): boolean {
   return product.modifierGroups.every((group) => {
     const chosenIds = selectedByGroup[group.id] ?? [];
@@ -144,8 +273,12 @@ export function isProductModifierSelectionValid(
     const isCheckboxAutoGroup = Boolean(
       group.isAutoSelect || group.allowSubstitution,
     );
+    const totalQty = getGroupSelectedQuantityTotal(group, chosenIds, modifierQuantityById);
+    if (group.allowQuantity && totalQty > group.maxSelect) {
+      return false;
+    }
     if (!isCheckboxAutoGroup && group.isRequired && hasAvailableModifiers) {
-      return chosenIds.length > 0;
+      return totalQty > 0;
     }
     return true;
   });
@@ -155,6 +288,7 @@ export function computeOrderModifiersPayload(
   product: Product,
   selectedByGroup: Record<number, number[]>,
   manualSubstituteByModifierId: Record<number, number> = {},
+  modifierQuantityById: Record<number, number> = {},
 ): {
   extraPrice: number;
   modifiers: OrderItemModifierSelection[];
@@ -235,10 +369,17 @@ export function computeOrderModifiersPayload(
     for (const modId of chosenIds) {
       const mod = group.modifiers.find((m) => m.id === modId);
       if (mod) {
-        extraPrice += mod.extraPrice;
-        modifiers.push({ groupId: group.id, modifierId: mod.id });
-        if (isSizeGroup || !(mod.isDefaultChecked && mod.extraPrice === 0)) {
-          modifierLabels.push(mod.name);
+        const qty = group.allowQuantity
+          ? normalizeModifierQuantity(modifierQuantityById[mod.id])
+          : 1;
+        extraPrice += mod.extraPrice * qty;
+        modifiers.push({
+          groupId: group.id,
+          modifierId: mod.id,
+          ...(qty > 1 ? { quantity: qty } : {}),
+        });
+        if (isSizeGroup || group.allowQuantity || qty > 1 || !(mod.isDefaultChecked && mod.extraPrice === 0)) {
+          modifierLabels.push(formatModifierLabel(mod.name, qty));
         }
       }
     }
@@ -248,8 +389,8 @@ export function computeOrderModifiersPayload(
 }
 
 /**
- * Reconstructs `selectedByGroup` and `manualSubstituteByModifierId` from existing order/draft
- * selections so `ProductOptionsDialog` opens pre-populated when editing an item.
+ * Reconstructs `selectedByGroup`, `manualSubstituteByModifierId`, and `modifierQuantityById`
+ * from existing order/draft selections so `ProductOptionsDialog` opens pre-populated when editing an item.
  * Gracefully drops any previously chosen modifier IDs that were removed or marked out-of-stock.
  */
 export function hydrateModifierSelectionFromExisting(
@@ -258,9 +399,11 @@ export function hydrateModifierSelectionFromExisting(
 ): {
   selectedByGroup: Record<number, number[]>;
   manualSubstituteByModifierId: Record<number, number>;
+  modifierQuantityById: Record<number, number>;
 } {
   const selectedByGroup = buildInitialSelectedByGroup(product);
   const manualSubstituteByModifierId: Record<number, number> = {};
+  const modifierQuantityById: Record<number, number> = {};
 
   for (const group of product.modifierGroups) {
     const groupSelections = existingModifiers.filter((sel) => sel.groupId === group.id);
@@ -315,22 +458,46 @@ export function hydrateModifierSelectionFromExisting(
     }
 
     if (groupSelections.length > 0) {
-      const validChosen = groupSelections
-        .filter((sel) => (!sel.action || sel.action === 'SELECTED') && availableIds.has(sel.modifierId))
-        .map((sel) => sel.modifierId);
-      const uniqueValid = [...new Set(validChosen)];
-      if (uniqueValid.length > 0) {
-        selectedByGroup[group.id] =
-          group.maxSelect === 1
-            ? uniqueValid.slice(0, 1)
-            : uniqueValid.slice(0, Math.max(1, group.maxSelect));
-      } else if (!group.isRequired) {
-        selectedByGroup[group.id] = [];
+      const validSelections = groupSelections.filter(
+        (sel) => (!sel.action || sel.action === 'SELECTED') && availableIds.has(sel.modifierId),
+      );
+      if (group.allowQuantity) {
+        const chosen: number[] = [];
+        const seen = new Set<number>();
+        let runningTotal = 0;
+        for (const sel of validSelections) {
+          if (seen.has(sel.modifierId)) continue;
+          seen.add(sel.modifierId);
+          const remainingCapacity = Math.max(0, group.maxSelect - runningTotal);
+          if (remainingCapacity <= 0) break;
+          const clampedQty = Math.min(
+            normalizeModifierQuantity(sel.quantity),
+            remainingCapacity,
+          );
+          chosen.push(sel.modifierId);
+          modifierQuantityById[sel.modifierId] = clampedQty;
+          runningTotal += clampedQty;
+        }
+        if (chosen.length > 0) {
+          selectedByGroup[group.id] = chosen;
+        } else if (!group.isRequired) {
+          selectedByGroup[group.id] = [];
+        }
+      } else {
+        const uniqueValid = [...new Set(validSelections.map((sel) => sel.modifierId))];
+        if (uniqueValid.length > 0) {
+          selectedByGroup[group.id] =
+            group.maxSelect === 1
+              ? uniqueValid.slice(0, 1)
+              : uniqueValid.slice(0, Math.max(1, group.maxSelect));
+        } else if (!group.isRequired) {
+          selectedByGroup[group.id] = [];
+        }
       }
     }
   }
 
-  return { selectedByGroup, manualSubstituteByModifierId };
+  return { selectedByGroup, manualSubstituteByModifierId, modifierQuantityById };
 }
 
 /**
@@ -343,6 +510,14 @@ export function inferModifierSelectionsFromLabels(
 ): OrderItemModifierSelection[] {
   const inferred: OrderItemModifierSelection[] = [];
   const labelSet = new Set(labels.map((l) => l.trim().toLowerCase()));
+  const parsedQtyByLowerName = new Map<string, number>();
+  for (const label of labels) {
+    const parsed = parseModifierLabelQuantity(label);
+    const key = parsed.name.toLowerCase();
+    if (!parsedQtyByLowerName.has(key)) {
+      parsedQtyByLowerName.set(key, parsed.quantity);
+    }
+  }
 
   for (const group of product.modifierGroups) {
     if (group.allowSubstitution) {
@@ -392,8 +567,14 @@ export function inferModifierSelectionsFromLabels(
     }
 
     for (const mod of group.modifiers) {
-      if (labelSet.has(mod.name.trim().toLowerCase())) {
-        inferred.push({ groupId: group.id, modifierId: mod.id });
+      const lowerName = mod.name.trim().toLowerCase();
+      const parsedQty = parsedQtyByLowerName.get(lowerName);
+      if (parsedQty !== undefined) {
+        inferred.push({
+          groupId: group.id,
+          modifierId: mod.id,
+          ...(group.allowQuantity && parsedQty > 1 ? { quantity: parsedQty } : {}),
+        });
       }
     }
   }

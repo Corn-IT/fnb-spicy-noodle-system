@@ -1,4 +1,9 @@
-import { IdSchema, OrderItemModifierSelectionSchema, type OrderItemModifierSelection } from '@fnb/shared';
+import {
+  IdSchema,
+  OrderItemModifierSelectionSchema,
+  buildCanonicalModifierKey,
+  type OrderItemModifierSelection,
+} from '@fnb/shared';
 import { z } from 'zod';
 
 const DRAFT_PREFIX = 'fnb_qr_draft_cart_';
@@ -20,11 +25,8 @@ export interface CartLineItem extends DraftCartItem {
 }
 
 export function qrCartLineKey(productId: number, modifiers: OrderItemModifierSelection[], itemNote = ''): string {
-  if (!modifiers.length && !itemNote) return `${productId}-plain`;
-  const modKey = modifiers
-    .map((modifier) => `${modifier.groupId}:${modifier.modifierId}:${modifier.action ?? 'SELECTED'}:${modifier.substituteModifierId ?? ''}:${modifier.substituteName ?? ''}`)
-    .sort()
-    .join('|');
+  const modKey = buildCanonicalModifierKey(modifiers);
+  if (!modKey && !itemNote) return `${productId}-plain`;
   return `${productId}-${modKey}-${itemNote}`;
 }
 

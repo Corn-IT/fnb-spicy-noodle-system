@@ -1,4 +1,5 @@
 import {
+  normalizeModifierQuantity,
   type ModifierGroup,
   type OrderItemModifierSelection,
   type Product,
@@ -20,9 +21,12 @@ import { useAppMessages } from '@/hooks/use-app-messages';
 import {
   buildInitialSelectedByGroup,
   computeOrderModifiersPayload,
+  getGroupSelectedQuantityTotal,
   getSubstitutionHintText,
   isProductModifierSelectionValid,
   resolveSubstituteForUncheckedModifier,
+  stepModifierOptionQuantity,
+  toggleModifierOptionSelection,
 } from '@/lib/modifier-selection';
 import { cn } from '@/utils/cn';
 
@@ -51,6 +55,7 @@ export function ModifierSelectorSheet({
   const { notify } = useAppMessages();
   const [quantity, setQuantity] = React.useState(1);
   const [selectedByGroup, setSelectedByGroup] = React.useState<Record<number, number[]>>({});
+  const [modifierQuantityById, setModifierQuantityById] = React.useState<Record<number, number>>({});
   const [manualSubstituteByModifierId, setManualSubstituteByModifierId] = React.useState<
     Record<number, number>
   >({});
@@ -60,6 +65,7 @@ export function ModifierSelectorSheet({
     if (open && product) {
       setQuantity(1);
       setSelectedByGroup(buildInitialSelectedByGroup(product));
+      setModifierQuantityById({});
       setManualSubstituteByModifierId({});
       setItemNote('');
     }
@@ -67,37 +73,49 @@ export function ModifierSelectorSheet({
 
   if (!product) return null;
 
-  const isAllRequiredSelected = isProductModifierSelectionValid(product, selectedByGroup);
+  const isAllRequiredSelected = isProductModifierSelectionValid(
+    product,
+    selectedByGroup,
+    modifierQuantityById,
+  );
 
   const handleToggleModifier = (group: ModifierGroup, modifierId: number) => {
-    const targetMod = group.modifiers.find((m) => m.id === modifierId);
-    if (targetMod && targetMod.isAvailable === false) {
+    const result = toggleModifierOptionSelection({
+      group,
+      modifierId,
+      selectedByGroup,
+      modifierQuantityById,
+    });
+    if (result.blockedByMinSubstitute) {
+      notify('qr.modifier.minSubstituteRequired', {
+        variant: 'warning',
+        vars: { groupName: group.name },
+      });
       return;
     }
-    setSelectedByGroup((prev) => {
-      const current = prev[group.id] ?? [];
-      if (group.maxSelect === 1 && !group.isAutoSelect && !group.allowSubstitution) {
-        return { ...prev, [group.id]: [modifierId] };
-      }
-      if (current.includes(modifierId)) {
-        if (group.allowSubstitution && current.length <= 1) {
-          notify('qr.modifier.minSubstituteRequired', {
-            variant: 'warning',
-            vars: { groupName: group.name },
-          });
-          return prev;
-        }
-        return { ...prev, [group.id]: current.filter((id) => id !== modifierId) };
-      }
-      if (current.length >= group.maxSelect) {
-        return prev;
-      }
-      return { ...prev, [group.id]: [...current, modifierId] };
+    setSelectedByGroup(result.selectedByGroup);
+    setModifierQuantityById(result.modifierQuantityById);
+  };
+
+  const handleStepModifierQuantity = (group: ModifierGroup, modifierId: number, delta: number) => {
+    const result = stepModifierOptionQuantity({
+      group,
+      modifierId,
+      delta,
+      selectedByGroup,
+      modifierQuantityById,
     });
+    setSelectedByGroup(result.selectedByGroup);
+    setModifierQuantityById(result.modifierQuantityById);
   };
 
   const { extraPrice: extraTotal, modifiers: selections, modifierLabels } =
-    computeOrderModifiersPayload(product, selectedByGroup, manualSubstituteByModifierId);
+    computeOrderModifiersPayload(
+      product,
+      selectedByGroup,
+      manualSubstituteByModifierId,
+      modifierQuantityById,
+    );
 
   const unitPriceWithModifiers = product.price + extraTotal;
   const lineTotal = unitPriceWithModifiers * quantity;
@@ -145,6 +163,14 @@ export function ModifierSelectorSheet({
             const isAutoGroup = Boolean(
               group.isAutoSelect || group.allowSubstitution,
             );
+            const groupTotalQty = getGroupSelectedQuantityTotal(
+              group,
+              chosenIds,
+              modifierQuantityById,
+            );
+            const isGroupAtLimit = Boolean(
+              group.allowQuantity && groupTotalQty >= group.maxSelect,
+            );
 
             return (
               <div
@@ -167,6 +193,24 @@ export function ModifierSelectorSheet({
                     >
                       Mặc định tích sẵn (0đ)
                     </Badge>
+                  ) : group.allowQuantity ? (
+                    <span
+                      data-testid={`modifier-group-count-${group.id}`}
+                      className={cn(
+                        'rounded px-2 py-0.5 text-[13px] font-semibold tabular-nums',
+                        groupTotalQty > 0
+                          ? 'bg-primary/15 text-accent-text'
+                          : group.isRequired
+                            ? 'bg-primary/15 text-accent-text'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                      )}
+                    >
+                      {groupTotalQty > 0
+                        ? `Đã chọn ${groupTotalQty}/${group.maxSelect}`
+                        : group.isRequired
+                          ? `Bắt buộc · Tối đa ${group.maxSelect} phần`
+                          : `Tối đa ${group.maxSelect} phần`}
+                    </span>
                   ) : (
                     <span
                       className={cn(
@@ -185,6 +229,11 @@ export function ModifierSelectorSheet({
                   {group.modifiers.map((mod) => {
                     const isOutOfStock = mod.isAvailable === false;
                     const isSelected = !isOutOfStock && chosenIds.includes(mod.id);
+                    const modQty =
+                      isSelected && group.allowQuantity
+                        ? normalizeModifierQuantity(modifierQuantityById[mod.id])
+                        : 1;
+                    const isLockedByLimit = isGroupAtLimit && !isSelected;
                     const subInfo =
                       group.allowSubstitution && !isSelected
                         ? resolveSubstituteForUncheckedModifier(
@@ -225,12 +274,12 @@ export function ModifierSelectorSheet({
                           data-testid={`modifier-option-${mod.id}`}
                           role={isRadio ? 'radio' : 'checkbox'}
                           aria-checked={isSelected}
-                          aria-disabled={isOutOfStock}
-                          disabled={isOutOfStock}
+                          aria-disabled={isOutOfStock || isLockedByLimit}
+                          disabled={isOutOfStock || isLockedByLimit}
                           onClick={() => handleToggleModifier(group, mod.id)}
                           className={cn(
                             'flex w-full min-h-11 flex-1 items-center justify-between gap-2 px-2.5 py-2 text-left text-[13px] sm:text-sm',
-                            isOutOfStock && 'cursor-not-allowed',
+                            (isOutOfStock || isLockedByLimit) && 'cursor-not-allowed opacity-60',
                           )}
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -279,6 +328,39 @@ export function ModifierSelectorSheet({
                             </span>
                           ) : null}
                         </button>
+
+                        {group.allowQuantity && isSelected && !isOutOfStock ? (
+                          <div
+                            data-testid={`modifier-qty-stepper-${mod.id}`}
+                            className="flex items-center justify-between gap-1 border-t border-primary/25 bg-background/80 px-2 py-1.5"
+                          >
+                            <button
+                              type="button"
+                              data-testid={`modifier-qty-dec-${mod.id}`}
+                              aria-label={`Giảm số lượng ${mod.name}`}
+                              onClick={() => handleStepModifierQuantity(group, mod.id, -1)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted active:scale-95"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span
+                              data-testid={`modifier-qty-value-${mod.id}`}
+                              className="min-w-6 text-center text-sm font-extrabold tabular-nums text-foreground"
+                            >
+                              {modQty}
+                            </span>
+                            <button
+                              type="button"
+                              data-testid={`modifier-qty-inc-${mod.id}`}
+                              aria-label={`Tăng số lượng ${mod.name}`}
+                              disabled={isGroupAtLimit}
+                              onClick={() => handleStepModifierQuantity(group, mod.id, 1)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-primary/40 bg-primary/10 text-accent-text hover:bg-primary/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
 
                         {group.allowSubstitution && !isSelected && subInfo && canSubstitute ? (
                           <div className="mx-2.5 mb-2 border-t border-amber-500/30 pt-1.5 space-y-1">

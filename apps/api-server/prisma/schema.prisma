@@ -149,6 +149,7 @@ model ModifierGroup {
   maxSelect         Int        @default(1) @map("max_select")
   isAutoSelect      Boolean    @default(false) @map("is_auto_select")
   allowSubstitution Boolean    @default(false) @map("allow_substitution")
+  allowQuantity     Boolean    @default(false) @map("allow_quantity")
   product           Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
   modifiers         Modifier[]
 

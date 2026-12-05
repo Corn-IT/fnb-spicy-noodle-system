@@ -32,6 +32,7 @@ export type SeedModifierGroupDef = {
   maxSelect: number;
   isAutoSelect?: boolean;
   allowSubstitution?: boolean;
+  allowQuantity?: boolean;
   modifiers: readonly SeedModifierDef[];
 };
 
@@ -157,6 +158,7 @@ const standardNoodleModifierGroups: readonly SeedModifierGroupDef[] = [
     name: 'Đồ ăn thêm',
     isRequired: false,
     maxSelect: 10,
+    allowQuantity: true,
     modifiers: noodleToppings,
   },
 ];
@@ -190,6 +192,7 @@ function createMultiMainNoodleModifierGroups(
       name: 'Đồ ăn thêm',
       isRequired: false,
       maxSelect: 10,
+      allowQuantity: true,
       modifiers: noodleToppings,
     },
   ];
@@ -212,6 +215,7 @@ const banhMiChaoModifierGroups: readonly SeedModifierGroupDef[] = [
     name: 'Đồ Gọi Thêm (Bánh Mì Chảo)',
     isRequired: false,
     maxSelect: 4,
+    allowQuantity: true,
     modifiers: banhMiChaoAddons,
   },
 ];
@@ -239,6 +243,7 @@ function createHotpotModifierGroups(sizeModifiers?: readonly SeedModifierDef[]):
     name: 'Đồ Gọi Thêm Lẩu',
     isRequired: false,
     maxSelect: 5,
+    allowQuantity: true,
     modifiers: hotpotAddons,
   });
   return groups;

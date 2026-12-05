@@ -220,6 +220,7 @@ interface TicketVisualLine {
   scale?: number;
   bold?: boolean;
   align?: 'left' | 'center' | 'right';
+  indentLevel?: number;
   qrImg?: HTMLImageElement | null;
   tableColPercents?: number[];
   tableRows?: TableRowSpec[];
@@ -359,12 +360,14 @@ function extractTicketVisualLines(ticketEl: HTMLElement): TicketVisualLine[] {
       const left = (children[0]?.textContent ?? '').trim();
       const right = (children[1]?.textContent ?? '').trim();
       if (left || right) {
+        const rawIndent = Number(el.getAttribute('data-print-indent') ?? '0');
         lines.push({
           kind: 'pair',
           leftText: left,
           rightText: right,
           scale: parseScaleAttr(el, 1),
           bold: el.hasAttribute('data-print-bold'),
+          ...(Number.isFinite(rawIndent) && rawIndent > 0 ? { indentLevel: rawIndent } : {}),
         });
       }
       return;
@@ -373,12 +376,16 @@ function extractTicketVisualLines(ticketEl: HTMLElement): TicketVisualLine[] {
     if (printKind === 'heading' || printKind === 'text') {
       const text = (el.textContent ?? '').trim();
       if (text) {
+        const rawIndent = Number(el.getAttribute('data-print-indent') ?? '0');
         lines.push({
           kind: printKind,
           leftText: text,
           scale: parseScaleAttr(el, printKind === 'heading' ? 1.4 : 1),
           bold: printKind === 'heading' || el.hasAttribute('data-print-bold'),
           align: parseAlignAttr(el, printKind === 'heading' ? 'center' : 'left'),
+          ...(printKind === 'text' && Number.isFinite(rawIndent) && rawIndent > 0
+            ? { indentLevel: rawIndent }
+            : {}),
         });
       }
       return;
@@ -560,14 +567,25 @@ function layoutAndDrawLines(
       const lh = Math.round(px * 1.25);
       const left = line.leftText ?? '';
       const right = line.rightText ?? '';
-      const leftMaxW = Math.floor(contentWidth * 0.68);
-      const rightMaxW = Math.floor(contentWidth * 0.30);
+      const indentPx = line.indentLevel ? Math.round(baseDots * 0.75 * line.indentLevel) : 0;
+      const leftStartX = paddingX + indentPx;
+      const measuredRight = right
+        ? typeof ctx.measureText === 'function'
+          ? Math.ceil(ctx.measureText(right).width)
+          : Math.ceil(right.length * px * 0.65)
+        : 0;
+      const rightMaxW = Math.max(
+        Math.floor(contentWidth * 0.16),
+        Math.min(Math.floor(contentWidth * 0.36), measuredRight + 8),
+      );
+      const colGap = right ? 10 : 0;
+      const leftMaxW = Math.max(40, contentWidth - indentPx - rightMaxW - colGap);
       const leftWrapped = wrapTextLines(ctx, left, leftMaxW);
 
       if (draw) {
         ctx.textAlign = 'left';
         leftWrapped.forEach((w, idx) => {
-          ctx.fillText(w, paddingX, cursorY + idx * lh, leftMaxW);
+          ctx.fillText(w, leftStartX, cursorY + idx * lh, leftMaxW);
         });
         ctx.textAlign = 'right';
         ctx.fillText(right, rightEdgeX, cursorY, rightMaxW);
@@ -580,13 +598,23 @@ function layoutAndDrawLines(
     if ((line.kind === 'subheading' || line.kind === 'text') && line.leftText) {
       const px = setFont(line.scale ?? (line.kind === 'subheading' ? 1 : 0.9), line.bold ?? line.kind === 'subheading');
       const lh = Math.round(px * 1.25);
-      const wrapped = wrapTextLines(ctx, line.leftText, contentWidth);
+      const align = line.align ?? 'left';
+      const indentPx =
+        line.kind === 'text' && align === 'left' && line.indentLevel
+          ? Math.round(baseDots * 0.75 * line.indentLevel)
+          : 0;
+      const maxTextW = Math.max(40, contentWidth - indentPx);
+      const wrapped = wrapTextLines(ctx, line.leftText, maxTextW);
       if (draw) {
-        const align = line.align ?? 'left';
         ctx.textAlign = align;
-        const x = align === 'center' ? centerX : align === 'right' ? rightEdgeX : paddingX;
+        const x =
+          align === 'center'
+            ? centerX
+            : align === 'right'
+              ? rightEdgeX
+              : paddingX + indentPx;
         for (const w of wrapped) {
-          ctx.fillText(w, x, cursorY, contentWidth);
+          ctx.fillText(w, x, cursorY, maxTextW);
           cursorY += lh;
         }
         ctx.textAlign = 'left';

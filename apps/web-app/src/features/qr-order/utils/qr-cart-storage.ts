@@ -1,4 +1,10 @@
-import type { Product, PublicMenuActiveOrder, PublicMenuResponse } from '@fnb/shared';
+import {
+  normalizeModifierQuantity,
+  type ModifierGroup,
+  type Product,
+  type PublicMenuActiveOrder,
+  type PublicMenuResponse,
+} from '@fnb/shared';
 
 import type { CartLineItem } from '@/lib/qr-draft-storage';
 
@@ -72,6 +78,9 @@ export function reconcileCartItems(
         priceChanged: false,
       };
     }
+    const groupById = new Map<number, ModifierGroup>(
+      product.modifierGroups.map((grp) => [grp.id, grp]),
+    );
     const modById = new Map<number, { extraPrice: number; isAvailable?: boolean }>();
     for (const grp of product.modifierGroups) {
       for (const m of grp.modifiers) {
@@ -80,17 +89,33 @@ export function reconcileCartItems(
     }
     let modExtra = 0;
     let isModifierUnavailable = false;
+    const groupQtyTotals = new Map<number, number>();
     for (const sel of item.modifiers) {
       if (sel.action === 'REMOVED_DEFAULT') continue;
+      const modQty = normalizeModifierQuantity(sel.quantity);
       const targetModId =
         sel.action === 'SUBSTITUTED' && sel.substituteModifierId
           ? sel.substituteModifierId
           : sel.modifierId;
       const foundMod = modById.get(targetModId);
+      const grp = groupById.get(sel.groupId);
+      if (sel.action !== 'SUBSTITUTED') {
+        if (!grp || (!grp.allowQuantity && modQty > 1)) {
+          isModifierUnavailable = true;
+        } else {
+          groupQtyTotals.set(grp.id, (groupQtyTotals.get(grp.id) ?? 0) + modQty);
+        }
+      }
       if (!foundMod || foundMod.isAvailable === false) {
         isModifierUnavailable = true;
       } else {
-        modExtra += foundMod.extraPrice;
+        modExtra += foundMod.extraPrice * modQty;
+      }
+    }
+    for (const [groupId, totalQty] of groupQtyTotals) {
+      const grp = groupById.get(groupId);
+      if (grp && !grp.isAutoSelect && !grp.allowSubstitution && totalQty > grp.maxSelect) {
+        isModifierUnavailable = true;
       }
     }
     const latestUnitPrice = product.price + modExtra;

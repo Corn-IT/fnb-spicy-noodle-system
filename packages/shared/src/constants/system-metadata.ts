@@ -34,6 +34,7 @@ export const DEFAULT_DRINK_SIZE_MODIFIER_GROUP = {
   maxSelect: 1,
   isAutoSelect: false,
   allowSubstitution: false,
+  allowQuantity: false,
   modifiers: [
     { name: 'Size M', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null },
     { name: 'Size L', extraPrice: 5000, isDefaultChecked: false, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null },

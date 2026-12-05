@@ -1,6 +1,7 @@
 import {
   isDrinkSizeCategoryName,
   normalizeSubstituteNameList,
+  validateGroupQuantityRules,
   validateGroupSubstitutionRules,
   type CreateProductInput,
   type MdmItem,
@@ -172,6 +173,14 @@ export function ProductFormDrawer({
         });
         return;
       }
+      const quantityError = validateGroupQuantityRules(group);
+      if (quantityError) {
+        notify('menu.product.saveError', {
+          variant: 'destructive',
+          vars: { reason: quantityError },
+        });
+        return;
+      }
     }
 
     const payload: CreateProductInput = {
@@ -186,9 +195,10 @@ export function ProductFormDrawer({
       modifierGroups: modifierGroups.map((group) => ({
         name: group.name.trim(),
         isRequired: group.isRequired,
-        maxSelect: Math.max(1, Number(group.maxSelect) || 1),
+        maxSelect: Math.max(group.allowQuantity ? 2 : 1, Number(group.maxSelect) || 1),
         isAutoSelect: group.isAutoSelect,
         allowSubstitution: group.allowSubstitution,
+        allowQuantity: group.allowQuantity,
         modifiers: group.modifiers.map((m) => ({
           name: m.name.trim(),
           extraPrice: Math.max(0, Number(m.extraPrice) || 0),

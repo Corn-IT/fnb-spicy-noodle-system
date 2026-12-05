@@ -1,10 +1,14 @@
-import type { PosDraftResponse, Product } from '@fnb/shared';
+import {
+  buildCanonicalModifierKey,
+  type PosDraftResponse,
+  type Product,
+} from '@fnb/shared';
 import * as React from 'react';
 
 import { useAppMessages } from '@/hooks/use-app-messages';
 import {
-  buildInitialSelectedByGroup,
   computeOrderModifiersPayload,
+  hydrateModifierSelectionFromExisting,
 } from '@/lib/modifier-selection';
 import {
   useCreatePosDraftMutation,
@@ -74,23 +78,14 @@ export function usePosDrafts({
         ...(item.isTakeaway ? { isTakeaway: true } : {}),
       };
     }
-    const selectedByGroup = buildInitialSelectedByGroup(product);
-    const manualSubstituteByModifierId: Record<number, number> = {};
-    for (const selection of item.modifiers) {
-      const selected = selectedByGroup[selection.groupId] ?? [];
-      if (selection.action === 'REMOVED_DEFAULT' || selection.action === 'SUBSTITUTED') {
-        selectedByGroup[selection.groupId] = selected.filter((id) => id !== selection.modifierId);
-      }
-      if (selection.action === 'SUBSTITUTED') {
-        if (selection.substituteModifierId !== undefined) {
-          selectedByGroup[selection.groupId] = [...new Set([...(selectedByGroup[selection.groupId] ?? []), selection.substituteModifierId])];
-          manualSubstituteByModifierId[selection.modifierId] = selection.substituteModifierId;
-        }
-      } else {
-        selectedByGroup[selection.groupId] = [...new Set([...(selectedByGroup[selection.groupId] ?? []), selection.modifierId])];
-      }
-    }
-    const computed = computeOrderModifiersPayload(product, selectedByGroup, manualSubstituteByModifierId);
+    const { selectedByGroup, manualSubstituteByModifierId, modifierQuantityById } =
+      hydrateModifierSelectionFromExisting(product, item.modifiers);
+    const computed = computeOrderModifiersPayload(
+      product,
+      selectedByGroup,
+      manualSubstituteByModifierId,
+      modifierQuantityById,
+    );
     return {
       productId: item.productId,
       name: product.name,
@@ -112,8 +107,12 @@ export function usePosDrafts({
     if (!productsLoaded) return;
     const hydratedItems = toSelectedDraftItems(pendingDraftHydration);
     setDraftItems((current) => current.map((item) => {
-      const hydrated = hydratedItems.find((candidate) => candidate.productId === item.productId
-        && JSON.stringify(candidate.modifiers) === JSON.stringify(item.modifiers));
+      const hydrated = hydratedItems.find(
+        (candidate) =>
+          candidate.productId === item.productId &&
+          buildCanonicalModifierKey(candidate.modifiers) ===
+            buildCanonicalModifierKey(item.modifiers),
+      );
       return hydrated
         ? { ...item, name: hydrated.name, unitPrice: hydrated.unitPrice, modifierLabels: hydrated.modifierLabels }
         : item;

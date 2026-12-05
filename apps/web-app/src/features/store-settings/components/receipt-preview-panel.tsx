@@ -36,7 +36,8 @@ const SAMPLE_RECEIPT_ITEMS = [
     quantity: 2,
     unitPrice: 55000,
     lineTotal: 110000,
-    modifiers: ['Cấp độ 2', 'Thêm Xúc xích'],
+    modifiers: ['Cấp độ 2', 'Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+    pricedModifiers: ['Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
     note: 'Ít hành lá',
   },
   {
@@ -45,6 +46,7 @@ const SAMPLE_RECEIPT_ITEMS = [
     unitPrice: 29000,
     lineTotal: 29000,
     modifiers: ['Ít đá'],
+    pricedModifiers: [],
     note: null,
   },
 ];
@@ -75,8 +77,23 @@ const KITCHEN_STATION_SAMPLES: ReadonlyArray<{
         {
           name: 'Mì Cay Hải Sản',
           qty: 2,
-          modifiers: ['Cấp độ 2', 'Xúc xích'],
+          modifiers: ['Cấp độ 2', 'Bò Mỹ (10k)', 'Xúc xích (5k) x2'],
+          modifierDetails: [
+            { name: 'Cấp độ 2', quantity: 1 },
+            { name: 'Bò Mỹ (10k)', quantity: 1 },
+            { name: 'Xúc xích (5k)', quantity: 2 },
+          ],
           note: 'Ít hành lá',
+        },
+        {
+          name: 'Mì Cay Bò',
+          qty: 1,
+          modifiers: ['Cấp độ 1', 'Xúc xích (5k) x3'],
+          modifierDetails: [
+            { name: 'Cấp độ 1', quantity: 1 },
+            { name: 'Xúc xích (5k)', quantity: 3 },
+          ],
+          note: '',
         },
       ],
     },

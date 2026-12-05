@@ -1,4 +1,4 @@
-import type { ModifierGroup, Product } from '@fnb/shared';
+import { normalizeModifierQuantity, type ModifierGroup, type Product } from '@fnb/shared';
 import { Check, Flame, Minus, Plus, RefreshCw } from 'lucide-react';
 import * as React from 'react';
 
@@ -16,9 +16,12 @@ import { useAppMessages } from '@/hooks/use-app-messages';
 import {
   buildInitialSelectedByGroup,
   computeOrderModifiersPayload,
+  getGroupSelectedQuantityTotal,
   getSubstitutionHintText,
   isProductModifierSelectionValid,
   resolveSubstituteForUncheckedModifier,
+  stepModifierOptionQuantity,
+  toggleModifierOptionSelection,
 } from '@/lib/modifier-selection';
 import { cn } from '@/utils/cn';
 
@@ -28,6 +31,7 @@ export interface ProductOptionsDialogInitialValue {
   quantity: number;
   selectedByGroup: Record<number, number[]>;
   manualSubstituteByModifierId: Record<number, number>;
+  modifierQuantityById?: Record<number, number>;
   itemNote?: string;
 }
 
@@ -103,41 +107,59 @@ function ProductOptionsForm({
   const [selectedByGroup, setSelectedByGroup] = React.useState<Record<number, number[]>>(() =>
     initialValue ? { ...initialValue.selectedByGroup } : buildInitialSelectedByGroup(product),
   );
+  const [modifierQuantityById, setModifierQuantityById] = React.useState<Record<number, number>>(
+    () => (initialValue?.modifierQuantityById ? { ...initialValue.modifierQuantityById } : {}),
+  );
   const [manualSubstituteByModifierId, setManualSubstituteByModifierId] = React.useState<
     Record<number, number>
   >(() => (initialValue ? { ...initialValue.manualSubstituteByModifierId } : {}));
   const [itemNote, setItemNote] = React.useState(() => initialValue?.itemNote ?? '');
 
   const handleToggleModifier = (group: ModifierGroup, modifierId: number) => {
-    const targetMod = group.modifiers.find((m) => m.id === modifierId);
-    if (targetMod && targetMod.isAvailable === false) {
+    const result = toggleModifierOptionSelection({
+      group,
+      modifierId,
+      selectedByGroup,
+      modifierQuantityById,
+    });
+    if (result.blockedByMinSubstitute) {
+      notify('qr.modifier.minSubstituteRequired', {
+        variant: 'warning',
+        vars: { groupName: group.name },
+      });
       return;
     }
-    setSelectedByGroup((prev) => {
-      const current = prev[group.id] ?? [];
-      if (group.maxSelect === 1 && !group.isAutoSelect && !group.allowSubstitution) {
-        return { ...prev, [group.id]: [modifierId] };
-      }
-      if (current.includes(modifierId)) {
-        if (group.allowSubstitution && current.length <= 1) {
-          notify('qr.modifier.minSubstituteRequired', {
-            variant: 'warning',
-            vars: { groupName: group.name },
-          });
-          return prev;
-        }
-        return { ...prev, [group.id]: current.filter((id) => id !== modifierId) };
-      }
-      if (current.length >= group.maxSelect) return prev;
-      return { ...prev, [group.id]: [...current, modifierId] };
-    });
+    setSelectedByGroup(result.selectedByGroup);
+    setModifierQuantityById(result.modifierQuantityById);
   };
 
-  const isValid = isProductModifierSelectionValid(product, selectedByGroup);
+  const handleStepModifierQuantity = (group: ModifierGroup, modifierId: number, delta: number) => {
+    const result = stepModifierOptionQuantity({
+      group,
+      modifierId,
+      delta,
+      selectedByGroup,
+      modifierQuantityById,
+    });
+    setSelectedByGroup(result.selectedByGroup);
+    setModifierQuantityById(result.modifierQuantityById);
+  };
+
+  const isValid = isProductModifierSelectionValid(
+    product,
+    selectedByGroup,
+    modifierQuantityById,
+  );
 
   const computedPayload = React.useMemo(
-    () => computeOrderModifiersPayload(product, selectedByGroup, manualSubstituteByModifierId),
-    [product, selectedByGroup, manualSubstituteByModifierId],
+    () =>
+      computeOrderModifiersPayload(
+        product,
+        selectedByGroup,
+        manualSubstituteByModifierId,
+        modifierQuantityById,
+      ),
+    [product, selectedByGroup, manualSubstituteByModifierId, modifierQuantityById],
   );
 
   const handleConfirm = async () => {
@@ -199,6 +221,12 @@ function ProductOptionsForm({
         {product.modifierGroups.map((group) => {
           const chosenIds = selectedByGroup[group.id] ?? [];
           const isAutoGroup = Boolean(group.isAutoSelect || group.allowSubstitution);
+          const groupTotalQty = getGroupSelectedQuantityTotal(
+            group,
+            chosenIds,
+            modifierQuantityById,
+          );
+          const isGroupAtLimit = Boolean(group.allowQuantity && groupTotalQty >= group.maxSelect);
 
           return (
             <div
@@ -225,6 +253,18 @@ function ProductOptionsForm({
                     >
                       Mặc định tích sẵn (Bỏ tích nếu khách không ăn)
                     </Badge>
+                  ) : group.allowQuantity ? (
+                    <Badge
+                      variant={groupTotalQty > 0 ? 'default' : 'secondary'}
+                      data-testid={`pos-mod-group-count-${group.id}`}
+                      className="text-[10px] font-semibold tabular-nums touch-ui:text-xs"
+                    >
+                      {groupTotalQty > 0
+                        ? `Đã chọn ${groupTotalQty}/${group.maxSelect}`
+                        : group.isRequired
+                          ? `Bắt buộc · Tối đa ${group.maxSelect} phần`
+                          : `Tối đa ${group.maxSelect} phần`}
+                    </Badge>
                   ) : (
                     <Badge variant="secondary" className="text-[10px] font-semibold touch-ui:text-xs">
                       {group.isRequired ? 'Bắt buộc chọn 1' : `Tối đa ${group.maxSelect}`}
@@ -237,6 +277,11 @@ function ProductOptionsForm({
                 {group.modifiers.map((mod) => {
                   const isOutOfStock = mod.isAvailable === false;
                   const isSelected = !isOutOfStock && chosenIds.includes(mod.id);
+                  const modQty =
+                    isSelected && group.allowQuantity
+                      ? normalizeModifierQuantity(modifierQuantityById[mod.id])
+                      : 1;
+                  const isLockedByLimit = isGroupAtLimit && !isSelected;
                   const subInfo =
                     group.allowSubstitution && !isSelected
                       ? resolveSubstituteForUncheckedModifier(
@@ -275,13 +320,13 @@ function ProductOptionsForm({
                       <button
                         type="button"
                         data-testid={`pos-mod-option-${mod.id}`}
-                        disabled={isOutOfStock}
-                        aria-disabled={isOutOfStock}
+                        disabled={isOutOfStock || isLockedByLimit}
+                        aria-disabled={isOutOfStock || isLockedByLimit}
                         aria-pressed={isSelected}
                         onClick={() => handleToggleModifier(group, mod.id)}
                         className={cn(
                           'flex min-h-10 2xl:min-h-0 w-full items-center 2xl:items-start justify-between gap-2 text-left touch-ui:min-h-11 touch-ui:items-center',
-                          isOutOfStock && 'cursor-not-allowed',
+                          (isOutOfStock || isLockedByLimit) && 'cursor-not-allowed opacity-60',
                         )}
                       >
                         <div className="flex items-start gap-2 min-w-0 touch-ui:items-center">
@@ -336,6 +381,40 @@ function ProductOptionsForm({
                           </span>
                         ) : null}
                       </button>
+
+                      {/* Stepper số lượng cho nhóm allowQuantity khi đang tích chọn */}
+                      {group.allowQuantity && isSelected && !isOutOfStock ? (
+                        <div
+                          data-testid={`pos-mod-qty-stepper-${mod.id}`}
+                          className="mt-1.5 flex items-center justify-between gap-1 border-t border-primary/25 pt-1.5"
+                        >
+                          <button
+                            type="button"
+                            data-testid={`pos-mod-qty-dec-${mod.id}`}
+                            aria-label={`Giảm số lượng ${mod.name}`}
+                            onClick={() => handleStepModifierQuantity(group, mod.id, -1)}
+                            className="flex h-8 w-8 touch-ui:h-10 touch-ui:w-10 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted active:scale-95"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span
+                            data-testid={`pos-mod-qty-value-${mod.id}`}
+                            className="min-w-6 text-center text-xs sm:text-sm font-extrabold tabular-nums text-foreground touch-ui:text-base"
+                          >
+                            {modQty}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid={`pos-mod-qty-inc-${mod.id}`}
+                            aria-label={`Tăng số lượng ${mod.name}`}
+                            disabled={isGroupAtLimit}
+                            onClick={() => handleStepModifierQuantity(group, mod.id, 1)}
+                            className="flex h-8 w-8 touch-ui:h-10 touch-ui:w-10 items-center justify-center rounded-lg border border-primary/40 bg-primary/10 text-accent-text hover:bg-primary/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : null}
 
                       {/* Subtitle động cho Đồ ăn chính khi bỏ tích chọn */}
                       {group.allowSubstitution && !isSelected && subInfo && canSubstitute ? (

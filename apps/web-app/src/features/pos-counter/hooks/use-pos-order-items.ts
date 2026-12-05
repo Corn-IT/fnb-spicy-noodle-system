@@ -195,10 +195,8 @@ export function usePosOrderItems({
       });
       return;
     }
-    const { selectedByGroup, manualSubstituteByModifierId } = hydrateModifierSelectionFromExisting(
-      product,
-      targetItem.modifiers,
-    );
+    const { selectedByGroup, manualSubstituteByModifierId, modifierQuantityById } =
+      hydrateModifierSelectionFromExisting(product, targetItem.modifiers);
     setEditingItemTarget({
       kind: 'draft',
       draftIndex: index,
@@ -208,6 +206,7 @@ export function usePosOrderItems({
         quantity: targetItem.quantity,
         selectedByGroup,
         manualSubstituteByModifierId,
+        modifierQuantityById,
         itemNote: targetItem.itemNote ?? '',
       },
     });
@@ -230,10 +229,8 @@ export function usePosOrderItems({
       targetItem.modifierSelections && targetItem.modifierSelections.length > 0
         ? targetItem.modifierSelections
         : inferModifierSelectionsFromLabels(product, targetItem.modifiers);
-    const { selectedByGroup, manualSubstituteByModifierId } = hydrateModifierSelectionFromExisting(
-      product,
-      selections,
-    );
+    const { selectedByGroup, manualSubstituteByModifierId, modifierQuantityById } =
+      hydrateModifierSelectionFromExisting(product, selections);
     setEditingItemTarget({
       kind: 'order',
       orderItemId,
@@ -243,6 +240,7 @@ export function usePosOrderItems({
         quantity: targetItem.quantity,
         selectedByGroup,
         manualSubstituteByModifierId,
+        modifierQuantityById,
         itemNote: targetItem.itemNote ?? '',
       },
     });

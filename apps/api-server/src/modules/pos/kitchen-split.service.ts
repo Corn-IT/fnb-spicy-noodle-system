@@ -1,6 +1,13 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ErrorCodes, KitchenStationSchema, SplitKitchenResponseSchema } from '@fnb/shared';
+import {
+  ErrorCodes,
+  KitchenStationSchema,
+  SplitKitchenResponseSchema,
+  extractKitchenModifierDetails,
+  extractModifierDisplayLabels,
+  parseModifierSnapshotEntries,
+} from '@fnb/shared';
 import type { KitchenStation, ReprintKitchenRequest, SplitKitchenResponse } from '@fnb/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
@@ -85,7 +92,8 @@ export class KitchenSplitService {
 
       const tickets = new Map<KitchenStation, TicketItem[]>();
       for (const item of order.items) {
-        const modifiers = this.modifierNames(item.modifiersSnapshot);
+        const modifiers = extractModifierDisplayLabels(item.modifiersSnapshot);
+        const modifierDetails = extractKitchenModifierDetails(item.modifiersSnapshot);
         const itemIsTakeaway = Boolean((item as { isTakeaway?: boolean }).isTakeaway);
         if (item.product.station === 'COMBO') {
           const parts = comboParts.filter((part) => part.parentProductId === item.productId);
@@ -101,6 +109,7 @@ export class KitchenSplitService {
               name: part.childProduct.name,
               qty: item.quantity * part.quantity,
               modifiers,
+              ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
               note: item.itemNote ?? '',
               ...(itemIsTakeaway ? { isTakeaway: true } : {}),
             });
@@ -112,6 +121,7 @@ export class KitchenSplitService {
             name: item.product.name,
             qty: item.quantity,
             modifiers,
+            ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
             note: item.itemNote ?? '',
             ...(baseUnitPrice !== undefined ? { unitPrice: baseUnitPrice } : {}),
             ...(item.product.categoryId !== undefined ? { categoryId: item.product.categoryId } : {}),
@@ -205,7 +215,8 @@ export class KitchenSplitService {
 
     const tickets = new Map<KitchenStation, TicketItem[]>();
     for (const item of order.items) {
-      const modifiers = this.modifierNames(item.modifiersSnapshot);
+      const modifiers = extractModifierDisplayLabels(item.modifiersSnapshot);
+      const modifierDetails = extractKitchenModifierDetails(item.modifiersSnapshot);
       const itemIsTakeaway = Boolean((item as { isTakeaway?: boolean }).isTakeaway);
       if (item.product.station === 'COMBO') {
         const parts = comboParts.filter((part) => part.parentProductId === item.productId);
@@ -216,6 +227,7 @@ export class KitchenSplitService {
             name: part.childProduct.name,
             qty: item.quantity * part.quantity,
             modifiers,
+            ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
             note: item.itemNote ?? '',
             ...(itemIsTakeaway ? { isTakeaway: true } : {}),
           });
@@ -228,6 +240,7 @@ export class KitchenSplitService {
           name: item.product.name,
           qty: item.quantity,
           modifiers,
+          ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
           note: item.itemNote ?? '',
           ...(baseUnitPrice !== undefined ? { unitPrice: baseUnitPrice } : {}),
           ...(item.product.categoryId !== undefined ? { categoryId: item.product.categoryId } : {}),
@@ -275,31 +288,16 @@ export class KitchenSplitService {
     tickets.set(station, items);
   }
 
-  private modifierNames(value: Prisma.JsonValue): string[] {
-    if (!Array.isArray(value)) return [];
-    return value.flatMap((entry) => {
-      if (entry === null || typeof entry !== 'object' || Array.isArray(entry) || !('name' in entry)) return [];
-      return typeof entry.name === 'string' ? [entry.name] : [];
-    });
-  }
-
   /**
-   * Computes the base item unit price at the time of ordering (snapshot unitPrice minus modifier extraPrice)
+   * Computes the base item unit price at the time of ordering (snapshot unitPrice minus Σ(extraPrice * quantity))
    * using Prisma.Decimal (Hard Invariant 10) so later menu price changes do not affect reprinted kitchen tickets.
    */
   private snapshotBaseUnitPrice(unitPrice: Prisma.Decimal | number | undefined, modifiersSnapshot: Prisma.JsonValue): number | undefined {
     if (unitPrice === undefined || unitPrice === null) return undefined;
     let base = unitPrice instanceof Prisma.Decimal ? unitPrice : new Prisma.Decimal(unitPrice);
-    if (Array.isArray(modifiersSnapshot)) {
-      for (const entry of modifiersSnapshot) {
-        if (entry === null || typeof entry !== 'object' || Array.isArray(entry) || !('extraPrice' in entry)) continue;
-        const raw = (entry as { extraPrice?: unknown }).extraPrice;
-        if (typeof raw === 'number' || typeof raw === 'string') {
-          const parsed = Number(raw);
-          if (Number.isFinite(parsed) && parsed > 0) {
-            base = base.sub(new Prisma.Decimal(raw));
-          }
-        }
+    for (const entry of parseModifierSnapshotEntries(modifiersSnapshot)) {
+      if (entry.extraPrice > 0) {
+        base = base.sub(new Prisma.Decimal(entry.extraPriceRaw).mul(entry.quantity));
       }
     }
     if (base.lt(0)) base = new Prisma.Decimal(0);

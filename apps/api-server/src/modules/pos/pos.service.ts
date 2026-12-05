@@ -14,6 +14,7 @@ import {
   PatchOrderItemsResponseSchema,
   PatchOrderItemsSchema,
   VoidInvoiceRequestSchema,
+  buildCanonicalModifierKey,
   type ApplyPosDiscountRequest,
   type ApproveQrOrderInput,
   type AuthPrincipal,
@@ -377,20 +378,12 @@ export class PosService {
     isTakeaway?: boolean;
     modifiersSnapshot: unknown;
   }): string {
-    const modifiers = Array.isArray(item.modifiersSnapshot) ? item.modifiersSnapshot : [];
-    const normalized = modifiers
-      .map((raw) => {
-        const m = (raw ?? {}) as { groupId?: unknown; modifierId?: unknown; action?: unknown; substituteModifierId?: unknown };
-        return [m.groupId ?? null, m.modifierId ?? null, m.action ?? 'SELECTED', m.substituteModifierId ?? null];
-      })
-      .map((entry) => JSON.stringify(entry))
-      .sort();
     return JSON.stringify([
       item.productId,
       new Prisma.Decimal(item.unitPrice).toFixed(2),
       (item.itemNote ?? '').trim(),
       Boolean(item.isTakeaway),
-      normalized,
+      buildCanonicalModifierKey(item.modifiersSnapshot),
     ]);
   }
 

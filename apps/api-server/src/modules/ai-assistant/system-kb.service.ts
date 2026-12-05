@@ -32,7 +32,7 @@ const SYSTEM_KB_SECTIONS: readonly KnowledgeSection[] = [
     ],
     content:
       '• Thực đơn phân cấp 3 tầng: Khu vực Bếp (Bếp Nấu, Bếp Chiên, Quầy Pha Chế, Combo và các trạm bếp mở rộng) → Danh mục món → Món ăn & nhóm tùy chọn kèm theo.\n' +
-      '• Tùy chọn thông minh: Cấp độ cay 0–7 (bắt buộc chọn 1 mức), Cỡ M/L tự gắn nhãn (M)/(L), tự chọn sẵn đồ ăn kèm (khi bỏ tích hệ thống in rõ "Không ..."), và đổi nguyên liệu chính linh hoạt (ví dụ bỏ Tôm tự thay sang Mực).\n' +
+      '• Tùy chọn thông minh: Cấp độ cay 0–7 (bắt buộc chọn 1 mức), Cỡ M/L tự gắn nhãn (M)/(L), tự chọn sẵn đồ ăn kèm (khi bỏ tích hệ thống in rõ "Không ..."), đổi nguyên liệu chính linh hoạt (ví dụ bỏ Tôm tự thay sang Mực), và cho phép chọn số lượng nhiều (>= 2) đối với các nhóm Đồ ăn thêm trong giới hạn tổng số phần của nhóm.\n' +
       '• Nút "Báo hết món 1 chạm" trên màn hình POS Cảm ứng khóa món hoặc topping ngay lập tức trên cả quầy POS lẫn thực đơn quét QR của khách; hỗ trợ nhập/xuất danh sách bằng file Excel.',
   },
   {
@@ -45,6 +45,7 @@ const SYSTEM_KB_SECTIONS: readonly KnowledgeSection[] = [
     ],
     content:
       '• Khi bấm nút "Tách đơn / Gửi bếp", hệ thống chỉ lọc các món mới gọi chưa gửi bếp và tự động đánh số Lượt 1, Lượt 2...\n' +
+      '• Trên phiếu tách bếp 80mm, các tùy chọn có số lượng là 1 được để trống cột SL cho gọn; tùy chọn có số lượng từ 2 trở lên sẽ hiển thị rõ ở cột SL (x2 khi gọi 1 món, hoặc x2/món khi gọi từ 2 món trở lên).\n' +
       '• Các món Combo được tự động tách về đúng từng khu bếp chế biến thực tế (Bếp Nấu, Bếp Chiên, Quầy Pha Chế...) — tuyệt đối không in chung chữ "Combo" xuống bếp khiến đầu bếp nhầm lẫn.\n' +
       '• Món đã gửi bếp trước đó không bao giờ bị in trùng lại khi khách gọi thêm món mới. Nếu muốn in lại phiếu cũ, thu ngân chủ động bấm nút "In lại phiếu bếp"; khi hủy món đã gửi bếp, hệ thống tự xuất Phiếu báo hủy xuống đúng trạm bếp tương ứng.',
   },

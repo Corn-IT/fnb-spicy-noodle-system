@@ -6,11 +6,17 @@ import {
 import { Prisma } from '@prisma/client';
 import {
   ErrorCodes,
+  MAX_MODIFIER_QUANTITY,
   OrderDetailResponseSchema,
   PosOrderCreationResponseSchema,
+  extractKitchenModifierDetails,
+  extractModifierDisplayLabels,
+  extractModifierSelections,
+  extractPricedModifierLabels,
   filterAllowedSubstituteModifiers,
   formatTakeawayShortCode,
   isSubstituteTargetAllowed,
+  normalizeModifierQuantity,
   parseAllowedSubstituteNamesFromJson,
   type CreateOrderItemInput,
 } from '@fnb/shared';
@@ -47,6 +53,7 @@ export type PricingGroup = {
   maxSelect: number;
   isAutoSelect?: boolean;
   allowSubstitution?: boolean;
+  allowQuantity?: boolean;
   modifiers: PricingModifier[];
 };
 
@@ -219,44 +226,19 @@ export function totalForItems(items: Array<{ unitPrice: Prisma.Decimal; quantity
 }
 
 export function modifierSelections(value: unknown): CreateOrderItemInput['modifiers'] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || !('groupId' in entry) || !('modifierId' in entry)) return [];
-    if (typeof entry.groupId !== 'number' || typeof entry.modifierId !== 'number') return [];
-    const action = 'action' in entry && (entry.action === 'SELECTED' || entry.action === 'REMOVED_DEFAULT' || entry.action === 'SUBSTITUTED')
-      ? entry.action
-      : undefined;
-    const substituteModifierId = 'substituteModifierId' in entry && typeof entry.substituteModifierId === 'number'
-      ? entry.substituteModifierId
-      : undefined;
-    const substituteName = 'substituteName' in entry && typeof entry.substituteName === 'string'
-      ? entry.substituteName
-      : undefined;
-    return [{
-      groupId: entry.groupId,
-      modifierId: entry.modifierId,
-      ...(action ? { action } : {}),
-      ...(substituteModifierId ? { substituteModifierId } : {}),
-      ...(substituteName ? { substituteName } : {}),
-    }];
-  });
+  return extractModifierSelections(value);
 }
 
 export function modifierNames(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || !('name' in entry) || typeof entry.name !== 'string') return [];
-    return [entry.name];
-  });
+  return extractModifierDisplayLabels(value);
 }
 
 export function pricedModifierNames(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || !('name' in entry) || typeof entry.name !== 'string') return [];
-    const extra = 'extraPrice' in entry ? Number((entry as { extraPrice?: unknown }).extraPrice) : 0;
-    return Number.isFinite(extra) && extra > 0 ? [entry.name] : [];
-  });
+  return extractPricedModifierLabels(value);
+}
+
+export function kitchenModifierDetails(value: unknown) {
+  return extractKitchenModifierDetails(value);
 }
 
 export function orderTableCode(order: { table?: { name?: string | null } | null; tableId?: number | null; orderType?: string | null; takeawayNumber?: number | null; takeawayLabelFormat?: string | null }): string {
@@ -461,20 +443,38 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
       modifierId: number;
       name: string;
       extraPrice: Prisma.Decimal;
+      quantity?: number;
       action?: 'SELECTED' | 'REMOVED_DEFAULT' | 'SUBSTITUTED';
       substituteModifierId?: number;
       substituteName?: string;
     }> = [];
     for (const group of product.modifierGroups) {
       const selections = input.modifiers.filter((selection) => selection.groupId === group.id);
+      for (const selection of selections) {
+        if (
+          selection.quantity !== undefined &&
+          (!Number.isInteger(selection.quantity) ||
+            selection.quantity < 1 ||
+            selection.quantity > MAX_MODIFIER_QUANTITY)
+        ) {
+          throw new UnprocessableEntityException({
+            code: 'VALIDATION_FAILED',
+            message: `Số lượng tuỳ chọn trong nhóm "${group.name}" không hợp lệ`,
+          });
+        }
+      }
       const positiveSelections = selections.filter((selection) => !selection.action || selection.action === 'SELECTED');
+      const positiveTotalQty = positiveSelections.reduce(
+        (sum, selection) => sum + normalizeModifierQuantity(selection.quantity),
+        0,
+      );
       const exceptionSelections = selections.filter((selection) => selection.action === 'REMOVED_DEFAULT' || selection.action === 'SUBSTITUTED');
       const isCheckboxAutoGroup = Boolean(group.isAutoSelect || group.allowSubstitution);
       const hasImplicitRadioDefault = !isCheckboxAutoGroup && group.modifiers.some((m) => m.isDefaultChecked);
 
       if (
-        positiveSelections.length > group.maxSelect ||
-        (!isCheckboxAutoGroup && !hasImplicitRadioDefault && group.isRequired && positiveSelections.length === 0)
+        positiveTotalQty > group.maxSelect ||
+        (!isCheckboxAutoGroup && !hasImplicitRadioDefault && group.isRequired && positiveTotalQty === 0)
       ) {
         throw new UnprocessableEntityException({ code: 'VALIDATION_FAILED', message: `Lựa chọn món bổ sung không hợp lệ: ${group.name}` });
       }
@@ -499,6 +499,7 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
         selectedIds.add(selection.modifierId);
         const modifier = group.modifiers.find((candidate) => candidate.id === selection.modifierId);
         if (!modifier) throw new UnprocessableEntityException({ code: 'VALIDATION_FAILED', message: `Tuỳ chọn không thuộc nhóm ${group.name}` });
+        const qty = normalizeModifierQuantity(selection.quantity);
 
         if (selection.action !== 'REMOVED_DEFAULT' && selection.action !== 'SUBSTITUTED' && modifier.isAvailable === false) {
           throw new UnprocessableEntityException({
@@ -508,6 +509,12 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
         }
 
         if (selection.action === 'REMOVED_DEFAULT') {
+          if (qty > 1) {
+            throw new UnprocessableEntityException({
+              code: 'VALIDATION_FAILED',
+              message: `Thao tác bỏ món trong nhóm "${group.name}" không hỗ trợ chọn nhiều số lượng`,
+            });
+          }
           snapshots.push({
             groupId: group.id,
             modifierId: modifier.id,
@@ -519,6 +526,12 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
         }
 
         if (selection.action === 'SUBSTITUTED') {
+          if (qty > 1) {
+            throw new UnprocessableEntityException({
+              code: 'VALIDATION_FAILED',
+              message: `Thao tác đổi món trong nhóm "${group.name}" không hỗ trợ chọn nhiều số lượng`,
+            });
+          }
           const allowedList = parseAllowedSubstituteNamesFromJson(modifier.allowedSubstituteNames);
           const allowedRemaining = filterAllowedSubstituteModifiers(
             {
@@ -627,11 +640,24 @@ export async function resolveOrderItems(tx: Prisma.TransactionClient, itemInputs
           continue;
         }
 
-        modifierTotal = modifierTotal.add(modifier.extraPrice);
-        if (modifier.isDefaultChecked && modifier.extraPrice.equals(0) && !isSizeGroup) {
+        if (!group.allowQuantity && qty > 1) {
+          throw new UnprocessableEntityException({
+            code: 'VALIDATION_FAILED',
+            message: `Nhóm "${group.name}" không hỗ trợ chọn nhiều số lượng cho cùng một tuỳ chọn`,
+          });
+        }
+
+        modifierTotal = modifierTotal.add(modifier.extraPrice.mul(qty));
+        if (!group.allowQuantity && modifier.isDefaultChecked && modifier.extraPrice.equals(0) && !isSizeGroup && qty === 1) {
           continue;
         }
-        snapshots.push({ groupId: group.id, modifierId: modifier.id, name: modifier.name, extraPrice: modifier.extraPrice });
+        snapshots.push({
+          groupId: group.id,
+          modifierId: modifier.id,
+          name: modifier.name,
+          extraPrice: modifier.extraPrice,
+          ...(qty > 1 ? { quantity: qty } : {}),
+        });
       }
 
       if (isSizeGroup && positiveSelections.length === 0) {

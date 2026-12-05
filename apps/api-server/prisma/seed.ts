@@ -273,6 +273,7 @@ export async function seedDatabase(prisma: SeedClient, options?: SeedOptions): P
           {
             isAutoSelect: group.isAutoSelect,
             allowSubstitution: group.allowSubstitution,
+            allowQuantity: group.allowQuantity,
           },
         );
       }
@@ -288,18 +289,19 @@ async function upsertModifierGroup(
   isRequired: boolean,
   maxSelect: number,
   modifiers: readonly SeedModifierDef[],
-  options?: { isAutoSelect?: boolean; allowSubstitution?: boolean },
+  options?: { isAutoSelect?: boolean; allowSubstitution?: boolean; allowQuantity?: boolean },
 ): Promise<void> {
   const isAutoSelect = options?.isAutoSelect ?? false;
   const allowSubstitution = options?.allowSubstitution ?? false;
+  const allowQuantity = options?.allowQuantity ?? false;
   const existingGroup = await tx.modifierGroup.findFirst({ where: { productId, name } });
   const group = existingGroup
     ? await tx.modifierGroup.update({
         where: { id: existingGroup.id },
-        data: { isRequired, maxSelect, isAutoSelect, allowSubstitution },
+        data: { isRequired, maxSelect, isAutoSelect, allowSubstitution, allowQuantity },
       })
     : await tx.modifierGroup.create({
-        data: { productId, name, isRequired, maxSelect, isAutoSelect, allowSubstitution },
+        data: { productId, name, isRequired, maxSelect, isAutoSelect, allowSubstitution, allowQuantity },
       });
 
   for (const modifier of modifiers) {

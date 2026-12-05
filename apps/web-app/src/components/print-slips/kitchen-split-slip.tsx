@@ -1,6 +1,8 @@
 import {
+  formatKitchenModifierQtyLabel,
   formatProductNameWithSize,
   formatTakeawayLabel,
+  parseModifierLabelQuantity,
   type OrderType,
   type PublicStoreSettingsResponse,
   type SplitKitchenResponse,
@@ -28,19 +30,57 @@ export interface KitchenSplitSlipProps {
   storeSettings?: PublicStoreSettingsResponse;
 }
 
-function classifyModifiers(modifiers: string[]): {
+interface ClassifiedTopping {
+  name: string;
+  quantity: number;
+}
+
+type TicketItemModifierDetail = NonNullable<
+  SplitKitchenResponse['tickets'][number]['items'][number]['modifierDetails']
+>[number];
+
+function classifyModifiers(
+  remainingModifiers: string[],
+  modifierDetails?: TicketItemModifierDetail[],
+): {
   spicyLevels: string[];
-  toppings: string[];
+  toppings: ClassifiedTopping[];
 } {
   const spicyLevels: string[] = [];
-  const toppings: string[] = [];
+  const toppings: ClassifiedTopping[] = [];
 
-  for (const mod of modifiers) {
+  if (modifierDetails && modifierDetails.length > 0) {
+    for (const detail of modifierDetails) {
+      const normalized = detail.name.startsWith('+')
+        ? detail.name.slice(1).trim()
+        : detail.name.trim();
+      if (!normalized) continue;
+      if (/^(?:size\s*)?(?:M|L)(?:\s*\([^)]*\))?$/i.test(normalized)) {
+        continue;
+      }
+      if (/cấp/i.test(normalized)) {
+        spicyLevels.push(detail.name);
+      } else {
+        toppings.push({
+          name: normalized,
+          quantity: detail.quantity,
+        });
+      }
+    }
+    return { spicyLevels, toppings };
+  }
+
+  for (const mod of remainingModifiers) {
     if (/cấp/i.test(mod)) {
       spicyLevels.push(mod);
     } else {
       const normalized = mod.startsWith('+') ? mod.slice(1).trim() : mod.trim();
-      toppings.push(`+ ${normalized}`);
+      if (!normalized) continue;
+      const parsed = parseModifierLabelQuantity(normalized);
+      toppings.push({
+        name: parsed.name,
+        quantity: parsed.quantity,
+      });
     }
   }
 
@@ -234,7 +274,10 @@ export function KitchenSplitSlip({
                     item.name,
                     item.modifiers,
                   );
-                  const { spicyLevels, toppings } = classifyModifiers(remainingModifiers);
+                  const { spicyLevels, toppings } = classifyModifiers(
+                    remainingModifiers,
+                    item.modifierDetails,
+                  );
                   const trimmedNote = item.note ? item.note.trim() : '';
                   const showUnitPrice =
                     item.categoryId != null &&
@@ -271,15 +314,43 @@ export function KitchenSplitSlip({
 
                       {toppings.length > 0 ? (
                         <div className="mt-0.5 space-y-0.5 pl-2 font-semibold">
-                          {toppings.map((topping, tIdx) => (
-                            <div
-                              key={`${topping}-${tIdx}`}
-                              data-print-kind="text"
-                              data-print-scale="0.95"
-                            >
-                              {topping}
-                            </div>
-                          ))}
+                          {toppings.map((topping, tIdx) => {
+                            const qtyLabel = formatKitchenModifierQtyLabel(topping.quantity, item.qty);
+                            if (!qtyLabel) {
+                              return (
+                                <div
+                                  key={`${topping.name}-${tIdx}`}
+                                  data-testid={`kitchen-topping-row-${idx}-${tIdx}`}
+                                  data-print-kind="text"
+                                  data-print-scale="0.95"
+                                  data-print-indent="1"
+                                >
+                                  + {topping.name}
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div
+                                key={`${topping.name}-${tIdx}`}
+                                data-testid={`kitchen-topping-row-${idx}-${tIdx}`}
+                                data-print-kind="pair"
+                                data-print-scale="0.95"
+                                data-print-indent="1"
+                                data-print-bold
+                                className="flex items-start justify-between gap-2 font-bold"
+                                style={{ fontSize: '0.95em' }}
+                              >
+                                <span>+ {topping.name}</span>
+                                <span
+                                  className="shrink-0"
+                                  data-testid={`kitchen-topping-qty-${idx}-${tIdx}`}
+                                >
+                                  {qtyLabel}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       ) : null}
 

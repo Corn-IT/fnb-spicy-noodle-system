@@ -3,6 +3,7 @@ import {
   DiscountSnapshotSchema,
   KitchenStation,
   StoredPendingPaymentEditSchema,
+  parseModifierSnapshotEntries,
   type DashboardScope,
   type KitchenStation as KitchenStationType,
   type OrderSource,
@@ -680,18 +681,12 @@ export function buildTopProducts(orderItems: PaidOrderItemRow[], blindMode: bool
     existing.revenue = roundMoney(existing.revenue + lineTotal);
     productMap.set(item.productId, existing);
 
-    if (Array.isArray(item.modifiersSnapshot)) {
-      for (const mod of item.modifiersSnapshot) {
-        if (mod && typeof mod === 'object') {
-          const m = mod as { name?: unknown; extraPrice?: unknown };
-          const extra = Number(m.extraPrice ?? 0);
-          if (typeof m.name === 'string' && extra > 0) {
-            const prevMod = modifierMap.get(m.name) ?? { name: m.name, qty: 0, revenue: 0 };
-            prevMod.qty += item.quantity;
-            prevMod.revenue = roundMoney(prevMod.revenue + extra * item.quantity);
-            modifierMap.set(m.name, prevMod);
-          }
-        }
+    for (const mod of parseModifierSnapshotEntries(item.modifiersSnapshot)) {
+      if (mod.extraPrice > 0) {
+        const prevMod = modifierMap.get(mod.name) ?? { name: mod.name, qty: 0, revenue: 0 };
+        prevMod.qty += item.quantity * mod.quantity;
+        prevMod.revenue = roundMoney(prevMod.revenue + mod.extraPrice * mod.quantity * item.quantity);
+        modifierMap.set(mod.name, prevMod);
       }
     }
   }

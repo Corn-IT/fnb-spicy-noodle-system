@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { ProductStationSchema } from '../enums/station.enum';
 import { TableStatusSchema } from '../enums/order.enum';
 import { IdSchema, MoneyAmountSchema, QrTokenSchema } from './common.schema';
+import {
+  MAX_MODIFIER_QUANTITY,
+  validateGroupQuantityRules,
+} from '../utils/modifier-quantity.util';
 import { validateGroupSubstitutionRules } from '../utils/modifier-substitution.util';
 
 export const AllowedSubstituteNamesSchema = z
@@ -28,6 +32,7 @@ export const ModifierGroupSchema = z.object({
   maxSelect: z.number().int().positive(),
   isAutoSelect: z.boolean().optional(),
   allowSubstitution: z.boolean().optional(),
+  allowQuantity: z.boolean().optional(),
   modifiers: z.array(ModifierSchema).min(1),
 }).strict();
 export type ModifierGroup = z.infer<typeof ModifierGroupSchema>;
@@ -47,6 +52,7 @@ const ModifierGroupInputSchema = z.object({
   maxSelect: z.number().int().positive().default(1),
   isAutoSelect: z.boolean().default(false),
   allowSubstitution: z.boolean().default(false),
+  allowQuantity: z.boolean().default(false),
   modifiers: z.array(ModifierInputSchema).min(1),
 }).strict().superRefine((group, ctx) => {
   const errorMessage = validateGroupSubstitutionRules(group);
@@ -55,6 +61,14 @@ const ModifierGroupInputSchema = z.object({
       code: 'custom',
       message: errorMessage,
       path: ['modifiers'],
+    });
+  }
+  const quantityError = validateGroupQuantityRules(group);
+  if (quantityError) {
+    ctx.addIssue({
+      code: 'custom',
+      message: quantityError,
+      path: ['allowQuantity'],
     });
   }
 });
@@ -161,6 +175,7 @@ export const PublicMenuActiveOrderItemSchema = z.object({
     modifierId: IdSchema.optional(),
     name: z.string().trim().min(1),
     extraPrice: MoneyAmountSchema.optional(),
+    quantity: z.number().int().positive().max(MAX_MODIFIER_QUANTITY).optional(),
     action: z.string().optional(),
     substituteModifierId: IdSchema.optional(),
     substituteName: z.string().optional(),

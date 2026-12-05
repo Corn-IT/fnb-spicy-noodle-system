@@ -20,6 +20,7 @@ export interface EditableModifierGroup {
   maxSelect: number;
   isAutoSelect: boolean;
   allowSubstitution: boolean;
+  allowQuantity: boolean;
   modifiers: EditableModifier[];
 }
 
@@ -41,6 +42,7 @@ export function hydrateEditableModifierGroups(
       maxSelect: g.maxSelect,
       isAutoSelect: g.isAutoSelect ?? false,
       allowSubstitution,
+      allowQuantity: g.allowQuantity ?? false,
       modifiers: g.modifiers.map((m) => {
         const modName = m.name.trim();
         const fallbackLegacyAllowed = siblingNames.filter((candidate) => candidate !== modName);
@@ -77,6 +79,7 @@ export function buildSizePresetGroup(): EditableModifierGroup {
     maxSelect: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.maxSelect,
     isAutoSelect: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.isAutoSelect,
     allowSubstitution: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.allowSubstitution,
+    allowQuantity: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.allowQuantity,
     modifiers: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.modifiers.map((m) => ({
       name: m.name,
       extraPrice: m.extraPrice,
@@ -95,6 +98,7 @@ export function buildSpicePresetGroup(): EditableModifierGroup {
     maxSelect: 1,
     isAutoSelect: false,
     allowSubstitution: false,
+    allowQuantity: false,
     modifiers: Array.from({ length: 8 }, (_, i) => ({
       name: `Cấp ${i}`,
       extraPrice: 0,
@@ -113,6 +117,7 @@ export function buildDefaultGarnishPresetGroup(): EditableModifierGroup {
     maxSelect: 6,
     isAutoSelect: true,
     allowSubstitution: false,
+    allowQuantity: false,
     modifiers: ['Tôm viên', 'Xúc xích', 'Ngô', 'Rau', 'Nấm kim châm', 'Kim chi'].map((item) => ({
       name: item,
       extraPrice: 0,
@@ -131,6 +136,7 @@ export function buildMainIngredientSubstitutionPresetGroup(): EditableModifierGr
     maxSelect: 3,
     isAutoSelect: true,
     allowSubstitution: true,
+    allowQuantity: false,
     modifiers: [
       {
         name: 'Ngao',
@@ -167,6 +173,7 @@ export function buildExtraToppingPresetGroup(): EditableModifierGroup {
     maxSelect: 10,
     isAutoSelect: false,
     allowSubstitution: false,
+    allowQuantity: true,
     modifiers: [
       { name: 'Xúc xích', extraPrice: 5000, isDefaultChecked: false, isAvailable: true, defaultSubstituteName: '', allowedSubstituteNames: null },
       { name: 'Tôm viên', extraPrice: 5000, isDefaultChecked: false, isAvailable: true, defaultSubstituteName: '', allowedSubstituteNames: null },
@@ -189,6 +196,7 @@ export function buildBlankModifierGroup(): EditableModifierGroup {
     maxSelect: 1,
     isAutoSelect: false,
     allowSubstitution: false,
+    allowQuantity: false,
     modifiers: [
       { name: '', extraPrice: 0, isDefaultChecked: false, isAvailable: true, defaultSubstituteName: '', allowedSubstituteNames: null },
     ],
@@ -200,7 +208,21 @@ export function applyGroupPatch(
   patch: Partial<EditableModifierGroup>,
 ): EditableModifierGroup {
   const updated = { ...group, ...patch };
+  if (patch.allowQuantity === true) {
+    updated.isAutoSelect = false;
+    updated.allowSubstitution = false;
+    updated.maxSelect = Math.max(updated.maxSelect, updated.modifiers.length, 2);
+    updated.modifiers = updated.modifiers.map((m) => ({
+      ...m,
+      isDefaultChecked: false,
+      allowedSubstituteNames: null,
+      defaultSubstituteName: '',
+    }));
+  }
   if (patch.isAutoSelect !== undefined) {
+    if (patch.isAutoSelect) {
+      updated.allowQuantity = false;
+    }
     updated.modifiers = updated.modifiers.map((m) => ({
       ...m,
       isDefaultChecked: Boolean(patch.isAutoSelect),
@@ -211,6 +233,7 @@ export function applyGroupPatch(
   }
   if (patch.allowSubstitution === true) {
     updated.isAutoSelect = true;
+    updated.allowQuantity = false;
     const siblingNames = updated.modifiers.map((item) => item.name.trim()).filter(Boolean);
     updated.modifiers = updated.modifiers.map((m) => {
       const modName = m.name.trim();
@@ -235,6 +258,9 @@ export function applyGroupPatch(
       allowedSubstituteNames: null,
       defaultSubstituteName: '',
     }));
+  }
+  if (updated.allowQuantity && updated.maxSelect < 2) {
+    updated.maxSelect = 2;
   }
   return updated;
 }

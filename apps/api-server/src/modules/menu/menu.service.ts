@@ -16,9 +16,11 @@ import {
   QrTokenSchema,
   UpdateProductSchema,
   isDrinkSizeCategoryName,
+  normalizeModifierQuantity,
   normalizeQrToken,
   normalizeSubstituteNameList,
   parseAllowedSubstituteNamesFromJson,
+  validateGroupQuantityRules,
   validateGroupSubstitutionRules,
   type AuthPrincipal,
   type CreateProductInput,
@@ -65,6 +67,7 @@ type ProductRecord = {
     maxSelect: number;
     isAutoSelect?: boolean;
     allowSubstitution?: boolean;
+    allowQuantity?: boolean;
     modifiers: Array<{
       id: number;
       name: string;
@@ -465,11 +468,13 @@ export class MenuService {
           if (!entry || typeof entry !== 'object') return [];
           const rec = entry as Record<string, unknown>;
           if (typeof rec.name !== 'string' || !rec.name.trim()) return [];
+          const modQty = normalizeModifierQuantity(rec.quantity);
           return [{
             ...(typeof rec.groupId === 'number' ? { groupId: rec.groupId } : {}),
             ...(typeof rec.modifierId === 'number' ? { modifierId: rec.modifierId } : {}),
             name: rec.name,
             ...(rec.extraPrice !== undefined ? { extraPrice: Number(rec.extraPrice) } : {}),
+            ...(modQty > 1 ? { quantity: modQty } : {}),
             ...(typeof rec.action === 'string' ? { action: rec.action } : {}),
             ...(typeof rec.substituteModifierId === 'number' ? { substituteModifierId: rec.substituteModifierId } : {}),
             ...(typeof rec.substituteName === 'string' ? { substituteName: rec.substituteName } : {}),
@@ -541,6 +546,7 @@ export class MenuService {
               maxSelect: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.maxSelect,
               isAutoSelect: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.isAutoSelect,
               allowSubstitution: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.allowSubstitution,
+              allowQuantity: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.allowQuantity,
               modifiers: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.modifiers.map((m) => ({
                 name: m.name,
                 extraPrice: m.extraPrice,
@@ -1122,6 +1128,19 @@ export class MenuService {
           },
         });
       }
+
+      const quantityError = validateGroupQuantityRules(group);
+      if (quantityError) {
+        throw new UnprocessableEntityException({
+          code: 'VALIDATION_FAILED',
+          message: quantityError,
+          details: {
+            fieldErrors: {
+              modifierGroups: [quantityError],
+            },
+          },
+        });
+      }
     }
   }
 
@@ -1132,6 +1151,7 @@ export class MenuService {
       maxSelect: group.maxSelect,
       ...(group.isAutoSelect ? { isAutoSelect: true } : {}),
       ...(group.allowSubstitution ? { allowSubstitution: true } : {}),
+      ...(group.allowQuantity ? { allowQuantity: true } : {}),
       modifiers: {
         create: group.modifiers.map((modifier) => {
           const normalizedAllowed = group.allowSubstitution
@@ -1175,6 +1195,7 @@ export class MenuService {
         maxSelect: group.maxSelect,
         isAutoSelect: group.isAutoSelect ?? false,
         allowSubstitution: group.allowSubstitution ?? false,
+        allowQuantity: group.allowQuantity ?? false,
         modifiers: group.modifiers.map((modifier) => ({
           id: modifier.id,
           name: modifier.name,

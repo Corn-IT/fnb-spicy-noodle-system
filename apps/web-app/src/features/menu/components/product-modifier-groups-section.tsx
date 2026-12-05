@@ -220,23 +220,28 @@ export function ProductModifierGroupsSection({
                   </div>
                   <div className="sm:col-span-3">
                     <label className="text-[11px] font-semibold text-muted-foreground">
-                      Số lượng chọn tối đa
+                      {group.allowQuantity ? 'Tổng số phần tối đa' : 'Số lượng chọn tối đa'}
                     </label>
                     <Input
                       type="number"
-                      min={1}
+                      min={group.allowQuantity ? 2 : 1}
                       value={group.maxSelect}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const minVal = group.allowQuantity ? 2 : 1;
                         updateGroup(gIdx, {
-                          maxSelect: Math.max(1, Number(e.target.value) || 1),
-                        })
-                      }
+                          maxSelect: Math.max(minVal, Number(e.target.value) || minVal),
+                        });
+                      }}
                       className="h-9 mt-0.5"
                     />
                   </div>
                   <div className="sm:col-span-3 flex items-end pb-1">
                     <Badge variant="secondary" className="text-xs">
-                      {group.maxSelect === 1 ? 'Chọn 1 ( Đơn )' : `Chọn tối đa ${group.maxSelect}`}
+                      {group.maxSelect === 1
+                        ? 'Chọn 1 ( Đơn )'
+                        : group.allowQuantity
+                          ? `Tối đa ${group.maxSelect} phần`
+                          : `Chọn tối đa ${group.maxSelect}`}
                     </Badge>
                   </div>
                 </div>
@@ -291,6 +296,21 @@ export function ProductModifierGroupsSection({
                   />
                   <span className="font-semibold text-blue-700 dark:text-blue-400">
                     Logic đổi món chính (Bỏ tích tự động thay bằng món còn lại)
+                  </span>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid={`modifier-group-allow-quantity-${gIdx}`}
+                    checked={group.allowQuantity}
+                    onChange={(e) =>
+                      updateGroup(gIdx, { allowQuantity: e.target.checked })
+                    }
+                    className="h-4 w-4 rounded border-border accent-amber-600"
+                  />
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">
+                    Cho phép chọn số lượng (VD: 2x Xúc xích)
                   </span>
                 </label>
               </div>

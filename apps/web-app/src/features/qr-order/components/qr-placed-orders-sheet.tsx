@@ -1,4 +1,8 @@
-import { formatProductNameWithSize, type PublicMenuActiveOrder } from '@fnb/shared';
+import {
+  formatModifierLabel,
+  formatProductNameWithSize,
+  type PublicMenuActiveOrder,
+} from '@fnb/shared';
 import { ClipboardList } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -170,7 +174,7 @@ export function QrPlacedOrdersSheet({
                     ? `Đổi ${m.substitutedFromName ?? m.name} → ${m.substituteName}`
                     : m.action === 'REMOVED'
                       ? `Không ${m.name}`
-                      : m.name,
+                      : formatModifierLabel(m.name, m.quantity),
                 );
                 const { displayName, remainingModifiers } = formatProductNameWithSize(
                   item.productName,
