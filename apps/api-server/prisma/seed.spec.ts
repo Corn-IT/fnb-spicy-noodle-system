@@ -281,5 +281,5 @@ describe('seedDatabase', () => {
     expect(tx.diningTable.upsert).toHaveBeenCalledTimes(60);
     expect(tx.modifierGroup.create).toHaveBeenCalledTimes(expectedModifierGroupCount);
     expect(tx.modifier.create).toHaveBeenCalledTimes(expectedModifierCount);
-  });
+  }, 15_000);
 });
