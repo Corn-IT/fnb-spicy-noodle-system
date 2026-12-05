@@ -177,6 +177,7 @@ export async function createUserHelper(
         metadata: { targetUserId: user.id, targetUsername: user.username },
       });
     }
+    deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'created', userId: user.id });
     return toUserAdmin(deps, user);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -389,6 +390,7 @@ export async function updateUserAccountHelper(
     });
   }
 
+  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'updated', userId: updated.id });
   return toUserAdmin(deps, updated);
 }
 
@@ -552,6 +554,7 @@ export async function updateUserPermissionsHelper(
       },
     });
   }
+  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'permissions_updated', userId: user.id });
   return toUserAdmin(deps, user);
 }
 
@@ -632,5 +635,6 @@ export async function resetUserPasswordHelper(
       },
     });
   }
+  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'password_reset', userId: id });
   return { message: 'Đặt lại mật khẩu thành công' };
 }

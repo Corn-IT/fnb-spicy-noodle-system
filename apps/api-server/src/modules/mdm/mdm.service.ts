@@ -635,6 +635,7 @@ export class MdmService {
   }
 
   private notifyMenuIfRelevant(category: string): void {
+    this.posSocketGateway?.emitMdmUpdated?.({ category });
     if (category === MdmCategory.KITCHEN_STATION || category === MdmCategory.MENU_CATEGORY) {
       this.posSocketGateway?.emitMenuUpdated();
     }

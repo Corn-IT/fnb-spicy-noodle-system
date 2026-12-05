@@ -27,10 +27,10 @@ export interface DashboardItemSalesFilterParams extends DashboardFilterParams {
 }
 
 const REALTIME_DASHBOARD_EVENTS = [
+  SocketEvents.DASHBOARD_UPDATED,
   SocketEvents.ORDER_QR_NEW,
   SocketEvents.ORDER_QR_ADDON,
   SocketEvents.ORDER_QR_AUTO_CANCELLED,
-  SocketEvents.ORDER_STATUS_UPDATED,
   SocketEvents.TABLE_GRID_SYNC,
   SocketEvents.MENU_UPDATED,
   SocketEvents.SCHEDULE_UPDATED,

@@ -144,7 +144,7 @@ describe('dashboard.api helpers & realtime coalesce hook', () => {
     const { unmount } = renderHook(() => useDashboardOverview({ preset: 'today' }), { wrapper });
     act(() => {
       handlers.get(SocketEvents.TABLE_GRID_SYNC)?.();
-      handlers.get(SocketEvents.ORDER_STATUS_UPDATED)?.();
+      handlers.get(SocketEvents.DASHBOARD_UPDATED)?.();
     });
     expect(invSpy).not.toHaveBeenCalled();
 

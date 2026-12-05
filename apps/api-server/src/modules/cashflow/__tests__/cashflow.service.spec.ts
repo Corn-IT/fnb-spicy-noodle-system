@@ -637,4 +637,62 @@ describe('CashflowService', () => {
     expect(shortageRes.discrepancyAmount).toBe(-50000);
     expect(shortageRes.status).toBe('SHORTAGE');
   });
+
+  it('emits cashflow & dashboard realtime events after commit on setDefaultBudget and compensateSettlement', async () => {
+    const h = createHarness();
+    const txWithUpdate = {
+      ...h.tx,
+      user: { findUnique: vi.fn().mockResolvedValue({ username: 'admin', employee: { fullName: 'Admin' } }) },
+      cashDrawerSettlement: {
+        ...h.tx.cashDrawerSettlement,
+        findUnique: vi.fn().mockResolvedValue({
+          id: 77,
+          settlementDate: new Date('2026-11-27T00:00:00.000Z'),
+          shiftName: 'CA_NGAY',
+          openingBudget: new Prisma.Decimal('1000000.00'),
+          totalCashSales: new Prisma.Decimal('200000.00'),
+          totalTransferSales: new Prisma.Decimal('0.00'),
+          totalCashImports: new Prisma.Decimal('0.00'),
+          expectedCashInDrawer: new Prisma.Decimal('1200000.00'),
+          actualCountedCash: new Prisma.Decimal('1100000.00'),
+          discrepancyAmount: new Prisma.Decimal('-100000.00'),
+          status: 'SHORTAGE',
+          denominationsDetail: denominations,
+          note: null,
+          closedBy: 1,
+          createdAt: new Date('2026-11-27T15:00:00.000Z'),
+        }),
+        update: vi.fn().mockResolvedValue({
+          id: 77,
+          settlementDate: new Date('2026-11-27T00:00:00.000Z'),
+          shiftName: 'CA_NGAY',
+          openingBudget: new Prisma.Decimal('1000000.00'),
+          totalCashSales: new Prisma.Decimal('200000.00'),
+          totalTransferSales: new Prisma.Decimal('0.00'),
+          totalCashImports: new Prisma.Decimal('0.00'),
+          expectedCashInDrawer: new Prisma.Decimal('1200000.00'),
+          actualCountedCash: new Prisma.Decimal('1200000.00'),
+          discrepancyAmount: new Prisma.Decimal('0.00'),
+          status: 'MATCHED',
+          denominationsDetail: denominations,
+          note: '[Đã bù]',
+          closedBy: 1,
+          closer: { username: 'admin', employee: { fullName: 'Admin' } },
+          createdAt: new Date('2026-11-27T15:00:00.000Z'),
+        }),
+      },
+    };
+    h.prisma.$transaction.mockImplementation(async (cb: (client: typeof txWithUpdate) => Promise<unknown>) => cb(txWithUpdate));
+    const gateway = { emitCashflowUpdated: vi.fn(), emitDashboardUpdated: vi.fn() };
+    const svc = new CashflowService(h.prisma as never, undefined, gateway as never);
+
+    h.prisma.masterData.findUnique.mockResolvedValueOnce(null);
+    h.prisma.masterData.upsert.mockResolvedValueOnce({});
+    await svc.setDefaultBudget({ openingBudget: 1500000 }, 1);
+    expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'default_budget' });
+
+    await svc.compensateSettlement(77, { note: 'Bù đủ' }, 1);
+    expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'compensated', settlementId: 77 });
+    expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'cashflow_compensated' });
+  });
 });

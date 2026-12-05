@@ -26,6 +26,7 @@ import {
   normalizeTakeawayLabelFormat,
 } from '../../common/utils/takeaway-format.util';
 import { PaymentQrService } from '../payment-qr/payment-qr.service';
+import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { extractDiscountSnapshot } from './order-totals.helper';
 
 function readPendingPaymentEdit(orderId: number, raw: unknown): PendingPaymentEdit | null {
@@ -44,6 +45,7 @@ export class InvoicesService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(AuditLogService) private readonly auditLogService?: AuditLogService,
     @Optional() @Inject(PaymentQrService) private readonly paymentQrService?: PaymentQrService,
+    @Optional() @Inject(PosSocketGateway) private readonly posSocketGateway?: PosSocketGateway,
   ) {}
 
   private async resolvePaymentAccountIdForEdit(
@@ -353,6 +355,12 @@ export class InvoicesService {
       },
     });
 
+    this.posSocketGateway?.emitInvoicesUpdated?.({ reason: 'void', orderId: result.order.id });
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'invoice_voided', orderId: result.order.id });
+    this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'invoice_voided', orderId: result.order.id });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'invoice_voided' });
+    this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'invoice_voided' });
+
     return {
       orderId: result.order.id,
       orderCode: result.order.orderCode,
@@ -519,6 +527,16 @@ export class InvoicesService {
       };
     });
 
+    this.posSocketGateway?.emitInvoicesUpdated?.({
+      reason: outcome.status === 'PENDING_APPROVAL' ? 'payment_edit_requested' : 'payment_edit_applied',
+      orderId: id,
+    });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'invoice_payment_edit' });
+    if (outcome.status !== 'PENDING_APPROVAL') {
+      this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'invoice_payment_edit', orderId: id });
+      this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'invoice_payment_edit', orderId: id });
+    }
+
     return outcome;
   }
 
@@ -532,7 +550,7 @@ export class InvoicesService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} ORDER BY id ASC FOR UPDATE`;
       const existing = await tx.order.findUnique({
         where: { id },
@@ -638,6 +656,18 @@ export class InvoicesService {
         syncedSettlementIds,
       };
     });
+
+    this.posSocketGateway?.emitInvoicesUpdated?.({
+      reason: outcome.status === 'APPROVED' ? 'payment_edit_approved' : 'payment_edit_rejected',
+      orderId: id,
+    });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'invoice_payment_edit_reviewed' });
+    if (outcome.status === 'APPROVED') {
+      this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'invoice_payment_edit_approved', orderId: id });
+      this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'invoice_payment_edit_approved', orderId: id });
+    }
+
+    return outcome;
   }
 
   private modifierNames(value: Prisma.JsonValue): string[] {

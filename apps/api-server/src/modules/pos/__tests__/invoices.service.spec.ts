@@ -927,4 +927,101 @@ describe('InvoicesService', () => {
       svc.reviewPaymentMethodEdit(911, { decision: 'APPROVE', reviewVersion }, { id: 1 } as never),
     ).resolves.toMatchObject({ orderId: 911, status: 'APPROVED', paymentMethod: 'TRANSFER' });
   });
+
+  it('emits realtime events after commit for voidInvoice, requestPaymentMethodEdit, and reviewPaymentMethodEdit', async () => {
+    const harness = createHarness();
+    const auditLogService = { record: vi.fn().mockResolvedValue(undefined) };
+    const qrService = { selectForAmount: vi.fn().mockResolvedValue({ account: { id: 2 } }) };
+    const gateway = {
+      emitInvoicesUpdated: vi.fn(),
+      emitCashflowUpdated: vi.fn(),
+      emitPaymentQrUpdated: vi.fn(),
+      emitDashboardUpdated: vi.fn(),
+      emitDiscountsUpdated: vi.fn(),
+    };
+    const svc = new InvoicesService(
+      harness.prisma as never,
+      auditLogService as never,
+      qrService as never,
+      gateway as never,
+    );
+
+    // 1. Failing validation does NOT emit
+    await expect(svc.voidInvoice(901, { voidReason: '' }, 1)).rejects.toMatchObject({ status: 422 });
+    expect(gateway.emitInvoicesUpdated).not.toHaveBeenCalled();
+
+    // 2. voidInvoice emits invoices, cashflow, paymentQr, dashboard, discounts
+    harness.tx.order.findUnique.mockResolvedValueOnce({
+      id: 950,
+      status: 'PAID',
+      paidAt: new Date('2026-11-27T05:00:00.000Z'),
+      discountId: null,
+      discountAmount: new Prisma.Decimal('0.00'),
+    });
+    harness.tx.order.update.mockResolvedValueOnce({
+      id: 950,
+      orderCode: 'HD-950',
+      status: 'VOIDED',
+      voidReason: 'Khách đổi ý',
+    });
+    await svc.voidInvoice(950, { voidReason: 'Khách đổi ý' }, 1);
+    expect(gateway.emitInvoicesUpdated).toHaveBeenCalledWith({ reason: 'void', orderId: 950 });
+    expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'invoice_voided', orderId: 950 });
+    expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'invoice_voided', orderId: 950 });
+    expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'invoice_voided' });
+    expect(gateway.emitDiscountsUpdated).toHaveBeenCalledWith({ reason: 'invoice_voided' });
+
+    // 3. PENDING_APPROVAL emits only invoices + dashboard (does not touch cashflow/paymentQr yet)
+    vi.clearAllMocks();
+    (harness.tx as Record<string, unknown>).user = {
+      findUnique: vi.fn().mockResolvedValue({ username: 'cashier01', employee: { fullName: 'Thu Ngân' } }),
+    };
+    harness.tx.order.findUnique.mockResolvedValueOnce({
+      id: 951,
+      orderCode: 'HD-951',
+      status: 'PAID',
+      paymentMethod: 'CASH',
+      paymentAccountId: null,
+      totalAmount: new Prisma.Decimal('100000.00'),
+      paidAt: new Date('2026-11-27T05:00:00.000Z'),
+    });
+    await svc.requestPaymentMethodEdit(
+      951,
+      { paymentMethod: 'TRANSFER', reason: 'Đổi sang chuyển khoản' },
+      { id: 2, username: 'cashier01', isSuperAdmin: false, permissions: { invoices: { approve: false } } } as never,
+    );
+    expect(gateway.emitInvoicesUpdated).toHaveBeenCalledWith({ reason: 'payment_edit_requested', orderId: 951 });
+    expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'invoice_payment_edit' });
+    expect(gateway.emitCashflowUpdated).not.toHaveBeenCalled();
+    expect(gateway.emitPaymentQrUpdated).not.toHaveBeenCalled();
+
+    // 4. APPROVE emits invoices, dashboard, cashflow, and paymentQr
+    vi.clearAllMocks();
+    harness.tx.order.findUnique.mockResolvedValueOnce({
+      id: 951,
+      orderCode: 'HD-951',
+      status: 'PAID',
+      paymentMethod: 'CASH',
+      paymentAccountId: null,
+      paidAt: new Date('2026-11-27T05:00:00.000Z'),
+      pendingPaymentEdit: {
+        reviewVersion,
+        paymentMethod: 'TRANSFER',
+        cashAmount: 0,
+        transferAmount: 100000,
+        reason: 'Đổi sang chuyển khoản',
+        requestedBy: 2,
+        requestedByName: 'Thu Ngân',
+        requestedByUsername: 'cashier01',
+        requestedAt: '2026-11-27T05:05:00.000Z',
+      },
+    });
+    (harness.tx as Record<string, unknown>).paymentAccount = { findMany: vi.fn().mockResolvedValue([]) };
+    harness.tx.order.update.mockResolvedValueOnce({});
+    await svc.reviewPaymentMethodEdit(951, { decision: 'APPROVE', reviewVersion }, { id: 1, isSuperAdmin: true } as never);
+    expect(gateway.emitInvoicesUpdated).toHaveBeenCalledWith({ reason: 'payment_edit_approved', orderId: 951 });
+    expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'invoice_payment_edit_reviewed' });
+    expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'invoice_payment_edit_approved', orderId: 951 });
+    expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'invoice_payment_edit_approved', orderId: 951 });
+  });
 });

@@ -86,6 +86,7 @@ export async function updateProfileHelper(
   });
   if (fullNameChanged) {
     deps.posSocketGateway?.emitScheduleUpdated();
+    deps.posSocketGateway?.emitEmployeesUpdated?.();
   }
   return getProfileHelper(deps, userId);
 }

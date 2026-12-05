@@ -734,6 +734,41 @@ describe('@fnb/shared contracts', () => {
       tableId: 3,
       rotatedAt: '2026-11-22T12:00:00.000Z',
     }).success).toBe(true);
+    expect(contracts.QrTableRotatedPayloadSchema.safeParse({
+      tableId: null,
+      rotatedAt: '2026-11-22T12:00:00.000Z',
+    }).success).toBe(true);
+    expect(contracts.QrTableRotatedPayloadSchema.safeParse({
+      tableId: '3',
+      rotatedAt: '2026-11-22T12:00:00.000Z',
+    }).success).toBe(false);
+    expect(contracts.QrTableRotatedPayloadSchema.safeParse({
+      tableId: null,
+      rotatedAt: '2026-11-22T12:00:00.000Z',
+      extra: true,
+    }).success).toBe(false);
+    expect(contracts.SocketEvents).toMatchObject({
+      DASHBOARD_UPDATED: 'dashboard:updated',
+      INVOICES_UPDATED: 'invoices:updated',
+      CASHFLOW_UPDATED: 'cashflow:updated',
+      INVENTORY_UPDATED: 'inventory:updated',
+      DISCOUNTS_UPDATED: 'discounts:updated',
+      PAYMENT_QR_UPDATED: 'payment-qr:updated',
+      EMPLOYEES_UPDATED: 'employees:updated',
+      MDM_UPDATED: 'mdm:updated',
+      RBAC_UPDATED: 'rbac:updated',
+    });
+    expect(contracts.SocketRooms).toMatchObject({
+      STAFF_DASHBOARD: 'staff_dashboard_room',
+      STAFF_INVOICES: 'staff_invoices_room',
+      STAFF_CASHFLOW: 'staff_cashflow_room',
+      STAFF_INVENTORY: 'staff_inventory_room',
+      STAFF_DISCOUNTS: 'staff_discounts_room',
+      STAFF_PAYMENT_QR: 'staff_payment_qr_room',
+      STAFF_EMPLOYEES: 'staff_employees_room',
+      STAFF_MDM: 'staff_mdm_room',
+      STAFF_RBAC: 'staff_rbac_room',
+    });
   });
 
   it('validates physical thermal printer device config and LAN ESC/POS print contracts with SSRF protection', () => {

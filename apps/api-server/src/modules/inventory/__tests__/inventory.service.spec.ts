@@ -606,4 +606,74 @@ describe('InventoryService', () => {
     });
     await expect(svc.softDelete(6, cashier())).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('emits inventory, cashflow, dashboard, and mdm realtime events after commit on createBatch and softDelete', async () => {
+    const h = createHarness();
+    const now = new Date('2026-11-28T05:00:00.000Z');
+    h.tx.masterData.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => {
+      if (where.id === 501) return { id: 501, category: MdmCategory.SUPPLIER, name: 'NCC A', isActive: true };
+      if (where.id === 502) return { id: 502, category: MdmCategory.INGREDIENT, name: 'Ớt Bột', isActive: true };
+      return null;
+    });
+    h.tx.inventoryImport.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 88,
+      ...data,
+      createdAt: now,
+    }));
+    const gateway = {
+      emitInventoryUpdated: vi.fn(),
+      emitCashflowUpdated: vi.fn(),
+      emitDashboardUpdated: vi.fn(),
+      emitMdmUpdated: vi.fn(),
+    };
+    const svc = new InventoryService(h.prisma as never, h.mdm as unknown as MdmService, undefined, gateway as never);
+
+    await expect(
+      svc.createBatch({ items: [], supplierName: 'NCC', paymentSource: PaymentSource.CASH_DRAWER, importDate: '2026-11-28' } as never, 1),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(gateway.emitInventoryUpdated).not.toHaveBeenCalled();
+
+    await svc.createBatch({
+      items: [{ ingredientMdmId: 502, unitName: 'Kg', unitPrice: 50000, quantity: 2 }],
+      supplierMdmId: 501,
+      paymentSource: PaymentSource.CASH_DRAWER,
+      importDate: '2026-11-28',
+    }, 1);
+    expect(gateway.emitInventoryUpdated).toHaveBeenCalledWith({ reason: 'created' });
+    expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'inventory_created' });
+    expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'inventory_created' });
+    expect(gateway.emitMdmUpdated).toHaveBeenCalledWith({ category: 'INGREDIENT' });
+
+    vi.clearAllMocks();
+    const today = new Date();
+    h.tx.inventoryImport.findUnique.mockResolvedValueOnce({
+      id: 88,
+      isDeleted: false,
+      createdAt: today,
+      totalCost: new Prisma.Decimal('100000'),
+      paymentSource: 'CASH_DRAWER',
+      itemNameSnapshot: 'Ớt Bột',
+    });
+    h.tx.inventoryImport.update.mockResolvedValueOnce({
+      id: 88,
+      ingredientMdmId: 502,
+      supplierMdmId: 501,
+      itemNameSnapshot: 'Ớt Bột',
+      supplierNameSnapshot: 'NCC A',
+      unitName: 'Kg',
+      unitPrice: new Prisma.Decimal('50000'),
+      quantity: new Prisma.Decimal('2'),
+      totalCost: new Prisma.Decimal('100000'),
+      paymentSource: 'CASH_DRAWER',
+      importDate: today,
+      note: null,
+      createdBy: 1,
+      isDeleted: true,
+      createdAt: today,
+    });
+    await svc.softDelete(88, cashier());
+    expect(gateway.emitInventoryUpdated).toHaveBeenCalledWith({ reason: 'deleted', importId: 88 });
+    expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'inventory_deleted', importId: 88 });
+    expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'inventory_deleted' });
+  });
 });

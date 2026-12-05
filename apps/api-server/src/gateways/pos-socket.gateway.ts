@@ -65,8 +65,17 @@ type PosSocket = Socket & {
 
 const STAFF_BUSINESS_ROOMS = [
   SocketRooms.POS_CASHIER,
+  SocketRooms.STAFF_DASHBOARD,
+  SocketRooms.STAFF_INVOICES,
+  SocketRooms.STAFF_CASHFLOW,
+  SocketRooms.STAFF_INVENTORY,
+  SocketRooms.STAFF_DISCOUNTS,
+  SocketRooms.STAFF_PAYMENT_QR,
+  SocketRooms.STAFF_EMPLOYEES,
   SocketRooms.STAFF_SCHEDULES,
   SocketRooms.STAFF_PAYROLL,
+  SocketRooms.STAFF_MDM,
+  SocketRooms.STAFF_RBAC,
 ] as const;
 const REVOKING_STAFF_ROOM = 'staff_revoking_room';
 
@@ -98,8 +107,17 @@ function staffBusinessRooms(permissions: UserPermissions, isSuperAdmin: boolean)
   if (isSuperAdmin) return [...STAFF_BUSINESS_ROOMS];
   return [
     ...(permissions.pos.view ? [SocketRooms.POS_CASHIER] : []),
+    ...(permissions.dashboard.view ? [SocketRooms.STAFF_DASHBOARD] : []),
+    ...(permissions.invoices.view ? [SocketRooms.STAFF_INVOICES] : []),
+    ...(permissions.cashflow.view ? [SocketRooms.STAFF_CASHFLOW] : []),
+    ...(permissions.inventory.view ? [SocketRooms.STAFF_INVENTORY] : []),
+    ...(permissions.discounts.view ? [SocketRooms.STAFF_DISCOUNTS] : []),
+    ...(permissions.paymentQr.view ? [SocketRooms.STAFF_PAYMENT_QR] : []),
+    ...(permissions.employees.view ? [SocketRooms.STAFF_EMPLOYEES] : []),
     ...(permissions.schedules.view ? [SocketRooms.STAFF_SCHEDULES] : []),
     ...(permissions.payroll.view ? [SocketRooms.STAFF_PAYROLL] : []),
+    ...(permissions.mdm.view ? [SocketRooms.STAFF_MDM] : []),
+    ...(permissions.rbac.view ? [SocketRooms.STAFF_RBAC] : []),
   ];
 }
 
@@ -305,6 +323,7 @@ export class PosSocketGateway
   emitQrAutoCancelled(orderId: number, payload: QrAutoCancelledPayload): void {
     this.server?.to(SocketRooms.POS_CASHIER).emit(SocketEvents.ORDER_QR_AUTO_CANCELLED, payload);
     this.server?.to(SocketRooms.orderSession(orderId)).emit(SocketEvents.ORDER_QR_AUTO_CANCELLED, payload);
+    this.emitDashboardUpdated({ updatedAt: new Date().toISOString() });
     if (payload.kind !== 'ADDON') this.closeGuestOrderRoom(orderId);
   }
 
@@ -358,11 +377,19 @@ export class PosSocketGateway
 
   emitTakeawayQrRotated(previousQrToken: string): void {
     this.guestAuthorizationVersion++;
-    this.server?.in(qrCredentialRoom('takeaway', previousQrToken)).disconnectSockets();
+    const validated = QrTableRotatedPayloadSchema.parse({
+      tableId: null,
+      rotatedAt: new Date().toISOString(),
+    });
+    const expired = this.server?.in(qrCredentialRoom('takeaway', previousQrToken));
+    expired?.emit(SocketEvents.TABLE_QR_ROTATED, validated);
+    expired?.disconnectSockets();
   }
 
   emitTableGridSync(payload: unknown): void {
     this.server?.to(SocketRooms.POS_CASHIER).emit(SocketEvents.TABLE_GRID_SYNC, payload);
+    // Only send a sanitized timestamp signal to Dashboard (never forward raw POS table/order payloads).
+    this.emitDashboardUpdated({ updatedAt: new Date().toISOString() });
   }
 
   getMenuCatalogRevision(): number {
@@ -374,12 +401,76 @@ export class PosSocketGateway
     this.server?.emit(SocketEvents.MENU_UPDATED, payload);
   }
 
+  emitDashboardUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to(SocketRooms.STAFF_DASHBOARD).emit(SocketEvents.DASHBOARD_UPDATED, payload);
+  }
+
+  emitInvoicesUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to(SocketRooms.STAFF_INVOICES).emit(SocketEvents.INVOICES_UPDATED, payload);
+  }
+
+  emitCashflowUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to(SocketRooms.STAFF_CASHFLOW).emit(SocketEvents.CASHFLOW_UPDATED, payload);
+  }
+
+  emitInventoryUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to(SocketRooms.STAFF_INVENTORY).emit(SocketEvents.INVENTORY_UPDATED, payload);
+  }
+
+  emitDiscountsUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to([SocketRooms.STAFF_DISCOUNTS, SocketRooms.POS_CASHIER]).emit(SocketEvents.DISCOUNTS_UPDATED, payload);
+  }
+
+  emitPaymentQrUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to([SocketRooms.STAFF_PAYMENT_QR, SocketRooms.POS_CASHIER]).emit(SocketEvents.PAYMENT_QR_UPDATED, payload);
+  }
+
+  emitEmployeesUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server
+      ?.to([
+        SocketRooms.STAFF_EMPLOYEES,
+        SocketRooms.STAFF_SCHEDULES,
+        SocketRooms.STAFF_PAYROLL,
+        SocketRooms.STAFF_RBAC,
+      ])
+      .emit(SocketEvents.EMPLOYEES_UPDATED, payload);
+  }
+
   emitScheduleUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
     this.server?.to(SocketRooms.STAFF_SCHEDULES).emit(SocketEvents.SCHEDULE_UPDATED, payload);
+    const sanitized = { updatedAt: new Date().toISOString() };
+    this.server?.to(SocketRooms.STAFF_PAYROLL).emit(SocketEvents.PAYROLL_UPDATED, sanitized);
+    this.emitDashboardUpdated(sanitized);
   }
 
   emitPayrollUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
     this.server?.to(SocketRooms.STAFF_PAYROLL).emit(SocketEvents.PAYROLL_UPDATED, payload);
+    this.emitDashboardUpdated({ updatedAt: new Date().toISOString() });
+  }
+
+  emitMdmUpdated(payload: { category?: string; updatedAt?: string } = {}): void {
+    const rooms: string[] = [SocketRooms.STAFF_MDM];
+    if (
+      payload.category === 'SUPPLIER' ||
+      payload.category === 'INGREDIENT' ||
+      payload.category === 'UNIT'
+    ) {
+      rooms.push(SocketRooms.STAFF_INVENTORY);
+    }
+    if (payload.category === 'POSITION' || payload.category === 'SPECIALTY') {
+      rooms.push(SocketRooms.STAFF_EMPLOYEES);
+    }
+    const sanitized = {
+      updatedAt: payload.updatedAt ?? new Date().toISOString(),
+      ...(payload.category ? { category: payload.category } : {}),
+    };
+    this.server
+      ?.to(rooms.length === 1 ? rooms[0]! : rooms)
+      .emit(SocketEvents.MDM_UPDATED, sanitized);
+  }
+
+  emitRbacUpdated(payload: unknown = { updatedAt: new Date().toISOString() }): void {
+    this.server?.to(SocketRooms.STAFF_RBAC).emit(SocketEvents.RBAC_UPDATED, payload);
   }
 
   emitStoreSettingsUpdated(payload: unknown = { version: new Date().toISOString() }): void {

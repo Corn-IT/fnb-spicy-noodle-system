@@ -280,7 +280,7 @@ export const QrOrderNoticePayloadSchema = z.object({
 export type QrOrderNoticePayload = z.infer<typeof QrOrderNoticePayloadSchema>;
 
 export const QrTableRotatedPayloadSchema = z.object({
-  tableId: IdSchema,
+  tableId: IdSchema.nullable(),
   rotatedAt: IsoDateTimeSchema,
 }).strict();
 export type QrTableRotatedPayload = z.infer<typeof QrTableRotatedPayloadSchema>;

@@ -328,6 +328,14 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
       };
       await gateway.handleConnection(socketA as never);
       expect(gateway.isSessionOnline(claimsA.sid)).toBe(true);
+      expect(socketEmissions).toEqual([
+        {
+          room: SocketRooms.STAFF_RBAC,
+          event: SocketEvents.RBAC_UPDATED,
+          payload: { reason: 'session_changed' },
+        },
+      ]);
+      socketEmissions.length = 0;
 
       // Wrong password MUST still return 401 AUTH_CREDENTIALS_INVALID (never leaks active device info via 409)
       await expect(
@@ -376,7 +384,7 @@ describe('Single Active Session & 3-Layer IP/Device Tracking (Backend)', () => {
           at: expect.any(String),
         }),
       });
-      const forceKickPayload = socketEmissions[0]?.payload as Record<string, unknown>;
+      const forceKickPayload = socketEmissions.find((e) => e.event === SocketEvents.SESSION_REVOKED)?.payload as Record<string, unknown>;
       expect(forceKickPayload).not.toHaveProperty('byIp');
       expect(forceKickPayload).not.toHaveProperty('byDevice');
       expect(auditRecords.some((r) => r.action === 'Chiếm phiên đăng nhập' && r.ipAddress === '192.168.1.88')).toBe(true);

@@ -595,4 +595,30 @@ describe('DiscountsService', () => {
     await expect(service.remove(60, 1)).resolves.toEqual({ deleted: true, archived: false });
     await expect(service.remove(62, 1)).resolves.toEqual({ deleted: false, archived: true });
   });
+
+  it('emits DISCOUNTS_UPDATED after commit on create, update, toggleStatus, and remove', async () => {
+    const { client } = createDiscountsHarness();
+    const gateway = { emitDiscountsUpdated: vi.fn() };
+    const { DiscountsService } = await import('../discounts.service');
+    const svc = new DiscountsService(client as never, undefined, gateway as never);
+
+    const created = await svc.create(
+      { code: 'RT10', name: 'Realtime 10%', valueType: 'PERCENT', value: 10, scope: 'ORDER' },
+      1,
+    );
+    expect(gateway.emitDiscountsUpdated).toHaveBeenCalledWith({ reason: 'created', discountId: created.id });
+
+    await svc.update(
+      created.id,
+      { code: 'RT10', name: 'Realtime 15%', valueType: 'PERCENT', value: 15, scope: 'ORDER' },
+      1,
+    );
+    expect(gateway.emitDiscountsUpdated).toHaveBeenCalledWith({ reason: 'updated', discountId: created.id });
+
+    await svc.toggleStatus(created.id, { isActive: false }, 1);
+    expect(gateway.emitDiscountsUpdated).toHaveBeenCalledWith({ reason: 'toggled', discountId: created.id });
+
+    await svc.remove(created.id, 1);
+    expect(gateway.emitDiscountsUpdated).toHaveBeenCalledWith({ reason: 'removed', discountId: created.id });
+  });
 });
