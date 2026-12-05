@@ -4,6 +4,8 @@ Hệ thống **Point of Sale (POS) & Quản trị Vận hành khép kín** đư�
 
 👉 **Xem ngay Tài liệu Giải pháp & Hướng dẫn Sử dụng Trực quan cho End-User tại:** [`docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md`](docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md)
 
+[Báo cáo Pentest POS và kế hoạch kiểm chứng lại](docs/qa/security-verification-2026-11-29/PENTEST.md)
+
 ---
 
 ## 1. Tính năng Nổi bật
