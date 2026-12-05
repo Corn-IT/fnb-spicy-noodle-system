@@ -37,7 +37,7 @@ export function ErrorGalleryDialog({
         className="flex max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] max-w-4xl flex-col overflow-hidden p-0"
       >
         <DialogHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 sm:px-6 sm:pt-5">
-          <DialogTitle>Xem trước Bộ màn hình Mã lỗi Hệ thống (18 mã)</DialogTitle>
+          <DialogTitle>Xem trước Bộ màn hình Mã lỗi Hệ thống ({HTTP_ERROR_CATALOG.length} mã)</DialogTitle>
           <DialogDescription>
             Kiểm tra trực quan lý do giải thích, hướng xử lý, Chi tiết kỹ thuật và nút quay lại ở
             chế độ Nhân viên & Khách quét QR. Mọi chỉnh sửa ở Tab Thông báo được phản ánh ngay tại đây.

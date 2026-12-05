@@ -1,4 +1,5 @@
 import {
+  HTTP_ERROR_CATALOG,
   interpolateMessageTemplate,
   MESSAGE_CATALOG,
   MESSAGE_CATALOG_BY_KEY,
@@ -410,7 +411,7 @@ export function MessageCatalogEditor({
               className="gap-1.5 text-xs"
             >
               <Eye className="h-3.5 w-3.5" />
-              <span>Xem trước Màn hình Lỗi HTTP (18 mã)</span>
+              <span>Xem trước Màn hình Lỗi HTTP ({HTTP_ERROR_CATALOG.length} mã)</span>
             </Button>
           ) : null}
 

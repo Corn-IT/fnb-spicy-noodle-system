@@ -35,4 +35,23 @@ describe('AppErrorBoundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tải lại trang' }));
     spy.mockRestore();
   });
+
+  it('keeps guest isolation on short /q/:token paths without exposing Về trang chính POS', () => {
+    const previousPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/q/ban01-k7m9');
+    try {
+      render(
+        <AppErrorBoundary>
+          <Boom message="Guest tree crash" />
+        </AppErrorBoundary>,
+      );
+      expect(screen.getByTestId('app-fatal-error-boundary')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tải lại trang' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Về trang chính POS' })).not.toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+      errSpy.mockRestore();
+    }
+  });
 });

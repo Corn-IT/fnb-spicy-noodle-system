@@ -217,11 +217,11 @@ export function SystemErrorView({
   const entryAsset = typeof document === 'undefined' ? undefined : Array.from(document.scripts).map((script) => {
     try {
       const url = new URL(script.src, window.location.href);
-      return url.origin === window.location.origin && /^\/assets\/index-[\w-]+\.js$/.test(url.pathname) ? url.pathname.split('/').pop() : undefined;
+      return url.origin === window.location.origin && /^\/assets\/(?:index|main)-[\w-]+\.js$/.test(url.pathname) ? url.pathname.split('/').pop() : undefined;
     } catch { return undefined; }
   }).find(Boolean);
   const safeRequestId = normalized.requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized.requestId) ? normalized.requestId : undefined;
-  const handleCopyTrace = () => {
+  const handleCopyTrace = async () => {
     const traceSummary = [
       `Mã lỗi: ${normalized.key}`,
       safeRequestId ? `RequestId: ${safeRequestId}` : null,
@@ -232,8 +232,35 @@ export function SystemErrorView({
       entryAsset ? `Build: ${entryAsset}` : null,
     ].filter(Boolean).join(' | ');
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(traceSummary);
+    let copied = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(traceSummary);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied && typeof document !== 'undefined' && document.body) {
+      const textarea = document.createElement('textarea');
+      textarea.value = traceSummary;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.top = '-9999px';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, traceSummary.length);
+      try {
+        copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+      } catch {
+        copied = false;
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+    if (copied) {
       setCopiedTrace(true);
       clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => setCopiedTrace(false), 2500);
@@ -392,7 +419,7 @@ export function SystemErrorView({
             type="button"
             data-testid="error-tech-details-toggle"
             onClick={() => setShowTechDetails((prev) => !prev)}
-            className="flex min-h-10 xl:min-h-8 w-full items-center justify-between py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="flex min-h-10 2xl:min-h-8 w-full items-center justify-between py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             <span>Chi tiết kỹ thuật (dành cho tra cứu sự cố)</span>
             {showTechDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -418,7 +445,7 @@ export function SystemErrorView({
                 <span>Trình duyệt:</span><span>{browser}</span>
                 {entryAsset ? <><span>Phiên bản:</span><span>{entryAsset}</span></> : null}
               </div>
-              <div className="flex items-center justify-between gap-2 pt-1 border-t font-sans">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t font-sans">
                 <span className="text-[11px] text-muted-foreground">
                   Stack trace & thông tin máy chủ nội bộ đã được ẩn để bảo mật.
                 </span>
@@ -427,8 +454,8 @@ export function SystemErrorView({
                   variant="outline"
                   size="sm"
                   data-testid="error-copy-trace-btn"
-                  onClick={handleCopyTrace}
-                  className="h-7 px-2 text-xs gap-1 shrink-0"
+                  onClick={() => void handleCopyTrace()}
+                  className="h-9 2xl:h-7 px-2.5 2xl:px-2 text-xs gap-1 shrink-0"
                 >
                   {copiedTrace ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                   {copiedTrace ? 'Đã chép' : 'Sao chép mã'}

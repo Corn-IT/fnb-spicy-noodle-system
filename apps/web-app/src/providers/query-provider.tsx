@@ -1,7 +1,7 @@
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as React from 'react';
 
-import { normalizeClientError } from '@/components/error-display/error-resolver';
+import { isGuestQrPathname, normalizeClientError } from '@/components/error-display/error-resolver';
 import { toast } from '@/components/ui/toast';
 import { ApiClientError } from '@/lib/api-client';
 
@@ -21,7 +21,7 @@ function handleBackgroundQueryError(error: unknown, hasStaleData: boolean): void
   if (now - lastBackgroundErrorToastAt < 4000) return;
   lastBackgroundErrorToastAt = now;
 
-  const isGuest = typeof window !== 'undefined' && window.location.pathname.startsWith('/qr');
+  const isGuest = typeof window !== 'undefined' && isGuestQrPathname(window.location.pathname);
   const normalized = normalizeClientError(error, {
     audience: isGuest ? 'guest' : 'staff',
   });

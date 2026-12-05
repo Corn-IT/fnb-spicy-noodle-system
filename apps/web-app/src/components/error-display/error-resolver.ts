@@ -80,6 +80,15 @@ function extractFieldErrors(details: unknown): FieldValidationSummary[] {
   return summaries;
 }
 
+export function isGuestQrPathname(pathname: string): boolean {
+  return (
+    pathname === '/q' ||
+    pathname.startsWith('/q/') ||
+    pathname === '/qr' ||
+    pathname.startsWith('/qr/')
+  );
+}
+
 export function sanitizeDiagnosticPath(path: string): string {
   try {
     const pathname = new URL(path, 'https://diagnostic.invalid').pathname;
