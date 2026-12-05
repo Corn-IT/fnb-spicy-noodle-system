@@ -98,3 +98,17 @@ Danh sách đầy đủ nguyên nhân gốc rễ, file đã sửa và kết qu�
 
 1. Rà soát chuỗi commit trên nhánh `qa/full-e2e-preprod` (`git log 8920fad..HEAD`) và merge về `develop` / `main` (giữ nguyên ngoài commit 2 file dirty sẵn trước đợt audit: `README.md` và `docs/qa/security-verification-2026-11-29/PENTEST.md`).
 2. Thực hiện 15 phút kiểm tra thực địa các hạng mục phần cứng vật lý tại quán theo [HARDWARE-UAT-CHECKLIST.md](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
+
+---
+
+## 6. Bổ Sung Sau Triển Khai Production (`2026-12-05`)
+
+- **Merge & Triển khai Production (`PR #3`–`#10`, commit `fb68ff8` trên `https://pos.anvattran.com`):**
+  - Toàn bộ nhánh `docs/pentest-report-20261129`, `qa/full-e2e-preprod` (`Waves 0–18D`), `feat/realtime-full-sync`, và `chore/ops-internal-tls-alert` đã được merge vào `develop` và `main`, build lại trên VPS Production kèm backup PostgreSQL trước cập nhật (`/opt/fnb-pos/backups/backup_pre_update_20261205_094913.sql.gz`, `392K`, kiểm `gzip -t`).
+- **Chuẩn hoá Đồng bộ Real-time Toàn Hệ thống (`feat/realtime-full-sync` — 25 Events / 12 Phòng RBAC):**
+  - Mở rộng `STAFF_BUSINESS_ROOMS` lên đủ 12 phòng RBAC theo từng quyền `:view`, giữ chặt nguyên tắc không rò payload POS `F-01`, thêm 9 emitter back-office sau DB commit (`dashboard:updated`, `invoices:updated`, `cashflow:updated`, `inventory:updated`, `discounts:updated`, `payment-qr:updated`, `employees:updated`, `mdm:updated`, `rbac:updated`), sửa `emitTakeawayQrRotated` gửi `TABLE_QR_ROTATED` (`tableId: null`) trước khi ngắt socket, loại bỏ listener chết `ORDER_STATUS_UPDATED` trên staff và mở rộng `SocketProvider.reconcile()`.
+  - **Cổng kiểm tra sau chuẩn hoá:** `pnpm -r typecheck`, `pnpm -r lint` (`0` lỗi), `pnpm -r build` và **196 test files / 1,428 tests PASS** (`@fnb/shared` 11/105, `@fnb/api-server` 62/645, `@fnb/web-app` 123/678).
+- **Cứng hoá Vận hành VPS & Dọn dẹp (`chore/ops-internal-tls-alert`):**
+  - Bổ sung giám sát hạn chứng chỉ Internal TLS (`api-server.crt`, `postgres.crt`, `ca.crt`) vào [health-probe.sh](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/scripts/monitoring/health-probe.sh) với **36/36 Python unit tests PASS** (`test_health_probe_tls.py`).
+  - Kích hoạt `fail2ban` (`sshd` jail `backend = systemd`, `maxretry = 5`), dọn file backup lỗi `20B` và Docker build cache (`/` giảm còn **38%** sử dụng, trống **18 GB**); toàn bộ 5 container và 5 systemd services trên VPS hoạt động ổn định.
+  - Dọn gọn 39 nhánh Git local/remote đã merge và cập nhật chỉ mục cục bộ `graphify-out/` (**7,554 nodes / 23,404 edges / 303 communities / 313 wiki articles**).

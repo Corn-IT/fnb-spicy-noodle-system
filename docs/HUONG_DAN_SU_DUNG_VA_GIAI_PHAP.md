@@ -1,7 +1,7 @@
 # 🌶️ TÀI LIỆU GIẢI PHÁP & CẨM NANG HƯỚNG DẪN SỬ DỤNG TOÀN DIỆN
 ## Hệ thống POS & Quản trị Vận hành Thời gian thực — Quán Mì Cay (`fnb-spicy-noodle-system`)
 
-> **Phiên bản tài liệu:** 2.0.1 (Cập nhật đồng bộ toàn hệ thống ngày `2026-11-28` — Stories 01–21 + QA Comprehensive Audit)  
+> **Phiên bản tài liệu:** 2.1.0 (Cập nhật đồng bộ Production ngày `2026-12-05` — Stories 01–21 + Pre-Prod E2E Waves 0–18D + Full-System RBAC Realtime Sync)  
 > **Mục tiêu tài liệu:** Cung cấp cái nhìn tổng thể về **Giải pháp vận hành khép kín** và **Hướng dẫn thao tác từng bước trực quan nhất** cho Chủ quán, Quản lý cửa hàng, Thu ngân quầy POS (cả giao diện Desktop và POS Cảm ứng kiểu iPOS), Nhân viên phục vụ và Bếp/Pha chế (hỗ trợ giao diện Sáng/Tối tương phản cao và phóng to tỷ lệ hiển thị 80%–150%).
 
 ---
@@ -115,7 +115,7 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 3. **Cấu hình cửa hàng và cá nhân (Hard Invariant 9):** Theme, tỉ lệ hiển thị 80–150% và thứ tự menu/nhóm áp dụng chung từ Cài đặt Cửa hàng cho mọi tài khoản, kể cả điện thoại và POS cảm ứng. Các giá trị cá nhân cũ vẫn được giữ nhưng không ghi đè. Độ rộng cột, độ rộng/thu gọn Sidebar và bật/tắt loa báo đơn QR vẫn lưu theo tài khoản. Đăng xuất xoá dữ liệu nghiệp vụ và phiên đăng nhập, giữ nguyên preferences; Hồ sơ có nút **Đặt lại loa và thanh bên**.
 4. **QR khách:** Theme theo cấu hình QR của quán; chế độ `system` theo giao diện hệ điều hành, không có nút đổi theme riêng.
 5. **Máy in và két tiền:** Chỉ Super Admin chỉnh hoặc khôi phục cấu hình phần cứng tại Cài đặt và POS cảm ứng. Nhân viên vẫn in bằng cấu hình đã lưu và mở két theo quyền hiện có. Cấu hình lưu riêng theo origin/profile trình duyệt, giữ khi logout/đổi tài khoản và đồng bộ giữa các tab; không quản lý từ xa.
-6. **Đồng bộ:** Cấu hình và nội dung thông báo cập nhật khi kết nối lại Socket, quay lại tab, online và mỗi 60 giây khi tab ở foreground. Offline giữ cache. Draft đang sửa được giữ; nếu người khác lưu trước, dùng xử lý xung đột 409 để tải lại.
+6. **Đồng bộ real-time toàn hệ thống & Phục hồi kết nối:** Hệ thống sử dụng **25 sự kiện Socket.io** cô lập theo **12 phòng RBAC** (`F-01`) để đồng bộ tức thì không chỉ POS Quầy ↔ Touch POS ↔ Khách QR mà cả toàn bộ phân hệ quản trị (`/dashboard`, `/invoices`, `/cashflow`, `/inventory`, `/discounts`, `/payment-qr`, `/employees`, `/schedules`, `/payroll`, `/master-data`, `/rbac`, `/menu`, `/settings`). Khi kết nối lại Socket, quay lại tab hoặc mạng `online`, client tự đối soát làm mới dữ liệu các phân hệ đang mở; Settings và danh mục thông báo làm mới mỗi 60 giây khi tab ở foreground, giữ cache khi offline. Draft cài đặt đang sửa vẫn giữ `expectedUpdatedAt` để xử lý xung đột `409`.
 
 ---
 
@@ -189,7 +189,7 @@ Mật khẩu mặc định chung sau khi seed: **`Password@123`**
 ### NGHIỆP VỤ 5: KHÁCH QUÉT QR GỌI MÓN, BẢO MẬT QR & CẢNH BÁO REALTIME
 
 - **Đường dẫn đặt món QR:** Hỗ trợ `/q/:token` và `/qr/:token` cho cả bàn vật lý và Mang về. Có thể đổi từng mã và xuất ảnh để in.
-- **Thay mã đã in:** Mã QR cũ tiếp tục dùng được đến khi người quản lý đổi mã. Trong **Quản lý Sơ đồ Bàn Vật lý**, chọn **Đổi các mã QR cũ** rồi xác nhận vào lúc có thể thay toàn bộ thẻ liên quan. Mã cũ hết hiệu lực ngay sau khi đổi. Các đơn đang mở vẫn còn trong POS. Xuất hoặc in lại thẻ đã đổi, thay thẻ giấy và đường dẫn đã gửi, rồi quét thử mã mới cho bàn và Mang về.
+- **Thay mã đã in:** Mã QR cũ tiếp tục dùng được đến khi người quản lý đổi mã. Trong **Quản lý Sơ đồ Bàn Vật lý**, chọn **Đổi các mã QR cũ** rồi xác nhận vào lúc có thể thay toàn bộ thẻ liên quan. Mã cũ hết hiệu lực ngay sau khi đổi (cả bàn vật lý và QR Mang về đều phát `table:qr_rotated` để khoá phiên QR cũ tức thì trên điện thoại khách). Các đơn đang mở vẫn còn trong POS. Xuất hoặc in lại thẻ đã đổi, thay thẻ giấy và đường dẫn đã gửi, rồi quét thử mã mới cho bàn và Mang về. Giao diện lỗi cho `/q` và `/q/:token` được cô lập hoàn toàn khỏi điều hướng POS nội bộ.
 - **Bảo mật QR (Wi-Fi / GPS):** Quản lý có quyền `pos:qrSecurity` bật khoá theo IP Wi-Fi quán và/hoặc bán kính GPS trong `/settings` để chặn đơn đặt từ xa.
 - **Cảnh báo Đa kênh & Tự động huỷ quá hạn:**
   - Khi khách gửi đơn QR mới hoặc gọi thêm món, POS đổ chuông, phát giọng nói tiếng Việt và gửi **Web Push** tới điện thoại nhân viên đang đăng ký (có kiểm tra `qr-pending-check` để không báo lại đơn đã xử lý).

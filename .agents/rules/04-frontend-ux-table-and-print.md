@@ -63,7 +63,8 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 
 - Hỗ trợ cả đường dẫn ngắn `/q/:token`, đường dẫn đầy đủ `/qr/:token`, và **QR Mang về** (`guestSessionToken`).
 - Không yêu cầu JWT; hỗ trợ kiểm tra Wi-Fi/GPS (`QrSecurityService`).
-- Lắng nghe Socket.io: `order:status_updated`, `order:session_redirected`, `order:qr_auto_cancelled`, `qr:order_notice` (thông báo tức thời tự tắt sau ~6s, nút `✕` `>= 44×44px`, không replay sau F5), `table:qr_rotated` (khoá phiên QR cũ tức thì), `menu:updated`, `store-settings:updated`, và đồng bộ lại khi quay về foreground (`visibilitychange`).
+- Lắng nghe Socket.io: `order:status_updated`, `order:session_redirected`, `order:qr_auto_cancelled`, `qr:order_notice` (thông báo tức thời tự tắt sau ~6s, nút `✕` `>= 44×44px`, không replay sau F5), `table:qr_rotated` (khoá phiên QR cũ tức thì cho cả bàn vật lý lẫn QR Mang về `tableId: null`), `menu:updated`, `store-settings:updated`, và đồng bộ lại khi quay về foreground (`visibilitychange`).
+- **Cô lập màn hình báo lỗi Khách QR & Lona Pet (`error-display/`):** `isGuestQrPathname()` nhận diện cả `/q`, `/q/:token`, `/qr`, `/qr/:token` trên toàn bộ 4 lớp xử lý lỗi (`NotFoundPage`, `RootRouteErrorElement`, `AppErrorBoundary`, `QueryProvider`) để lỗi mạng/chunk/404 của khách QR luôn hiển thị giao diện khách riêng, không lộ nút quay về `/pos` hay `/dashboard`. Khi bất kỳ màn hình lỗi hệ thống (`SystemErrorView` / `RouteErrorFallback`) nào đang hiển thị, `useHasActiveErrorView()` ẩn `LonaFloatingPet` để tránh che khuất nút hành động trên viewport `<= 1366×768`.
 - **TanStack Query `networkMode: 'always'`:** Khi mất mạng không treo nút gửi, báo toast lỗi rõ ràng và bảo toàn giỏ hàng.
 
 ## 6. In nhiệt 80mm Đa Nền tảng & 5 Mẫu Phiếu Tuỳ biến (Stories 16 & 19)
@@ -90,6 +91,6 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - Theme, display scale (80–150%, gồm điện thoại và Touch POS), thứ tự menu/nhóm luôn lấy từ Store Settings; không dùng override cá nhân cũ. Giữ dữ liệu `ui_preferences` và hành vi logout.
 - QR khách dùng `qr.theme`; `system` theo OS và cập nhật khi OS đổi. Không có nút theme riêng.
 - Giỏ QR lưu món, số lượng và tuỳ chọn theo mã QR tối đa bốn giờ kể từ lần sửa các mục trong giỏ. Ghi chú món và ghi chú đơn chỉ giữ ở trang đang mở tới khi gửi. Khi nạp ứng dụng, dọn bản nháp quá hạn và bỏ ghi chú khỏi dữ liệu cũ.
-- Settings và danh mục thông báo authenticated refresh khi socket connect/reconnect, trở lại foreground/online và mỗi 60 giây foreground; giữ cache khi offline. Giữ draft quản trị và phiên bản `expectedUpdatedAt` của draft cho 409.
+- Settings, danh mục thông báo và toàn bộ các phân hệ staff (`SocketProvider.reconcile()`) đồng bộ authenticated khi socket connect/reconnect, trở lại foreground (`visibilitychange`), mạng `online`; Settings & thông báo còn làm mới mỗi 60 giây foreground; giữ cache khi offline. Riêng `admin-store-settings` invalidate với `refetchType: 'none'` để giữ draft quản trị và phiên bản `expectedUpdatedAt` cho 409.
 - Chỉ Super Admin hoặc tài khoản có `pos.configureDevicePrinter` chỉnh/khôi phục/xuất-nhập phần cứng tại Settings, `/pos/printer` và `/pos/touch/printer`; tài khoản khác xem và in bằng cấu hình có sẵn, quyền mở két giữ nguyên. Cấu hình local (gồm tên thiết bị cục bộ) lưu theo origin/browser profile, đồng bộ tab, giữ khi đổi tài khoản/logout; đây là UI permission, không chống DevTools.
 - Nội dung/cấu hình giọng nói chung ở Settings; bật/tắt loa cá nhân ở profile và toolbar.

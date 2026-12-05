@@ -116,26 +116,39 @@ status                  = MATCHED (=0) | SURPLUS (>0) | SHORTAGE (<0)
 
 ---
 
-## 7. WebSocket Events Contract (16 Events — Namespace `/pos`)
+## 7. WebSocket Events Contract (25 Events — Namespace `/pos`, 12 Phòng RBAC Cô lập chuẩn Pentest `F-01`)
 
 | Event | Hướng | Room | Khi nào |
 |-------|-------|------|---------|
-| `order:qr_new` | Server → POS | `pos_cashier_room` | Khách gửi đơn QR mới |
-| `order:qr_addon` | Server → POS | `pos_cashier_room` | Khách gọi thêm món QR |
-| `order:qr_auto_cancelled` | Server → POS & Khách | `pos_cashier_room`, `order_session_{id}` | `QrAutoCancelService` tự huỷ đơn/món QR quá hạn |
+| `order:qr_new` | Server → POS | `pos_cashier_room` (+ `{ updatedAt }` `dashboard:updated` → `staff_dashboard_room`) | Khách gửi đơn QR mới |
+| `order:qr_addon` | Server → POS | `pos_cashier_room` (+ `{ updatedAt }` `dashboard:updated` → `staff_dashboard_room`) | Khách gọi thêm món QR |
+| `order:qr_auto_cancelled` | Server → POS & Khách | `pos_cashier_room`, `order_session_{id}` (+ `{ updatedAt }` `dashboard:updated` → `staff_dashboard_room`) | `QrAutoCancelService` tự huỷ đơn/món QR quá hạn |
 | `order:session_redirected` | Server → Khách | `order_session_{id}` | Thu ngân `MOVE`/`MERGE`/`SWAP`/`TO_TAKEAWAY` |
 | `order:status_updated` | Server → Khách | `order_session_{id}` | Duyệt đơn, tách bếp (`SERVING`), thanh toán (`PAID`), huỷ (`VOIDED`) |
 | `qr:order_notice` | Server → Khách | `table_session_{id}`, `order_session_{id}` | Thông báo tức thời POS → khách (sửa/huỷ món, giảm giá, tạm tính...) |
-| `table:qr_rotated` | Server → Khách | Kết nối xác thực bằng mã QR cũ của bàn | Sau khi đổi mã, server thông báo rồi ngắt các kết nối dùng mã đã hết hiệu lực |
-| `table:grid_sync` | Server → POS | `pos_cashier_room` | Đồng bộ sơ đồ bàn & danh sách đơn realtime |
+| `table:qr_rotated` | Server → Khách | `qrCredentialRoom` của mã QR cũ (`tableId` hoặc `'takeaway'`) | Sau khi đổi mã bàn hoặc mã Mang về (`tableId: null`), server phát sự kiện rồi ngắt kết nối dùng mã đã hết hiệu lực |
+| `table:grid_sync` | Server → POS | `pos_cashier_room` (+ `{ updatedAt }` `dashboard:updated` → `staff_dashboard_room`) | Đồng bộ sơ đồ bàn & danh sách đơn realtime (không forward payload POS thô ra ngoài `pos_cashier_room`) |
 | `pos:drafts_updated` | Server → POS staff | `pos_cashier_room` | Lưu, xoá hoặc gửi giỏ tạm; chỉ invalidates danh sách draft của POS, không phát vào room khách QR |
-| `menu:updated` | Server → Broadcast | Toàn namespace `/pos` | Cập nhật món/giá/tạm hết/trạm/danh mục |
-| `schedule:updated` | Server → POS/Staff | `pos_cashier_room` | Lưu hoặc sao chép bảng công tuần |
-| `payroll:updated` | Server → POS/Staff | `pos_cashier_room` | Cập nhật cấu hình hoặc bảng lương nhân viên |
+| `menu:updated` | Server → Broadcast | Toàn namespace `/pos` | Cập nhật món/giá/tạm hết/trạm/danh mục (`MENU_CATEGORY`, `KITCHEN_STATION`) |
+| `dashboard:updated` | Server → Quản lý | `staff_dashboard_room` (`dashboard:view`) | Tín hiệu làm mới KPI Dashboard khi có biến động đơn/hoá đơn/kết ca/nhập kho/lịch/lương |
+| `invoices:updated` | Server → Hoá đơn | `staff_invoices_room` (`invoices:view`) | Checkout, tách thanh toán, huỷ hoá đơn (`VOID`), yêu cầu/duyệt sửa PTTT 2 bước |
+| `cashflow:updated` | Server → Kết ca | `staff_cashflow_room` (`cashflow:view`) | Checkout, huỷ/sửa PTTT hoá đơn, chốt ca, bù chênh lệch, sửa ngân sách đầu ca, tạo/sửa/xoá phiếu nhập |
+| `inventory:updated` | Server → Kho | `staff_inventory_room` (`inventory:view`) | Tạo lô nhập kho, cập nhật hoặc xoá mềm phiếu nhập |
+| `discounts:updated` | Server → Giảm giá & POS | `staff_discounts_room`, `pos_cashier_room` | Tạo/sửa/bật-tắt/lưu trữ-xoá mã giảm giá, áp/gỡ giảm giá trên đơn, checkout/void có giảm giá |
+| `payment-qr:updated` | Server → Mã QR TT & POS | `staff_payment_qr_room`, `pos_cashier_room` | Tạo/sửa/đổi ưu tiên/xoá tài khoản VietQR, in tạm tính, checkout, sửa/huỷ hoá đơn |
+| `employees:updated` | Server → Nhân sự & Liên quan | `staff_employees_room`, `staff_schedules_room`, `staff_payroll_room`, `staff_rbac_room` | Tạo/sửa/tạm ngưng/khôi phục/xoá vĩnh viễn nhân sự, đổi tên hồ sơ |
+| `schedule:updated` | Server → Lịch tuần | `staff_schedules_room` (+ sanitized `payroll:updated` → `staff_payroll_room` & `dashboard:updated` → `staff_dashboard_room`) | Lưu hoặc sao chép bảng công tuần, thay đổi danh sách nhân sự |
+| `payroll:updated` | Server → Lương | `staff_payroll_room` (+ sanitized `dashboard:updated` → `staff_dashboard_room`) | Cập nhật cấu hình hoặc bảng lương nhân viên |
+| `mdm:updated` | Server → Master Data | `staff_mdm_room` (+ `staff_inventory_room` với `SUPPLIER`/`INGREDIENT`/`UNIT`; + `staff_employees_room` với `POSITION`/`SPECIALTY`) | Thêm/sửa/vô hiệu hoá bản ghi Master Data hoặc tự tạo Nguyên liệu từ Nhập kho |
+| `rbac:updated` | Server → Quản trị RBAC | `staff_rbac_room` (`rbac:view`) | Tạo/cập nhật tài khoản, đổi quyền, đặt lại mật khẩu, đăng nhập/đăng xuất/thu hồi phiên |
 | `store-settings:updated` | Server → Broadcast | Toàn namespace `/pos` | Cập nhật `/settings`, ảnh thương hiệu, thông báo hoặc QR Security |
-| `session:revoked` | Server → Thiết bị cũ | `user_session_{sessionId}` | Đăng nhập đè / thu hồi phiên / đổi mật khẩu / khoá tài khoản |
-| `account:permissions_updated` | Server → User | `user_account_{userId}` | Admin cập nhật phân quyền tài khoản tức thì |
+| `session:revoked` | Server → Thiết bị cũ | `user_session_{sessionId}` | Đăng nhập đè / thu hồi phiên / đổi mật khẩu / khoá tài khoản (tước toàn bộ 12 `STAFF_BUSINESS_ROOMS` + `user_account_{userId}` và ngắt socket) |
+| `account:permissions_updated` | Server → User | `user_account_{userId}` | Admin cập nhật phân quyền tài khoản tức thì (`socketsLeave`/`socketsJoin` lại 12 phòng RBAC ngay lập tức) |
 | `account:preferences_updated` | Server → User | `user_account_{userId}` | Đồng bộ `ui_preferences` cá nhân giữa các thiết bị |
+
+- **Nguyên tắc phát & đồng bộ:**
+  - Mọi `PosSocketGateway.emit*` **MUST** chạy **SAU** khi `prisma.$transaction()` commit thành công (Hard Invariant 5), không phát khi validation/transaction thất bại.
+  - Khi kết nối lại socket / quay lại tab (`visibilitychange`) / có mạng (`online`), `SocketProvider.reconcile()` invalidate toàn bộ query root của các phân hệ đang hoạt động (giữ `refetchType: 'none'` riêng cho `admin-store-settings` để bảo toàn optimistic lock `expectedUpdatedAt` `409`).
 
 ---
 

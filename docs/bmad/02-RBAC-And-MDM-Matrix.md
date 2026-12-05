@@ -43,7 +43,8 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 - **Single-Session & Thu hồi Phiên:**
   - Lưu `active_session_id`, `active_session_ip`, `active_session_device`, `active_session_agent`, `active_session_at`, `last_revoked_notice` trong bảng `users`.
   - Lý do thu hồi phiên (`SessionRevokeReason`): `NEW_LOGIN`, `ADMIN_REVOKED`, `PASSWORD_CHANGED`, `ACCOUNT_DISABLED`, `LOGGED_OUT`, `SESSION_TIMEOUT`.
-  - Khi bị thu hồi hoặc đăng nhập đè, `PosSocketGateway` phát `session:revoked` vào room `user_session_{sessionId}` và ngắt kết nối socket phiên cũ sau 100ms.
+  - Khi bị thu hồi hoặc đăng nhập đè, `PosSocketGateway` phát `session:revoked` vào room `user_session_{sessionId}`, tước toàn bộ **12 phòng nghiệp vụ RBAC (`STAFF_BUSINESS_ROOMS`)** + `user_account_{userId}` và ngắt kết nối socket phiên cũ sau 100ms.
+  - Khi Admin đổi quyền tài khoản (`account:permissions_updated`), gateway đối chiếu 12 phòng RBAC (`pos`, `dashboard`, `invoices`, `cashflow`, `inventory`, `discounts`, `paymentQr`, `employees`, `schedules`, `payroll`, `mdm`, `rbac`) theo cờ `:view` mới và gọi `socketsLeave` / `socketsJoin` động mà không cần đăng nhập lại.
 - **Mật khẩu:**
   - Mã hoá `bcryptjs` cost factor = `10`, độ dài `6–128` ký tự.
   - Chống timing attack khi user không tồn tại hoặc bị khoá (`DUMMY_PASSWORD_HASH`).
