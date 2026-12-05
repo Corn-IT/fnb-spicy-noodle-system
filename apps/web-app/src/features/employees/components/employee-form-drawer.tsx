@@ -472,7 +472,7 @@ function LinkedAccountSection({
             {linkedUser.isSuperAdmin ? (
               <Badge
                 variant="default"
-                className="bg-amber-500 text-white text-[11px]"
+                className="bg-amber-700 text-white text-[11px]"
                 data-testid="emp-linked-account-role"
               >
                 Super Admin

@@ -183,16 +183,20 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
 
   const handleResetPassword = async () => {
     if (!canEdit) return;
+    setFormError(null);
     setMfaSetupRequired(false);
     const parsedPassword = NewPasswordSchema.safeParse(newPassword);
     if (!parsedPassword.success) {
+      const msg = parsedPassword.error.issues[0]!.message;
+      setFormError(msg);
       notify('rbac.password.tooShort', {
         variant: 'destructive',
-        vars: { reason: parsedPassword.error.issues[0]!.message },
+        vars: { reason: msg },
       });
       return;
     }
     if (newPassword.normalize('NFC') !== confirmPassword.normalize('NFC')) {
+      setFormError('Mật khẩu xác nhận không khớp.');
       notify('rbac.password.mismatch', { variant: 'destructive' });
       return;
     }
@@ -206,9 +210,16 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
       });
     } catch (error) {
       setMfaSetupRequired(error instanceof ApiClientError && error.code === ErrorCodes.AUTH_MFA_SETUP_REQUIRED);
+      const resolved = resolveErrorMessage(
+        'rbac.password.resetError',
+        error,
+        'Không thể đặt lại mật khẩu tài khoản.',
+      );
+      const reason = resolved.description ?? resolved.title;
+      setFormError(reason);
       notify('rbac.password.resetError', {
         variant: 'destructive',
-        vars: { reason: error instanceof Error ? error.message : '' },
+        vars: { reason },
       });
     } finally {
       setResetTotp('');

@@ -437,9 +437,9 @@ export function LiveInvoicePanel({
               data-testid="invoice-status-badge"
               className={cn(
                 'shrink-0 font-bold shadow-xs px-2.5 py-0.5 text-xs',
-                order.status === 'PENDING' && 'bg-amber-500 text-white',
+                order.status === 'PENDING' && 'bg-amber-700 text-white',
                 order.status === 'SERVING' && 'bg-rose-600 text-white',
-                order.status === 'PAID' && 'bg-emerald-600 text-white',
+                order.status === 'PAID' && 'bg-emerald-700 text-white',
                 order.status === 'VOIDED' && 'bg-slate-600 text-white',
                 order.status === 'MERGED' && 'bg-purple-600 text-white',
               )}
@@ -503,7 +503,7 @@ export function LiveInvoicePanel({
               data-testid="approve-qr-order-btn"
               disabled={isApprovingQr}
               onClick={onApproveQrOrder}
-              className="shrink-0 bg-amber-500 font-bold text-white hover:bg-amber-600"
+              className="shrink-0 bg-amber-700 font-bold text-white hover:bg-amber-800"
             >
               <CheckCircle className="h-4 w-4 shrink-0" />
               <span>Duyệt đơn QR</span>
@@ -912,7 +912,7 @@ export function LiveInvoicePanel({
                 className={cn(
                   'rounded px-2.5 py-1 text-[11px] font-bold transition-colors',
                   addonIsTakeaway
-                    ? 'bg-amber-600 text-white'
+                    ? 'bg-amber-700 text-white'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -1010,7 +1010,7 @@ export function LiveInvoicePanel({
                   data-testid="btn-split-kitchen"
                   disabled={isSplitDisabled}
                   onClick={onSplitKitchen}
-                  className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm bg-amber-600 font-bold text-white hover:bg-amber-700 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
+                  className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm bg-amber-700 font-bold text-white hover:bg-amber-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
                 >
                   {isSplitPending ? (
                     <Loader2 className="h-4 w-4 animate-spin shrink-0" />
@@ -1090,7 +1090,7 @@ export function LiveInvoicePanel({
                       type="button"
                       data-testid="btn-checkout"
                       disabled={order.status !== 'SERVING'}
-                      className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm bg-emerald-600 font-bold text-white hover:bg-emerald-700 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
+                      className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm bg-emerald-700 font-bold text-white hover:bg-emerald-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
                     >
                       <CreditCard className="h-4 w-4 shrink-0" />
                       <span>Thanh toán</span>
@@ -1113,7 +1113,7 @@ export function LiveInvoicePanel({
                         setCheckoutMenuOpen(false);
                         onOpenCheckout();
                       }}
-                      className="w-full justify-start gap-2 bg-emerald-600 text-white hover:bg-emerald-700 font-bold text-xs"
+                      className="w-full justify-start gap-2 bg-emerald-700 text-white hover:bg-emerald-800 font-bold text-xs"
                     >
                       <Layers className="h-3.5 w-3.5 shrink-0" />
                       <span>Tất cả ({order.totalAmount.toLocaleString('vi-VN')} đ)</span>
@@ -1178,9 +1178,9 @@ export function LiveInvoicePanel({
               <Badge
                 className={cn(
                   'shrink-0 font-bold px-2.5 py-0.5 text-xs',
-                  order.status === 'PENDING' && 'bg-amber-500 text-white',
+                  order.status === 'PENDING' && 'bg-amber-700 text-white',
                   order.status === 'SERVING' && 'bg-rose-600 text-white',
-                  order.status === 'PAID' && 'bg-emerald-600 text-white',
+                  order.status === 'PAID' && 'bg-emerald-700 text-white',
                   order.status === 'VOIDED' && 'bg-slate-600 text-white',
                   order.status === 'MERGED' && 'bg-purple-600 text-white',
                 )}

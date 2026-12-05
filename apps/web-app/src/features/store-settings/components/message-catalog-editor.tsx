@@ -1,4 +1,5 @@
 import {
+  HTTP_ERROR_CATALOG,
   interpolateMessageTemplate,
   MESSAGE_CATALOG,
   MESSAGE_CATALOG_BY_KEY,
@@ -410,7 +411,7 @@ export function MessageCatalogEditor({
               className="gap-1.5 text-xs"
             >
               <Eye className="h-3.5 w-3.5" />
-              <span>Xem trước Màn hình Lỗi HTTP (18 mã)</span>
+              <span>Xem trước Màn hình Lỗi HTTP ({HTTP_ERROR_CATALOG.length} mã)</span>
             </Button>
           ) : null}
 
@@ -684,7 +685,7 @@ export function MessageCatalogEditor({
                         disabled={disabled}
                         data-testid={`msg-var-${item.key}-${variableName}`}
                         onClick={() => handleInsertVariable(item, variableName)}
-                        className="inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-text hover:bg-muted disabled:opacity-50"
+                        className="inline-flex min-h-9 2xl:min-h-0 items-center rounded border border-border bg-background px-2 py-1 2xl:px-1.5 2xl:py-0.5 font-mono text-[11px] font-semibold text-accent-text hover:bg-muted disabled:opacity-50"
                       >
                         {`{${variableName}}`}
                       </button>

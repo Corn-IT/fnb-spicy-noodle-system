@@ -232,7 +232,7 @@ export function TableGridPanel({
                   key={table.id}
                   type="button"
                   onClick={() => onSelectTable(table)}
-                  className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
+                  className="inline-flex min-h-10 2xl:min-h-0 items-center gap-1 rounded-md bg-red-600 px-3 2xl:px-2 py-1.5 2xl:py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
                 >
                   <span>{table.name}</span>
                   <span className="opacity-90">({alert.elapsedMinutes}p)</span>
@@ -243,7 +243,7 @@ export function TableGridPanel({
                   key={`tw-${order.orderId}`}
                   type="button"
                   onClick={() => onSelectTakeawayOrder(order)}
-                  className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
+                  className="inline-flex min-h-10 2xl:min-h-0 items-center gap-1 rounded-md bg-red-600 px-3 2xl:px-2 py-1.5 2xl:py-0.5 text-[11px] font-bold text-white shadow-2xs transition-colors hover:bg-red-700"
                 >
                   <span>{label}</span>
                   <span className="opacity-90">({alert.elapsedMinutes}p)</span>
@@ -329,7 +329,7 @@ export function TableGridPanel({
                       : `Quá ${Math.max(reminderConfig.reminderDelayMinutes, alert.elapsedMinutes)}p`}
                   </Badge>
                 ) : hasAddon ? (
-                  <Badge className="mt-1 bg-amber-500 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
+                  <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                     Gọi thêm
                   </Badge>
                 ) : null}
@@ -470,7 +470,7 @@ export function TableGridPanel({
                       Quá hạn ({alert.elapsedMinutes}p)
                     </Badge>
                   ) : hasAddon ? (
-                    <Badge className="mt-1 bg-amber-500 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
+                    <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                       Gọi thêm
                     </Badge>
                   ) : null}

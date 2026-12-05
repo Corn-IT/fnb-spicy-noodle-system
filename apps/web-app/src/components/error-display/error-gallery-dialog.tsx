@@ -34,17 +34,17 @@ export function ErrorGalleryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="error-gallery-dialog"
-        className="max-w-4xl max-h-[90vh] overflow-y-auto p-4 sm:p-6"
+        className="flex max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] max-w-4xl flex-col overflow-hidden p-0"
       >
-        <DialogHeader>
-          <DialogTitle>Xem trước Bộ màn hình Mã lỗi Hệ thống (18 mã)</DialogTitle>
+        <DialogHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 sm:px-6 sm:pt-5">
+          <DialogTitle>Xem trước Bộ màn hình Mã lỗi Hệ thống ({HTTP_ERROR_CATALOG.length} mã)</DialogTitle>
           <DialogDescription>
             Kiểm tra trực quan lý do giải thích, hướng xử lý, Chi tiết kỹ thuật và nút quay lại ở
             chế độ Nhân viên & Khách quét QR. Mọi chỉnh sửa ở Tab Thông báo được phản ánh ngay tại đây.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chọn mã lỗi">
               {HTTP_ERROR_CATALOG.map((entry) => {
@@ -57,7 +57,7 @@ export function ErrorGalleryDialog({
                     variant={isSelected ? 'default' : 'outline'}
                     data-testid={`error-gallery-chip-${entry.key}`}
                     onClick={() => setSelectedKey(entry.key)}
-                    className={cn('h-8 px-2.5 font-mono text-xs')}
+                    className={cn('h-10 2xl:h-8 px-2.5 font-mono text-xs')}
                   >
                     {entry.key}
                   </Button>
@@ -72,7 +72,7 @@ export function ErrorGalleryDialog({
                 variant={audience === 'staff' ? 'default' : 'ghost'}
                 data-testid="error-gallery-audience-staff"
                 onClick={() => setAudience('staff')}
-                className="h-7 px-3 text-xs"
+                className="h-10 2xl:h-7 px-3 text-xs"
               >
                 Nhân viên POS
               </Button>
@@ -82,7 +82,7 @@ export function ErrorGalleryDialog({
                 variant={audience === 'guest' ? 'default' : 'ghost'}
                 data-testid="error-gallery-audience-guest"
                 onClick={() => setAudience('guest')}
-                className="h-7 px-3 text-xs"
+                className="h-10 2xl:h-7 px-3 text-xs"
               >
                 Khách QR (Mobile)
               </Button>

@@ -1,5 +1,5 @@
 import { formatProductNameWithSize, type PublicMenuActiveOrder } from '@fnb/shared';
-import { ChevronUp, ClipboardList, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { ChevronUp, ClipboardList, Loader2, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,22 +27,22 @@ function AddonServingModeToggle({
 }: AddonServingModeToggleProps) {
   const isBar = variant === 'bar';
   const modePrefix = isBar ? 'qr-addon-mode' : 'qr-sheet-addon-mode';
-  const paddingClass = isBar ? 'px-2.5 py-1' : 'px-3 py-1.5';
+  const paddingClass = isBar ? 'min-h-8 px-2.5 py-1' : 'min-h-9 px-3 py-1.5';
 
   return (
     <div
       data-testid={isBar ? 'qr-addon-serving-mode-bar' : 'qr-sheet-addon-serving-mode'}
       className={cn(
-        'flex items-center justify-between gap-2 rounded-xl border',
+        'flex flex-wrap items-center justify-between gap-1.5 rounded-xl border',
         isBar ? 'bg-muted/40 px-2.5 py-1.5' : 'bg-muted/30 p-2',
       )}
     >
-      <span className={cn('font-bold text-foreground', isBar ? 'text-[11px]' : 'text-xs pl-1')}>
+      <span className={cn('font-bold text-foreground whitespace-nowrap', isBar ? 'text-[11px]' : 'text-xs pl-1')}>
         {isBar ? 'Lượt gọi này:' : 'Hình thức phục vụ lượt này:'}
       </span>
       <div
         className={cn(
-          'inline-flex rounded-lg border bg-background p-0.5',
+          'inline-flex shrink-0 rounded-lg border bg-background p-0.5',
           isBar && 'shadow-2xs',
         )}
       >
@@ -52,7 +52,7 @@ function AddonServingModeToggle({
           aria-pressed={!addonIsTakeawayBatch}
           onClick={() => onChange(false)}
           className={cn(
-            'rounded-md text-xs font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-xs font-bold transition-colors',
             paddingClass,
             !addonIsTakeawayBatch
               ? 'bg-primary text-primary-foreground shadow-2xs'
@@ -67,10 +67,10 @@ function AddonServingModeToggle({
           aria-pressed={addonIsTakeawayBatch}
           onClick={() => onChange(true)}
           className={cn(
-            'rounded-md text-xs font-bold transition-colors',
+            'whitespace-nowrap rounded-md text-xs font-bold transition-colors',
             paddingClass,
             addonIsTakeawayBatch
-              ? 'bg-amber-600 text-white shadow-2xs'
+              ? 'bg-amber-700 text-white shadow-2xs'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -179,7 +179,7 @@ export function QrFloatingActionBars({
             >
               <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <ShoppingBag className="h-5 w-5" />
-                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-extrabold text-white ring-2 ring-background">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-700 px-1 text-[10px] font-extrabold text-white ring-2 ring-background tabular-nums">
                   {cartCount}
                 </span>
               </div>
@@ -201,11 +201,18 @@ export function QrFloatingActionBars({
               onClick={onSubmitOrder}
               className="h-11 rounded-xl bg-primary px-3 sm:px-4 text-xs sm:text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] shrink-0"
             >
-              {isPaidLocked
-                ? "Bấm 'Gọi đơn mới'"
-                : hasUnavailableCartItem
-                  ? 'Có món hết hàng'
-                  : `${resolvedActiveOrderId ? 'Gửi gọi thêm' : 'Gửi đặt món'} (${cartCount})`}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <span>Đang gửi...</span>
+                </>
+              ) : isPaidLocked ? (
+                "Bấm 'Gọi đơn mới'"
+              ) : hasUnavailableCartItem ? (
+                'Có món hết hàng'
+              ) : (
+                `${resolvedActiveOrderId ? 'Gửi gọi thêm' : 'Gửi đặt món'} (${cartCount})`
+              )}
             </Button>
           </div>
         </div>
@@ -270,9 +277,9 @@ export function QrCartSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 sm:p-6 shadow-2xl flex flex-col"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[85vh] supports-[height:85dvh]:max-h-[85dvh] rounded-t-3xl border-t bg-background p-4 pb-safe sm:p-6 shadow-2xl flex flex-col"
       >
-        <SheetHeader className="pb-3 border-b text-left pr-10">
+        <SheetHeader className="pb-2.5 border-b text-left pr-10">
           <SheetTitle className="text-base font-bold flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-accent-text" />
             Giỏ hàng ({cartCount} món)
@@ -282,8 +289,8 @@ export function QrCartSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 py-3 pr-1">
-          <div className="flex items-center justify-between pb-1 px-0.5">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2 py-2 pr-1">
+          <div className="flex items-center justify-between px-0.5">
             <span className="text-xs font-semibold text-muted-foreground">
               Món đã chọn ({cartCount})
             </span>
@@ -295,7 +302,7 @@ export function QrCartSheet({
                 onClearCart();
                 onOpenChange(false);
               }}
-              className="h-7 px-2.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
+              className="h-10 2xl:h-9 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Xoá tất cả</span>
@@ -322,11 +329,11 @@ export function QrCartSheet({
               <div
                 key={item.key}
                 className={cn(
-                  'flex items-center justify-between rounded-xl border bg-card p-3 shadow-xs',
+                  'flex flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3',
                   item.isUnavailable && 'border-red-500/50 bg-red-50/40 dark:bg-red-950/30',
                 )}
               >
-                <div className="min-w-0 flex-1 pr-3">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="font-semibold text-sm text-foreground leading-snug break-words">{displayName}</p>
                     {item.isUnavailable ? (
@@ -357,17 +364,17 @@ export function QrCartSheet({
                       Ghi chú: {item.itemNote}
                     </p>
                   ) : null}
-                  <p className="text-xs font-bold text-price mt-0.5">
+                  <p className="text-xs font-bold text-price mt-0.5 tabular-nums">
                     {(item.effectiveUnitPrice * item.quantity).toLocaleString('vi-VN')} đ
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-center">
                   <Button
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-8 w-8 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-9 w-9 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onUpdateQuantity(item.key, -1)}
                     aria-label="Giảm"
                   >
@@ -378,7 +385,7 @@ export function QrCartSheet({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-8 w-8 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-9 w-9 rounded-lg active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onUpdateQuantity(item.key, 1)}
                     aria-label="Tăng"
                   >
@@ -388,7 +395,7 @@ export function QrCartSheet({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8 text-rose-500 hover:text-rose-700 ml-1 active:scale-95 transition-transform select-none touch-manipulation"
+                    className="h-9 w-9 text-rose-500 hover:text-rose-700 ml-1 active:scale-95 transition-transform select-none touch-manipulation"
                     onClick={() => onRemoveItem(item.key)}
                     aria-label={`Xoá ${item.name}`}
                   >
@@ -425,7 +432,7 @@ export function QrCartSheet({
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t pt-3 space-y-3">
+        <div className="shrink-0 border-t pt-2.5 space-y-2">
           {isAddonForDineIn ? (
             <AddonServingModeToggle
               variant="sheet"
@@ -446,16 +453,25 @@ export function QrCartSheet({
               onOpenChange(false);
               onSubmitOrder();
             }}
-            className="w-full h-11 bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation"
+            className="w-full min-h-11 h-auto py-2.5 px-3 bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
           >
-            <ShoppingBag className="h-4 w-4 shrink-0" />
-            <span>
-              {isPaidLocked
-                ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
-                : hasUnavailableCartItem
-                  ? 'Vui lòng xoá món hết hàng trước khi gửi'
-                  : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món — ${cartTotal.toLocaleString('vi-VN')} đ)`}
-            </span>
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                <span>Đang gửi đơn...</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="h-4 w-4 shrink-0" />
+                <span>
+                  {isPaidLocked
+                    ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
+                    : hasUnavailableCartItem
+                      ? 'Vui lòng xoá món hết hàng trước khi gửi'
+                      : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món — ${cartTotal.toLocaleString('vi-VN')} đ)`}
+                </span>
+              </>
+            )}
           </Button>
         </div>
       </SheetContent>

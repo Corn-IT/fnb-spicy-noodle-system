@@ -287,10 +287,10 @@ export function PaymentQrFormDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full max-w-xl overflow-y-auto"
+        className="flex h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
         data-testid="payment-qr-form-drawer"
       >
-        <SheetHeader>
+        <SheetHeader className="shrink-0 border-b border-border/80 px-6 py-4 pr-12">
           <SheetTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-accent-text" />
             <span>
@@ -302,7 +302,8 @@ export function PaymentQrFormDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {isLockedBankFields ? (
             <div
               data-testid="payment-qr-locked-warning"
@@ -367,12 +368,12 @@ export function PaymentQrFormDrawer({
                         }
                       }}
                       className={cn(
-                        'flex h-9 w-full min-w-0 items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-background px-3 py-2 text-left text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+                        'flex min-h-10 xl:min-h-9 xl:h-9 w-full min-w-0 items-center justify-between gap-2 whitespace-normal xl:whitespace-nowrap rounded-md border border-input bg-background px-3 py-2 text-left text-sm leading-snug shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
                       )}
                     >
                       <span
                         className={cn(
-                          'block min-w-0 flex-1 truncate text-left',
+                          'block min-w-0 flex-1 break-words xl:truncate text-left',
                           !selectedBank && 'text-muted-foreground',
                         )}
                       >
@@ -485,21 +486,21 @@ export function PaymentQrFormDrawer({
             </p>
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5">
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-foreground">
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5">
+            <span className="block space-y-0.5">
+              <span className="block text-xs font-semibold text-foreground">
                 Cho phép tham gia xoay vòng (Bật / Tắt)
-              </div>
-              <div className="text-[11px] text-muted-foreground">
+              </span>
+              <span className="block text-[11px] text-muted-foreground">
                 Nếu tắt, mã QR này sẽ được bỏ qua khi in phiếu tạm tính.
-              </div>
-            </div>
+              </span>
+            </span>
             <Checkbox
               checked={isActive}
               onCheckedChange={(checked) => setIsActive(Boolean(checked))}
               data-testid="payment-qr-active-checkbox"
             />
-          </div>
+          </label>
 
           {/* Live VietQR Preview */}
           <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-card p-3 text-center">
@@ -540,7 +541,8 @@ export function PaymentQrFormDrawer({
             </div>
           ) : null}
 
-          <SheetFooter className="pt-2">
+          </div>
+          <SheetFooter className="shrink-0 border-t border-border/80 bg-background px-6 py-3">
             <Button
               type="button"
               variant="outline"

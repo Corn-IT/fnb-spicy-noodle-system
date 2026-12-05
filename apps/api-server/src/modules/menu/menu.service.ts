@@ -952,6 +952,12 @@ export class MenuService {
     if (comboItems.length === 0) throw new BadRequestException({ message: 'Sản phẩm COMBO phải có ít nhất một món thành phần' });
 
     const childIds = [...new Set(comboItems.map(({ productId }) => productId))];
+    if (childIds.length !== comboItems.length) {
+      throw new UnprocessableEntityException({
+        code: 'VALIDATION_FAILED',
+        message: 'Mỗi món thành phần trong COMBO chỉ được chọn 1 lần (hãy tăng số lượng nếu cần)',
+      });
+    }
     const children = await tx.product.findMany({
       where: { id: { in: childIds } },
       select: { id: true, station: true },

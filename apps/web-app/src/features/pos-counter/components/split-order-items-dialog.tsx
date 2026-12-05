@@ -187,8 +187,8 @@ export function SplitOrderItemsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl" data-testid="split-order-items-dialog">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] max-w-xl flex-col overflow-hidden" data-testid="split-order-items-dialog">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Split className="h-5 w-5 text-accent-text" />
             <span>
@@ -204,6 +204,7 @@ export function SplitOrderItemsDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
         <div className="max-h-72 overflow-y-auto divide-y divide-border rounded-xl border border-border bg-card">
           {activeItems.map((item) => {
             const selectedQty = selectedQtyById[item.id] ?? 0;
@@ -261,7 +262,9 @@ export function SplitOrderItemsDialog({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-7 w-7"
+                    aria-label={`Giảm số lượng tách ${item.name}`}
+                    title="Giảm số lượng tách"
+                    className="h-10 w-10 2xl:h-7 2xl:w-7"
                     disabled={selectedQty <= 0}
                     onClick={() => changeQty(item.id, item.quantity, -1)}
                   >
@@ -277,7 +280,9 @@ export function SplitOrderItemsDialog({
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="h-7 w-7"
+                    aria-label={`Tăng số lượng tách ${item.name}`}
+                    title="Tăng số lượng tách"
+                    className="h-10 w-10 2xl:h-7 2xl:w-7"
                     disabled={selectedQty >= item.quantity}
                     onClick={() => changeQty(item.id, item.quantity, 1)}
                   >
@@ -331,7 +336,7 @@ export function SplitOrderItemsDialog({
                   className={cn(
                     'flex items-center justify-center text-center rounded-lg border px-3 py-2 text-xs font-bold transition select-none touch-ui:min-h-12 touch-ui:text-sm',
                     paymentMethod === opt.method
-                      ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                      ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
                       : 'border-border bg-card hover:bg-muted',
                   )}
                 >
@@ -380,8 +385,9 @@ export function SplitOrderItemsDialog({
             ) : null}
           </div>
         )}
+        </div>
 
-        <DialogFooter className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter className="shrink-0 flex flex-col gap-2 border-t pt-3 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ bỏ
           </Button>
@@ -415,7 +421,7 @@ export function SplitOrderItemsDialog({
                 data-testid="confirm-split-checkout-print-btn"
                 disabled={!isCheckoutValid || isSubmitting}
                 onClick={() => handleCheckout(true)}
-                className="bg-emerald-600 font-bold text-white hover:bg-emerald-700 gap-1.5"
+                className="bg-emerald-700 font-bold text-white hover:bg-emerald-800 gap-1.5"
               >
                 <CreditCard className="h-4 w-4" />
                 <span>Thanh toán & In hoá đơn tách</span>

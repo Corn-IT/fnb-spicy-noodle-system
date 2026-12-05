@@ -321,11 +321,11 @@ export function TouchStockStatusPage() {
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5">
                   <Badge
                     variant="outline"
                     className={cn(
-                      'max-w-[55%] truncate text-[11px] font-semibold',
+                      'text-[11px] font-semibold',
                       getStationBadgeClassName(product.station),
                     )}
                   >
@@ -336,7 +336,7 @@ export function TouchStockStatusPage() {
                     className={cn(
                       'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold',
                       isAvailable
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-emerald-700 text-white'
                         : 'bg-rose-600 text-white',
                     )}
                   >

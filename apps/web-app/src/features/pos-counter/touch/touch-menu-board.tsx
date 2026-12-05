@@ -180,7 +180,7 @@ export function TouchMenuBoard({
                       {inCart > 0 ? (
                         <span
                           data-testid={`touch-product-qty-${product.id}`}
-                          className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-2 text-sm font-extrabold text-white tabular-nums"
+                          className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 px-2 text-sm font-extrabold text-white tabular-nums"
                         >
                           {inCart}
                         </span>

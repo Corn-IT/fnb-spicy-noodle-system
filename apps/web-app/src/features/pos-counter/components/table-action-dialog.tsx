@@ -123,15 +123,15 @@ export function TableActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="table-action-dialog">
-        <DialogHeader>
+      <DialogContent data-testid="table-action-dialog" className="flex max-h-[90dvh] flex-col overflow-hidden">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{dialogCopy.title}</DialogTitle>
           {dialogCopy.description ? (
             <DialogDescription>{dialogCopy.description}</DialogDescription>
           ) : null}
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 py-2 pr-1">
           <div
             className={cn(
               'grid grid-cols-1 gap-2',

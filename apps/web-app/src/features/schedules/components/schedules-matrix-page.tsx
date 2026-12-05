@@ -477,7 +477,7 @@ export function SchedulesMatrixPage() {
           <table className="w-full min-w-[700px] table-fixed border-collapse text-left text-sm" data-testid="schedule-matrix-table">
             <thead className="border-b bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="sticky left-0 z-10 bg-muted/95 w-28 px-3 py-3 whitespace-nowrap">Ca / Ngày</th>
+                <th className="sticky left-0 z-10 border-r border-border/80 bg-muted w-28 px-3 py-3 whitespace-nowrap">Ca / Ngày</th>
                 {DAY_LABELS.map((label, idx) => (
                   <th key={idx} className="px-2 py-3 text-center whitespace-nowrap">
                     {label}

@@ -38,7 +38,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
           aria-pressed={visible}
           title={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           data-testid={toggleTestId}
-          className="absolute right-0.5 lg:right-1.5 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 lg:h-7 lg:w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+          className="absolute right-0.5 xl:right-1.5 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 xl:h-7 xl:w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         >
           {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>

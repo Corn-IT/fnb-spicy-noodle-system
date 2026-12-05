@@ -177,6 +177,7 @@ test.describe('@real RBAC pos.configureDevicePrinter & device printer persistenc
 
     const loginViaApi = async (ctx: typeof adminCtx, username: string) => {
       const res = await ctx.request.post('/api/v1/auth/login', {
+        headers: baseURL ? { Origin: new URL(baseURL).origin } : undefined,
         data: { username, password, force: true },
       });
       expect(res.ok(), `login ${username}`).toBeTruthy();

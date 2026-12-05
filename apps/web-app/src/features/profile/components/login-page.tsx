@@ -182,7 +182,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen w-screen items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-primary/5 p-4 dark:from-slate-950 dark:via-slate-900 dark:to-primary/10">
-      <div className="relative w-full max-w-md rounded-2xl border bg-card/95 p-8 shadow-2xl backdrop-blur-md">
+      <div className="relative w-full max-w-md rounded-2xl border bg-card/95 p-5 shadow-2xl backdrop-blur-md sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <StoreBrandLogo
             src={logoUrl}
@@ -274,7 +274,7 @@ export function LoginPage() {
                     clearAuthNotice();
                   }}
                   className={cn(
-                    'rounded p-0.5',
+                    '-mr-1.5 -mt-1.5 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg sm:mr-0 sm:mt-0 xl:min-h-7 xl:min-w-7',
                     isSecurityKick
                       ? 'text-rose-700 hover:bg-rose-500/20 dark:text-rose-300'
                       : 'text-amber-700 hover:bg-amber-500/20 dark:text-amber-300',
@@ -391,7 +391,7 @@ export function LoginPage() {
       >
         <DialogContent data-testid="login-session-conflict-dialog">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
               <ShieldAlert className="h-5 w-5 shrink-0" />
               <span>Tài khoản đang hoạt động ở nơi khác</span>
             </DialogTitle>

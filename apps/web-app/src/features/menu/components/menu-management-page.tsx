@@ -199,6 +199,64 @@ export function MenuManagementPage() {
     }
   };
 
+  const renderAvailabilityControl = React.useCallback(
+    (item: Product) => (
+      <button
+        type="button"
+        disabled={!canUpdateMenu}
+        onClick={(e) => {
+          e.stopPropagation();
+          void handleToggleAvailability(item);
+        }}
+        className="inline-flex min-h-10 lg:min-h-7 items-center py-1"
+        title="Bấm để Ẩn / Hiện món ăn trên POS & QR"
+      >
+        <Badge variant={item.isAvailable ? 'success' : 'secondary'}>
+          {item.isAvailable ? 'Đang bán' : 'Đang ẩn'}
+        </Badge>
+      </button>
+    ),
+    [canUpdateMenu, handleToggleAvailability],
+  );
+
+  const renderProductActions = React.useCallback(
+    (item: Product) =>
+      canUpdateMenu || canDeleteMenu ? (
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          {canUpdateMenu ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 w-9 lg:h-8 lg:w-8 p-0"
+              data-testid={`edit-product-btn-${item.id}`}
+              onClick={() => {
+                setEditingProduct(item);
+                setDrawerOpen(true);
+              }}
+              title="Chỉnh sửa sản phẩm & nhóm tuỳ chọn"
+              aria-label={`Chỉnh sửa ${item.name}`}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          ) : null}
+          {canDeleteMenu ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 w-9 lg:h-8 lg:w-8 p-0 text-destructive"
+              data-testid={`delete-product-btn-${item.id}`}
+              onClick={() => setDeleteTarget(item)}
+              title="Xoá món ăn khỏi Thực đơn"
+              aria-label={`Xoá ${item.name}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          ) : null}
+        </div>
+      ) : null,
+    [canUpdateMenu, canDeleteMenu],
+  );
+
   const columns = React.useMemo<ColumnDef<Product, unknown>[]>(
     () => [
       {
@@ -315,73 +373,22 @@ export function MenuManagementPage() {
         id: 'status',
         header: 'Trạng thái',
         size: 116,
-        cell: ({ row }) => {
-          const item = row.original;
-          return (
-            <button
-              type="button"
-              disabled={!canUpdateMenu}
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleToggleAvailability(item);
-              }}
-              className="inline-flex min-h-10 lg:min-h-7 items-center py-1"
-              title="Bấm để Ẩn / Hiện món ăn trên POS & QR"
-            >
-              <Badge variant={item.isAvailable ? 'success' : 'secondary'}>
-                {item.isAvailable ? 'Đang bán' : 'Đang ẩn'}
-              </Badge>
-            </button>
-          );
-        },
+        cell: ({ row }) => renderAvailabilityControl(row.original),
       },
       ...(canUpdateMenu || canDeleteMenu
         ? [
             {
               id: 'actions',
               header: 'Thao tác',
-              size: 100,
+              size: 108,
+              minSize: 102,
               enableResizing: false,
-              cell: ({ row }: { row: { original: Product } }) => (
-                <div className="flex items-center gap-1">
-                  {canUpdateMenu ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 w-8 p-0"
-                      data-testid={`edit-product-btn-${row.original.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingProduct(row.original);
-                        setDrawerOpen(true);
-                      }}
-                      title="Chỉnh sửa sản phẩm & nhóm tuỳ chọn"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  ) : null}
-                  {canDeleteMenu ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 w-8 p-0 text-destructive"
-                      data-testid={`delete-product-btn-${row.original.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleteTarget(row.original);
-                      }}
-                      title="Xoá món ăn khỏi Thực đơn"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  ) : null}
-                </div>
-              ),
+              cell: ({ row }: { row: { original: Product } }) => renderProductActions(row.original),
             } as ColumnDef<Product, unknown>,
           ]
         : []),
     ],
-    [page, limit, categories, stationNameMap, canUpdateMenu, canDeleteMenu],
+    [page, limit, categories, stationNameMap, canUpdateMenu, canDeleteMenu, renderAvailabilityControl, renderProductActions],
   );
 
   const handleExportExcel = () => {
@@ -607,7 +614,7 @@ export function MenuManagementPage() {
             ) : null}
           </div>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="xl:ml-auto flex flex-wrap items-center gap-2">
             {canImportMenu ? (
               <>
                 <input
@@ -692,42 +699,49 @@ export function MenuManagementPage() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/60">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground mr-1.5">
+        <div className="space-y-1.5 pt-2 border-t border-border/60">
+          <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Tầng 2 (Danh mục con):
-          </span>
-          <Button
-            size="sm"
-            variant={selectedCategoryId === 'ALL' ? 'secondary' : 'ghost'}
-            className="min-h-10 lg:min-h-8 px-3 text-xs font-semibold"
-            onClick={() => {
-              setSelectedCategoryId('ALL');
-              setPage(1);
-            }}
-          >
-            Tất cả danh mục ({visibleCategories.length})
-          </Button>
-          {visibleCategories.map((cat) => {
-            const isCatHidden = Boolean(cat.metadata?.isHidden);
-            return (
-              <Button
-                key={cat.id}
-                size="sm"
-                variant={selectedCategoryId === cat.id ? 'default' : 'ghost'}
-                data-testid={`menu-filter-category-${cat.id}`}
-                className="min-h-10 lg:min-h-8 px-3 text-xs font-semibold"
-                onClick={() => {
-                  setSelectedCategoryId(cat.id);
-                  setPage(1);
-                }}
-              >
-                <span>{cat.name}</span>
-                {isCatHidden ? (
-                  <span className="ml-1 text-[10px] opacity-75">(Đang ẩn)</span>
-                ) : null}
-              </Button>
-            );
-          })}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={selectedCategoryId === 'ALL' ? 'secondary' : 'outline'}
+              className="min-h-9 lg:min-h-8 rounded-lg px-2.5 text-xs font-semibold"
+              onClick={() => {
+                setSelectedCategoryId('ALL');
+                setPage(1);
+              }}
+            >
+              Tất cả danh mục ({visibleCategories.length})
+            </Button>
+            {visibleCategories.map((cat) => {
+              const isCatHidden = Boolean(cat.metadata?.isHidden);
+              const isSelected = selectedCategoryId === cat.id;
+              return (
+                <Button
+                  key={cat.id}
+                  size="sm"
+                  variant={isSelected ? 'default' : 'outline'}
+                  data-testid={`menu-filter-category-${cat.id}`}
+                  className={
+                    isSelected
+                      ? 'min-h-9 lg:min-h-8 rounded-lg px-2.5 text-xs font-semibold'
+                      : 'min-h-9 lg:min-h-8 rounded-lg border-border/70 bg-muted/30 px-2.5 text-xs font-semibold hover:bg-muted/60'
+                  }
+                  onClick={() => {
+                    setSelectedCategoryId(cat.id);
+                    setPage(1);
+                  }}
+                >
+                  <span>{cat.name}</span>
+                  {isCatHidden ? (
+                    <span className="ml-1 text-[10px] opacity-75">(Đang ẩn)</span>
+                  ) : null}
+                </Button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -759,7 +773,7 @@ export function MenuManagementPage() {
               align="left"
               triggerTestId="menu-dropdown-station"
               ariaLabel="Lọc theo khu vực bếp"
-              triggerClassName="h-9 w-[170px]"
+              triggerClassName="h-9 w-full sm:w-[170px]"
             />
             <SearchableFilterDropdown
               value={selectedCategoryId === 'ALL' ? 'ALL' : String(selectedCategoryId)}
@@ -777,10 +791,77 @@ export function MenuManagementPage() {
               align="left"
               triggerTestId="menu-dropdown-category"
               ariaLabel="Lọc theo danh mục con"
-              triggerClassName="h-9 w-[200px]"
+              triggerClassName="h-9 w-full sm:w-[200px]"
             />
           </div>
         }
+        renderMobileCard={(item, rowIndex) => {
+          const catObj = categories.find((c) => c.id === item.categoryId);
+          const catName = item.categoryName ?? catObj?.name;
+          const isCatHidden = Boolean(catObj?.metadata?.isHidden);
+          const stationClass = getStationBadgeClassName(item.station);
+          const stationLabel = stationNameMap[item.station] ?? item.station;
+          return (
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/60">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-baseline gap-1.5 font-bold text-sm text-foreground">
+                    <span className={item.isAvailable ? 'break-words' : 'line-through text-muted-foreground break-words'}>
+                      {item.name}
+                    </span>
+                    {item.subtitle ? (
+                      <span className="text-xs font-medium text-muted-foreground break-words">
+                        ({item.subtitle})
+                      </span>
+                    ) : null}
+                  </div>
+                  {item.station === 'COMBO' && item.comboItems.length > 0 ? (
+                    <div className="text-[11px] font-medium text-purple-600 dark:text-purple-400">
+                      Combo gồm {item.comboItems.length} món thành phần
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {renderAvailabilityControl(item)}
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
+                    #{(page - 1) * limit + rowIndex + 1}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline" className={`font-bold ${stationClass}`}>
+                  {stationLabel}
+                </Badge>
+                {catName ? (
+                  <Badge variant="outline" className="font-semibold">
+                    {catName}
+                    {isCatHidden ? ' (Ẩn)' : ''}
+                  </Badge>
+                ) : (
+                  <span className="text-xs italic text-muted-foreground">Chưa phân nhóm</span>
+                )}
+              </div>
+
+              {item.modifierGroups.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {item.modifierGroups.map((g) => (
+                    <Badge key={g.id} variant="secondary" className="text-[11px] font-semibold">
+                      {g.name} ({g.modifiers.length})
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+                <span className="font-mono text-sm font-extrabold text-price tabular-nums whitespace-nowrap">
+                  {item.price.toLocaleString('vi-VN')} đ
+                </span>
+                {renderProductActions(item)}
+              </div>
+            </div>
+          );
+        }}
         searchPlaceholder="Tìm món ăn, mô tả, danh mục..."
         searchValue={keyword}
         onSearchChange={(val) => {

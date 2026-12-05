@@ -32,6 +32,17 @@ const STATION_TABS: ReadonlyArray<{ key: StationFilter; label: string }> = [
   { key: 'COMBO', label: 'Combo' },
 ];
 
+const ORDER_SOURCE_LABELS: Record<string, string> = {
+  POS_COUNTER: 'Tại quầy',
+  QR_CODE: 'Khách quét QR',
+};
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: 'Tiền mặt',
+  TRANSFER: 'Chuyển khoản',
+  SPLIT: 'Kết hợp',
+};
+
 export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
   const navigate = useTouchAwareNavigate();
   const [stationTab, setStationTab] = React.useState<StationFilter>('ALL');
@@ -79,7 +90,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                   behavior: 'smooth',
                 })
               }
-              className="text-xs font-semibold text-accent-text hover:underline"
+              className="inline-flex min-h-9 items-center px-2 text-xs font-semibold text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
             >
               Xem tất cả món ↓
             </button>
@@ -93,7 +104,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 type="button"
                 onClick={() => setStationTab(tab.key)}
                 className={cn(
-                  'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                  'min-h-9 rounded-md border px-3 py-1.5 text-[11px] font-medium transition-colors 2xl:min-h-0 2xl:px-2 2xl:py-1',
                   stationTab === tab.key
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-muted/30 text-muted-foreground hover:text-foreground',
@@ -123,7 +134,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                       </span>
                       {item.name}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                    <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">
                       <strong className="text-foreground">{item.qty}</strong> phần
                       {canViewProfit ? ` · ${formatVnd(item.revenue)}` : ''}
                     </span>
@@ -216,18 +227,22 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
 
                 {/* Discount Summary */}
                 <div className="space-y-1.5 rounded-lg border border-border/70 bg-muted/15 p-2.5 text-xs">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                      <Tag className="h-3.5 w-3.5 text-amber-500" />
+                      <Tag className="h-3.5 w-3.5 shrink-0 text-amber-500" />
                       Tổng chiết khấu kỳ
                     </span>
-                    <span className="font-bold text-foreground">
+                    <span className="shrink-0 whitespace-nowrap font-bold text-foreground">
                       {canViewProfit ? formatVnd(discountsAndRisk.totalDiscountAmount) : 'Ẩn số tiền'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                     <span>Giảm tay trực tiếp: {discountsAndRisk.manualDiscountCount} đơn</span>
-                    {canViewProfit ? <span>{formatVnd(discountsAndRisk.manualDiscountAmount)}</span> : null}
+                    {canViewProfit ? (
+                      <span className="shrink-0 whitespace-nowrap">
+                        {formatVnd(discountsAndRisk.manualDiscountAmount)}
+                      </span>
+                    ) : null}
                   </div>
                   {discountsAndRisk.codeDiscountStats.slice(0, 3).map((d) => (
                     <div
@@ -259,9 +274,16 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   {data.kpis.cashDrawer.latestSettlement.shiftName}
-                  {!data.kpis.cashDrawer.blindMode
-                    ? ` · Thực đếm ${formatVnd(data.kpis.cashDrawer.latestSettlement.actualCountedCash)}`
-                    : ''}
+                  {!data.kpis.cashDrawer.blindMode ? (
+                    <>
+                      {' · Thực đếm '}
+                      <span className="whitespace-nowrap">
+                        {formatVnd(data.kpis.cashDrawer.latestSettlement.actualCountedCash)}
+                      </span>
+                    </>
+                  ) : (
+                    ''
+                  )}
                 </p>
               </div>
               <Badge
@@ -301,7 +323,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 <button
                   type="button"
                   onClick={() => navigate('/schedules')}
-                  className="text-[11px] font-medium text-accent-text hover:underline"
+                  className="inline-flex min-h-9 items-center px-1.5 text-[11px] font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
                 >
                   Lịch →
                 </button>
@@ -348,7 +370,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                 <button
                   type="button"
                   onClick={() => navigate('/payroll')}
-                  className="text-[11px] font-medium text-accent-text hover:underline"
+                  className="inline-flex min-h-9 items-center px-1.5 text-[11px] font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
                 >
                   Bảng lương →
                 </button>
@@ -378,7 +400,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
               <button
                 type="button"
                 onClick={() => navigate('/inventory')}
-                className="text-xs font-medium text-accent-text hover:underline"
+                className="inline-flex min-h-9 items-center px-1.5 text-xs font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
               >
                 Kho hàng →
               </button>
@@ -429,7 +451,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
               <button
                 type="button"
                 onClick={() => navigate('/invoices')}
-                className="text-xs font-medium text-accent-text hover:underline"
+                className="inline-flex min-h-9 items-center px-1.5 text-xs font-medium text-accent-text hover:underline 2xl:min-h-0 2xl:px-0"
               >
                 Hoá đơn →
               </button>
@@ -455,14 +477,17 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                       </Badge>
                     </div>
                     <p className="text-[11px] leading-snug text-muted-foreground break-words">
-                      {formatDashboardTimeVi(inv.paidAt)} · {inv.orderSource}
+                      {formatDashboardTimeVi(inv.paidAt)} ·{' '}
+                      {ORDER_SOURCE_LABELS[inv.orderSource] ?? inv.orderSource}
                       {inv.paymentAccountLabel ? ` · ${inv.paymentAccountLabel}` : ''}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="font-bold text-price">{formatVnd(inv.totalAmount)}</p>
                     <span className="text-[10px] font-medium text-muted-foreground">
-                      {inv.paymentMethod ?? 'N/A'}
+                      {inv.paymentMethod
+                        ? (PAYMENT_METHOD_LABELS[inv.paymentMethod] ?? inv.paymentMethod)
+                        : 'Chưa xác định'}
                     </span>
                   </div>
                 </div>

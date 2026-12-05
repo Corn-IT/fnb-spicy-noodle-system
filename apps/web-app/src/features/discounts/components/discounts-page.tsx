@@ -202,10 +202,12 @@ export function DiscountsPage() {
         error,
         'Vui lòng kiểm tra lại dữ liệu',
       );
+      const reason = resolved.description ?? 'Vui lòng kiểm tra lại dữ liệu';
       notify('discounts.createError', {
         variant: 'destructive',
-        vars: { reason: resolved.description ?? 'Vui lòng kiểm tra lại dữ liệu' },
+        vars: { reason },
       });
+      throw new Error(reason);
     }
   };
 
@@ -219,10 +221,12 @@ export function DiscountsPage() {
       });
     } catch (error) {
       const resolved = resolveErrorMessage('discounts.updateError', error, 'Vui lòng thử lại');
+      const reason = resolved.description ?? 'Vui lòng thử lại';
       notify('discounts.updateError', {
         variant: 'destructive',
-        vars: { reason: resolved.description ?? 'Vui lòng thử lại' },
+        vars: { reason },
       });
+      throw new Error(reason);
     }
   };
 
@@ -474,7 +478,7 @@ export function DiscountsPage() {
                   disabled={!rowState.canToggleStatus || toggleStatusMutation.isPending}
                   onClick={() => void handleToggleActive(item)}
                   className={cn(
-                    'inline-flex rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'inline-flex min-h-9 2xl:min-h-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     rowState.canToggleStatus && !toggleStatusMutation.isPending
                       ? 'cursor-pointer hover:brightness-95 active:scale-[0.98]'
                       : 'pointer-events-none opacity-80',
@@ -492,8 +496,8 @@ export function DiscountsPage() {
       {
         id: 'actions',
         header: 'Thao tác',
-        size: 88,
-        minSize: 82,
+        size: 112,
+        minSize: 108,
         enableResizing: false,
         cell: ({ row }) => {
           const item = row.original;
@@ -527,7 +531,7 @@ export function DiscountsPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 px-2 text-xs"
+                    className="h-9 min-w-9 xl:h-7 xl:min-w-0 px-2.5 xl:px-2 text-xs"
                     data-testid={`edit-discount-${item.id}`}
                     aria-label={editTitle}
                     disabled={editDisabled}
@@ -544,7 +548,7 @@ export function DiscountsPage() {
                     variant={isArchiveAction ? 'outline' : 'destructive'}
                     size="sm"
                     className={cn(
-                      'h-7 px-2 text-xs',
+                      'h-9 min-w-9 xl:h-7 xl:min-w-0 px-2.5 xl:px-2 text-xs',
                       isArchiveAction &&
                         !deleteDisabled &&
                         'border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300',
@@ -643,7 +647,7 @@ export function DiscountsPage() {
                 type="button"
                 size="sm"
                 variant={statusFilter === tab.key ? 'default' : 'outline'}
-                className="h-8 whitespace-nowrap px-2.5 text-xs font-semibold"
+                className="h-9 xl:h-8 whitespace-nowrap px-2.5 text-xs font-semibold"
                 onClick={() => setStatusFilter(tab.key)}
               >
                 {tab.label}

@@ -131,7 +131,7 @@ function DraftCart({ workspace, askConfirm }: { workspace: PosWorkspace; askConf
           }
           onClick={() => void actions.submitDraftOrder()}
           className={cn(
-            'w-full bg-emerald-600 font-extrabold text-white hover:bg-emerald-700',
+            'w-full bg-emerald-700 font-extrabold text-white hover:bg-emerald-800',
             isShortScreen ? 'h-12 text-base' : 'h-16 text-lg',
           )}
         >
@@ -359,7 +359,7 @@ function LiveOrderCart({
             data-testid="touch-approve-qr"
             disabled={pending.isApprovingQr}
             onClick={() => void actions.approveQrOrder()}
-            className="h-14 w-full bg-amber-500 text-base font-extrabold text-white hover:bg-amber-600"
+            className="h-14 w-full bg-amber-700 text-base font-extrabold text-white hover:bg-amber-800"
           >
             <CheckCircle className="h-5 w-5" />
             Duyệt đơn QR
@@ -471,7 +471,7 @@ function LiveOrderCart({
                 className={cn(
                   'rounded-md px-3 py-1.5 text-xs font-bold transition-colors',
                   addonIsTakeaway
-                    ? 'bg-amber-600 text-white'
+                    ? 'bg-amber-700 text-white'
                     : 'text-muted-foreground',
                 )}
               >
@@ -548,7 +548,7 @@ function LiveOrderCart({
                   disabled={pending.isSplitPending || newItemCount === 0 || !isOrderActive}
                   onClick={() => void actions.splitKitchen()}
                   className={cn(
-                    'bg-amber-600 font-bold text-white hover:bg-amber-700 disabled:bg-muted disabled:text-muted-foreground',
+                    'bg-amber-700 font-bold text-white hover:bg-amber-800 disabled:bg-muted disabled:text-muted-foreground',
                     isShortScreen ? 'h-12 gap-1 px-1 text-sm' : 'h-14 text-base',
                   )}
                 >
@@ -617,7 +617,7 @@ function LiveOrderCart({
                 disabled={!isServing}
                 onClick={() => dialogs.setCheckoutOpen(true)}
                 className={cn(
-                  'w-full justify-between bg-emerald-600 px-5 font-extrabold text-white hover:bg-emerald-700 disabled:bg-muted disabled:text-muted-foreground',
+                  'w-full justify-between bg-emerald-700 px-5 font-extrabold text-white hover:bg-emerald-800 disabled:bg-muted disabled:text-muted-foreground',
                   isShortScreen ? 'h-12 text-base' : 'h-16 text-lg',
                 )}
               >

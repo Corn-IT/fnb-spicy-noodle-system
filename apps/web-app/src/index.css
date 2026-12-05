@@ -12,17 +12,18 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
     --primary: 346.8 77.2% 49.8%;
-    --primary-foreground: 355.7 100% 97.3%;
-    --accent-text: 346.8 77.2% 49.8%;
-    --price: 346.8 77.2% 49.8%;
+    --primary-foreground: 0 0% 100%;
+    --accent-text: 346.8 77.2% 41%;
+    --price: 346.8 77.2% 41%;
     --secondary: 214.3 31.8% 91.4%;
     --secondary-foreground: 222.2 47.4% 11.2%;
     --muted: 210 40% 94.5%;
     --muted-foreground: 215.3 25% 33%;
     --accent: 210 40% 93%;
     --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 50%;
+    --destructive: 0 84.2% 44%;
     --destructive-foreground: 210 40% 98%;
+    --destructive-text: 0 84.2% 44%;
     --border: 214.3 31.8% 85%;
     --input: 214.3 31.8% 83%;
     --ring: 346.8 77.2% 49.8%;
@@ -37,18 +38,19 @@
     --card-foreground: 210 40% 98%;
     --popover: 222.2 41% 12.5%;
     --popover-foreground: 210 40% 98%;
-    --primary: 346.8 77.2% 54%;
-    --primary-foreground: 355.7 100% 98%;
-    --accent-text: 346.8 77.2% 54%;
-    --price: 346.8 77.2% 54%;
+    --primary: 346.8 77.2% 49%;
+    --primary-foreground: 0 0% 100%;
+    --accent-text: 346.8 82% 70%;
+    --price: 346.8 82% 70%;
     --secondary: 217.2 32.6% 18.5%;
     --secondary-foreground: 210 40% 98%;
     --muted: 217.2 32.6% 16.5%;
     --muted-foreground: 215 20.2% 74%;
     --accent: 217.2 32.6% 20%;
     --accent-foreground: 210 40% 98%;
-    --destructive: 0 72% 51%;
+    --destructive: 0 72% 46%;
     --destructive-foreground: 210 40% 98%;
+    --destructive-text: 0 84% 70%;
     --border: 217.2 32.6% 23%;
     --input: 217.2 32.6% 24%;
     --ring: 346.8 77.2% 54%;
@@ -197,20 +199,29 @@ html[data-pos-touch] [contenteditable='true'] {
     size: 80mm auto;
     margin: 0;
   }
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    min-height: auto !important;
+    height: auto !important;
+  }
+  body *:not(#thermal-print-container):not(#thermal-print-container *):not(:has(#thermal-print-container)) {
+    display: none !important;
+    transition: none !important;
+    animation: none !important;
   }
   #thermal-print-container,
   #thermal-print-container * {
-    visibility: visible;
+    visibility: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
   #thermal-print-container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
+    display: block !important;
+    position: static !important;
+    width: 80mm !important;
     padding: 0 var(--thermal-right-margin-mm, 0mm) 0 var(--thermal-left-margin-mm, 0mm);
     margin: 0;
     box-sizing: border-box;
