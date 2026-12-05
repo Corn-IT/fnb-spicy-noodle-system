@@ -544,4 +544,112 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     expect(screen.getByTestId('qr-note-guard-conflict-hint')).toBeInTheDocument();
     expect(screen.queryByTestId('qr-note-guard-convert-all-btn')).not.toBeInTheDocument();
   });
+
+  it('adapts label, placeholder, helper hint, and Level-1 chips by Drink / Drink-Bar Snack / Combo and hides AI Sparkles icon', () => {
+    const drinkProduct: Product = {
+      id: 60,
+      name: 'Hồng Trà Sữa Trân Châu',
+      categoryName: 'Trà Sữa',
+      price: 30000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 2,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 601,
+          name: 'Size',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 6001, name: 'Size M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 6002, name: 'Size L', extraPrice: 5000, isAvailable: true },
+          ],
+        },
+        {
+          id: 602,
+          name: 'Topping pha chế',
+          isRequired: false,
+          maxSelect: 4,
+          allowQuantity: true,
+          modifiers: [
+            { id: 6003, name: 'Trân châu trắng (5k)', extraPrice: 5000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <ModifierSelectorSheet
+        open
+        product={drinkProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('modifier-note-label')).toHaveTextContent('Ghi chú pha chế');
+    expect(screen.getByTestId('modifier-note-input')).toHaveAttribute(
+      'placeholder',
+      expect.stringContaining('Ít đá'),
+    );
+    expect(screen.getByTestId('qr-note-helper-hint')).toHaveTextContent(/cách pha chế/i);
+    expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Ít đá');
+    expect(screen.getByTestId('qr-quick-note-chips')).not.toHaveTextContent('Không hành lá');
+
+    // Auto-recognition catches fresh acronym "them 2 tct" -> renders convert button with non-AI icon
+    fireEvent.change(screen.getByTestId('modifier-note-input'), {
+      target: { value: 'ít đá, them 2 tct' },
+    });
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-note-guard-convert-btn')).toHaveTextContent(/Trân châu trắng.*x2/);
+    expect(document.querySelector('.lucide-sparkles')).toBeNull();
+
+    // Exception: Snack item assigned to PHA_CHE ("Đồ Ăn Vặt (Quầy Nước)") must use food prep labels/chips
+    const drinkBarSnack: Product = {
+      ...drinkProduct,
+      id: 61,
+      name: 'Bò Khô Vắt Chanh',
+      categoryName: 'Đồ Ăn Vặt (Quầy Nước)',
+      modifierGroups: [],
+    };
+    rerender(
+      <ModifierSelectorSheet
+        open
+        product={drinkBarSnack}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('modifier-note-label')).toHaveTextContent('Ghi chú chế biến');
+    expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Chiên giòn');
+    expect(screen.getByTestId('qr-quick-note-chips')).not.toHaveTextContent('Không đường');
+
+    // Combo uses combined label & helper hint
+    const comboProduct: Product = {
+      id: 62,
+      name: 'Combo Gà Nước',
+      categoryName: 'Combo Gà Rán',
+      price: 99000,
+      station: 'COMBO',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 3,
+      comboItems: [{ productId: 60, quantity: 1 }],
+      modifierGroups: [],
+    };
+    rerender(
+      <ModifierSelectorSheet
+        open
+        product={comboProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('modifier-note-label')).toHaveTextContent('Ghi chú chế biến & pha chế');
+    expect(screen.getByTestId('qr-note-helper-hint')).toHaveTextContent(/chế biến & pha chế/i);
+  });
 });

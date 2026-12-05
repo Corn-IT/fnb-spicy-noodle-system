@@ -59,6 +59,9 @@ describe('MESSAGE_CATALOG & Store Messages Contracts (Story 17)', () => {
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.banner.tableMoveNotice')?.defaultTitle).toBe(
       'Quý khách chuyển bàn vui lòng thông báo với lễ tân',
     );
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHint')?.module).toBe('QR_CUSTOMER');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintDrink')?.module).toBe('QR_CUSTOMER');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintCombo')?.module).toBe('QR_CUSTOMER');
   });
 
   it('rejects unknown keys, unknown {var} placeholders, and accepts valid subsets or plain strings', () => {

@@ -552,6 +552,8 @@ describe('QR menu layout settings', () => {
     expect(parsed.qr.menuLayout).toBe('expanded');
     expect(parsed.qr.noteGuard.enabled).toBe(true);
     expect(parsed.qr.noteGuard.quickNoteChips.length).toBeGreaterThan(0);
+    expect(parsed.qr.noteGuard.quickNoteChipsByStation?.PHA_CHE).toContain('Ít đá');
+    expect(parsed.qr.noteGuard.quickNoteChipsByStation?.BEP_CHIEN).toContain('Chiên giòn');
     expect(parsed.qr.noteGuard.customSynonyms).toEqual([]);
   });
 
@@ -563,6 +565,10 @@ describe('QR menu layout settings', () => {
         noteGuard: {
           enabled: false,
           quickNoteChips: ['Không hành lá', 'Để riêng nước'],
+          quickNoteChipsByStation: {
+            PHA_CHE: ['Ít đá', 'Không đường'],
+            BEP_NUONG: [],
+          },
           customSynonyms: [{ canonical: 'Nấm kim châm', aliases: ['nam dai', 'nam trang'] }],
         },
       },
@@ -570,9 +576,20 @@ describe('QR menu layout settings', () => {
     const parsed = contracts.StoreSettingsSchema.parse(merged);
     expect(parsed.qr.noteGuard.enabled).toBe(false);
     expect(parsed.qr.noteGuard.quickNoteChips).toEqual(['Không hành lá', 'Để riêng nước']);
+    expect(parsed.qr.noteGuard.quickNoteChipsByStation?.PHA_CHE).toEqual(['Ít đá', 'Không đường']);
+    expect(parsed.qr.noteGuard.quickNoteChipsByStation?.BEP_NUONG).toEqual([]);
     expect(parsed.qr.noteGuard.customSynonyms).toEqual([
       { canonical: 'Nấm kim châm', aliases: ['nam dai', 'nam trang'] },
     ]);
+
+    expect(
+      contracts.QrNoteGuardSettingsSchema.safeParse({
+        enabled: true,
+        quickNoteChips: [],
+        quickNoteChipsByStation: { 'bad key!': ['x'] },
+        customSynonyms: [],
+      }).success,
+    ).toBe(false);
 
     expect(
       contracts.QrNoteGuardSynonymSchema.safeParse({ canonical: '   ', aliases: ['x'] }).success,

@@ -107,6 +107,47 @@ function buildNoodleMenuProducts() {
       ],
     },
     {
+      id: 4,
+      categoryId: 2,
+      categoryName: 'Trà Sữa',
+      name: 'Hồng Trà Sữa Trân Châu',
+      subtitle: 'Size M tiêu chuẩn',
+      price: 30000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      sortOrder: 4,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Cỡ ly',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 4001, name: 'Ly M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 4002, name: 'Ly XL', extraPrice: 8000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 41,
+          name: 'Topping pha chế',
+          isRequired: false,
+          maxSelect: 4,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 4101, name: 'Trân châu trắng (5k)', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+            { id: 4102, name: 'Kem cheese (10k)', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    },
+    {
       id: 99,
       categoryId: 2,
       categoryName: 'Topping gọi thêm',
@@ -115,7 +156,7 @@ function buildNoodleMenuProducts() {
       price: 10000,
       station: 'BEP_NAU',
       isAvailable: true,
-      sortOrder: 4,
+      sortOrder: 5,
       imageUrl: null,
       comboItems: [],
       modifierGroups: [],
@@ -559,6 +600,18 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await page.getByRole('tab', { name: 'Trang khách QR' }).click();
 
     await expect(page.getByTestId('qr-note-guard-settings-card')).toBeVisible();
+    // Station chips tabs switch context & chips cleanly (PHA_CHE vs BEP_NAU)
+    await page.getByTestId('qr-note-guard-station-tab-PHA_CHE').click();
+    await expect(page.getByTestId('qr-note-guard-station-preview')).toContainText('Ghi chú pha chế');
+    await page.getByTestId('qr-note-guard-chip-input').fill('Ít trà');
+    await page.getByTestId('qr-note-guard-chip-add-btn').click();
+    await expect(page.getByTestId('qr-note-guard-chips-list')).toContainText('Ít trà');
+
+    // Expand collapsed Advanced synonyms section to add custom alias rule
+    await expect(page.getByTestId('qr-note-guard-advanced-panel')).toHaveCount(0);
+    await page.getByTestId('qr-note-guard-advanced-toggle').click();
+    await expect(page.getByTestId('qr-note-guard-advanced-panel')).toBeVisible();
+
     await page.getByTestId('qr-note-guard-synonym-canonical').fill('Nấm kim châm');
     await page.getByTestId('qr-note-guard-synonym-aliases').fill('nam trang, nam tuyet');
     await page.getByTestId('qr-note-guard-synonym-add-btn').click();
@@ -568,7 +621,10 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
 
     await page.getByTestId('store-settings-save-btn').click();
     await expect.poll(() => mock.savedSettingsPayloads.length).toBe(1);
-    const savedQr = mock.savedSettingsPayloads[0]!.qr as { noteGuard?: { customSynonyms?: unknown[] } };
+    const savedQr = mock.savedSettingsPayloads[0]!.qr as {
+      noteGuard?: { customSynonyms?: unknown[]; quickNoteChipsByStation?: Record<string, string[]> };
+    };
+    expect(savedQr.noteGuard?.quickNoteChipsByStation?.PHA_CHE).toContain('Ít trà');
     expect(savedQr.noteGuard?.customSynonyms).toEqual([
       { canonical: 'Nấm kim châm', aliases: ['nam trang', 'nam tuyet'] },
     ]);
@@ -600,6 +656,17 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await page.getByTestId('modifier-note-input').fill('Pate chín kỹ');
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
     await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await page.keyboard.press('Escape');
+
+    // Drink station awareness & smart auto-recognition ("Ghi chú pha chế", Ít đá chips, auto tct + size xl)
+    await page.getByTestId('qr-product-card-4').click();
+    await expect(page.getByTestId('modifier-note-label')).toHaveText('Ghi chú pha chế');
+    await expect(page.getByTestId('qr-note-helper-hint')).toContainText('cách pha chế');
+    await expect(page.getByTestId('qr-quick-note-chips')).toContainText('Ít đá');
+    await page.getByTestId('modifier-note-input').fill('ít đá, them 2 tct, đổi cốc xl');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toContainText('Trân châu trắng');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toContainText('Ly XL');
     await page.keyboard.press('Escape');
 
     // FN-01/02 + UX-01..03 on Mì Cay Hải Sản

@@ -613,6 +613,11 @@ describe('StoreSettingsService', () => {
             noteGuard: {
               enabled: true,
               quickNoteChips: ['  Không hành lá  ', 'không hành lá', 'Để riêng nước'],
+              quickNoteChipsByStation: {
+                BEP_NAU: ['  Không hành lá  ', 'không hành lá'],
+                PHA_CHE: ['  Ít đá  ', 'ít đá', 'Không đường'],
+                BEP_NUONG: ['  Chín vừa  ', 'chín vừa'],
+              },
               customSynonyms: [
                 { canonical: '  Nấm kim châm ', aliases: [' nam kc ', 'NAM KC', 'nam dai'] },
                 { canonical: 'nấm kim châm', aliases: ['duplicate canonical ignored'] },
@@ -628,6 +633,13 @@ describe('StoreSettingsService', () => {
     expect(saved.qr.noteGuard).toEqual({
       enabled: true,
       quickNoteChips: ['Không hành lá', 'Để riêng nước'],
+      quickNoteChipsByStation: {
+        BEP_NAU: ['Không hành lá'],
+        BEP_CHIEN: DEFAULT_STORE_SETTINGS.qr.noteGuard.quickNoteChipsByStation!.BEP_CHIEN,
+        PHA_CHE: ['Ít đá', 'Không đường'],
+        COMBO: DEFAULT_STORE_SETTINGS.qr.noteGuard.quickNoteChipsByStation!.COMBO,
+        BEP_NUONG: ['Chín vừa'],
+      },
       customSynonyms: [{ canonical: 'Nấm kim châm', aliases: ['nam kc', 'nam dai'] }],
     });
   });

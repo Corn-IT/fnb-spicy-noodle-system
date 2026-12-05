@@ -1,9 +1,12 @@
 import {
   DEFAULT_QR_QUICK_NOTE_CHIPS,
+  DEFAULT_STORE_SETTINGS,
   analyzeQrItemNote,
   analyzeQrTakeawayNote,
   buildProductNoteGuardIndex,
   cleanQrNoteForIssues,
+  resolveQrNoteProductContext,
+  resolveQrQuickNoteChipsForProduct,
   type QrNoteGuardProductLike,
 } from '@fnb/shared';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +17,7 @@ function seedToGuardProduct(seed: ProductSeed, idx: number): QrNoteGuardProductL
     id: idx + 1,
     name: seed.name,
     categoryName: seed.categoryName,
+    station: seed.station,
     price: Number(seed.price),
     isAvailable: true,
     modifierGroups: (seed.modifierGroups ?? []).map((group, gIdx) => ({
@@ -69,11 +73,32 @@ describe('QR Note Guard — Live 164-Dish Seed Menu Corpus & Adversarial Verific
     for (const product of allSeedProducts) {
       const index = buildProductNoteGuardIndex(product);
       const selectedByGroup = defaultSelectionForProduct(product);
-      for (const note of safeNotes) {
+      const ctx = resolveQrNoteProductContext(product);
+      const stationChips = resolveQrQuickNoteChipsForProduct(
+        product,
+        DEFAULT_STORE_SETTINGS.qr.noteGuard,
+      );
+
+      if (product.station === 'COMBO') {
+        expect(ctx.label).toBe('Ghi chú chế biến & pha chế');
+      } else if (
+        product.station === 'PHA_CHE' &&
+        !product.categoryName?.toLowerCase().includes('ăn vặt')
+      ) {
+        expect(ctx.label).toBe('Ghi chú pha chế');
+      } else {
+        expect(ctx.label).toBe('Ghi chú chế biến');
+      }
+
+      for (const note of [
+        ...safeNotes,
+        stationChips.join(', '),
+        'Cắt nhỏ ra, một phần chia 2 bát, ít đường',
+      ]) {
         const res = analyzeQrItemNote({ product, index, itemNote: note, selectedByGroup });
         expect(
           res.hasBlockingIssue,
-          `False positive on dish "${product.name}" with note "${note}": ${JSON.stringify(res.blockingIssues)}`,
+          `False positive on dish "${product.name}" [${product.station}] with note "${note}": ${JSON.stringify(res.blockingIssues)}`,
         ).toBe(false);
       }
     }

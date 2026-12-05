@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_QR_QUICK_NOTE_CHIPS,
+  DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION,
   analyzePosOrderNoteFlags,
   analyzeQrItemNote,
   analyzeQrTakeawayNote,
@@ -10,6 +11,8 @@ import {
   extractModifierSearchPhrases,
   isStandaloneAddonMenuProduct,
   normalizeNoteText,
+  resolveQrNoteProductContext,
+  resolveQrQuickNoteChipsForProduct,
   type QrNoteGuardProductLike,
 } from '../index';
 
@@ -1078,5 +1081,139 @@ describe('qr-note-guard.util', () => {
       ],
     });
     expect(standaloneSkipNonAddon.hasBlockingIssue).toBe(false);
+  });
+
+  it('resolves station-aware contexts, Level-1 chips, and smart auto-recognition for freshly created paid options', () => {
+    const foodCtx = resolveQrNoteProductContext({ station: 'BEP_NAU', categoryName: 'Mỳ Cay' });
+    expect(foodCtx.label).toBe('Ghi chú chế biến');
+    expect(foodCtx.helperMessageKey).toBe('qr.noteGuard.helperHint');
+
+    const friedCtx = resolveQrNoteProductContext({ station: 'BEP_CHIEN', categoryName: 'Đồ Ăn Vặt' });
+    expect(friedCtx.label).toBe('Ghi chú chế biến');
+    expect(friedCtx.chipStationKey).toBe('BEP_CHIEN');
+
+    const drinkCtx = resolveQrNoteProductContext({ station: 'PHA_CHE', categoryName: 'Trà Sữa' });
+    expect(drinkCtx.label).toBe('Ghi chú pha chế');
+    expect(drinkCtx.placeholder).toContain('Ít đá');
+    expect(drinkCtx.helperMessageKey).toBe('qr.noteGuard.helperHintDrink');
+
+    const drinkBarSnackCtx = resolveQrNoteProductContext({
+      station: 'PHA_CHE',
+      categoryName: 'Đồ Ăn Vặt (Quầy Nước)',
+    });
+    expect(drinkBarSnackCtx.label).toBe('Ghi chú chế biến');
+    expect(drinkBarSnackCtx.chipStationKey).toBe('BEP_CHIEN');
+    expect(drinkBarSnackCtx.helperMessageKey).toBe('qr.noteGuard.helperHint');
+
+    const comboCtx = resolveQrNoteProductContext({ station: 'COMBO', categoryName: 'Combo Nhóm' });
+    expect(comboCtx.label).toBe('Ghi chú chế biến & pha chế');
+    expect(comboCtx.helperMessageKey).toBe('qr.noteGuard.helperHintCombo');
+
+    const customKitchenCtx = resolveQrNoteProductContext({
+      station: 'BEP_NUONG',
+      categoryName: 'Đồ Nướng',
+    });
+    expect(customKitchenCtx.chipStationKey).toBe('BEP_NUONG');
+    expect(customKitchenCtx.label).toBe('Ghi chú chế biến');
+
+    expect(
+      resolveQrQuickNoteChipsForProduct({ station: 'PHA_CHE', categoryName: 'Trà Sữa' }),
+    ).toEqual(DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION.PHA_CHE);
+    expect(
+      resolveQrQuickNoteChipsForProduct(
+        { station: 'BEP_NUONG', categoryName: 'Đồ Nướng' },
+        { quickNoteChips: ['Chín vừa'], quickNoteChipsByStation: { BEP_NUONG: ['Ít sa tế'] } },
+      ),
+    ).toEqual(['Ít sa tế']);
+    expect(
+      resolveQrQuickNoteChipsForProduct(
+        { station: 'BEP_NUONG', categoryName: 'Đồ Nướng' },
+        { quickNoteChips: ['Chín vừa'] },
+      ),
+    ).toEqual(['Chín vừa']);
+    expect(resolveQrQuickNoteChipsForProduct(null)).toEqual(DEFAULT_QR_QUICK_NOTE_CHIPS);
+
+    // Freshly created drink toppings & cups auto-recognized with zero customSynonyms
+    const freshDrink: QrNoteGuardProductLike = {
+      id: 888,
+      name: 'Trà Ô Long Kem Sữa',
+      categoryName: 'Trà Sữa',
+      station: 'PHA_CHE',
+      price: 32000,
+      modifierGroups: [
+        {
+          id: 8801,
+          name: 'Cỡ ly',
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [
+            { id: 88011, name: 'Ly M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 88012, name: 'Ly XL', extraPrice: 8000, isAvailable: true },
+          ],
+        },
+        {
+          id: 8802,
+          name: 'Topping pha chế',
+          isRequired: false,
+          maxSelect: 5,
+          allowQuantity: true,
+          modifiers: [
+            { id: 88021, name: 'Trân châu trắng (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 88022, name: 'Kem cheese (10k)', extraPrice: 10000, isAvailable: true },
+            { id: 88023, name: 'Hạt chia hữu cơ', extraPrice: 7000, isAvailable: true },
+            { id: 88024, name: 'Mực ống tươi', extraPrice: 15000, isAvailable: true },
+            { id: 88025, name: 'Trân châu đường đen', extraPrice: 8000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    // Vessel/size dynamic expansion ("đổi cốc xl" / "nâng size xl") must NOT be blocked by bare free word "coc"
+    const cupXl = analyzeQrItemNote({
+      product: freshDrink,
+      itemNote: 'Ít đá, nâng size xl giúp em',
+      selectedByGroup: { 8801: [88011] },
+    });
+    expect(cupXl.blockingIssues[0]?.modifierId).toBe(88012);
+
+    const doiCocXl = analyzeQrItemNote({
+      product: freshDrink,
+      itemNote: 'ít đá, them 2 tct, đổi cốc xl',
+      selectedByGroup: { 8801: [88011] },
+    });
+    expect(doiCocXl.blockingIssues.map((i) => [i.modifierId, i.detectedQuantity])).toEqual([
+      [88021, 2],
+      [88012, 1],
+    ]);
+
+    // Multi-word paid modifier containing single-word free word ("đường" in "Trân châu đường đen") still matches,
+    // while asking for a bare empty cup ("xin thêm cốc nhựa, cho cái cốc") remains free.
+    const brownSugar = analyzeQrItemNote({
+      product: freshDrink,
+      itemNote: 'xin thêm cái cốc, thêm trân châu đường đen',
+      selectedByGroup: { 8801: [88011] },
+    });
+    expect(brownSugar.blockingIssues.map((i) => i.modifierId)).toEqual([88025]);
+    expect(brownSugar.posReviewFlags).toHaveLength(0);
+
+    // Compact/acronym + drink vocabulary auto-recognition ("them 2tct", "thêm milk foam", "thêm hchc")
+    const autoTopping = analyzeQrItemNote({
+      product: freshDrink,
+      itemNote: 'them 2 tct, thêm milk foam, bỏ thêm hchc vào ly',
+      selectedByGroup: { 8801: [88011] },
+    });
+    expect(autoTopping.blockingIssues.map((i) => [i.modifierId, i.detectedQuantity])).toEqual([
+      [88021, 2],
+      [88022, 1],
+      [88023, 1],
+    ]);
+
+    // Accented normal Vietnamese word ("một") NEVER collides with auto-acronym even if paid item is "Mực ống tươi"
+    const accentedNonCollision = analyzeQrItemNote({
+      product: freshDrink,
+      itemNote: 'Chia giúp mình làm một ly ít đá nha',
+      selectedByGroup: { 8801: [88011] },
+    });
+    expect(accentedNonCollision.hasBlockingIssue).toBe(false);
   });
 });
