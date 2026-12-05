@@ -550,5 +550,35 @@ describe('QR menu layout settings', () => {
       contracts.mergeStoreSettingsWithDefaults(legacy),
     );
     expect(parsed.qr.menuLayout).toBe('expanded');
+    expect(parsed.qr.noteGuard.enabled).toBe(true);
+    expect(parsed.qr.noteGuard.quickNoteChips.length).toBeGreaterThan(0);
+    expect(parsed.qr.noteGuard.customSynonyms).toEqual([]);
+  });
+
+  it('validates qr.noteGuard settings, custom synonyms, and preserves explicit disabled state', () => {
+    const merged = contracts.mergeStoreSettingsWithDefaults({
+      ...contracts.DEFAULT_STORE_SETTINGS,
+      qr: {
+        ...contracts.DEFAULT_STORE_SETTINGS.qr,
+        noteGuard: {
+          enabled: false,
+          quickNoteChips: ['Không hành lá', 'Để riêng nước'],
+          customSynonyms: [{ canonical: 'Nấm kim châm', aliases: ['nam dai', 'nam trang'] }],
+        },
+      },
+    });
+    const parsed = contracts.StoreSettingsSchema.parse(merged);
+    expect(parsed.qr.noteGuard.enabled).toBe(false);
+    expect(parsed.qr.noteGuard.quickNoteChips).toEqual(['Không hành lá', 'Để riêng nước']);
+    expect(parsed.qr.noteGuard.customSynonyms).toEqual([
+      { canonical: 'Nấm kim châm', aliases: ['nam dai', 'nam trang'] },
+    ]);
+
+    expect(
+      contracts.QrNoteGuardSynonymSchema.safeParse({ canonical: '   ', aliases: ['x'] }).success,
+    ).toBe(false);
+    expect(
+      contracts.QrNoteGuardSynonymSchema.safeParse({ canonical: 'Tôm', aliases: [] }).success,
+    ).toBe(false);
   });
 });

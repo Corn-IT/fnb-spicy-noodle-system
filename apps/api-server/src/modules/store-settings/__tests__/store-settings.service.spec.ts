@@ -602,4 +602,33 @@ describe('StoreSettingsService', () => {
     expect(saved.qrCard.showLinkText).toBe(false);
     expect(posSocketGateway.emitStoreSettingsUpdated).toHaveBeenCalledTimes(1);
   });
+
+  it('sanitizes and deduplicates qr.noteGuard quick chips and custom synonyms on save', async () => {
+    const { service } = createMockDeps();
+    const saved = await service.updateSettings(
+      {
+        ...makeSettings({
+          qr: {
+            ...DEFAULT_STORE_SETTINGS.qr,
+            noteGuard: {
+              enabled: true,
+              quickNoteChips: ['  Không hành lá  ', 'không hành lá', 'Để riêng nước'],
+              customSynonyms: [
+                { canonical: '  Nấm kim châm ', aliases: [' nam kc ', 'NAM KC', 'nam dai'] },
+                { canonical: 'nấm kim châm', aliases: ['duplicate canonical ignored'] },
+              ],
+            },
+          },
+        }),
+        expectedUpdatedAt: null,
+      },
+      1,
+    );
+
+    expect(saved.qr.noteGuard).toEqual({
+      enabled: true,
+      quickNoteChips: ['Không hành lá', 'Để riêng nước'],
+      customSynonyms: [{ canonical: 'Nấm kim châm', aliases: ['nam kc', 'nam dai'] }],
+    });
+  });
 });

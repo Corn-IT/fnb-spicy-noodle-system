@@ -1,0 +1,661 @@
+import { DEFAULT_STORE_SETTINGS } from '@fnb/shared';
+import { expect, test, type Page } from '@playwright/test';
+
+import { MOCK_QR_TOKEN, setupMockApi } from './fixtures/api-mock';
+import { auditPageLayout } from './utils/layout-assertions';
+
+const TAKEAWAY_QR_TOKEN = 'b'.repeat(64);
+
+function buildNoodleMenuProducts() {
+  return [
+    {
+      id: 1,
+      categoryId: 1,
+      categoryName: 'Mì Cay 7 Cấp Độ',
+      name: 'Mì Cay Hải Sản',
+      subtitle: 'Tôm mực tươi',
+      price: 55000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      sortOrder: 1,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 10,
+          name: 'Kích cỡ tô',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 101, name: 'Size M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 103, name: 'Size Vừa', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+            { id: 102, name: 'Size L', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 40,
+          name: 'Đồ ăn gọi thêm',
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Nấm kim châm', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+            { id: 402, name: 'Xúc xích', extraPrice: 12000, isDefaultChecked: false, isAvailable: true },
+            { id: 403, name: 'Thịt bò Mỹ', extraPrice: 25000, isDefaultChecked: false, isAvailable: false },
+          ],
+        },
+      ],
+    },
+    {
+      id: 2,
+      categoryId: 1,
+      categoryName: 'Lẩu & Combo',
+      name: 'Lẩu Thái 1-2 Người',
+      subtitle: 'Kèm rau và bún',
+      price: 199000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      sortOrder: 2,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 20,
+          name: 'Gọi thêm Lẩu',
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 201, name: 'Rau/Đậu', extraPrice: 40000, isDefaultChecked: false, isAvailable: true },
+            { id: 202, name: 'Kim chi/Nấm', extraPrice: 35000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 3,
+      categoryId: 2,
+      categoryName: 'Bánh Mì Chảo',
+      name: 'Bánh Mì Chảo Đặc Biệt',
+      subtitle: 'Đầy đủ pate trứng xúc xích',
+      price: 55000,
+      station: 'BEP_CHIEN',
+      isAvailable: true,
+      sortOrder: 3,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 30,
+          name: 'Đồ ăn gọi thêm',
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 301, name: 'Pate', extraPrice: 12000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 99,
+      categoryId: 2,
+      categoryName: 'Topping gọi thêm',
+      name: 'Topping Nấm kim châm',
+      subtitle: 'Gọi thêm ngoài tô',
+      price: 10000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      sortOrder: 4,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [],
+    },
+  ];
+}
+
+function setupNoteGuardE2ERoutes(
+  page: Page,
+  options: {
+    storeSettingsOverride?: Record<string, unknown>;
+    forceQrSubmit422?: boolean;
+    forceQrSubmit422Once?: boolean;
+    initialActivePosOrder?: Record<string, unknown> | null;
+  } = {},
+) {
+  const products = buildNoodleMenuProducts();
+  const qrSubmittedPayloads: Array<Record<string, unknown>> = [];
+  const savedSettingsPayloads: Array<Record<string, unknown>> = [];
+  let remainingForced422 = options.forceQrSubmit422Once ? 1 : 0;
+  let activeOrder: Record<string, unknown> | null = options.initialActivePosOrder ?? null;
+  let currentSettings: Record<string, unknown> = {
+    ...DEFAULT_STORE_SETTINGS,
+    updatedAt: '2026-12-06T00:00:00.000Z',
+    assets: { logo: null, favicon: null, qrLogo: null },
+    qrMessages: {},
+    ...(options.storeSettingsOverride ?? {}),
+  };
+
+  const install = async () => {
+    await setupMockApi(page, { storeSettingsOverride: options.storeSettingsOverride });
+
+    await page.route('**/api/v1/**', async (route) => {
+      const url = new URL(route.request().url());
+      const pathname = url.pathname;
+      const method = route.request().method();
+
+      const json = (data: unknown, status = 200) =>
+        route.fulfill({
+          status,
+          contentType: 'application/json',
+          headers: {
+            'access-control-allow-origin': route.request().headers().origin ?? '*',
+            'access-control-allow-credentials': 'true',
+            'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+            'access-control-allow-headers':
+              route.request().headers()['access-control-request-headers'] ?? 'content-type, authorization',
+          },
+          body: JSON.stringify(data),
+        });
+
+      if (
+        (pathname.endsWith('/settings') ||
+          pathname.endsWith('/settings/public') ||
+          pathname.endsWith('/public/store-settings')) &&
+        method === 'GET'
+      ) {
+        return json(currentSettings);
+      }
+
+      if (pathname.endsWith('/settings') && method === 'PUT') {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        savedSettingsPayloads.push(body);
+        currentSettings = {
+          ...currentSettings,
+          ...body,
+          updatedAt: new Date().toISOString(),
+        };
+        return json(currentSettings);
+      }
+
+      if (pathname.endsWith('/menu/categories')) {
+        return json([
+          {
+            id: 1,
+            category: 'MENU_CATEGORY',
+            name: 'Mì Cay 7 Cấp Độ',
+            normalizedName: 'mi cay 7 cap do',
+            isActive: true,
+            metadata: { code: 'MI_CAY', defaultStation: 'BEP_NAU', sortOrder: 1 },
+          },
+          {
+            id: 2,
+            category: 'MENU_CATEGORY',
+            name: 'Topping gọi thêm',
+            normalizedName: 'topping goi them',
+            isActive: true,
+            metadata: { code: 'TOPPING', defaultStation: 'BEP_NAU', sortOrder: 2 },
+          },
+        ]);
+      }
+
+      if (pathname.endsWith('/menu/products') || pathname.endsWith('/pos/menu')) {
+        return json(products);
+      }
+
+      if (pathname.endsWith('/public/menu')) {
+        const token = url.searchParams.get('token');
+        const isTakeaway = token === TAKEAWAY_QR_TOKEN;
+        return json({
+          orderMode: isTakeaway ? 'TAKEAWAY' : 'DINE_IN',
+          table: isTakeaway
+            ? { tableId: null, tableName: 'Mang về', status: 'AVAILABLE', activeOrderId: null }
+            : {
+                tableId: 1,
+                tableName: 'Bàn 01',
+                status: activeOrder ? 'OCCUPIED' : 'AVAILABLE',
+                activeOrderId: activeOrder ? 707 : null,
+              },
+          categories: [
+            { id: 1, code: 'MI_CAY', name: 'Mì Cay 7 Cấp Độ', sortOrder: 1 },
+            { id: 2, code: 'TOPPING', name: 'Topping gọi thêm', sortOrder: 2 },
+          ],
+          activeOrder: activeOrder
+            ? {
+                orderId: 707,
+                orderCode: 'HD-20261206-0707',
+                tableLabel: isTakeaway ? 'Mang về' : 'Bàn 01',
+                status: 'PENDING',
+                totalAmount: activeOrder.totalAmount,
+                createdAt: '2026-12-06T00:00:00.000Z',
+                items: [],
+              }
+            : null,
+          products,
+          updatedAt: '2026-12-06T00:00:00.000Z',
+        });
+      }
+
+      if (pathname.endsWith('/public/orders/qr') && method === 'POST') {
+        if (options.forceQrSubmit422 || remainingForced422 > 0) {
+          if (remainingForced422 > 0) {
+            remainingForced422 -= 1;
+          }
+          return json(
+            {
+              statusCode: 422,
+              code: 'QR_NOTE_CONTAINS_PAID_MODIFIER',
+              message:
+                'Ghi chú của món "Mì Cay Hải Sản" có yêu cầu gọi thêm "Nấm kim châm" (+10.000đ). Vui lòng chọn trực tiếp ở mục Tuỳ chọn.',
+              details: {
+                items: [
+                  {
+                    itemIndex: 0,
+                    modifierId: 401,
+                    modifierName: 'Nấm kim châm',
+                    itemName: 'Mì Cay Hải Sản',
+                    matchedPhrase: 'nấm',
+                    extraPrice: 10000,
+                  },
+                ],
+              },
+            },
+            422,
+          );
+        }
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        qrSubmittedPayloads.push(body);
+        const isTakeaway = body.qrToken === TAKEAWAY_QR_TOKEN;
+        activeOrder = {
+          orderId: 707,
+          orderCode: 'HD-20261206-0707',
+          orderType: isTakeaway ? 'TAKEAWAY' : 'DINE_IN',
+          orderSource: 'QR_CODE',
+          tableId: isTakeaway ? null : 1,
+          tableLabel: isTakeaway ? 'Mang về #01' : 'Bàn 01',
+          takeawayNumber: isTakeaway ? 1 : null,
+          takeawayLabelFormat: isTakeaway ? 'NUMBER' : null,
+          status: 'PENDING',
+          paymentMethod: null,
+          cashAmount: 0,
+          transferAmount: 0,
+          subtotalAmount: 65000,
+          discountAmount: 0,
+          totalAmount: 65000,
+          note: (body.note as string | undefined) ?? null,
+          createdAt: '2026-12-06T00:00:00.000Z',
+          openedAt: '2026-12-06T00:00:00.000Z',
+          paidAt: null,
+          tableTransferLogs: [],
+          items: [],
+        };
+        return json(
+          {
+            orderId: 707,
+            activeOrderId: 707,
+            orderCode: 'HD-20261206-0707',
+            currentTableLabel: isTakeaway ? 'Mang về #01' : 'Bàn 01',
+            status: 'PENDING',
+            batchNo: 1,
+            totalAmount: 65000,
+            guestSessionToken: 'guest-session-1',
+          },
+          201,
+        );
+      }
+
+      if (pathname.endsWith('/pos/tables')) {
+        return json({
+          tables: [
+            {
+              id: 1,
+              name: 'Bàn 01',
+              qrToken: MOCK_QR_TOKEN,
+              status: activeOrder ? 'PENDING' : 'AVAILABLE',
+              activeOrderId: activeOrder ? 707 : null,
+              activeOrder: activeOrder
+                ? {
+                    orderId: 707,
+                    orderCode: activeOrder.orderCode,
+                    orderType: 'DINE_IN',
+                    tableId: 1,
+                    tableLabel: 'Bàn 01',
+                    takeawayNumber: null,
+                    status: activeOrder.status,
+                    subtotalAmount: activeOrder.subtotalAmount,
+                    discountAmount: 0,
+                    totalAmount: activeOrder.totalAmount,
+                    createdAt: activeOrder.createdAt,
+                  }
+                : null,
+            },
+          ],
+          takeaways: [],
+          takeawayQrToken: TAKEAWAY_QR_TOKEN,
+        });
+      }
+
+      if (pathname.endsWith('/pos/orders/707') && method === 'GET' && activeOrder) {
+        return json(activeOrder);
+      }
+
+      return route.fallback();
+    });
+  };
+
+  return { install, qrSubmittedPayloads, savedSettingsPayloads };
+}
+
+test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
+  test('blocks sneaky note add-on on QR dine-in, converts in 1 tap preserving prep note, and passes layout audit', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('qr-product-card-1').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeVisible();
+
+    const noteInput = page.getByTestId('modifier-note-input');
+    await noteInput.fill('Không hành lá, lấy thêm nấm kim châm, để riêng nước');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    await page
+      .getByTestId('modifier-selector-sheet')
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const sheetViolations = await auditPageLayout(page);
+    const overflowViolations = sheetViolations.filter(
+      (v) => v.rule === 'HORIZONTAL_OVERFLOW' || v.rule === 'DIALOG_OUT_OF_VIEWPORT',
+    );
+    expect(overflowViolations).toEqual([]);
+
+    await page.getByTestId('qr-note-guard-convert-btn').click();
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(noteInput).toHaveValue('Không hành lá, để riêng nước');
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('65.000');
+
+    await page.getByTestId('confirm-modifier-btn').click();
+    await page.getByRole('button', { name: /Giỏ hàng/i }).click();
+    await page.getByTestId('qr-cart-submit-btn').click();
+
+    await expect.poll(() => mock.qrSubmittedPayloads.length).toBe(1);
+    const submitted = mock.qrSubmittedPayloads[0]!.items as Array<Record<string, unknown>>;
+    expect(submitted[0]!.itemNote).toBe('Không hành lá, để riêng nước');
+    expect(submitted[0]!.modifiers).toEqual(
+      expect.arrayContaining([
+        { groupId: 10, modifierId: 101 },
+        { groupId: 40, modifierId: 401 },
+      ]),
+    );
+  });
+
+  test('allows legitimate prep note on pre-selected topping and handles non-blocking Tier 2 qty upgrade', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('qr-product-card-1').click();
+    await page.getByTestId('modifier-option-401').click();
+
+    const noteInput = page.getByTestId('modifier-note-input');
+    await noteInput.fill('Để riêng phần Nấm Kim Châm ra không bỏ vào chung tô mì');
+    await page.waitForTimeout(320);
+
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(page.getByTestId('qr-note-guard-soft-card')).toHaveCount(0);
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+
+    // Now test Tier 2 soft qty hint when Xúc xích is x1 and guest asks for 2
+    await page.getByTestId('modifier-option-402').click();
+    await noteInput.fill('thêm 2 xúc xích');
+    await expect(page.getByTestId('qr-note-guard-soft-card')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+
+    await page.getByTestId('qr-note-guard-soft-increase-btn').click();
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('89.000');
+  });
+
+  test('blocks sneaky paid topping in Takeaway order note and adds standalone topping in 1 tap', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.goto(`/q/${TAKEAWAY_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('qr-product-card-1').click();
+    await page.getByTestId('confirm-modifier-btn').click();
+
+    await page.getByRole('button', { name: /Giỏ hàng/i }).click();
+    const takeawayNote = page.getByTestId('qr-takeaway-note');
+    await takeawayNote.fill('Không hành, thêm 2 nấm kim châm');
+
+    await expect(page.getByTestId('qr-takeaway-note-guard-card')).toBeVisible();
+    await expect(page.getByTestId('qr-cart-submit-btn')).toBeDisabled();
+
+    await page.getByTestId('qr-takeaway-note-convert-btn').click();
+    await expect(page.getByTestId('qr-takeaway-note-guard-card')).toHaveCount(0);
+    await expect(takeawayNote).toHaveValue('Không hành');
+    await expect(page.getByTestId('qr-cart-submit-btn')).toBeEnabled();
+
+    await page.getByTestId('qr-cart-submit-btn').click();
+    await expect.poll(() => mock.qrSubmittedPayloads.length).toBe(1);
+    const payload = mock.qrSubmittedPayloads[0]!;
+    expect(payload.note).toBe('Không hành');
+    expect((payload.items as unknown[]).length).toBe(2);
+  });
+
+  test('surfaces friendly error notice when backend returns 422 QR_NOTE_CONTAINS_PAID_MODIFIER', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page, {
+      storeSettingsOverride: {
+        qr: {
+          ...DEFAULT_STORE_SETTINGS.qr,
+          noteGuard: {
+            enabled: false,
+            quickNoteChips: [...DEFAULT_STORE_SETTINGS.qr.noteGuard.quickNoteChips],
+            customSynonyms: [],
+          },
+        },
+      },
+      forceQrSubmit422: true,
+    });
+    await mock.install();
+
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('qr-product-card-1').click();
+    await page.getByTestId('modifier-note-input').fill('lấy thêm nấm kim châm');
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await page.getByTestId('confirm-modifier-btn').click();
+
+    await page.getByRole('button', { name: /Giỏ hàng/i }).click();
+    await page.getByTestId('qr-cart-submit-btn').click();
+
+    await expect(page.getByText(/Ghi chú có chứa món tính phí chưa được chọn/i)).toBeVisible();
+  });
+
+  test('flags ambiguous QR notes on POS Desktop (and Touch POS on desktop viewport) without blocking', async ({
+    page,
+  }, testInfo) => {
+    const activePosOrder = {
+      orderId: 707,
+      orderCode: 'HD-20261206-0707',
+      orderType: 'DINE_IN',
+      orderSource: 'QR_CODE',
+      tableId: 1,
+      tableLabel: 'Bàn 01',
+      takeawayNumber: null,
+      takeawayLabelFormat: null,
+      status: 'PENDING',
+      paymentMethod: null,
+      cashAmount: 0,
+      transferAmount: 0,
+      subtotalAmount: 55000,
+      discountAmount: 0,
+      totalAmount: 55000,
+      note: null,
+      createdAt: '2026-12-06T00:00:00.000Z',
+      openedAt: '2026-12-06T00:00:00.000Z',
+      paidAt: null,
+      tableTransferLogs: [],
+      items: [
+        {
+          id: 1002,
+          productId: 1,
+          categoryId: 1,
+          name: 'Mì Cay Hải Sản',
+          quantity: 1,
+          unitPrice: 55000,
+          lineTotal: 55000,
+          modifiers: ['Size M'],
+          pricedModifiers: [],
+          modifierSelections: [{ groupId: 10, modifierId: 101 }],
+          itemNote: 'cho nhiều thịt bò thêm',
+          batchNo: 1,
+          kitchenStatus: 'NEW',
+          isTakeaway: false,
+        },
+      ],
+    };
+
+    const mock = setupNoteGuardE2ERoutes(page, { initialActivePosOrder: activePosOrder });
+    await mock.install();
+
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('table-card-1').click();
+
+    await expect(page.getByTestId('pos-note-review-banner')).toBeVisible();
+    await expect(page.getByTestId('pos-item-note-flag-1002')).toBeVisible();
+
+    if (!testInfo.project.name.includes('mobile')) {
+      await page.goto('/pos/touch', { waitUntil: 'domcontentloaded' });
+      await page.getByText('Bàn 01').first().click();
+      await expect(page.getByTestId('touch-note-review-banner')).toBeVisible();
+      await expect(page.getByTestId('touch-item-note-flag-1002')).toBeVisible();
+    }
+  });
+
+  test('configures custom synonyms & runs live simulator in /settings Trang khách QR tab', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Trang khách QR' }).click();
+
+    await expect(page.getByTestId('qr-note-guard-settings-card')).toBeVisible();
+    await page.getByTestId('qr-note-guard-synonym-canonical').fill('Nấm kim châm');
+    await page.getByTestId('qr-note-guard-synonym-aliases').fill('nam trang, nam tuyet');
+    await page.getByTestId('qr-note-guard-synonym-add-btn').click();
+
+    await page.getByTestId('qr-note-guard-simulator-input').fill('lấy thêm nam tuyet');
+    await expect(page.getByTestId('qr-note-guard-simulator-result')).toContainText('Nấm kim châm');
+
+    await page.getByTestId('store-settings-save-btn').click();
+    await expect.poll(() => mock.savedSettingsPayloads.length).toBe(1);
+    const savedQr = mock.savedSettingsPayloads[0]!.qr as { noteGuard?: { customSynonyms?: unknown[] } };
+    expect(savedQr.noteGuard?.customSynonyms).toEqual([
+      { canonical: 'Nấm kim châm', aliases: ['nam trang', 'nam tuyet'] },
+    ]);
+
+    const settingsViolations = await auditPageLayout(page);
+    const criticalSettingsViolations = settingsViolations.filter(
+      (v) => v.rule === 'HORIZONTAL_OVERFLOW' || v.rule === 'ELEMENT_OUT_OF_BOUNDS',
+    );
+    expect(criticalSettingsViolations).toEqual([]);
+  });
+
+  test('hardening FP-01..02, FN-01..02 & UX-01..05: zero false-positive on homonyms/prep, 1-by-1 convert, Tier 2 cap, conflict hint, and 422 Edit recovery', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page, { forceQrSubmit422Once: true });
+    await mock.install();
+
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+
+    // FP-01: Hotpot "Ít dầu mỡ, đau bụng không cay" with Rau/Đậu paid modifier passes silently
+    await page.getByTestId('qr-product-card-2').click();
+    await page.getByTestId('modifier-note-input').fill('Ít dầu mỡ, đau bụng không cay');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await page.getByRole('button', { name: /Close|Đóng/i }).or(page.locator('[data-testid="sheet-drag-handle"]')).first().press('Escape');
+
+    // FP-02: Bánh Mì Chảo "Pate chín kỹ" with zero 0đ groups passes silently for guest
+    await page.getByTestId('qr-product-card-3').click();
+    await page.getByTestId('modifier-note-input').fill('Pate chín kỹ');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await page.keyboard.press('Escape');
+
+    // FN-01/02 + UX-01..03 on Mì Cay Hải Sản
+    await page.getByTestId('qr-product-card-1').click();
+    const noteInput = page.getByTestId('modifier-note-input');
+
+    // UX-03: Two sizes in maxSelect=1 radio group shows conflict hint & hides Convert All
+    await noteInput.fill('đổi cỡ vừa hoặc cỡ lớn');
+    await expect(page.getByTestId('qr-note-guard-conflict-hint')).toBeVisible();
+    await expect(page.getByTestId('qr-note-guard-convert-all-btn')).toHaveCount(0);
+
+    // FN-01/02 + UX-01: "bỏ 2 xúc xích vào tô, lấy thêm nấm kim châm" -> convert 1-by-1 keeps additive cue
+    await noteInput.fill('bỏ 2 xúc xích vào tô, lấy thêm nấm kim châm');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    await page.getByTestId('qr-note-guard-convert-btn').first().click();
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    await page.getByTestId('qr-note-guard-convert-btn').click();
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+
+    // UX-02: Fill remaining capacity to 5/5 -> Tier 2 hides dead increase button and explains limit
+    for (let i = 0; i < 2; i++) {
+      await page.getByTestId('modifier-qty-inc-402').click(); // Xúc xích x4 + Nấm x1 = 5/5
+    }
+    await noteInput.fill('thêm 5 xúc xích');
+    await expect(page.getByTestId('qr-note-guard-soft-card')).toBeVisible();
+    await expect(page.getByTestId('qr-note-guard-soft-increase-btn')).toHaveCount(0);
+
+    // Clear for clean item submit, then trigger 422 recovery (UX-05)
+    await noteInput.fill('Ít hành lá');
+    await page.getByTestId('modifier-option-401').click(); // uncheck 401 so server 422 asks to pick 401
+    await page.getByTestId('confirm-modifier-btn').click();
+
+    await page.getByRole('button', { name: /Giỏ hàng/i }).click();
+    await page.getByTestId('qr-cart-submit-btn').click();
+
+    // Backend 422 highlights row 0 with note error badge & Edit button
+    await expect(page.getByTestId('qr-cart-item-note-error-badge')).toBeVisible();
+    const cartViolations = await auditPageLayout(page);
+    const cartOverflow = cartViolations.filter(
+      (v) => v.rule === 'HORIZONTAL_OVERFLOW' || v.rule === 'DIALOG_OUT_OF_BOUNDS',
+    );
+    expect(cartOverflow).toEqual([]);
+
+    await page.getByTestId('qr-cart-edit-item-btn').click();
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('Cập nhật món');
+    await expect(page.getByTestId('modifier-note-input')).toHaveValue('Ít hành lá');
+
+    await page.getByTestId('modifier-option-401').click();
+    await page.getByTestId('confirm-modifier-btn').click();
+    await page.getByTestId('qr-cart-submit-btn').click();
+
+    await expect.poll(() => mock.qrSubmittedPayloads.length).toBe(1);
+  });
+});

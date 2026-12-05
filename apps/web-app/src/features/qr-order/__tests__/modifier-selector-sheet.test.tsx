@@ -1,5 +1,5 @@
 import type { Product } from '@fnb/shared';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ModifierSelectorSheet } from '../components/modifier-selector-sheet';
@@ -277,5 +277,271 @@ describe('ModifierSelectorSheet (QR) — allowedSubstituteNames matrix enforceme
         modifierLabels: ['Xúc xích (5k) x3', 'Tôm viên (5k)'],
       }),
     );
+  });
+});
+
+describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep chips', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const guardProduct: Product = {
+    id: 50,
+    name: 'Mì Cay Hải Sản',
+    price: 55000,
+    station: 'BEP_NAU',
+    isAvailable: true,
+    imageUrl: null,
+    sortOrder: 1,
+    comboItems: [],
+    modifierGroups: [
+      {
+        id: 501,
+        name: 'Kích cỡ tô',
+        isRequired: true,
+        maxSelect: 1,
+        isAutoSelect: false,
+        allowSubstitution: false,
+        modifiers: [
+          { id: 5001, name: 'Size M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          { id: 5002, name: 'Size L', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+        ],
+      },
+      {
+        id: 502,
+        name: 'Đồ ăn gọi thêm',
+        isRequired: false,
+        maxSelect: 5,
+        isAutoSelect: false,
+        allowSubstitution: false,
+        allowQuantity: true,
+        modifiers: [
+          { id: 5003, name: 'Nấm kim châm', extraPrice: 10000, isAvailable: true },
+          { id: 5004, name: 'Xúc xích', extraPrice: 12000, isAvailable: true },
+          { id: 5005, name: 'Thịt bò Mỹ', extraPrice: 25000, isAvailable: false },
+        ],
+      },
+    ],
+  };
+
+  it('toggles quick cooking-prep chips cleanly and allows legitimate prep notes when paid topping is already checked', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ModifierSelectorSheet
+        open
+        product={guardProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const chipsContainer = screen.getByTestId('qr-quick-note-chips');
+    fireEvent.click(within(chipsContainer).getByRole('button', { name: 'Không hành lá' }));
+    expect(screen.getByTestId('modifier-note-input')).toHaveValue('Không hành lá');
+
+    // Toggle Paid Nấm kim châm FIRST, then describe how to serve it -> allowed silently!
+    fireEvent.click(screen.getByTestId('modifier-option-5003'));
+    fireEvent.change(screen.getByTestId('modifier-note-input'), {
+      target: { value: 'Để riêng phần Nấm Kim Châm ra không bỏ vào chung tô mì' },
+    });
+    fireEvent.blur(screen.getByTestId('modifier-note-input'));
+
+    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr-note-guard-soft-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('confirm-modifier-btn')).not.toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unitPriceWithModifiers: 65000,
+        modifiers: [{ groupId: 501, modifierId: 5001 }, { groupId: 502, modifierId: 5003 }],
+        itemNote: 'Để riêng phần Nấm Kim Châm ra không bỏ vào chung tô mì',
+      }),
+    );
+  });
+
+  it('blocks unselected paid modifier in note, converts 1-tap while keeping surrounding prep note intact, and supports Size L switch', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ModifierSelectorSheet
+        open
+        product={guardProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const noteInput = screen.getByTestId('modifier-note-input');
+    fireEvent.change(noteInput, {
+      target: { value: 'Không hành lá, lấy thêm nấm kim châm, để riêng nước' },
+    });
+    fireEvent.blur(noteInput);
+
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+    const blockingCard = screen.getByTestId('qr-note-guard-blocking-card');
+    expect(blockingCard).toBeInTheDocument();
+    expect(blockingCard).toHaveTextContent(/Nấm kim châm/);
+
+    // 1-tap convert selects Nấm kim châm, strips only additive part, keeps prep phrases & updates total
+    fireEvent.click(screen.getByTestId('qr-note-guard-convert-btn'));
+    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+    expect(noteInput).toHaveValue('Không hành lá, để riêng nước');
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/65\.000/);
+    expect(screen.getByTestId('confirm-modifier-btn')).not.toBeDisabled();
+
+    // Size L switch in note -> single-select radio conversion
+    fireEvent.change(noteInput, { target: { value: 'đổi ly lớn' } });
+    fireEvent.blur(noteInput);
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('qr-note-guard-convert-btn'));
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/75\.000/);
+
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unitPriceWithModifiers: 75000,
+        modifiers: [
+          { groupId: 501, modifierId: 5002 },
+          { groupId: 502, modifierId: 5003 },
+        ],
+      }),
+    );
+  });
+
+  it('supports multi-convert all, out-of-stock removal, and non-blocking Tier 2 quantity suggestion', () => {
+    render(
+      <ModifierSelectorSheet
+        open
+        product={guardProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const noteInput = screen.getByTestId('modifier-note-input');
+    // Multiple unselected paid items -> Convert All
+    fireEvent.change(noteInput, { target: { value: 'thêm nấm kim châm và 2 xúc xích' } });
+    fireEvent.blur(noteInput);
+    fireEvent.click(screen.getByTestId('qr-note-guard-convert-all-btn'));
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/89\.000/); // 55k + 10k + 24k
+    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+
+    // Out-of-stock modifier shows only Remove button (no Convert button)
+    fireEvent.change(noteInput, { target: { value: 'thêm thịt bò mỹ' } });
+    fireEvent.blur(noteInput);
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toHaveTextContent(/tạm hết/);
+    expect(screen.queryByTestId('qr-note-guard-convert-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('qr-note-guard-remove-btn'));
+    expect(noteInput).toHaveValue('');
+
+    // Tier 2 soft increase qty when Xúc xích (currently x2) asks for 3
+    fireEvent.change(noteInput, { target: { value: 'thêm 3 xúc xích' } });
+    fireEvent.blur(noteInput);
+    expect(screen.getByTestId('qr-note-guard-soft-card')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-modifier-btn')).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId('qr-note-guard-soft-increase-btn'));
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/101\.000/); // 55k + 10k + 36k
+  });
+
+  it('hardening UX-01..04 & Cart Edit hydration: 0ms blocking card, 1-by-1 convert keeps additive cue, Tier 2 cap hides dead button, radio conflict hides Convert All', () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(
+      <ModifierSelectorSheet
+        open
+        product={guardProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const noteInput = screen.getByTestId('modifier-note-input');
+
+    // UX-04: Immediate 0ms blocking card on change BEFORE blur/debounce
+    fireEvent.change(noteInput, { target: { value: 'lấy thêm nấm kim châm và xúc xích' } });
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    // UX-01: Converting 1st item keeps "Lấy thêm" prefix for the remaining item ("Lấy thêm xúc xích")
+    const firstConvertBtn = screen.getAllByTestId('qr-note-guard-convert-btn')[0];
+    expect(firstConvertBtn).toBeDefined();
+    fireEvent.click(firstConvertBtn!);
+    expect(noteInput).toHaveValue('Lấy thêm xúc xích');
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    // Converting remaining item clears note & enables submit with both paid modifiers (55k + 10k + 12k = 77k)
+    fireEvent.click(screen.getByTestId('qr-note-guard-convert-btn'));
+    expect(noteInput).toHaveValue('');
+    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/77\.000/);
+
+    // UX-02: Fill group 502 capacity to maxSelect (5/5) -> Tier 2 hides dead increase button & shows cap reason
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByTestId('modifier-qty-inc-5004')); // Xúc xích -> 4, + Nấm x1 = 5/5
+    }
+    fireEvent.change(noteInput, { target: { value: 'thêm 3 xúc xích' } });
+    fireEvent.blur(noteInput);
+    expect(screen.getByTestId('qr-note-guard-soft-card')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-note-guard-soft-card')).toHaveTextContent(/tối đa/i);
+    expect(screen.queryByTestId('qr-note-guard-soft-increase-btn')).not.toBeInTheDocument();
+
+    // UX-03: Conflicting options in maxSelect=1 radio group hides Convert All and shows conflict hint
+    const conflictProduct: Product = {
+      ...guardProduct,
+      modifierGroups: [
+        {
+          id: 501,
+          name: 'Kích cỡ tô',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 5001, name: 'Size M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 5010, name: 'Size Vừa', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+            { id: 5002, name: 'Size L', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        guardProduct.modifierGroups[1]!,
+      ],
+    };
+    rerender(
+      <ModifierSelectorSheet
+        open={false}
+        product={conflictProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+    rerender(
+      <ModifierSelectorSheet
+        open
+        product={conflictProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+        initialQuantity={2}
+        initialModifiers={[
+          { groupId: 501, modifierId: 5002 },
+          { groupId: 502, modifierId: 5003, quantity: 2 },
+        ]}
+        initialItemNote="Không hành"
+        confirmLabel="Cập nhật món"
+      />,
+    );
+
+    // Cart edit hydration check
+    expect(screen.getByTestId('modifier-qty')).toHaveTextContent('2');
+    expect(screen.getByTestId('modifier-note-input')).toHaveValue('Không hành');
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/Cập nhật món/);
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/170\.000/); // (55+10+20)*2
+
+    // Switch back to Size M (0d) so BOTH paid Size Vừa & Size L are unselected in single-select group -> triggers conflict hint
+    fireEvent.click(screen.getByTestId('modifier-option-5001'));
+    fireEvent.change(screen.getByTestId('modifier-note-input'), {
+      target: { value: 'đổi cỡ vừa hoặc cỡ lớn' },
+    });
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-note-guard-conflict-hint')).toBeInTheDocument();
+    expect(screen.queryByTestId('qr-note-guard-convert-all-btn')).not.toBeInTheDocument();
   });
 });
