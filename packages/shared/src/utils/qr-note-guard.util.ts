@@ -68,6 +68,7 @@ export interface ProductNoteGuardIndex {
   paidTargets: CompiledPaidModifierTarget[];
   zeroPricePhrases: Set<string>;
   substitutionPhrases: Set<string>;
+  groupById?: ReadonlyMap<number, QrNoteGuardModifierGroupLike>;
 }
 
 export type QrNoteIssueKind =
@@ -443,20 +444,43 @@ interface ClauseSegment {
   tokens: NoteToken[];
 }
 
+const DIACRITICS_RE = /[\u0300-\u036f]/g;
+const D_STROKE_RE = /[đĐ]/g;
+const Y_VOWEL_RE = /y/g;
+const MULTI_SPACE_RE = /\s+/g;
+const NON_ALNUM_RE = /[^a-z0-9]/g;
+const WORD_TOKEN_RE = /[\p{L}\p{N}]+/gu;
+const CLAUSE_SEP_RE =
+  /[,;.\n+]+|\s+(?:nhưng\s+mà|nhưng|còn)\s+|\s+(?:và|với)\s+(?=(?:không|ko|k\b|đừng|tránh|ít|bớt|để\s+riêng|bỏ\s+riêng|tách\s+riêng|thêm|lấy\s+thêm|cho\s+thêm|xin\s+thêm|bỏ\s+thêm|chín|trụng|tái)\b)/giu;
+const QTY_WORD_SPLIT_RE = /^(\d{1,2})([\p{L}]{2,})$/u;
+const SIZE_TOKEN_SPLIT_RE = /^(size)(s|m|l|xl)$/i;
+const EMPTY_NUM_SET = new Set<number>();
+const EMPTY_SUBST_TOKENS = {
+  freeTokens: EMPTY_NUM_SET,
+  matchedSubstitutionAtDoi: EMPTY_NUM_SET,
+};
+const TOKEN_NORM_CACHE = new Map<string, string>();
+
 export function normalizeNoteText(raw: string): string {
   if (!raw) return '';
   return raw
     .trim()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
+    .replace(DIACRITICS_RE, '')
+    .replace(D_STROKE_RE, 'd')
     .toLowerCase()
-    .replace(/y/g, 'i')
-    .replace(/\s+/g, ' ');
+    .replace(Y_VOWEL_RE, 'i')
+    .replace(MULTI_SPACE_RE, ' ');
 }
 
 function normalizeToken(raw: string): string {
-  return normalizeNoteText(raw).replace(/[^a-z0-9]/g, '');
+  const cached = TOKEN_NORM_CACHE.get(raw);
+  if (cached !== undefined) return cached;
+  const normalized = normalizeNoteText(raw).replace(NON_ALNUM_RE, '');
+  if (TOKEN_NORM_CACHE.size < 2048) {
+    TOKEN_NORM_CACHE.set(raw, normalized);
+  }
+  return normalized;
 }
 
 /**
@@ -590,11 +614,17 @@ export function buildProductNoteGuardIndex(
     return maxLenB - maxLenA;
   });
 
+  const groupById = new Map<number, QrNoteGuardModifierGroupLike>();
+  for (const g of product.modifierGroups) {
+    groupById.set(g.id, g);
+  }
+
   return {
     productId: product.id,
     paidTargets,
     zeroPricePhrases,
     substitutionPhrases,
+    groupById,
   };
 }
 
@@ -609,50 +639,55 @@ function pushTokenWithCompactSplit(
 
   // Split leading quantity + alias/word ("2xx" -> "2" + "xx", "3nam" -> "3" + "nam"),
   // while keeping currency suffixes intact ("5k", "10k", "50d").
-  const qtyWordMatch = /^(\d{1,2})([\p{L}]{2,})$/u.exec(raw);
-  if (qtyWordMatch) {
-    const digits = qtyWordMatch[1]!;
-    const suffix = qtyWordMatch[2]!;
-    const suffixNorm = normalizeToken(suffix);
-    if (suffixNorm && suffixNorm !== 'vnd' && !/^k\d*$/i.test(suffixNorm)) {
-      tokens.push({
-        raw: digits,
-        lower: digits,
-        norm: digits,
-        start: absStart,
-        end: absStart + digits.length,
-      });
-      tokens.push({
-        raw: suffix,
-        lower: suffix.toLowerCase(),
-        norm: suffixNorm,
-        start: absStart + digits.length,
-        end: absStart + raw.length,
-      });
-      return;
+  const firstCode = raw.charCodeAt(0);
+  if (firstCode >= 48 && firstCode <= 57) {
+    const qtyWordMatch = QTY_WORD_SPLIT_RE.exec(raw);
+    if (qtyWordMatch) {
+      const digits = qtyWordMatch[1]!;
+      const suffix = qtyWordMatch[2]!;
+      const suffixNorm = normalizeToken(suffix);
+      if (suffixNorm && suffixNorm !== 'vnd' && !suffixNorm.startsWith('k')) {
+        tokens.push({
+          raw: digits,
+          lower: digits,
+          norm: digits,
+          start: absStart,
+          end: absStart + digits.length,
+        });
+        tokens.push({
+          raw: suffix,
+          lower: suffix.toLowerCase(),
+          norm: suffixNorm,
+          start: absStart + digits.length,
+          end: absStart + raw.length,
+        });
+        return;
+      }
     }
   }
 
   // Split "sizeL" / "sizeM" / "sizes"
-  const sizeMatch = /^(size)(s|m|l|xl)$/i.exec(raw);
-  if (sizeMatch) {
-    const left = sizeMatch[1]!;
-    const right = sizeMatch[2]!;
-    tokens.push({
-      raw: left,
-      lower: left.toLowerCase(),
-      norm: 'size',
-      start: absStart,
-      end: absStart + left.length,
-    });
-    tokens.push({
-      raw: right,
-      lower: right.toLowerCase(),
-      norm: normalizeToken(right),
-      start: absStart + left.length,
-      end: absStart + raw.length,
-    });
-    return;
+  if (norm.length >= 5 && norm.length <= 6 && norm.startsWith('size')) {
+    const sizeMatch = SIZE_TOKEN_SPLIT_RE.exec(raw);
+    if (sizeMatch) {
+      const left = sizeMatch[1]!;
+      const right = sizeMatch[2]!;
+      tokens.push({
+        raw: left,
+        lower: left.toLowerCase(),
+        norm: 'size',
+        start: absStart,
+        end: absStart + left.length,
+      });
+      tokens.push({
+        raw: right,
+        lower: right.toLowerCase(),
+        norm: normalizeToken(right),
+        start: absStart + left.length,
+        end: absStart + raw.length,
+      });
+      return;
+    }
   }
 
   tokens.push({
@@ -666,23 +701,22 @@ function pushTokenWithCompactSplit(
 
 function tokenizeSlice(slice: string, baseOffset: number): NoteToken[] {
   const tokens: NoteToken[] = [];
-  const wordRegex = /[\p{L}\p{N}]+/gu;
-  let match: RegExpExecArray | null = wordRegex.exec(slice);
+  WORD_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null = WORD_TOKEN_RE.exec(slice);
   while (match !== null) {
     pushTokenWithCompactSplit(tokens, match[0], baseOffset + match.index);
-    match = wordRegex.exec(slice);
+    match = WORD_TOKEN_RE.exec(slice);
   }
   return tokens;
 }
 
 function splitIntoClauses(note: string): ClauseSegment[] {
   const segments: ClauseSegment[] = [];
-  const sepRegex =
-    /[,;.\n+]+|\s+(?:nhưng\s+mà|nhưng|còn)\s+|\s+(?:và|với)\s+(?=(?:không|ko|k\b|đừng|tránh|ít|bớt|để\s+riêng|bỏ\s+riêng|tách\s+riêng|thêm|lấy\s+thêm|cho\s+thêm|xin\s+thêm|bỏ\s+thêm|chín|trụng|tái)\b)/giu;
+  CLAUSE_SEP_RE.lastIndex = 0;
   let cursor = 0;
   let hasLeadingPlus = false;
 
-  let match: RegExpExecArray | null = sepRegex.exec(note);
+  let match: RegExpExecArray | null = CLAUSE_SEP_RE.exec(note);
   while (match !== null) {
     const end = match.index;
     if (end > cursor) {
@@ -694,7 +728,7 @@ function splitIntoClauses(note: string): ClauseSegment[] {
     }
     hasLeadingPlus = match[0].includes('+');
     cursor = match.index + match[0].length;
-    match = sepRegex.exec(note);
+    match = CLAUSE_SEP_RE.exec(note);
   }
 
   if (cursor < note.length) {
@@ -774,11 +808,11 @@ function collectSubstitutionTokens(
   tokens: readonly NoteToken[],
   substitutionPhrases?: ReadonlySet<string>,
 ): { freeTokens: Set<number>; matchedSubstitutionAtDoi: Set<number> } {
+  if (!substitutionPhrases || substitutionPhrases.size === 0) {
+    return EMPTY_SUBST_TOKENS;
+  }
   const freeTokens = new Set<number>();
   const matchedSubstitutionAtDoi = new Set<number>();
-  if (!substitutionPhrases || substitutionPhrases.size === 0) {
-    return { freeTokens, matchedSubstitutionAtDoi };
-  }
 
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i]!.norm !== 'doi') continue;
@@ -1531,7 +1565,8 @@ export function analyzeQrItemNote(params: {
     params.selectedByGroup,
     modifierQuantityById,
   );
-  const groupById = new Map(params.product.modifierGroups.map((g) => [g.id, g]));
+  const groupById =
+    index.groupById ?? new Map(params.product.modifierGroups.map((g) => [g.id, g]));
   const candidates: ClauseTargetCandidate[] = index.paidTargets.map((target) => ({
     target,
     selectedQty: selectedQtyMap.get(target.modifierId) ?? 0,

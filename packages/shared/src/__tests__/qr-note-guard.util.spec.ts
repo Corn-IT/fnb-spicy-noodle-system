@@ -500,6 +500,15 @@ describe('qr-note-guard.util', () => {
     const longNote =
       'Không hành lá, để riêng nước dùng giúp mình, ít cay hơn xíu nha, thêm đũa thìa, lấy thêm 2 xúc xích và nấm kim châm nhé shop';
     const nowMs = () => globalThis.performance?.now?.() ?? Date.now();
+    // Warm up V8 JIT before measuring steady-state per-call latency across CI runners
+    for (let i = 0; i < 20; i++) {
+      analyzeQrItemNote({
+        product: NOODLE_SEAFOOD,
+        index: compiledIndex,
+        itemNote: longNote,
+        selectedByGroup: { 1: [101], 2: [201, 202, 203, 204, 205] },
+      });
+    }
     const start = nowMs();
     for (let i = 0; i < 1000; i++) {
       analyzeQrItemNote({
