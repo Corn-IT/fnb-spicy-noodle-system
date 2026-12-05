@@ -114,7 +114,7 @@ export function DashboardAlertsStrip({ alerts }: DashboardAlertsStripProps) {
                 </Badge>
               </div>
               <p className="text-[11px] leading-snug text-muted-foreground break-words">
-                {item.orderCode} ({formatVnd(item.totalAmount)}) · Gửi bởi {item.requestedByName}
+                {item.orderCode} (<span className="whitespace-nowrap">{formatVnd(item.totalAmount)}</span>) · Gửi bởi {item.requestedByName}
               </p>
             </div>
           </div>
@@ -162,8 +162,14 @@ export function DashboardAlertsStrip({ alerts }: DashboardAlertsStripProps) {
                   </Badge>
                 </div>
                 <p className="text-[11px] leading-snug text-muted-foreground break-words">
-                  Đã nhận {formatVnd(acc.usedDay)}
-                  {acc.dailyLimit ? ` / ${formatVnd(acc.dailyLimit)}` : ''} hôm nay
+                  Đã nhận <span className="whitespace-nowrap">{formatVnd(acc.usedDay)}</span>
+                  {acc.dailyLimit ? (
+                    <>
+                      {' / '}
+                      <span className="whitespace-nowrap">{formatVnd(acc.dailyLimit)}</span>
+                    </>
+                  ) : null}{' '}
+                  hôm nay
                 </p>
               </div>
             </div>

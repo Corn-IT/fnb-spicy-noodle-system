@@ -9,18 +9,19 @@
 
 ## 1. Kết Luận Tổng Quan & Đánh Giá Go / No-Go
 
-- **Trạng thái nghiệm thu:** **ĐẠT YÊU CẦU TRIỂN KHAI (GO — Sẵn sàng rà soát & merge `qa/full-e2e-preprod`)**. Toàn bộ cổng tĩnh, unit test, **coverage threshold (`>= 80%` branch ở `@fnb/api-server`)**, real-stack E2E (`Waves 0–15`), cross-engine responsive (Chromium Desktop, Android Pixel 7 Chrome, Safari WebKit Mobile iOS & iPad Tablet), và **Docker Compose Production Stack + Backup/Restore Gate (`Wave 16`)** đều **PASS 100%**.
-- **Tỷ lệ bao phủ thực tế (Waves 0–16):**
-  - **20/20 phân hệ (`M0`–`M19`)** + Waves 11–15 Deep Coverage Closure hoàn thành kiểm thử E2E real-stack (NestJS + PostgreSQL thật + Socket.io + Mock TCP ESC/POS `:9191`, cron 10s, Web Push VAPID/SW, binary uploads `.png`/`.xlsx`, Offline/SocketReconnect, `@media print` 6/6 phiếu nhiệt 80mm, Binary OOXML `.xlsx` parse × 7 module Export, Keyboard-only A11y Focus Trap & `429` Rate Limit).
-  - **39/39 viewport** từ `320×568` (iPhone SE) đến `3840×2160` (4K Desktop) × **Light/Dark** trên cả **trạng thái rỗng và dữ liệu nặng (`populated`)**, **11 route phụ**, **13/13 route Touch POS** (`/pos/touch/*`) × **8 kích thước Tablet/POS** Light/Dark, toàn bộ **35 Dialogs/Drawers/Sheets** khi đang mở (`18` Wave 12 + `17` Wave 15A còn lại) trên `320/768/1366px` Dark Mode + Display Scale `150%`, và **Guest QR** (`/q/:token`) đều vượt qua `auditPageLayout16` (0 lỗi tương phản WCAG AA, 0 lỗi chồng chữ SVG chart, 0 tràn viền/che khuất).
+- **Trạng thái nghiệm thu:** **ĐẠT YÊU CẦU TRIỂN KHAI (GO — Sẵn sàng rà soát & merge `qa/full-e2e-preprod`)**. Toàn bộ cổng tĩnh, unit test, **coverage threshold (`>= 80%` branch ở `@fnb/api-server`)**, real-stack E2E (`Waves 0–17`), cross-engine responsive (Chromium Desktop, Android Pixel 7 Chrome, Safari WebKit Mobile iOS & iPad Tablet), **Docker Compose Production Stack + Backup/Restore Gate (`Wave 16`)**, **First-Boot sạch không `--demo` + Inline Dialogs + Benchmark 20.000 đơn & 40 VUs (`Wave 17`)** đều **PASS 100%**.
+- **Tỷ lệ bao phủ thực tế (Waves 0–17):**
+  - **20/20 phân hệ (`M0`–`M19`)** + Waves 11–17 Deep Coverage Closure hoàn thành kiểm thử E2E real-stack (NestJS + PostgreSQL thật + Socket.io + Mock TCP ESC/POS `:9191`, cron 10s, Web Push VAPID/SW, binary uploads `.png`/`.xlsx`, Offline/SocketReconnect, `@media print` 6/6 phiếu nhiệt 80mm, Binary OOXML `.xlsx` parse × 7 module Export, Keyboard-only A11y Focus Trap & `429` Rate Limit, Python Monitoring Bot 35/35 & `pnpm audit --prod` 0 CVE).
+  - **39/39 viewport** từ `320×568` (iPhone SE) đến `3840×2160` (4K Desktop) × **Light/Dark** trên **3 trạng thái dữ liệu: DB trắng First-Boot, demo chuẩn, và dữ liệu nặng (`populated` / `20.000 đơn`)**, **11 route phụ**, **13/13 route Touch POS** (`/pos/touch/*`) × **8 kích thước Tablet/POS** Light/Dark, toàn bộ **53 Dialogs/Drawers/Sheets/Inline Modals/Popover** (`18` Wave 12 + `17` Wave 15A + `18` Inline Dialogs / CommandPalette / Schedule Popover Wave 17A) trên `320/768/1366px` Dark Mode, và **Guest QR** (`/q/:token`) đều vượt qua `auditPageLayout16` (0 lỗi tương phản WCAG AA, 0 lỗi chồng chữ SVG chart, 0 tràn viền/che khuất).
   - **Đa engine di động:** Xác thực thành công trên **Chromium Desktop**, **Android Pixel 7 (`412×915`)**, **Safari WebKit Mobile iOS (`390×844`)**, và **Safari WebKit Tablet iPad (`1180×820`)**.
   - **Docker Compose & Disaster Recovery Production Gate (Wave 16):** Đã build và khởi chạy trọn bộ 4 image thật (`postgres` TLS + `db-maintenance` 28 migrations + `fnb_runtime` + `api-server` `probe.js` healthy + `caddy` `:18080/:18443`) trên Colima `fnb-security-build`, kiểm chứng HTTP `404`/`308`, HTTPS HSTS/strict CSP (**0 vi phạm**), `__Host-refreshToken`, `wss://`, `/sw.js`, `/manifest.webmanifest`, F5 reload & UI Logout `204`, **Fail-Closed ClamAV `503 STORE_ASSET_SCAN_UNAVAILABLE`**, toàn bộ **7/7 route `/internal/biz/*`** trên Unix socket + loopback `/internal/metrics` `200`, và **Dry `pg_dump --compress=6` + `gzip -t` + `sha256sum` + Full Restore `fnb_pos_restore_verify`** (khớp 23/23 bảng & toàn bộ số dòng).
-  - **74 lỗi (`PRE-01`..`PRE-74`)** đã được phát hiện, **sửa trực tiếp** trong mã nguồn và kiểm chứng hồi quy đầy đủ.
+  - **First-Boot Clean Empty States & Benchmark 20.000 Đơn / 40 VUs (Wave 17):** Chạy chuỗi khởi tạo thật không `--demo` (`migrate deploy` → `seed.ts` → `bootstrap-superadmin.ts` + `provision-mfa.ts` qua PTY TOTP → 18 route DB trắng `0` lỗi 500/`NaN`/`undefined`), và nạp 20.000 hoá đơn lịch sử 90 ngày kiểm tra chịu tải 40 VUs (`GET /public/menu` `p95 = 117.95 ms`, `POST /public/orders/qr` `201` `p95 = 86.00 ms`, `0` lỗi ngoài `429`; UI `/invoices` `19,200` đơn PAID / `960` trang tải `330.2 ms`).
+  - **79 lỗi (`PRE-01`..`PRE-79`)** đã được phát hiện, **sửa trực tiếp** trong mã nguồn và kiểm chứng hồi quy đầy đủ.
   - **Hạng mục phần cứng vật lý cần test nhanh tại quán (15 phút):** Lập sẵn tại [HARDWARE-UAT-CHECKLIST.md](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 
 ---
 
-## 2. Tổng Hợp Kết Quả 16 Waves (`Wave 0` – `Wave 16`)
+## 2. Tổng Hợp Kết Quả 17 Waves (`Wave 0` – `Wave 17`)
 
 Chi tiết nhật ký từng bước xem tại [PROGRESS-LEDGER.md](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/docs/qa/preprod-e2e-2026-12/PROGRESS-LEDGER.md).
 
@@ -43,10 +44,11 @@ Chi tiết nhật ký từng bước xem tại [PROGRESS-LEDGER.md](file:///Volu
 | **14** | Post-Edit Final Gate, Cleanup, Reports & Hardware UAT Checklist | PASS | `typecheck`, `lint`, `test`, `test:coverage`, `build` 100% PASS; Dọn sạch lab & DB tạm (`fnb_pos` nguyên vẹn), cập nhật Graphify (`7.240` nodes) |
 | **15** | 17 Dialogs Dark, Offline/Reconnect, `@media print`, Binary `.xlsx`, Keyboard A11y, `429` & Full Regressions | FAIL→FIXED | Sửa `PRE-62`–`PRE-74` (incl. **P1** `@media print` & **P1** `nextOrderCode` cross-midnight `500` + [pos-order-code.spec.ts](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/api-server/src/modules/pos/__tests__/pos-order-code.spec.ts)); `wave15A` (`1 passed`), `wave15B` (`5 passed`), Re-ran `wave1..9`, `wave11..12`, `cross-engine` (`4 passed, 2 skipped`) + Base E2E (`134+1/145` `:4174`, `36/36` `:5174`) 100% PASS |
 | **16** | Full Docker Compose Stack (`caddy`+`api-server`+`postgres`), Backup/Restore & Final Release Gate | PASS | Build & boot 4 container thật trên Colima; HTTP `404`/`308`, HTTPS CSP `0 violations`, `__Host-refreshToken`, `wss://`, Fail-Closed ClamAV `503`, 7/7 `/internal/biz/*` + `/internal/metrics` `200`; `pg_dump --compress=6` + `gzip -t` + `sha256` + Restore `fnb_pos_restore_verify` (`23` bảng khớp 100%); Final Gate PASS & dọn sạch môi trường |
+| **17** | 18 Inline Dialogs Dark, First-Boot Clean Empty States, 20k Orders + 40 VUs & Final Closure | FAIL→FIXED | Sửa `PRE-75`–`PRE-79` (`LoginSessionConflict`, `Payroll` configs/override, `MdmUpsertDialog`, `Cashflow` compensate, `DashboardAlertsStrip` price wrap); **17A** 18 inline overlays (`1 passed`), **17B** First-boot không `--demo` + `bootstrap-superadmin` + `provision-mfa` TOTP (`1 passed`), **17C** 20k đơn + 40 VUs (`menu p95=117.95ms`, `order 201 p95=86.00ms`, Chromium `/invoices` `19,200` dòng `330.2ms`); Bot `35/35` & `pnpm audit --prod` 0 CVE; Hồi quy `wave1/2/3/7/17A` & Final Gate PASS |
 
 ---
 
-## 3. Tóm Tắt 74 Bản Vá Đã Triển Khai (`PRE-01`..`PRE-74`)
+## 3. Tóm Tắt 79 Bản Vá Đã Triển Khai (`PRE-01`..`PRE-79`)
 
 Danh sách đầy đủ nguyên nhân gốc rễ, file đã sửa và kết quả hồi quy lưu tại [DEFECT-REGISTRY.md](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/docs/qa/preprod-e2e-2026-12/DEFECT-REGISTRY.md).
 
@@ -54,16 +56,16 @@ Danh sách đầy đủ nguyên nhân gốc rễ, file đã sửa và kết qu�
 - **In ấn `@media print` Nhiệt 80mm (P1):** `PRE-71` (Thay `visibility: hidden` bằng `display: none !important; transition: none !important` trong [index.css](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/index.css) để triệt tiêu lem khung màu & chiều cao thừa trên cả 6/6 phiếu in nhiệt).
 - **Tương phản WCAG AA (P1 Accessibility):**
   - `PRE-45`, `PRE-50`, `PRE-51`, `PRE-58`, `PRE-61`: Nâng chuẩn độ tương phản toàn hệ thống Light & Dark trong [index.css](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/index.css), [tailwind.config.js](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/tailwind.config.js), và [store-theme.ts](file:///Volumes/SAMSUNG_SSD/FnB/fnb-spicy-noodle-system/apps/web-app/src/utils/store-theme.ts) (`--primary-foreground: 0 0% 100%`, `ensureLightTextContrast(..., 6.0)`, `ensureDarkTextContrast(..., 6.0)`, tách `--destructive-text` đạt `6.29:1` trên nền tối mà giữ nút đỏ đặc `>= 5.35:1`).
-  - `PRE-47`, `PRE-52`, `PRE-60`, `PRE-64`, `PRE-70`, `PRE-74`: Chuẩn hoá gradient 4 thẻ `TouchHubPage` (`700/800` cả khi hover), chuyển đồng bộ `emerald-600` (`PRE-64`) sang `emerald-700` (`5.48:1`), `amber-500/600` (`PRE-74`) sang `amber-700` (`5.02:1`), `sky-600` sang `sky-700`, và `text-rose-600 dark:text-rose-400` trên `QrCartSheet` (`PRE-70`).
+  - `PRE-47`, `PRE-52`, `PRE-60`, `PRE-64`, `PRE-70`, `PRE-74`, `PRE-75`: Chuẩn hoá gradient 4 thẻ `TouchHubPage` (`700/800` cả khi hover), chuyển đồng bộ `emerald-600` (`PRE-64`) sang `emerald-700` (`5.48:1`), `amber-500/600` (`PRE-74`, `PRE-75`) sang `amber-700` (`>= 4.95:1`), `sky-600` sang `sky-700`, và `text-rose-600 dark:text-rose-400` trên `QrCartSheet` (`PRE-70`).
 - **Che khuất POS, Dialog Viewport & Bố cục Bảng (P1/P2):**
   - `PRE-16`, `PRE-19`, `PRE-37`, `PRE-38`: Ẩn Lona Pet trên Desktop & Touch POS, mở rộng spacer đáy `<main>`, mở rộng cột bảng `PaymentQrPage`.
-  - `PRE-10`, `PRE-18`, `PRE-20`, `PRE-28`, `PRE-44`, `PRE-59`, `PRE-65`, `PRE-66`, `PRE-67`, `PRE-68`, `PRE-69`: Đồng bộ bố cục `flex max-h-[90dvh] flex-col overflow-hidden` ghim Header/Footer cố định cho toàn bộ dialog/drawer phức tạp (`PaymentQrFormDrawer`, `QrSecurityConfigDialog`, `ModifierSelectorSheet`, `ErrorGalleryDialog`, `QrCardQuickDialog`, `TableManageDialog`, `TableActionDialog`, `SplitOrderItemsDialog`, `CancelOrderConfirmDialog`, `EditInventoryImportDialog`, `UserSessionHistoryDialog`).
+  - `PRE-10`, `PRE-18`, `PRE-20`, `PRE-28`, `PRE-44`, `PRE-59`, `PRE-65`, `PRE-66`, `PRE-67`, `PRE-68`, `PRE-69`, `PRE-76`, `PRE-77`, `PRE-78`: Đồng bộ bố cục `flex max-h-[90dvh] flex-col overflow-hidden` ghim Header/Footer cố định cho toàn bộ dialog/drawer phức tạp (`PaymentQrFormDrawer`, `QrSecurityConfigDialog`, `ModifierSelectorSheet`, `ErrorGalleryDialog`, `QrCardQuickDialog`, `TableManageDialog`, `TableActionDialog`, `SplitOrderItemsDialog`, `CancelOrderConfirmDialog`, `EditInventoryImportDialog`, `UserSessionHistoryDialog`, `PayrollConfigDialog`, `EditEmployeePayrollDialog`, `MdmUpsertDialog`).
 - **Responsive Phone `320px`, Tablet `768–1480px`, Safari WebKit & Touch Targets (P2):**
-  - `PRE-01..PRE-09`, `PRE-11..PRE-15`, `PRE-17`, `PRE-21..PRE-27`, `PRE-29..PRE-36`, `PRE-39..PRE-43`, `PRE-46`, `PRE-48`, `PRE-49`, `PRE-53..PRE-57`, `PRE-62`, `PRE-63`, `PRE-72`: Sửa flex WebKit `TouchBoardCard`, `useGridColumns` listener `resize`, bọc row checkbox `<label>`, nâng vùng chạm lên `2xl:` (`>= 36–44px`), xuống dòng nút dài mobile (`QrCartSheet`, `QrSecurityLockScreen`, `ProductFormDrawer`, `PaymentQrFormDrawer` bank selector, `PosDiscountDialog`), và bọc `whitespace-nowrap` cho giá tiền (kể cả strip Takeaway `/dashboard` `320px`).
+  - `PRE-01..PRE-09`, `PRE-11..PRE-15`, `PRE-17`, `PRE-21..PRE-27`, `PRE-29..PRE-36`, `PRE-39..PRE-43`, `PRE-46`, `PRE-48`, `PRE-49`, `PRE-53..PRE-57`, `PRE-62`, `PRE-63`, `PRE-72`, `PRE-77`..`PRE-79`: Sửa flex WebKit `TouchBoardCard`, `useGridColumns` listener `resize`, bọc row checkbox `<label>`, nâng vùng chạm lên `2xl:` (`>= 36–44px`, kể cả nút `"Theo bảng công"`, `"Đồng bộ từ tên"`, nút bù trừ `/cashflow`), xuống dòng nút dài mobile (`QrCartSheet`, `QrSecurityLockScreen`, `ProductFormDrawer`, `PaymentQrFormDrawer` bank selector, `PosDiscountDialog`), và bọc `whitespace-nowrap` cho giá tiền (kể cả strip Takeaway `/dashboard` `320px` và tất cả 3 nhánh cảnh báo trong `DashboardAlertsStrip`).
 
 ---
 
-## 4. Kết Quả Cổng Kiểm Tra Cuối Cùng (Wave 16 — Sau Bản Sửa Cuối)
+## 4. Kết Quả Cổng Kiểm Tra Cuối Cùng (Wave 17 — Sau Bản Sửa Cuối)
 
 ### 4.1 Cổng Tĩnh, Unit Tests, Coverage & Build (`pnpm -r ...`)
 - **`pnpm -r typecheck`:** PASS (3/3 workspaces).
@@ -73,14 +75,15 @@ Danh sách đầy đủ nguyên nhân gốc rễ, file đã sửa và kết qu�
   - `@fnb/shared`: **11 files / 105 tests PASS** (`Stmts 98.19% · Branch 92.42% · Funcs 96.73% · Lines 98.49%`).
   - `@fnb/api-server`: **62 files / 638 tests PASS** (`Stmts 91.89% · Branch 80.07% · Funcs 93.15% · Lines 94.21%` — vượt ngưỡng `80%` branch nhờ `CashDrawerService`, `escpos-receipt`, `iam-totp`, `iam-mfa-session` và `pos-order-code.spec.ts`).
   - `@fnb/web-app`: **123 files / 671 tests PASS** (`Stmts 87.15% · Branch 77.77% · Funcs 84.24% · Lines 89.20%`).
-- **`pnpm -r build`:** PASS (`@fnb/shared`, `@fnb/api-server`, và `@fnb/web-app` `vite build` `1.10s`).
+- **`pnpm -r build`:** PASS (`@fnb/shared`, `@fnb/api-server`, và `@fnb/web-app` `vite build` `1.19s`).
+- **`pnpm audit --prod` & Monitoring Python Tests:** `pnpm audit --prod` đạt **0 lỗ hổng** (1 cảnh báo `low` dev-only ở `eslint/minimatch` không vào Production, giữ nguyên lockfile); `scripts/monitoring/tests/` đạt **35/35 tests PASS**.
 
 ### 4.2 Dọn Dẹp Môi Trường & Graphify
 - Đã dừng và xoá sạch stack Docker `fnb-preprod-gate` trên Colima (`down -v --rmi local` + xoá toàn bộ volume/image/secret/cert tạm), xác nhận `docker ps -a` và `docker volume ls` trống.
 - Đã dừng toàn bộ tiến trình lab (`3100, 3101, 5174, 4174, 5439, 8443, 9191, 9192, 18080, 18443` đều trống).
 - Đã xoá hoàn toàn DB tạm `fnb_pos_e2e_audit` (và `fnb_pos_restore_verify` trong Docker).
 - Kiểm tra read-only qua DBHub MCP trên `fnb_pos`: `tables_cnt=30`, `products_cnt=164`, `users_cnt=4`, `orders_cnt=0` — dữ liệu dev gốc nguyên vẹn 100%.
-- Đã cập nhật chỉ mục cục bộ `graphify-out/` bằng `graphify update .` (`7,286` nodes, `24,876` edges, `246` communities).
+- Đã cập nhật chỉ mục cục bộ `graphify-out/` bằng `graphify update .` (`7,300` nodes, `24,890` edges, `229` communities).
 
 ---
 

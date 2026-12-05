@@ -391,7 +391,7 @@ export function LoginPage() {
       >
         <DialogContent data-testid="login-session-conflict-dialog">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
               <ShieldAlert className="h-5 w-5 shrink-0" />
               <span>Tài khoản đang hoạt động ở nơi khác</span>
             </DialogTitle>
