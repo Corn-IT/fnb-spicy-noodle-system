@@ -447,14 +447,28 @@ export class StoreSettingsService {
   }
 
   private sanitizeQrNoteGuard(noteGuard: StoreSettings['qr']['noteGuard']): StoreSettings['qr']['noteGuard'] {
-    const seenChips = new Set<string>();
-    const quickNoteChips: string[] = [];
-    for (const rawChip of noteGuard.quickNoteChips) {
-      const trimmed = rawChip.trim();
-      const key = trimmed.toLowerCase();
-      if (!trimmed || seenChips.has(key)) continue;
-      seenChips.add(key);
-      quickNoteChips.push(trimmed);
+    const dedupChips = (rawChips: readonly string[]): string[] => {
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const rawChip of rawChips) {
+        const trimmed = rawChip.trim();
+        const key = trimmed.toLowerCase();
+        if (!trimmed || seen.has(key)) continue;
+        seen.add(key);
+        out.push(trimmed);
+      }
+      return out;
+    };
+
+    const quickNoteChips = dedupChips(noteGuard.quickNoteChips);
+    let quickNoteChipsByStation: Record<string, string[]> | undefined;
+    if (noteGuard.quickNoteChipsByStation) {
+      quickNoteChipsByStation = {};
+      for (const [rawKey, rawList] of Object.entries(noteGuard.quickNoteChipsByStation)) {
+        const stationKey = rawKey.trim().toUpperCase();
+        if (!stationKey) continue;
+        quickNoteChipsByStation[stationKey] = dedupChips(rawList);
+      }
     }
 
     const seenCanonicals = new Set<string>();
@@ -480,6 +494,7 @@ export class StoreSettingsService {
     return {
       enabled: Boolean(noteGuard.enabled),
       quickNoteChips,
+      ...(quickNoteChipsByStation ? { quickNoteChipsByStation } : {}),
       customSynonyms,
     };
   }

@@ -3,6 +3,7 @@ import {
   cleanQrNoteAfterConversion,
   formatModifierLabel,
   formatProductNameWithSize,
+  resolveQrNoteProductContext,
   type Product,
   type PublicMenuActiveOrder,
   type QrTakeawayNoteIssue,
@@ -15,8 +16,8 @@ import {
   Minus,
   Pencil,
   Plus,
+  PlusCircle,
   ShoppingBag,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -549,7 +550,18 @@ export function QrCartSheet({
 
               {noteGuardConfig.enabled ? (
                 <p className="text-[11px] text-muted-foreground">
-                  {resolveMessage('qr.noteGuard.helperHint').title}
+                  {resolveMessage(
+                    (() => {
+                      const contexts = cartProductsForNoteGuard.map((entry) =>
+                        resolveQrNoteProductContext(entry.product),
+                      );
+                      const hasDrink = contexts.some((c) => c.kind === 'DRINK' || c.kind === 'COMBO');
+                      const hasFood = contexts.some((c) => c.kind === 'FOOD_PREP' || c.kind === 'COMBO');
+                      if (hasDrink && !hasFood) return 'qr.noteGuard.helperHintDrink';
+                      if (hasDrink && hasFood) return 'qr.noteGuard.helperHintCombo';
+                      return 'qr.noteGuard.helperHint';
+                    })(),
+                  ).title}
                 </p>
               ) : null}
 
@@ -602,7 +614,7 @@ export function QrCartSheet({
                                 onClick={() => handleAddStandaloneAndCleanNote(issue)}
                                 className="h-7 gap-1 bg-amber-600 px-2 text-xs font-semibold text-white hover:bg-amber-700"
                               >
-                                <Sparkles className="h-3 w-3" />
+                                <PlusCircle className="h-3 w-3" />
                                 Thêm {label}
                               </Button>
                             ) : null}

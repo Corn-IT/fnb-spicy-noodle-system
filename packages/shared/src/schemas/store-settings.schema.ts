@@ -5,7 +5,11 @@ import {
 } from '../constants/message-catalog';
 import { TakeawayLabelFormat, TakeawayLabelFormatSchema } from '../enums/order.enum';
 import { DEFAULT_BRAND_COLOR } from '../constants/theme-presets';
-import { DEFAULT_QR_QUICK_NOTE_CHIPS, type QrNoteGuardSettings } from '../utils/qr-note-guard.util';
+import {
+  DEFAULT_QR_QUICK_NOTE_CHIPS,
+  DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION,
+  type QrNoteGuardSettings,
+} from '../utils/qr-note-guard.util';
 import { IsoDateTimeSchema } from './common.schema';
 
 const PlainText = (max: number) => z.string().trim().max(max);
@@ -448,6 +452,18 @@ export const QrNoteGuardSynonymSchema = z
   })
   .strict();
 
+const StationChipKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .regex(/^[A-Z0-9_]+$/);
+
+export const QuickNoteChipsByStationSchema = z.record(
+  StationChipKeySchema,
+  z.array(z.string().trim().min(1).max(60)).max(20),
+);
+
 export const QrNoteGuardSettingsSchema = z
   .object({
     enabled: z.boolean().default(true),
@@ -455,14 +471,25 @@ export const QrNoteGuardSettingsSchema = z
       .array(z.string().trim().min(1).max(60))
       .max(20)
       .default([...DEFAULT_QR_QUICK_NOTE_CHIPS]),
+    quickNoteChipsByStation: QuickNoteChipsByStationSchema.optional(),
     customSynonyms: z.array(QrNoteGuardSynonymSchema).max(50).default([]),
   })
   .strict();
+
+export function cloneDefaultQrQuickNoteChipsByStation(): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION).map(([station, chips]) => [
+      station,
+      [...chips],
+    ]),
+  );
+}
 
 export function cloneDefaultQrNoteGuardSettings(): QrNoteGuardSettings {
   return {
     enabled: true,
     quickNoteChips: [...DEFAULT_QR_QUICK_NOTE_CHIPS],
+    quickNoteChipsByStation: cloneDefaultQrQuickNoteChipsByStation(),
     customSynonyms: [],
   };
 }
@@ -880,6 +907,28 @@ function mergePrintTemplatesDefaults(hasKey: boolean, candidateValue: unknown): 
   };
 }
 
+function mergeQrNoteGuardDefaults(hasKey: boolean, candidateValue: unknown): unknown {
+  const defaults = cloneDefaultQrNoteGuardSettings();
+  if (!hasKey) {
+    return defaults;
+  }
+  if (!isPlainObjectRecord(candidateValue)) {
+    return candidateValue;
+  }
+  const definedEntries = pickDefinedEntries(candidateValue);
+  const mergedByStation = isPlainObjectRecord(definedEntries.quickNoteChipsByStation)
+    ? {
+        ...cloneDefaultQrQuickNoteChipsByStation(),
+        ...pickDefinedEntries(definedEntries.quickNoteChipsByStation),
+      }
+    : cloneDefaultQrQuickNoteChipsByStation();
+  return {
+    ...defaults,
+    ...definedEntries,
+    quickNoteChipsByStation: mergedByStation,
+  };
+}
+
 function mergeQrSettingsDefaults(hasKey: boolean, candidateValue: unknown): unknown {
   if (!hasKey) {
     return {
@@ -894,11 +943,7 @@ function mergeQrSettingsDefaults(hasKey: boolean, candidateValue: unknown): unkn
   return {
     ...DEFAULT_STORE_SETTINGS.qr,
     ...definedEntries,
-    noteGuard: mergeNestedDefaults(
-      cloneDefaultQrNoteGuardSettings() as unknown as Record<string, unknown>,
-      'noteGuard' in definedEntries,
-      definedEntries.noteGuard,
-    ),
+    noteGuard: mergeQrNoteGuardDefaults('noteGuard' in definedEntries, definedEntries.noteGuard),
   };
 }
 

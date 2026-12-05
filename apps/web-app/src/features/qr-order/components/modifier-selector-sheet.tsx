@@ -5,12 +5,25 @@ import {
   cleanQrNoteForIssues,
   formatModifierLabel,
   normalizeModifierQuantity,
+  resolveQrNoteProductContext,
+  resolveQrQuickNoteChipsForProduct,
   type ModifierGroup,
   type OrderItemModifierSelection,
   type Product,
   type QrItemNoteIssue,
 } from '@fnb/shared';
-import { AlertTriangle, Check, Flame, Info, Minus, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Flame,
+  Info,
+  ListChecks,
+  Minus,
+  Plus,
+  PlusCircle,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -118,6 +131,16 @@ export function ModifierSelectorSheet({
   const noteGuardIndex = React.useMemo(
     () => (product ? buildProductNoteGuardIndex(product, noteGuardConfig.customSynonyms) : null),
     [product, noteGuardConfig.customSynonyms],
+  );
+
+  const noteContext = React.useMemo(
+    () => resolveQrNoteProductContext(product),
+    [product],
+  );
+
+  const activeQuickNoteChips = React.useMemo(
+    () => resolveQrQuickNoteChipsForProduct(product, noteGuardConfig),
+    [product, noteGuardConfig],
   );
 
   const liveAnalysis = React.useMemo(() => {
@@ -589,13 +612,17 @@ export function ModifierSelectorSheet({
           })}
 
           <div className="space-y-2">
-            <label htmlFor="modifier-item-note" className="text-[15px] font-bold">
-              Ghi chú chế biến
+            <label
+              htmlFor="modifier-item-note"
+              data-testid="modifier-note-label"
+              className="text-[15px] font-bold"
+            >
+              {noteContext.label}
             </label>
 
-            {noteGuardConfig.quickNoteChips.length > 0 ? (
+            {activeQuickNoteChips.length > 0 ? (
               <div className="flex flex-wrap gap-1.5" data-testid="qr-quick-note-chips">
-                {noteGuardConfig.quickNoteChips.map((chip) => {
+                {activeQuickNoteChips.map((chip) => {
                   const isActive = itemNote
                     .split(',')
                     .map((s) => s.trim().toLowerCase())
@@ -625,7 +652,7 @@ export function ModifierSelectorSheet({
               id="modifier-item-note"
               data-testid="modifier-note-input"
               rows={2}
-              placeholder="VD: Không hành lá, để riêng nước..."
+              placeholder={noteContext.placeholder}
               value={itemNote}
               onChange={(e) => setItemNote(e.target.value)}
               onBlur={() => setDebouncedNote(itemNote)}
@@ -639,7 +666,7 @@ export function ModifierSelectorSheet({
 
             {noteGuardConfig.enabled ? (
               <p className="text-xs text-muted-foreground" data-testid="qr-note-helper-hint">
-                {resolveMessage('qr.noteGuard.helperHint').title}
+                {resolveMessage(noteContext.helperMessageKey).title}
               </p>
             ) : null}
 
@@ -704,7 +731,7 @@ export function ModifierSelectorSheet({
                               onClick={() => handleConvertIssue(issue)}
                               className="h-8 gap-1 bg-amber-600 px-2.5 text-xs font-semibold text-white hover:bg-amber-700"
                             >
-                              <Sparkles className="h-3.5 w-3.5" />
+                              <PlusCircle className="h-3.5 w-3.5" />
                               {issue.groupIsSingleSelect ? 'Đổi sang' : 'Chọn'} {formattedName}
                             </Button>
                           ) : null}
@@ -733,7 +760,7 @@ export function ModifierSelectorSheet({
                     onClick={handleConvertAllIssues}
                     className="h-8 w-full bg-amber-700 text-xs font-semibold text-white hover:bg-amber-800"
                   >
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                    <ListChecks className="mr-1.5 h-3.5 w-3.5" />
                     Chuyển tất cả ({convertibleIssues.length} món) vào tuỳ chọn
                   </Button>
                 ) : null}

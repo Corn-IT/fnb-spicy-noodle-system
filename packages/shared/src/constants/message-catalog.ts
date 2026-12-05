@@ -371,8 +371,22 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     key: 'qr.noteGuard.helperHint',
     module: 'QR_CUSTOMER',
     kind: 'status',
-    label: 'Hướng dẫn ngắn dưới ô ghi chú món QR',
+    label: 'Hướng dẫn dưới ô ghi chú món ăn QR',
     defaultTitle: 'Ghi chú chỉ dùng cho cách chế biến; đồ ăn gọi thêm tính phí vui lòng chọn ở mục phía trên.',
+  }),
+  defineMessage({
+    key: 'qr.noteGuard.helperHintDrink',
+    module: 'QR_CUSTOMER',
+    kind: 'status',
+    label: 'Hướng dẫn dưới ô ghi chú đồ uống QR',
+    defaultTitle: 'Ghi chú chỉ dùng cho cách pha chế (độ ngọt, lượng đá); topping và cỡ ly tính phí vui lòng chọn ở mục phía trên.',
+  }),
+  defineMessage({
+    key: 'qr.noteGuard.helperHintCombo',
+    module: 'QR_CUSTOMER',
+    kind: 'status',
+    label: 'Hướng dẫn dưới ô ghi chú combo QR',
+    defaultTitle: 'Ghi chú chỉ dùng cho cách chế biến & pha chế; phần gọi thêm tính phí vui lòng chọn ở mục phía trên.',
   }),
   defineMessage({
     key: 'qr.noteGuard.blockingBannerTitle',

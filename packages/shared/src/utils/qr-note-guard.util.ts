@@ -1,13 +1,40 @@
 import { formatModifierLabel, normalizeModifierQuantity } from './modifier-quantity.util';
 
-export const DEFAULT_QR_QUICK_NOTE_CHIPS = [
-  'Không hành lá',
-  'Ít cay hơn',
-  'Để riêng nước',
-  'Chín kỹ',
-  'Ít dầu mỡ',
-  'Để riêng topping',
-] as const;
+export const DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION: Record<string, readonly string[]> = {
+  BEP_NAU: [
+    'Không hành lá',
+    'Ít cay hơn',
+    'Để riêng nước',
+    'Chín kỹ',
+    'Ít dầu mỡ',
+    'Để riêng topping',
+  ],
+  BEP_CHIEN: [
+    'Chiên giòn',
+    'Ít dầu mỡ',
+    'Để sốt riêng',
+    'Không tương ớt',
+    'Cắt nhỏ',
+    'Làm nóng kỹ',
+  ],
+  PHA_CHE: [
+    'Ít đá',
+    'Không đá',
+    'Ít ngọt',
+    'Không đường',
+    'Để đá riêng',
+    'Để riêng topping',
+  ],
+  COMBO: [
+    'Ít cay hơn',
+    'Ít đá',
+    'Ít ngọt',
+    'Để sốt riêng',
+    'Để riêng topping',
+  ],
+};
+
+export const DEFAULT_QR_QUICK_NOTE_CHIPS = DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION.BEP_NAU!;
 
 export interface QrNoteGuardSynonym {
   canonical: string;
@@ -17,7 +44,21 @@ export interface QrNoteGuardSynonym {
 export interface QrNoteGuardSettings {
   enabled: boolean;
   quickNoteChips: string[];
+  quickNoteChipsByStation?: Record<string, string[]>;
   customSynonyms: QrNoteGuardSynonym[];
+}
+
+export type QrNoteContextKind = 'FOOD_PREP' | 'DRINK' | 'COMBO';
+
+export interface QrNoteProductContext {
+  kind: QrNoteContextKind;
+  chipStationKey: string;
+  label: string;
+  placeholder: string;
+  helperMessageKey:
+    | 'qr.noteGuard.helperHint'
+    | 'qr.noteGuard.helperHintDrink'
+    | 'qr.noteGuard.helperHintCombo';
 }
 
 export interface QrNoteGuardModifierLike {
@@ -43,6 +84,7 @@ export interface QrNoteGuardProductLike {
   id: number;
   name: string;
   categoryName?: string | null;
+  station?: string | null;
   price: number;
   isAvailable?: boolean;
   modifierGroups: readonly QrNoteGuardModifierGroupLike[];
@@ -61,6 +103,8 @@ export interface CompiledPaidModifierTarget {
   overlapsZeroPriceOrProductName: boolean;
   fromSlashModifier: boolean;
   phrases: string[];
+  compiledPhrases?: ReadonlyArray<{ phrase: string; tokens: string[] }>;
+  autoAcronyms?: ReadonlySet<string>;
 }
 
 export interface ProductNoteGuardIndex {
@@ -183,7 +227,22 @@ export const BUILTIN_QR_NOTE_SYNONYMS: ReadonlyArray<QrNoteGuardSynonym> = [
   },
   { canonical: 'co vua', aliases: ['size vua', 'noi vua'] },
   { canonical: 'co lon', aliases: ['size lon', 'noi lon', 'size l'] },
-  { canonical: 'tran chau', aliases: ['tc', 'tran chau den', 'tran chau trang'] },
+  { canonical: 'tran chau', aliases: ['tc', 'tran chau thuong'] },
+  { canonical: 'tran chau den', aliases: ['tcd', 'tc den'] },
+  { canonical: 'tran chau trang', aliases: ['tct', 'tc trang'] },
+  { canonical: 'tran chau duong den', aliases: ['tcdd', 'tc duong den', 'tran chau dd'] },
+  { canonical: 'tran chau hoang kim', aliases: ['tchk', 'tc hoang kim'] },
+  {
+    canonical: 'kem cheese',
+    aliases: ['kem pho mai', 'milk foam', 'milkfoam', 'macchiato', 'kem man', 'kem sua'],
+  },
+  { canonical: 'thach rau cau', aliases: ['rau cau'] },
+  { canonical: 'thach pho mai', aliases: ['rau cau pho mai'] },
+  {
+    canonical: 'shot espresso',
+    aliases: ['them shot', 'shot ca phe', 'shot cafe', 'double shot', 'espresso'],
+  },
+  { canonical: 'banh flan', aliases: ['flan', 'caramen', 'caramel'] },
   { canonical: 'ngao', aliases: ['ngheu'] },
 ];
 
@@ -461,6 +520,202 @@ const EMPTY_SUBST_TOKENS = {
 };
 const TOKEN_NORM_CACHE = new Map<string, string>();
 
+const ASCII_WORD_RE = /^[a-z0-9]+$/;
+const VESSEL_SIZE_PHRASE_RE = /^(?:size|co|li|coc|noi)\s+([a-z0-9]{1,6})$/;
+const UPGRADE_VESSEL_NOUNS = new Set(['size', 'co', 'li', 'coc', 'noi', 'to']);
+const AUTO_INITIAL_STOPWORDS = new Set([
+  'them',
+  'goi',
+  'chon',
+  'topping',
+  'va',
+  'hoac',
+]);
+const AUTO_INITIAL_BLACKLIST = new Set([
+  'mot',
+  'hai',
+  'nam',
+  'sau',
+  'bai',
+  'tam',
+  'cat',
+  'mon',
+  'bat',
+  'can',
+  'cho',
+  'dat',
+  'het',
+  'hoi',
+  'khi',
+  'lam',
+  'lon',
+  'nho',
+  'non',
+  'noi',
+  'pho',
+  'rau',
+  'sua',
+  'toi',
+  'tot',
+  'tui',
+  'xin',
+  'anh',
+  'ban',
+  'cam',
+  'cai',
+  'dau',
+  'dua',
+  'gan',
+  'gio',
+  'goi',
+  'kho',
+  'kim',
+  'lau',
+  'man',
+  'mem',
+  'muc',
+  'nem',
+  'ngo',
+  'ot',
+  'qua',
+  'quan',
+  'que',
+  'ran',
+  'sen',
+  'sot',
+  'tao',
+  'tom',
+  'tra',
+  'vat',
+  'xao',
+  'xai',
+  'xiu',
+  'com',
+  'chao',
+  'chanh',
+  'thit',
+  'trung',
+  'nuoc',
+  'hanh',
+  'duong',
+  'gion',
+  'nuong',
+  'rieng',
+  'chung',
+  'chin',
+]);
+
+/**
+ * Resolves UI context (label, placeholder, helper catalog key, station chip key) from product station and category.
+ */
+export function resolveQrNoteProductContext(
+  product: Pick<QrNoteGuardProductLike, 'station' | 'categoryName'> | null | undefined,
+): QrNoteProductContext {
+  const rawStation = (product?.station ?? '').trim().toUpperCase();
+  const catNorm = normalizeNoteText(product?.categoryName ?? '');
+  const isSnackInDrinkBar = rawStation === 'PHA_CHE' && catNorm.includes('an vat');
+
+  if (rawStation === 'COMBO') {
+    return {
+      kind: 'COMBO',
+      chipStationKey: 'COMBO',
+      label: 'Ghi chú chế biến & pha chế',
+      placeholder: 'VD: Ít cay, ít đá, để sốt riêng...',
+      helperMessageKey: 'qr.noteGuard.helperHintCombo',
+    };
+  }
+
+  if (rawStation === 'PHA_CHE' && !isSnackInDrinkBar) {
+    return {
+      kind: 'DRINK',
+      chipStationKey: 'PHA_CHE',
+      label: 'Ghi chú pha chế',
+      placeholder: 'VD: Ít đá, ít ngọt, để đá riêng...',
+      helperMessageKey: 'qr.noteGuard.helperHintDrink',
+    };
+  }
+
+  if (rawStation === 'BEP_CHIEN' || isSnackInDrinkBar) {
+    return {
+      kind: 'FOOD_PREP',
+      chipStationKey: 'BEP_CHIEN',
+      label: 'Ghi chú chế biến',
+      placeholder: 'VD: Chiên giòn, ít dầu mỡ, để sốt riêng...',
+      helperMessageKey: 'qr.noteGuard.helperHint',
+    };
+  }
+
+  if (rawStation === 'BEP_NAU' || rawStation.startsWith('BEP_')) {
+    return {
+      kind: 'FOOD_PREP',
+      chipStationKey: rawStation,
+      label: 'Ghi chú chế biến',
+      placeholder: 'VD: Không hành lá, để riêng nước...',
+      helperMessageKey: 'qr.noteGuard.helperHint',
+    };
+  }
+
+  return {
+    kind: 'FOOD_PREP',
+    chipStationKey: 'DEFAULT',
+    label: 'Ghi chú chế biến',
+    placeholder: 'VD: Không hành lá, để riêng nước...',
+    helperMessageKey: 'qr.noteGuard.helperHint',
+  };
+}
+
+/**
+ * Resolves quick note suggestion chips for a product based on its Level-1 station with graceful fallback.
+ */
+export function resolveQrQuickNoteChipsForProduct(
+  product: Pick<QrNoteGuardProductLike, 'station' | 'categoryName'> | null | undefined,
+  config?: Pick<QrNoteGuardSettings, 'quickNoteChips' | 'quickNoteChipsByStation'>,
+): readonly string[] {
+  const ctx = resolveQrNoteProductContext(product);
+  const byStation = config?.quickNoteChipsByStation;
+  if (ctx.chipStationKey !== 'DEFAULT') {
+    if (byStation && ctx.chipStationKey in byStation) {
+      return byStation[ctx.chipStationKey]!;
+    }
+    if (ctx.chipStationKey in DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION) {
+      return DEFAULT_QR_QUICK_NOTE_CHIPS_BY_STATION[ctx.chipStationKey]!;
+    }
+  }
+  return config?.quickNoteChips ?? DEFAULT_QR_QUICK_NOTE_CHIPS;
+}
+
+function buildPaidPhrasesWithAutoInitials(basePhrases: readonly string[]): {
+  phrases: string[];
+  compiledPhrases?: ReadonlyArray<{ phrase: string; tokens: string[] }>;
+  autoAcronyms?: ReadonlySet<string>;
+} {
+  const autoAcronyms = new Set<string>();
+  for (const phraseNorm of basePhrases) {
+    const words = phraseNorm
+      .split(' ')
+      .filter((w) => w.length > 0 && !AUTO_INITIAL_STOPWORDS.has(w));
+    if (words.length < 3 || words.length > 5) continue;
+    let acronym = '';
+    for (const w of words) {
+      acronym += w[0]!;
+    }
+    if (
+      acronym.length >= 3 &&
+      ASCII_WORD_RE.test(acronym) &&
+      !AUTO_INITIAL_BLACKLIST.has(acronym)
+    ) {
+      autoAcronyms.add(acronym);
+    }
+  }
+  if (autoAcronyms.size === 0) {
+    return { phrases: [...basePhrases] };
+  }
+  const combined = [...new Set([...basePhrases, ...autoAcronyms])].sort(
+    (a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length,
+  );
+  return { phrases: combined, autoAcronyms };
+}
+
 export function normalizeNoteText(raw: string): string {
   if (!raw) return '';
   return raw
@@ -534,6 +789,20 @@ export function extractModifierSearchPhrases(
     }
   }
 
+  // Dynamic cross-vessel expansion for size/cup/pot modifiers ("Size XL", "Ly L", "Nồi Vừa")
+  for (const phrase of [...candidates]) {
+    const sizeMatch = VESSEL_SIZE_PHRASE_RE.exec(phrase);
+    if (sizeMatch) {
+      const suffix = sizeMatch[1]!;
+      for (const prefix of ['size', 'co', 'li', 'coc', 'noi']) {
+        candidates.add(`${prefix} ${suffix}`);
+      }
+      candidates.add(`up size ${suffix}`);
+      candidates.add(`nang size ${suffix}`);
+      candidates.add(`len size ${suffix}`);
+    }
+  }
+
   // Generate space-free collapsed variants for >= 5-char multi-word phrases ("namkimcham", "xucxich")
   for (const phrase of [...candidates]) {
     if (phrase.includes(' ')) {
@@ -582,13 +851,16 @@ export function buildProductNoteGuardIndex(
       group.maxSelect === 1 && !group.isAutoSelect && !group.allowSubstitution;
     for (const mod of group.modifiers) {
       if (mod.extraPrice <= 0) continue;
-      const phrases = extractModifierSearchPhrases(mod.name, customSynonyms);
-      if (phrases.length === 0) continue;
+      const basePhrases = extractModifierSearchPhrases(mod.name, customSynonyms);
+      if (basePhrases.length === 0) continue;
+      const { phrases, autoAcronyms } = buildPaidPhrasesWithAutoInitials(basePhrases);
       const productWords = new Set(productNorm.split(' ').filter((w) => w.length >= 2));
-      const overlapsZeroOrName = phrases.some((p) => {
+      const overlapsZeroOrName = basePhrases.some((p) => {
         if (zeroPricePhrases.has(p)) return true;
         if (p.split(' ').length >= 2 && productNorm.includes(p)) return true;
-        const phraseWords = p.split(' ').filter((w) => w.length >= 2 && w !== 'them' && w !== 'size' && w !== 'co');
+        const phraseWords = p
+          .split(' ')
+          .filter((w) => w.length >= 2 && w !== 'them' && !UPGRADE_VESSEL_NOUNS.has(w));
         return phraseWords.some((w) => productWords.has(w));
       });
       paidTargets.push({
@@ -604,6 +876,10 @@ export function buildProductNoteGuardIndex(
         overlapsZeroPriceOrProductName: overlapsZeroOrName,
         fromSlashModifier: mod.name.includes('/'),
         phrases,
+        compiledPhrases: phrases
+          .map((phrase) => ({ phrase, tokens: phrase.split(' ').filter(Boolean) }))
+          .filter((entry) => entry.tokens.length > 0),
+        ...(autoAcronyms ? { autoAcronyms } : {}),
       });
     }
   }
@@ -935,7 +1211,10 @@ function detectClauseFlags(
 
     if (
       norm === 'doi' &&
-      (nextNorm === 'sang' || nextNorm === 'len' || nextNorm === 'qua') &&
+      (nextNorm === 'sang' ||
+        nextNorm === 'len' ||
+        nextNorm === 'qua' ||
+        (nextNorm ? UPGRADE_VESSEL_NOUNS.has(nextNorm) : false)) &&
       !matchedSubstitutionAtDoi.has(i) &&
       !isTokenNegation(tokens, Math.max(0, i - 1))
     ) {
@@ -1080,10 +1359,14 @@ function findPhraseTokenMatches(
   clause: ClauseSegment,
   phraseTokens: string[],
   checkHomonyms = true,
+  autoAcronyms?: ReadonlySet<string>,
 ): Array<{ startIdx: number; endIdx: number }> {
   const matches: Array<{ startIdx: number; endIdx: number }> = [];
   const { tokens } = clause;
   if (phraseTokens.length === 0 || tokens.length < phraseTokens.length) return matches;
+
+  const isAutoAcronym =
+    phraseTokens.length === 1 && Boolean(autoAcronyms?.has(phraseTokens[0]!));
 
   for (let i = 0; i <= tokens.length - phraseTokens.length; i++) {
     let allEqual = true;
@@ -1091,6 +1374,10 @@ function findPhraseTokenMatches(
       const tok = tokens[i + j]!;
       const pNorm = phraseTokens[j]!;
       if (tok.norm !== pNorm) {
+        allEqual = false;
+        break;
+      }
+      if (isAutoAcronym && !ASCII_WORD_RE.test(tok.lower)) {
         allEqual = false;
         break;
       }
@@ -1259,34 +1546,72 @@ function getGroupUsedCapacity(
   );
 }
 
-const SORTED_FREE_PHRASES = [...FREE_ALLOWLIST_SET].sort(
+const FREE_MULTI_PHRASES_BY_FIRST = new Map<string, string[][]>();
+const FREE_SINGLE_TOKENS = new Set<string>();
+for (const freePhrase of [...FREE_ALLOWLIST_SET].sort(
   (a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length,
-);
+)) {
+  const parts = freePhrase.split(' ').filter(Boolean);
+  if (parts.length >= 2) {
+    const first = parts[0]!;
+    const bucket = FREE_MULTI_PHRASES_BY_FIRST.get(first) ?? [];
+    bucket.push(parts);
+    FREE_MULTI_PHRASES_BY_FIRST.set(first, bucket);
+  } else if (parts.length === 1) {
+    FREE_SINGLE_TOKENS.add(parts[0]!);
+  }
+}
 
-function collectFreeAllowlistTokens(clause: ClauseSegment): Set<number> {
-  const claimedFree = new Set<number>();
-  for (const freePhrase of SORTED_FREE_PHRASES) {
-    const phraseTokens = freePhrase.split(' ');
-    for (const m of findPhraseTokenMatches(clause, phraseTokens, false)) {
-      let overlaps = false;
-      for (let k = m.startIdx; k <= m.endIdx; k++) {
-        if (claimedFree.has(k)) {
-          overlaps = true;
+function collectFreeAllowlistTokenBuckets(clause: ClauseSegment): {
+  allFreeTokens: Set<number>;
+  multiWordFreeTokens: Set<number>;
+  singleWordFreeTokens: Set<number>;
+} {
+  const allFreeTokens = new Set<number>();
+  const multiWordFreeTokens = new Set<number>();
+  const singleWordFreeTokens = new Set<number>();
+  const { tokens } = clause;
+
+  // Match multi-word free idioms first in O(tokens.length) using indexed lookup by first token.
+  for (let i = 0; i < tokens.length; i++) {
+    if (allFreeTokens.has(i)) continue;
+    const candidates = FREE_MULTI_PHRASES_BY_FIRST.get(tokens[i]!.norm);
+    if (!candidates) continue;
+    for (const phraseTokens of candidates) {
+      if (i + phraseTokens.length > tokens.length) continue;
+      let matched = true;
+      for (let j = 0; j < phraseTokens.length; j++) {
+        if (allFreeTokens.has(i + j) || tokens[i + j]!.norm !== phraseTokens[j]) {
+          matched = false;
           break;
         }
       }
-      if (!overlaps) {
-        for (let k = m.startIdx; k <= m.endIdx; k++) claimedFree.add(k);
+      if (matched) {
+        for (let j = 0; j < phraseTokens.length; j++) {
+          allFreeTokens.add(i + j);
+          multiWordFreeTokens.add(i + j);
+        }
+        i += phraseTokens.length - 1;
+        break;
       }
     }
   }
-  return claimedFree;
+
+  for (let i = 0; i < tokens.length; i++) {
+    if (allFreeTokens.has(i)) continue;
+    if (FREE_SINGLE_TOKENS.has(tokens[i]!.norm)) {
+      allFreeTokens.add(i);
+      singleWordFreeTokens.add(i);
+    }
+  }
+
+  return { allFreeTokens, multiWordFreeTokens, singleWordFreeTokens };
 }
 
 function isClauseOnlyFreeOrPrep(clause: ClauseSegment): boolean {
   const { tokens } = clause;
   const norms = tokens.map((t) => t.norm);
-  const freeTokens = collectFreeAllowlistTokens(clause);
+  const { allFreeTokens: freeTokens } = collectFreeAllowlistTokenBuckets(clause);
 
   const meaningfulTokens = tokens.filter((tok, idx) => {
     if (freeTokens.has(idx)) return false;
@@ -1392,20 +1717,34 @@ function scanClauseForTargetHits(
 ): { hits: MatchedClauseTargetHit[]; matchedAnyPaid: boolean; prepReviewFlags: QrPosNoteReviewFlag[] } {
   const hits: MatchedClauseTargetHit[] = [];
   const prepReviewFlags: QrPosNoteReviewFlag[] = [];
-  const freeTokens = collectFreeAllowlistTokens(clause);
+  const { multiWordFreeTokens, singleWordFreeTokens } = collectFreeAllowlistTokenBuckets(clause);
   const claimed = new Set<number>();
-  for (const ft of freeTokens) claimed.add(ft);
+  // Pre-claim multi-word free idioms ("dau mo", "ly nhua", "hanh phi") so they never trigger paid keywords,
+  // while keeping single-word free tokens ("coc", "duong", "chanh") from blocking multi-word paid modifiers ("coc xl", "duong den").
+  for (const ft of multiWordFreeTokens) claimed.add(ft);
   for (const st of clauseFlags.freeSubstitutionTokens) claimed.add(st);
   let matchedAnyPaid = false;
 
   for (const candidate of candidates) {
-    for (const phrase of candidate.target.phrases) {
-      const phraseTokens = phrase.split(' ').filter(Boolean);
-      const tokenMatches = findPhraseTokenMatches(clause, phraseTokens);
+    const compiledList =
+      candidate.target.compiledPhrases ??
+      candidate.target.phrases
+        .map((phrase) => ({ phrase, tokens: phrase.split(' ').filter(Boolean) }))
+        .filter((entry) => entry.tokens.length > 0);
+    for (const { phrase, tokens: phraseTokens } of compiledList) {
+      const tokenMatches = findPhraseTokenMatches(
+        clause,
+        phraseTokens,
+        true,
+        candidate.target.autoAcronyms,
+      );
       for (const match of tokenMatches) {
         let overlaps = false;
         for (let k = match.startIdx; k <= match.endIdx; k++) {
-          if (claimed.has(k)) {
+          if (
+            claimed.has(k) ||
+            (phraseTokens.length === 1 && singleWordFreeTokens.has(k))
+          ) {
             overlaps = true;
             break;
           }
@@ -1855,13 +2194,17 @@ export function analyzeQrTakeawayNote(params: {
     (p) => p.isAvailable !== false && p.price > 0,
   );
   const standaloneIndex = standaloneCandidates.map((p) => {
-    const merged = new Set([
-      ...extractModifierSearchPhrases(p.name, customSynonyms),
-      ...extractModifierSearchPhrases(stripStandaloneAddonAffixes(p.name), customSynonyms),
-    ]);
+    const mergedBase = [
+      ...new Set([
+        ...extractModifierSearchPhrases(p.name, customSynonyms),
+        ...extractModifierSearchPhrases(stripStandaloneAddonAffixes(p.name), customSynonyms),
+      ]),
+    ].sort((a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length);
+    const { phrases, autoAcronyms } = buildPaidPhrasesWithAutoInitials(mergedBase);
     return {
       product: p,
-      phrases: [...merged].sort((a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length),
+      phrases,
+      autoAcronyms,
     };
   });
 
@@ -1908,6 +2251,7 @@ export function analyzeQrTakeawayNote(params: {
         overlapsZeroPriceOrProductName: false,
         fromSlashModifier: item.product.name.includes('/'),
         phrases: item.phrases,
+        ...(item.autoAcronyms ? { autoAcronyms: item.autoAcronyms } : {}),
       },
     });
   }

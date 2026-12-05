@@ -6,6 +6,7 @@ import {
   ErrorCodes,
   TakeawayLabelFormat,
   cloneDefaultQrNoteGuardSettings,
+  cloneDefaultQrQuickNoteChipsByStation,
   formatTakeawayLabel,
   normalizeQrCardSettings,
   sanitizeNavGroupLabels,
@@ -20,11 +21,13 @@ import {
   type ColorOverride,
   type PrintTemplateKey,
   type PrintTemplates,
+  type Product,
   type PublicStoreSettingsResponse,
   type StoreMessagesMap,
   type StoreSettings,
   type UploadStoreAssetInput,
 } from '@fnb/shared';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -54,7 +57,8 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAppMessages, useStoreMessagesQuery } from '@/hooks/use-app-messages';
 import { buildStoreAssetUrl } from '@/hooks/use-store-settings';
-import { ApiClientError } from '@/lib/api-client';
+import { ApiClientError, apiClient } from '@/lib/api-client';
+import { parseStationOptions, useKitchenStationsLookup } from '@/lib/menu-sync';
 import { useAuthStore } from '@/stores/auth.store';
 import { computeHslContrastRatio } from '@/utils/store-theme';
 
@@ -193,6 +197,7 @@ function extractFormSettings(source: StoreSettings): StoreSettings {
         ? {
             enabled: source.qr.noteGuard.enabled,
             quickNoteChips: [...source.qr.noteGuard.quickNoteChips],
+            quickNoteChipsByStation: cloneChipsByStation(source.qr.noteGuard.quickNoteChipsByStation),
             customSynonyms: source.qr.noteGuard.customSynonyms.map((entry) => ({
               canonical: entry.canonical,
               aliases: [...entry.aliases],
@@ -223,7 +228,34 @@ function extractFormSettings(source: StoreSettings): StoreSettings {
   };
 }
 
+function sanitizeChipList(chips: readonly string[]): string[] {
+  return chips
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .slice(0, 12);
+}
+
+function cloneChipsByStation(
+  raw?: Record<string, string[]>,
+): Record<string, string[]> {
+  const base = cloneDefaultQrQuickNoteChipsByStation();
+  if (!raw) return base;
+  const next: Record<string, string[]> = { ...base };
+  for (const [k, list] of Object.entries(raw)) {
+    next[k] = [...list];
+  }
+  return next;
+}
+
 function normalizeDraftBeforeSubmit(draft: StoreSettings): StoreSettings {
+  const normalizedByStation: Record<string, string[]> = {};
+  if (draft.qr.noteGuard.quickNoteChipsByStation) {
+    for (const [stationKey, list] of Object.entries(draft.qr.noteGuard.quickNoteChipsByStation)) {
+      const code = stationKey.trim().toUpperCase();
+      if (!code) continue;
+      normalizedByStation[code] = sanitizeChipList(list);
+    }
+  }
   return {
     ...draft,
     storeName: draft.storeName.trim(),
@@ -240,10 +272,8 @@ function normalizeDraftBeforeSubmit(draft: StoreSettings): StoreSettings {
       welcomeMessage: draft.qr.welcomeMessage.trim(),
       noteGuard: {
         enabled: draft.qr.noteGuard.enabled,
-        quickNoteChips: draft.qr.noteGuard.quickNoteChips
-          .map((c) => c.trim())
-          .filter(Boolean)
-          .slice(0, 12),
+        quickNoteChips: sanitizeChipList(draft.qr.noteGuard.quickNoteChips),
+        quickNoteChipsByStation: normalizedByStation,
         customSynonyms: draft.qr.noteGuard.customSynonyms
           .map((entry) => ({
             canonical: entry.canonical.trim(),
@@ -280,9 +310,34 @@ export function StoreSettingsPage() {
   const { notify, resolveErrorMessage } = useAppMessages();
   const user = useAuthStore((s) => s.user);
   const canUpdate = Boolean(user?.isSuperAdmin || user?.permissions?.settings?.update);
+  const canReadMenuProducts = Boolean(
+    user?.isSuperAdmin || user?.permissions?.menu?.view || user?.permissions?.pos?.view,
+  );
+  const [activeTab, setActiveTab] = React.useState('general');
 
   const settingsQuery = useAdminStoreSettingsQuery();
   const messagesQuery = useStoreMessagesQuery();
+  const stationsLookupQuery = useKitchenStationsLookup();
+  const menuProductsQuery = useQuery({
+    queryKey: ['menu-products'],
+    enabled: activeTab === 'qr' && canReadMenuProducts,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await apiClient.get<Product[]>('/api/v1/menu/products');
+      } catch {
+        return [] as Product[];
+      }
+    },
+  });
+  const stationOptions = React.useMemo(() => {
+    const parsed = parseStationOptions(stationsLookupQuery.data);
+    const hasCoreStation = parsed.some(
+      (s) => s.code === 'BEP_NAU' || s.code === 'BEP_CHIEN' || s.code === 'PHA_CHE',
+    );
+    return hasCoreStation ? parsed : undefined;
+  }, [stationsLookupQuery.data]);
   const updateMutation = useUpdateStoreSettingsMutation();
   const uploadAssetMutation = useUploadStoreAssetMutation();
   const deleteAssetMutation = useDeleteStoreAssetMutation();
@@ -605,7 +660,7 @@ export function StoreSettingsPage() {
         </div>
       ) : null}
 
-      <Tabs defaultValue="general" className="w-full min-w-0">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0">
         <TabsList data-scroll-intended="true" className="flex h-auto w-full max-w-full flex-nowrap justify-start gap-1 overflow-x-auto p-1 sm:flex-wrap">
           <TabsTrigger value="general" className="shrink-0 gap-1.5">
             <Store className="h-3.5 w-3.5 shrink-0" />
@@ -1122,6 +1177,8 @@ export function StoreSettingsPage() {
 
           <QrNoteGuardSettingsCard
             value={draft.qr.noteGuard}
+            stations={stationOptions}
+            menuProducts={menuProductsQuery.data}
             disabled={!canUpdate}
             onChange={(nextNoteGuard) =>
               setDraft((prev) => ({
