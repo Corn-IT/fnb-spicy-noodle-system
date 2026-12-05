@@ -21,6 +21,7 @@ import { StoreBrandLogo } from '@/components/store-brand-logo';
 import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
+import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import {
   buildStoreAssetUrl,
@@ -158,11 +159,16 @@ export function TouchHubPage() {
     route.navLabelPath
       ? resolveNavLabel(route.navLabelPath, route.label, settings.navLabels)
       : route.label;
+  const { enabled: wallpaperEnabled } = useFoodWallpaper();
 
   return (
     <div
       data-testid="touch-hub-page"
-      className="flex min-h-full w-full flex-col bg-background"
+      data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
+      className={cn(
+        'flex min-h-full w-full flex-col',
+        wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
+      )}
     >
       {/* Thanh đầu trang kiểu iPOS: thông tin tài khoản + nút thao tác hệ thống */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-slate-900 px-3 py-2.5 text-white shadow-sm min-[1100px]:px-5">

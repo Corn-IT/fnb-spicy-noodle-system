@@ -23,6 +23,7 @@ export type ServerUiPreferences = {
   theme?: ThemePreference;
   themeFollowStore?: boolean;
   themeCustomization?: UserThemeCustomization | null;
+  backgroundPatternEnabled?: boolean | null;
   sidebarWidth?: number;
   columnWidths?: Record<string, number>;
   displayScale?: { globalPercent?: number; perPath?: Record<string, number> };
@@ -36,6 +37,7 @@ export interface UiPreferencesState {
   theme: ThemePreference;
   hasExplicitTheme: boolean;
   themeCustomization: UserThemeCustomization | null;
+  userBackgroundPatternEnabled: boolean | undefined;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
   columnWidths: Record<string, Record<string, number>>;
@@ -47,6 +49,7 @@ export interface UiPreferencesState {
   accountSyncPending: boolean;
   setAccountSyncPending: (pending: boolean) => void;
   setUserVoiceAlertEnabled: (enabled: boolean) => void;
+  setUserBackgroundPatternEnabled: (enabled: boolean | undefined) => void;
   setUserDisplayScale: (scale: UserDisplayScaleOverride) => void;
   setUserNavOrder: (order: string[]) => void;
   setUserNavGroupOrder: (order: string[]) => void;
@@ -107,6 +110,7 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
       theme: 'system',
       hasExplicitTheme: false,
       themeCustomization: null,
+      userBackgroundPatternEnabled: undefined,
       sidebarWidth: 260,
       sidebarCollapsed: false,
       columnWidths: {},
@@ -117,6 +121,7 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
       accountSyncPending: false,
       setAccountSyncPending: (pending) => set({ accountSyncPending: pending }),
       setUserVoiceAlertEnabled: (enabled) => set({ userVoiceAlertEnabled: enabled }),
+      setUserBackgroundPatternEnabled: (enabled) => set({ userBackgroundPatternEnabled: enabled }),
       setUserDisplayScale: (scale) => set({ userDisplayScale: scale }),
       setUserNavOrder: (order) => set({ userNavOrder: order }),
       setUserNavGroupOrder: (order) => set({ userNavGroupOrder: order }),
@@ -124,7 +129,12 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
       setThemeCustomization: (themeCustomization) => set({ themeCustomization }),
       resetThemeCustomization: () => set({ themeCustomization: null }),
       resetThemeToStoreDefault: () =>
-        set({ theme: 'system', hasExplicitTheme: false, themeCustomization: null }),
+        set({
+          theme: 'system',
+          hasExplicitTheme: false,
+          themeCustomization: null,
+          userBackgroundPatternEnabled: undefined,
+        }),
       toggleTheme: () => {
         const current = get().theme;
         const resolved = current === 'system' ? readSystemThemeMode() : current;
@@ -168,6 +178,10 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
             theme: nextTheme,
             hasExplicitTheme: nextHasExplicitTheme,
             themeCustomization: prefs.themeCustomization ?? null,
+            userBackgroundPatternEnabled:
+              typeof prefs.backgroundPatternEnabled === 'boolean'
+                ? prefs.backgroundPatternEnabled
+                : undefined,
             sidebarWidth:
               typeof prefs.sidebarWidth === 'number'
                 ? clampSidebarWidth(prefs.sidebarWidth)
@@ -201,6 +215,7 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
         theme: state.theme,
         hasExplicitTheme: state.hasExplicitTheme,
         themeCustomization: state.themeCustomization,
+        userBackgroundPatternEnabled: state.userBackgroundPatternEnabled,
         sidebarWidth: state.sidebarWidth,
         sidebarCollapsed: state.sidebarCollapsed,
         columnWidths: state.columnWidths,

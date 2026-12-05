@@ -160,6 +160,14 @@ export function toUiPreferences(value: Prisma.JsonValue): UiPreferences {
     typeof input === 'boolean' ? input : undefined;
 
   const rawThemeFollowStore = asBoolean(stored.theme_follow_store ?? stored.themeFollowStore);
+  const rawBackgroundPatternEnabled =
+    stored.background_pattern_enabled ?? stored.backgroundPatternEnabled;
+  const parsedBackgroundPatternEnabled =
+    rawBackgroundPatternEnabled === null
+      ? null
+      : typeof rawBackgroundPatternEnabled === 'boolean'
+        ? rawBackgroundPatternEnabled
+        : undefined;
   const rawThemeCustomization = stored.theme_customization ?? stored.themeCustomization;
   const parsedThemeCustomization =
     rawThemeCustomization === null
@@ -171,6 +179,9 @@ export function toUiPreferences(value: Prisma.JsonValue): UiPreferences {
   return UiPreferencesSchema.parse({
     theme: stored.theme,
     ...(rawThemeFollowStore !== undefined ? { themeFollowStore: rawThemeFollowStore } : {}),
+    ...(parsedBackgroundPatternEnabled !== undefined
+      ? { backgroundPatternEnabled: parsedBackgroundPatternEnabled }
+      : {}),
     ...(parsedThemeCustomization?.success
       ? { themeCustomization: parsedThemeCustomization.data }
       : {}),

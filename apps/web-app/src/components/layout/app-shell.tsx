@@ -25,6 +25,7 @@ import { useMediaQuery } from '@/components/touch-shell/use-media-query';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { useDisplayScale } from '@/hooks/use-display-scale';
+import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { useMobileOrderAlertLifecycle } from '@/hooks/use-mobile-order-alerts';
 import { resolveNavLabel, useStoreSettings } from '@/hooks/use-store-settings';
 import { useSyncAccountPreferencesOnFocus } from '@/hooks/use-sync-account-preferences-on-focus';
@@ -119,6 +120,7 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const { settings } = useStoreSettings();
+  const { enabled: wallpaperEnabled } = useFoodWallpaper();
   const { notify } = useAppMessages();
   const notifyRef = React.useRef(notify);
   notifyRef.current = notify;
@@ -501,7 +503,13 @@ export function AppShell() {
   }, [socket, canReceivePosAlerts, isPosLiveBoardRoute, queryClient, dispatchUnifiedQrOrderAlert]);
 
   return (
-    <div className="fixed inset-0 flex h-dvh w-full overflow-hidden overscroll-none bg-background text-foreground">
+    <div
+      data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
+      className={cn(
+        'fixed inset-0 flex h-dvh w-full overflow-hidden overscroll-none text-foreground',
+        wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
+      )}
+    >
       <TopProgressBar />
       {isPosTouchRoute ? null : (
         <>

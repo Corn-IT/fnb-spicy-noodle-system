@@ -1,10 +1,10 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useStoreSettings } from '@/hooks/use-store-settings';
-import { resolveThemeMode, useSystemTheme } from '@/hooks/use-system-theme';
+import { resolveThemeMode, useDeviceThemeIcon, useSystemTheme } from '@/hooks/use-system-theme';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 import { cn } from '@/utils/cn';
 import { ThemeCustomizerPanel } from './theme-customizer-panel';
@@ -25,6 +25,7 @@ export function ThemeSwitcherPopover({
   const [open, setOpen] = React.useState(false);
   const { settings } = useStoreSettings();
   const systemMode = useSystemTheme();
+  const { icon: DeviceIcon } = useDeviceThemeIcon();
 
   const userTheme = useUiPreferencesStore((state) => state.theme);
   const hasExplicitTheme = useUiPreferencesStore((state) => state.hasExplicitTheme);
@@ -35,7 +36,7 @@ export function ThemeSwitcherPopover({
   const effectiveColor = themeCustomization?.brandColor || settings.brandColor;
 
   const ActiveIcon =
-    effectivePref === 'system' ? Monitor : resolvedMode === 'dark' ? Moon : Sun;
+    effectivePref === 'system' ? DeviceIcon : resolvedMode === 'dark' ? Moon : Sun;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

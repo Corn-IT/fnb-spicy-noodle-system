@@ -366,6 +366,9 @@ export async function updateUiPreferencesHelper(
       ...(merged.themeCustomization === undefined || merged.themeCustomization === null
         ? {}
         : { theme_customization: merged.themeCustomization }),
+      ...(merged.backgroundPatternEnabled === undefined || merged.backgroundPatternEnabled === null
+        ? {}
+        : { background_pattern_enabled: merged.backgroundPatternEnabled }),
       sidebar_width: merged.sidebarWidth,
       column_widths: merged.columnWidths,
       display_scale: merged.displayScale,

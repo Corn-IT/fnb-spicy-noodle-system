@@ -442,6 +442,62 @@ export function StoreSettingsPage() {
     );
   }
 
+  const renderFoodWallpaperControl = (toggleId: string, testId: string) => (
+    <div className="space-y-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <label htmlFor={toggleId} className="text-sm font-semibold">
+            Hoạ tiết nền ẩm thực toàn hệ thống POS &amp; Trang khách QR (tự đổi Sáng / Tối)
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Hiển thị hoa văn nhẹ gồm tô mì cay, ớt, gà rán, khoai tây chiên, nem nướng và trà sữa trên nền hệ thống POS và trang QR. Nhân viên vẫn có thể tự bật/tắt riêng ở menu Giao diện.
+          </p>
+        </div>
+        <label className="inline-flex items-center gap-2 text-xs font-semibold">
+          <input
+            id={toggleId}
+            type="checkbox"
+            data-testid={testId}
+            disabled={!canUpdate}
+            checked={draft.qr.backgroundPatternEnabled}
+            onChange={(e) =>
+              setDraft((prev) => ({
+                ...prev,
+                qr: { ...prev.qr, backgroundPatternEnabled: e.target.checked },
+              }))
+            }
+            className="h-4 w-4"
+          />
+          <span>{draft.qr.backgroundPatternEnabled ? 'Đang bật' : 'Đang tắt'}</span>
+        </label>
+      </div>
+      {draft.qr.backgroundPatternEnabled ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div
+            className="flex h-16 items-center justify-between rounded-lg border px-3 text-xs font-semibold text-[#241F1B]"
+            style={{
+              backgroundColor: '#F3F0EA',
+              backgroundImage: "url('/images/qr-food-pattern-light.svg')",
+              backgroundSize: '180px 180px',
+            }}
+          >
+            <span>Mẫu nền Sáng (Kem Ấm)</span>
+          </div>
+          <div
+            className="flex h-16 items-center justify-between rounded-lg border border-stone-700 px-3 text-xs font-semibold text-[#F5F2ED]"
+            style={{
+              backgroundColor: '#181513',
+              backgroundImage: "url('/images/qr-food-pattern-dark.svg')",
+              backgroundSize: '180px 180px',
+            }}
+          >
+            <span>Mẫu nền Tối (Than Ấm)</span>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <form onSubmit={(e) => void handleSave(e)} className="flex min-w-0 w-full flex-col gap-4 pb-4">
       <PageHeader
@@ -897,6 +953,8 @@ export function StoreSettingsPage() {
                 ))}
               </div>
             </div>
+
+            {renderFoodWallpaperControl('store-bg-pattern-toggle', 'store-bg-pattern-toggle')}
           </div>
         </TabsContent>
 
@@ -1034,59 +1092,7 @@ export function StoreSettingsPage() {
               </div>
             </div>
 
-            <div className="space-y-3 border-t pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <label htmlFor="qr-bg-pattern-toggle" className="text-sm font-semibold">
-                    Hoạ tiết nền ẩm thực trang khách QR (tự đổi Sáng / Tối)
-                  </label>
-                  <p className="text-xs text-muted-foreground">
-                    Hiển thị hoa văn nhẹ gồm tô mì cay, ớt, gà rán, khoai tây chiên, nem nướng và trà sữa trên nền trang gọi món QR.
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold">
-                  <input
-                    id="qr-bg-pattern-toggle"
-                    type="checkbox"
-                    data-testid="qr-bg-pattern-toggle"
-                    disabled={!canUpdate}
-                    checked={draft.qr.backgroundPatternEnabled}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        qr: { ...prev.qr, backgroundPatternEnabled: e.target.checked },
-                      }))
-                    }
-                    className="h-4 w-4"
-                  />
-                  <span>{draft.qr.backgroundPatternEnabled ? 'Đang bật' : 'Đang tắt'}</span>
-                </label>
-              </div>
-              {draft.qr.backgroundPatternEnabled ? (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <div
-                    className="flex h-16 items-center justify-between rounded-lg border px-3 text-xs font-semibold text-[#241F1B]"
-                    style={{
-                      backgroundColor: '#F3F0EA',
-                      backgroundImage: "url('/images/qr-food-pattern-light.svg')",
-                      backgroundSize: '180px 180px',
-                    }}
-                  >
-                    <span>Mẫu nền Sáng (Kem Ấm)</span>
-                  </div>
-                  <div
-                    className="flex h-16 items-center justify-between rounded-lg border border-stone-700 px-3 text-xs font-semibold text-[#F5F2ED]"
-                    style={{
-                      backgroundColor: '#181513',
-                      backgroundImage: "url('/images/qr-food-pattern-dark.svg')",
-                      backgroundSize: '180px 180px',
-                    }}
-                  >
-                    <span>Mẫu nền Tối (Than Ấm)</span>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            {renderFoodWallpaperControl('qr-bg-pattern-toggle', 'qr-bg-pattern-toggle')}
           </div>
 
           <div className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">

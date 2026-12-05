@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
+import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { cn } from '@/utils/cn';
@@ -27,6 +28,7 @@ function TouchShellInner() {
   const location = useLocation();
   const navigate = useNavigate();
   const fullscreen = useFullscreen();
+  const { enabled: wallpaperEnabled } = useFoodWallpaper();
   const isTooNarrow = useMediaQuery(TOO_NARROW_QUERY);
   const { hideBottomNav, setHideBottomNav } = useTouchShell();
 
@@ -78,7 +80,11 @@ function TouchShellInner() {
   return (
     <div
       data-testid="pos-touch-shell"
-      className="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-background"
+      data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
+      className={cn(
+        'flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden',
+        wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
+      )}
     >
       {showSubpageHeader ? <TouchSubpageHeader /> : null}
 

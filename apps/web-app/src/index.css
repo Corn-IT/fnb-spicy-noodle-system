@@ -238,6 +238,9 @@ html[data-pos-touch] [contenteditable='true'] {
     transition: none !important;
     animation: none !important;
   }
+  .qr-food-wallpaper {
+    background-image: none !important;
+  }
   #thermal-print-container,
   #thermal-print-container * {
     visibility: visible !important;

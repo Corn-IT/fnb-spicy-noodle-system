@@ -25,6 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { useLoginMutation } from '@/features/profile/api/auth.api';
 import { resolvePosHomePath } from '@/lib/pos-device-mode';
 import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings';
@@ -53,6 +54,7 @@ export function LoginPage() {
   const loginMutation = useLoginMutation();
   const loginPending = React.useRef(false);
   const { settings } = useStoreSettings();
+  const { enabled: wallpaperEnabled } = useFoodWallpaper();
   const logoUrl = buildStoreAssetUrl(StoreAssetKind.LOGO, settings.assets.logo);
 
   React.useEffect(() => {
@@ -182,11 +184,23 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-background via-background to-primary/10 p-4">
-      <div className="flex w-full max-w-md justify-end sm:absolute sm:right-4 sm:top-4 sm:z-20 sm:w-auto">
+    <div
+      data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
+      className={cn(
+        'relative grid min-h-dvh w-full grid-rows-[2.5rem_1fr] min-[360px]:grid-rows-[2.5rem_1fr_2.5rem] gap-3 p-4',
+        wallpaperEnabled
+          ? 'qr-food-wallpaper'
+          : 'bg-gradient-to-br from-background via-background to-primary/10',
+      )}
+    >
+      <div className="flex h-10 w-full items-center justify-end">
         <ThemeSwitcherPopover variant="login" testId="login-theme-toggle" />
       </div>
-      <div className="relative w-full max-w-md rounded-2xl border bg-card/95 p-5 shadow-2xl backdrop-blur-md sm:p-8">
+      <div className="flex items-center justify-center">
+        <div
+          data-testid="login-card"
+          className="relative w-full max-w-md rounded-2xl border bg-card/95 p-5 shadow-2xl backdrop-blur-md sm:p-8"
+        >
         <div className="mb-6 flex flex-col items-center text-center">
           <StoreBrandLogo
             src={logoUrl}
@@ -383,7 +397,9 @@ export function LoginPage() {
             {loginMutation.isPending ? 'Đang xác thực...' : 'Đăng nhập Quầy POS'}
           </Button>
         </form>
+        </div>
       </div>
+      <div aria-hidden="true" className="hidden h-10 min-[360px]:block" />
 
       <Dialog
         open={Boolean(pendingConflict)}

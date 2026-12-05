@@ -24,6 +24,7 @@ import { TOUCH_PATHS, TouchCashDrawerButton, useTouchShell } from '@/components/
 import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { POS_DEFAULT_PATH, usePosDeviceMode } from '@/lib/pos-device-mode';
@@ -65,6 +66,7 @@ export function PosTouchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const fullscreen = useFullscreen();
+  const { enabled: wallpaperEnabled } = useFoodWallpaper();
   const [deviceMode, setDeviceMode] = usePosDeviceMode();
   const { voiceEnabled, toggleVoice } = useQrVoiceToggle();
   const nowMs = useNowTick(15_000);
@@ -306,7 +308,11 @@ export function PosTouchPage() {
   return (
     <div
       data-testid="pos-touch-screen"
-      className="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-background"
+      data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
+      className={cn(
+        'flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden',
+        wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
+      )}
     >
       {screen === 'order' ? (
         <TouchOrderScreen

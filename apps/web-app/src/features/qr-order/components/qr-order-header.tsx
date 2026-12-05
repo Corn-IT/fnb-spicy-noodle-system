@@ -1,5 +1,5 @@
 import type { OrderStatus, PublicMenuActiveOrder } from '@fnb/shared';
-import { AlertTriangle, CheckCircle2, Monitor, Moon, RefreshCw, ShoppingBag, Sun, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Moon, RefreshCw, ShoppingBag, Sun, X } from 'lucide-react';
 import * as React from 'react';
 
 import { StoreBrandLogo } from '@/components/store-brand-logo';
@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { useDeviceThemeIcon } from '@/hooks/use-system-theme';
 import { cn } from '@/utils/cn';
 import type { QrEndedState, QrEphemeralNotice } from '../hooks/use-qr-session-socket';
 import type { QrGuestThemeChoice } from '../utils/qr-theme-storage';
@@ -37,11 +38,10 @@ interface QrOrderHeaderProps {
 const GUEST_THEME_OPTIONS: ReadonlyArray<{
   value: QrGuestThemeChoice;
   label: string;
-  icon: typeof Sun;
 }> = [
-  { value: 'light', label: 'Sáng dịu mắt', icon: Sun },
-  { value: 'dark', label: 'Tối (Dark)', icon: Moon },
-  { value: 'system', label: 'Theo thiết bị', icon: Monitor },
+  { value: 'light', label: 'Sáng dịu mắt' },
+  { value: 'dark', label: 'Tối (Dark)' },
+  { value: 'system', label: 'Theo thiết bị' },
 ];
 
 /** Sticky header displaying store branding, table/takeaway banner, and realtime status notices. */
@@ -69,6 +69,7 @@ export function QrOrderHeader({
 }: QrOrderHeaderProps) {
   const [themeOpen, setThemeOpen] = React.useState(false);
   const { resolveMessage } = useAppMessages();
+  const { icon: DeviceIcon } = useDeviceThemeIcon();
   const hasStickyLiveNotice =
     isReconnecting ||
     ephemeralNotices.length > 0 ||
@@ -107,10 +108,10 @@ export function QrOrderHeader({
                     data-testid="qr-theme-switcher-btn"
                     aria-label="Đổi giao diện Sáng hoặc Tối"
                     title="Giao diện Sáng/Tối"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border/80 bg-background/80 text-foreground shadow-2xs transition-colors hover:bg-muted touch-manipulation"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-primary/80 bg-primary/10 text-accent-text shadow-2xs transition-colors hover:border-primary hover:bg-primary/15 touch-manipulation"
                   >
                     {effectiveQrPreference === 'system' ? (
-                      <Monitor className="h-[18px] w-[18px]" />
+                      <DeviceIcon className="h-[18px] w-[18px]" />
                     ) : effectiveQrTheme === 'dark' ? (
                       <Moon className="h-[18px] w-[18px]" />
                     ) : (
@@ -124,7 +125,12 @@ export function QrOrderHeader({
                       Giao diện hiển thị
                     </p>
                     {GUEST_THEME_OPTIONS.map((option) => {
-                      const Icon = option.icon;
+                      const Icon =
+                        option.value === 'light'
+                          ? Sun
+                          : option.value === 'dark'
+                            ? Moon
+                            : DeviceIcon;
                       const selected = effectiveQrPreference === option.value;
                       return (
                         <button

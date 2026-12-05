@@ -3,13 +3,13 @@ import {
   type ThemePreset,
   type UserThemeCustomization,
 } from '@fnb/shared';
-import { Monitor, Moon, Palette, RotateCcw, SlidersHorizontal, Sun } from 'lucide-react';
+import { Moon, Palette, RotateCcw, SlidersHorizontal, Sun } from 'lucide-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStoreSettings } from '@/hooks/use-store-settings';
-import { resolveThemeMode, useSystemTheme } from '@/hooks/use-system-theme';
+import { resolveThemeMode, useDeviceThemeIcon, useSystemTheme } from '@/hooks/use-system-theme';
 import { persistAccountPreferences } from '@/lib/persist-account-preferences';
 import { useAuthStore } from '@/stores/auth.store';
 import { type ThemePreference, useUiPreferencesStore } from '@/stores/ui-preferences.store';
@@ -27,11 +27,10 @@ interface ThemeCustomizerPanelProps {
 const MODE_OPTIONS: ReadonlyArray<{
   value: ThemePreference;
   label: string;
-  icon: typeof Sun;
 }> = [
-  { value: 'light', label: 'Sáng', icon: Sun },
-  { value: 'dark', label: 'Tối', icon: Moon },
-  { value: 'system', label: 'Theo thiết bị', icon: Monitor },
+  { value: 'light', label: 'Sáng' },
+  { value: 'dark', label: 'Tối' },
+  { value: 'system', label: 'Theo thiết bị' },
 ];
 
 export function ThemeCustomizerPanel({
@@ -40,13 +39,20 @@ export function ThemeCustomizerPanel({
 }: ThemeCustomizerPanelProps) {
   const { settings } = useStoreSettings();
   const systemMode = useSystemTheme();
+  const { icon: DeviceIcon } = useDeviceThemeIcon();
   const isAuthenticated = useAuthStore((state) => Boolean(state.accessToken));
 
   const userTheme = useUiPreferencesStore((state) => state.theme);
   const hasExplicitTheme = useUiPreferencesStore((state) => state.hasExplicitTheme);
   const themeCustomization = useUiPreferencesStore((state) => state.themeCustomization);
+  const userBackgroundPatternEnabled = useUiPreferencesStore(
+    (state) => state.userBackgroundPatternEnabled,
+  );
   const setTheme = useUiPreferencesStore((state) => state.setTheme);
   const setThemeCustomization = useUiPreferencesStore((state) => state.setThemeCustomization);
+  const setUserBackgroundPatternEnabled = useUiPreferencesStore(
+    (state) => state.setUserBackgroundPatternEnabled,
+  );
   const resetThemeToStoreDefault = useUiPreferencesStore(
     (state) => state.resetThemeToStoreDefault,
   );
@@ -136,10 +142,14 @@ export function ThemeCustomizerPanel({
       theme: 'system',
       themeFollowStore: true,
       themeCustomization: null,
+      backgroundPatternEnabled: null,
     });
   };
 
-  const isCustomized = hasExplicitTheme || themeCustomization !== null;
+  const effectiveWallpaperEnabled =
+    userBackgroundPatternEnabled ?? settings.qr.backgroundPatternEnabled;
+  const isCustomized =
+    hasExplicitTheme || themeCustomization !== null || userBackgroundPatternEnabled !== undefined;
   const safeBrandPicker = HEX_RE.test(effectiveBrandColor)
     ? effectiveBrandColor.toUpperCase()
     : '#C86428';
@@ -193,7 +203,8 @@ export function ThemeCustomizerPanel({
         aria-label="Chọn chế độ Sáng hoặc Tối"
       >
         {MODE_OPTIONS.map((option) => {
-          const Icon = option.icon;
+          const Icon =
+            option.value === 'light' ? Sun : option.value === 'dark' ? Moon : DeviceIcon;
           const isSelected = activePreference === option.value;
           return (
             <button
@@ -214,6 +225,58 @@ export function ThemeCustomizerPanel({
             </button>
           );
         })}
+      </div>
+
+      {/* Per-account wallpaper toggle */}
+      <div className="flex items-center justify-between gap-3 rounded-xl border bg-muted/25 px-3 py-2">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-foreground">Hoạ tiết nền món ăn</p>
+          <p className="text-[11px] text-muted-foreground">
+            {userBackgroundPatternEnabled === undefined
+              ? `Theo quán (${settings.qr.backgroundPatternEnabled ? 'Đang bật' : 'Đang tắt'})`
+              : userBackgroundPatternEnabled
+                ? 'Đang bật cho tài khoản này'
+                : 'Đã tắt cho tài khoản này'}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {userBackgroundPatternEnabled !== undefined ? (
+            <button
+              type="button"
+              data-testid="personal-wallpaper-follow-store-btn"
+              onClick={() => {
+                setUserBackgroundPatternEnabled(undefined);
+                void syncServer({ backgroundPatternEnabled: null });
+              }}
+              className="rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground hover:bg-background hover:text-foreground"
+            >
+              Theo quán
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={effectiveWallpaperEnabled}
+            data-testid="personal-wallpaper-toggle"
+            onClick={() => {
+              const next = !effectiveWallpaperEnabled;
+              setUserBackgroundPatternEnabled(next);
+              void syncServer({ backgroundPatternEnabled: next });
+            }}
+            className={cn(
+              'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              effectiveWallpaperEnabled ? 'bg-primary' : 'bg-muted-foreground/30',
+            )}
+          >
+            <span className="sr-only">Bật tắt hoạ tiết nền món ăn</span>
+            <span
+              className={cn(
+                'pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
+                effectiveWallpaperEnabled ? 'translate-x-5' : 'translate-x-0',
+              )}
+            />
+          </button>
+        </div>
       </div>
 
       {/* Curated preset themes */}
