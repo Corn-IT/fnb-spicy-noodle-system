@@ -1,15 +1,23 @@
-import { mayAccessOrderFromTableQr } from '../../../common/security/table-qr-session.util';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  mayAccessOrderFromTableQr,
+  signTableGuestSessionToken,
+  verifyTableGuestSessionToken,
+} from '../../../common/security/table-qr-session.util';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   CreateQrOrderSchema,
+  ErrorCodes,
   QrOrderResponseSchema,
+  QrTokenSchema,
   normalizeQrToken,
   type CreateQrOrderInput,
+  type PublicMenuRedirect,
   type QrOrderResponse,
 } from '@fnb/shared';
 import {
   formatTakeawayCustomerNote,
+  getOrCreateTakeawayQrToken,
   isTakeawayQrToken,
   signTakeawayGuestSessionToken,
   verifyTakeawayGuestSessionToken,
@@ -37,26 +45,85 @@ import {
   type PosRuntimeDeps,
 } from './pos-shared.helper';
 
+function throwQrRedirectConflict(redirect: PublicMenuRedirect): never {
+  throw new ConflictException({
+    code: ErrorCodes.QR_SESSION_REDIRECTED,
+    message: `Đơn hàng của bạn vừa được chuyển sang ${redirect.targetTableLabel}. Vui lòng bấm Gửi lại để xác nhận.`,
+    details: { redirect },
+  });
+}
+
 export async function createTakeawayQrOrderTx(
   tx: Prisma.TransactionClient,
   parsed: CreateQrOrderInput,
+  extraLockOrderIds: number[] = [],
 ): Promise<{ kind: 'new' | 'addon'; response: ReturnType<typeof QrOrderResponseSchema.parse>; payload: unknown }> {
   if (parsed.activeOrderId !== undefined) {
-    await lockOrders(tx, [parsed.activeOrderId]);
-    const target = await tx.order.findUnique({ where: { id: parsed.activeOrderId } }) as OrderRow | null;
-    if (!target) {
+    const sourceBeforeLock = await tx.order.findUnique({
+      where: { id: parsed.activeOrderId },
+      select: { id: true, mergedIntoOrderId: true },
+    });
+    if (!sourceBeforeLock) {
       throw new NotFoundException({ message: 'Không tìm thấy phiên đơn hàng Mang về' });
     }
-    if (
-      target.orderType !== 'TAKEAWAY' ||
-      target.orderSource !== 'QR_CODE' ||
-      !verifyTakeawayGuestSessionToken(parsed.guestSessionToken, target.id, target.orderCode)
-    ) {
+    const lockIds = [...new Set([
+      parsed.activeOrderId,
+      sourceBeforeLock.mergedIntoOrderId,
+      ...extraLockOrderIds,
+    ].filter((id): id is number => typeof id === 'number'))];
+    await lockOrders(tx, lockIds);
+
+    const source = await tx.order.findUnique({
+      where: { id: parsed.activeOrderId },
+      include: { table: { select: { id: true, name: true, qrToken: true, qrRevision: true } } },
+    }) as (OrderRow & { table?: { id: number; name: string; qrToken?: string; qrRevision?: number } | null }) | null;
+    if (!source) {
+      throw new NotFoundException({ message: 'Không tìm thấy phiên đơn hàng Mang về' });
+    }
+    if (!verifyTakeawayGuestSessionToken(parsed.guestSessionToken, source.id, source.orderCode)) {
       throw new ForbiddenException({ message: 'Phiên đơn mang về không hợp lệ' });
     }
+
+    let target = source;
+    const visited = new Set<number>([source.id]);
+    while (target.status === 'MERGED' && typeof target.mergedIntoOrderId === 'number' && visited.size < 32) {
+      if (!lockIds.includes(target.mergedIntoOrderId)) {
+        throw new RetryQrOrderWithActiveSession(source.id, [...extraLockOrderIds, target.mergedIntoOrderId]);
+      }
+      if (visited.has(target.mergedIntoOrderId)) {
+        throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
+      }
+      visited.add(target.mergedIntoOrderId);
+      const nextTarget = await tx.order.findUnique({
+        where: { id: target.mergedIntoOrderId },
+        include: { table: { select: { id: true, name: true, qrToken: true, qrRevision: true } } },
+      }) as (OrderRow & { table?: { id: number; name: string; qrToken?: string; qrRevision?: number } | null }) | null;
+      if (!nextTarget) {
+        throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
+      }
+      target = nextTarget;
+    }
+
     if (!['PENDING', 'SERVING'].includes(target.status)) {
       throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
     }
+    if (target.orderType === 'DINE_IN' && target.table?.qrToken && QrTokenSchema.safeParse(target.table.qrToken).success) {
+      throwQrRedirectConflict({
+        targetQrToken: target.table.qrToken,
+        targetOrderMode: 'DINE_IN',
+        targetOrderId: target.id,
+        targetTableLabel: target.table.name,
+        guestSessionToken: signTableGuestSessionToken(
+          target.id,
+          target.table.id,
+          target.table.qrRevision ?? 1,
+        ),
+      });
+    }
+    if (target.orderType !== 'TAKEAWAY') {
+      throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
+    }
+
     const takeawayFormat = normalizeTakeawayLabelFormat(target.takeawayLabelFormat) ?? 'NUMBER';
     const takeawayLabel = formatOrderTakeawayLabel(target.takeawayNumber, takeawayFormat);
     const addon = await appendOrderItems(tx, target, parsed.items);
@@ -152,7 +219,12 @@ export async function createTakeawayQrOrderTx(
   };
 }
 
-export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrOrderInput, attempt = 0): Promise<QrOrderResponse> {
+export async function createQrOrderHelper(
+  deps: PosRuntimeDeps,
+  input: CreateQrOrderInput,
+  attempt = 0,
+  extraLockOrderIds: number[] = [],
+): Promise<QrOrderResponse> {
   const parsed = parseRequest(CreateQrOrderSchema, input);
   const normalizedQrToken = normalizeQrToken(parsed.qrToken);
   let result: { kind: 'new' | 'addon'; response: ReturnType<typeof QrOrderResponseSchema.parse>; payload: unknown };
@@ -164,7 +236,7 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
         if (!isTakeaway) {
           throw new NotFoundException({ message: 'Mã QR bàn không hợp lệ' });
         }
-        return createTakeawayQrOrderTx(tx, { ...parsed, qrToken: normalizedQrToken });
+        return createTakeawayQrOrderTx(tx, { ...parsed, qrToken: normalizedQrToken }, extraLockOrderIds);
       }
 
       const existingOrderId = parsed.activeOrderId ?? qrTable.activeOrderId;
@@ -174,7 +246,11 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
           select: { id: true, mergedIntoOrderId: true },
         });
         if (!sourceBeforeLock) throw new NotFoundException({ message: 'Không tìm thấy phiên đơn hàng QR' });
-        const lockIds = [existingOrderId, sourceBeforeLock.mergedIntoOrderId].filter((id): id is number => typeof id === 'number');
+        const lockIds = [...new Set([
+          existingOrderId,
+          sourceBeforeLock.mergedIntoOrderId,
+          ...extraLockOrderIds,
+        ].filter((id): id is number => typeof id === 'number'))];
         await lockOrders(tx, lockIds);
         await lockTables(tx, [qrTable.id]);
         const currentTable = await tx.diningTable.findUnique({ where: { id: qrTable.id } });
@@ -187,28 +263,35 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
 
         const source = await tx.order.findUnique({
           where: { id: existingOrderId },
-          include: { table: { select: { id: true, name: true } } },
-        }) as OrderRow | null;
+          include: { table: { select: { id: true, name: true, qrToken: true, qrRevision: true } } },
+        }) as (OrderRow & { table?: { id: number; name: string; qrToken?: string; qrRevision?: number } | null }) | null;
         if (!source) throw new NotFoundException({ message: 'Không tìm thấy phiên đơn hàng QR' });
-        if (!mayAccessOrderFromTableQr(source, currentTable)) {
+        const currentTableIdentity = { ...currentTable, qrRevision: currentTable.qrRevision ?? 1 };
+        if (!mayAccessOrderFromTableQr(source, currentTableIdentity)) {
           throw new ForbiddenException({ message: 'Phiên đơn hàng không thuộc bàn của mã QR này' });
         }
-        if (source.status === 'MERGED' && typeof source.mergedIntoOrderId === 'number' && !lockIds.includes(source.mergedIntoOrderId)) {
-          throw new RetryQrOrderWithActiveSession(existingOrderId);
-        }
+
         let target = source;
-        if (source.status === 'MERGED' && typeof source.mergedIntoOrderId === 'number') {
-          target = await tx.order.findUnique({
-            where: { id: source.mergedIntoOrderId },
-            include: { table: { select: { id: true, name: true } } },
-          }) as OrderRow | null ?? source;
-          if (!mayAccessOrderFromTableQr(target, currentTable)) {
+        const visited = new Set<number>([source.id]);
+        while (target.status === 'MERGED' && typeof target.mergedIntoOrderId === 'number' && visited.size < 32) {
+          if (!lockIds.includes(target.mergedIntoOrderId)) {
+            throw new RetryQrOrderWithActiveSession(existingOrderId, [...extraLockOrderIds, target.mergedIntoOrderId]);
+          }
+          if (visited.has(target.mergedIntoOrderId)) {
+            throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
+          }
+          visited.add(target.mergedIntoOrderId);
+          const nextTarget = await tx.order.findUnique({
+            where: { id: target.mergedIntoOrderId },
+            include: { table: { select: { id: true, name: true, qrToken: true, qrRevision: true } } },
+          }) as (OrderRow & { table?: { id: number; name: string; qrToken?: string; qrRevision?: number } | null }) | null;
+          if (!nextTarget) break;
+          if (!mayAccessOrderFromTableQr(nextTarget, currentTableIdentity)) {
             throw new ForbiddenException({ message: 'Phiên đơn hàng không thuộc bàn của mã QR này' });
           }
-          if (target.status === 'MERGED' && typeof target.mergedIntoOrderId === 'number') {
-            throw new RetryQrOrderWithActiveSession(target.id);
-          }
+          target = nextTarget;
         }
+
         if (!['PENDING', 'SERVING'].includes(target.status)) {
           throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
         }
@@ -216,19 +299,64 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
           throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
         }
 
+        const isOrderOnCurrentTable =
+          target.orderType === 'DINE_IN' &&
+          target.tableId === currentTable.id &&
+          target.id === currentTable.activeOrderId;
+
+        if (!isOrderOnCurrentTable) {
+          const hasValidTableGuestToken = verifyTableGuestSessionToken(
+            parsed.guestSessionToken,
+            existingOrderId,
+            currentTable.id,
+            currentTableIdentity.qrRevision,
+          );
+          if (hasValidTableGuestToken) {
+            if (target.orderType === 'TAKEAWAY') {
+              const takeawayQrToken = await getOrCreateTakeawayQrToken(tx);
+              if (takeawayQrToken && QrTokenSchema.safeParse(takeawayQrToken).success) {
+                throwQrRedirectConflict({
+                  targetQrToken: takeawayQrToken,
+                  targetOrderMode: 'TAKEAWAY',
+                  targetOrderId: target.id,
+                  targetTableLabel: formatOrderTakeawayLabel(target.takeawayNumber, target.takeawayLabelFormat),
+                  guestSessionToken: signTakeawayGuestSessionToken(target.id, target.orderCode),
+                });
+              }
+            } else if (target.orderType === 'DINE_IN' && target.table?.qrToken && QrTokenSchema.safeParse(target.table.qrToken).success) {
+              throwQrRedirectConflict({
+                targetQrToken: target.table.qrToken,
+                targetOrderMode: 'DINE_IN',
+                targetOrderId: target.id,
+                targetTableLabel: target.table.name,
+                guestSessionToken: signTableGuestSessionToken(
+                  target.id,
+                  target.table.id,
+                  target.table.qrRevision ?? 1,
+                ),
+              });
+            }
+          }
+          throw posConflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Đơn trên bàn vừa thay đổi. Vui lòng tải lại thực đơn.');
+        }
+
         const addonItems = parsed.isTakeawayBatch
           ? parsed.items.map((item) => ({ ...item, isTakeaway: true }))
           : parsed.items;
         const response = await appendOrderItems(tx, target, addonItems);
-        const resolvedTableLabel = target.orderType === 'TAKEAWAY'
-          ? formatOrderTakeawayLabel(target.takeawayNumber, target.takeawayLabelFormat)
-          : target.table!.name;
+        const resolvedTableLabel = target.table!.name;
+        const guestSessionToken = signTableGuestSessionToken(
+          target.id,
+          currentTable.id,
+          currentTableIdentity.qrRevision,
+        );
         return {
           kind: 'addon' as const,
           response: QrOrderResponseSchema.parse({
             orderId: target.id,
             activeOrderId: target.id,
             orderCode: target.orderCode,
+            guestSessionToken,
             currentTableLabel: resolvedTableLabel,
             status: target.status,
             batchNo: response.batchNo,
@@ -275,10 +403,12 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
       });
       await tx.diningTable.update({ where: { id: table.id }, data: { status: 'PENDING', activeOrderId: order.id } });
       await releaseDraftsForOccupiedTable(tx, table.id);
+      const guestSessionToken = signTableGuestSessionToken(order.id, table.id, table.qrRevision ?? 1);
       const response = QrOrderResponseSchema.parse({
         orderId: order.id,
         activeOrderId: order.id,
         orderCode,
+        guestSessionToken,
         currentTableLabel: table.name,
         status: 'PENDING',
         batchNo: 1,
@@ -293,7 +423,8 @@ export async function createQrOrderHelper(deps: PosRuntimeDeps, input: CreateQrO
   } catch (error) {
     if (error instanceof RetryQrOrderWithActiveSession) {
       if (attempt >= 31) throw posConflict('POS_CONCURRENT_MODIFICATION', 'Phiên đơn hàng vừa thay đổi. Vui lòng tải lại thực đơn.');
-      return createQrOrderHelper(deps, { ...parsed, activeOrderId: error.activeOrderId }, attempt + 1);
+      const nextInput = parsed.activeOrderId !== undefined ? parsed : { ...parsed, activeOrderId: error.activeOrderId };
+      return createQrOrderHelper(deps, nextInput, attempt + 1, error.extraLockOrderIds);
     }
     throw error;
   }

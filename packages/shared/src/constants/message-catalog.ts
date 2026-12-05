@@ -2710,6 +2710,13 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     variables: ['distanceMeters', 'geoRadiusMeters'],
   }),
   defineMessage({
+    key: `error.${ErrorCodes.QR_SESSION_REDIRECTED}`,
+    module: 'SYSTEM_ERROR',
+    kind: 'error',
+    label: 'Phiên QR vừa chuyển sang bàn hoặc hình thức mới (QR_SESSION_REDIRECTED)',
+    defaultTitle: 'Đơn hàng của bạn vừa được chuyển sang bàn mới. Vui lòng bấm Gửi lại để xác nhận.',
+  }),
+  defineMessage({
     key: `error.${ErrorCodes.PAYMENT_QR_NOT_CONFIGURED}`,
     module: 'SYSTEM_ERROR',
     kind: 'error',
@@ -2879,6 +2886,7 @@ const QR_ERROR_KEYS = new Set<string>([
   `error.${ErrorCodes.QR_WIFI_REQUIRED}`,
   `error.${ErrorCodes.QR_GEO_REQUIRED}`,
   `error.${ErrorCodes.QR_GEO_OUT_OF_RANGE}`,
+  `error.${ErrorCodes.QR_SESSION_REDIRECTED}`,
 ]);
 
 export const TOTAL_ERROR_CODE_COUNT: number = Object.keys(ErrorCodes).length;

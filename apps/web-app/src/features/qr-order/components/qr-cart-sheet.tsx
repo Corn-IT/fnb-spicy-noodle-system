@@ -448,6 +448,7 @@ export function QrCartSheet({
           </div>
           <Button
             type="button"
+            data-testid="qr-cart-submit-btn"
             disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked}
             onClick={() => {
               onOpenChange(false);

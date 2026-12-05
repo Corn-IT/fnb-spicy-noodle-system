@@ -1,4 +1,6 @@
 import {
+  ErrorCodes,
+  PublicMenuRedirectSchema,
   StoreAssetKind,
   normalizeQrToken,
   type Product,
@@ -6,7 +8,7 @@ import {
 } from '@fnb/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { SystemErrorView } from '@/components/error-display';
 import { PageSkeleton } from '@/components/loading';
@@ -15,11 +17,21 @@ import { useDisplayScale } from '@/hooks/use-display-scale';
 import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings';
 import { ApiClientError } from '@/lib/api-client';
 import { useMenuSyncListener } from '@/lib/menu-sync';
-import { qrCartLineKey, readStoredDraftCart, writeStoredDraftCart, type CartLineItem } from '@/lib/qr-draft-storage';
-import { usePublicMenuQuery, useSubmitQrOrderMutation } from '../api/qr-order.api';
+import {
+  migrateStoredDraftCart,
+  qrCartLineKey,
+  readStoredDraftCart,
+  writeStoredDraftCart,
+  type CartLineItem,
+} from '@/lib/qr-draft-storage';
+import { usePublicMenuQuery, useSubmitQrOrderMutation, type GuestQrCoordinates } from '../api/qr-order.api';
 import { useQrOrderMenuFilters } from '../hooks/use-qr-order-menu-filters';
 import { useQrOrderSecurity } from '../hooks/use-qr-order-security';
-import { useQrSessionSocket } from '../hooks/use-qr-session-socket';
+import {
+  persistRedirectedTargetSession,
+  useQrSessionSocket,
+  type QrTargetRedirect,
+} from '../hooks/use-qr-session-socket';
 import { buildTakeawayKitchenProgress, reconcileCartItems } from '../utils/qr-cart-storage';
 import {
   ModifierSelectorSheet,
@@ -30,6 +42,12 @@ import { QrRotatedLockScreen, QrSecurityLockScreen } from './qr-lock-screens';
 import { QrMenuBrowser } from './qr-menu-browser';
 import { QrOrderHeader } from './qr-order-header';
 import { QrPlacedOrdersSheet, QrTakeawayTicketCard } from './qr-placed-orders-sheet';
+
+type QrRedirectLocationState = {
+  qrRedirectNotice?: { title: string; variant?: 'info' | 'success' | 'warning' };
+  openCartSheet?: boolean;
+  preservedGuestCoords?: GuestQrCoordinates | null;
+} | null;
 
 /** Public QR self-ordering experience supporting dine-in table batches and takeaway guests. */
 export function QrOrderPage() {
@@ -43,6 +61,9 @@ function QrOrderSession({ token }: { token: string }) {
   useDisplayScale('/q');
 
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navState = (location.state as QrRedirectLocationState) ?? null;
 
   const { settings } = useStoreSettings();
   const { resolveMessage, resolveErrorMessage, notify } = useAppMessages();
@@ -51,6 +72,71 @@ function QrOrderSession({ token }: { token: string }) {
     buildStoreAssetUrl(StoreAssetKind.LOGO, settings.assets.logo);
   const qrStoreName = settings.qr.storeName || settings.storeName;
   const qrSubtitle = settings.qr.subtitle || settings.subtitle;
+
+  const [cart, setCart] = React.useState<CartLineItem[]>(() => readStoredDraftCart(token));
+  const [coordsForQuery, setCoordsForQuery] = React.useState<GuestQrCoordinates | null>(
+    () => navState?.preservedGuestCoords ?? null,
+  );
+  const [cartSheetOpen, setCartSheetOpen] = React.useState(() => Boolean(navState?.openCartSheet));
+  const cartRef = React.useRef(cart);
+  cartRef.current = cart;
+  const coordsForQueryRef = React.useRef(coordsForQuery);
+  coordsForQueryRef.current = coordsForQuery;
+
+  const performTargetNavigation = React.useCallback(
+    (params: {
+      targetQrToken: string;
+      targetOrderMode: 'DINE_IN' | 'TAKEAWAY';
+      targetOrderId: number;
+      targetTableLabel: string;
+      guestSessionToken: string | null;
+      noticeTitle: string;
+      noticeVariant?: 'info' | 'success' | 'warning';
+      openCartSheet?: boolean;
+    }) => {
+      const normalizedTarget = normalizeQrToken(params.targetQrToken);
+      if (!normalizedTarget || normalizedTarget === token) return;
+      persistRedirectedTargetSession(token, {
+        targetQrToken: normalizedTarget,
+        targetOrderMode: params.targetOrderMode,
+        targetOrderId: params.targetOrderId,
+        targetTableLabel: params.targetTableLabel,
+        guestSessionToken: params.guestSessionToken,
+      });
+      migrateStoredDraftCart(token, normalizedTarget, cartRef.current);
+      queryClient.removeQueries({ queryKey: ['public-menu', token] });
+      void queryClient.invalidateQueries({ queryKey: ['public-menu', normalizedTarget] });
+      const routePrefix = location.pathname.startsWith('/qr/') ? '/qr' : '/q';
+      const effectiveCoords = coordsForQueryRef.current;
+      void navigate(`${routePrefix}/${encodeURIComponent(normalizedTarget)}`, {
+        replace: true,
+        state: {
+          qrRedirectNotice: {
+            title: params.noticeTitle,
+            variant: params.noticeVariant ?? 'warning',
+          },
+          ...(params.openCartSheet ? { openCartSheet: true } : {}),
+          ...(effectiveCoords ? { preservedGuestCoords: effectiveCoords } : {}),
+        },
+      });
+    },
+    [token, location.pathname, navigate, queryClient],
+  );
+
+  const handleSocketRedirect = React.useCallback(
+    (redirect: QrTargetRedirect) => {
+      performTargetNavigation({
+        targetQrToken: redirect.targetQrToken,
+        targetOrderMode: redirect.targetOrderMode,
+        targetOrderId: redirect.targetOrderId,
+        targetTableLabel: redirect.targetTableLabel,
+        guestSessionToken: redirect.guestSessionToken,
+        noticeTitle: redirect.message,
+        noticeVariant: 'warning',
+      });
+    },
+    [performTargetNavigation],
+  );
 
   const {
     activeOrderId,
@@ -70,10 +156,12 @@ function QrOrderSession({ token }: { token: string }) {
     startNewOrderSession,
     syncTableSnapshot,
     getSessionFilter,
-  } = useQrSessionSocket(token);
+  } = useQrSessionSocket(token, undefined, undefined, {
+    onRedirectToTarget: handleSocketRedirect,
+    initialNotice: navState?.qrRedirectNotice ?? null,
+  });
 
   const submitMutation = useSubmitQrOrderMutation();
-  const [coordsForQuery, setCoordsForQuery] = React.useState<{ lat: number; lng: number } | null>(null);
 
   const {
     data: menuData,
@@ -103,11 +191,36 @@ function QrOrderSession({ token }: { token: string }) {
   });
 
   React.useEffect(() => {
-    setCoordsForQuery(guestCoords);
+    if (guestCoords) {
+      setCoordsForQuery(guestCoords);
+    }
   }, [guestCoords]);
 
+  const handledMenuRedirectRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!menuData?.table || isPlaceholderData) return;
+    const redirect = menuData?.redirect;
+    if (!redirect || isPlaceholderData) return;
+    const normalizedTarget = normalizeQrToken(redirect.targetQrToken);
+    if (!normalizedTarget || normalizedTarget === token) return;
+    const redirectKey = `${token}->${normalizedTarget}:${redirect.targetOrderId}`;
+    if (handledMenuRedirectRef.current === redirectKey) return;
+    handledMenuRedirectRef.current = redirectKey;
+    const noticeTitle = resolveMessage('qr.status.redirectFallback', {
+      tableLabel: redirect.targetTableLabel,
+    }).title;
+    performTargetNavigation({
+      targetQrToken: normalizedTarget,
+      targetOrderMode: redirect.targetOrderMode,
+      targetOrderId: redirect.targetOrderId,
+      targetTableLabel: redirect.targetTableLabel,
+      guestSessionToken: redirect.guestSessionToken,
+      noticeTitle,
+      noticeVariant: 'warning',
+    });
+  }, [menuData?.redirect, isPlaceholderData, token, resolveMessage, performTargetNavigation]);
+
+  React.useEffect(() => {
+    if (!menuData?.table || isPlaceholderData || menuData.redirect) return;
     const hasKitchenPrinted = Boolean(
       menuData.activeOrder?.items.some((item) => item.kitchenStatus !== 'NEW'),
     );
@@ -116,13 +229,13 @@ function QrOrderSession({ token }: { token: string }) {
       activeOrderId: menuData.table.activeOrderId,
       activeOrderStatus: menuData.activeOrder?.status ?? null,
       activeOrderTableLabel: menuData.activeOrder?.tableLabel ?? null,
+      guestSessionToken: menuData.guestSessionToken ?? null,
       hasKitchenPrinted,
       queriedOrderId,
       orderMode: menuData.orderMode,
     });
   }, [syncTableSnapshot, isPlaceholderData, menuData, queriedOrderId]);
 
-  const [cart, setCart] = React.useState<CartLineItem[]>(() => readStoredDraftCart(token));
   const [takeawayNote, setTakeawayNote] = React.useState('');
   const [addonIsTakeawayBatch, setAddonIsTakeawayBatch] = React.useState(false);
 
@@ -130,7 +243,6 @@ function QrOrderSession({ token }: { token: string }) {
     writeStoredDraftCart(token, cart);
   }, [token, cart]);
 
-  const [cartSheetOpen, setCartSheetOpen] = React.useState(false);
   const [placedOrdersSheetOpen, setPlacedOrdersSheetOpen] = React.useState(false);
   const [selectingProduct, setSelectingProduct] = React.useState<Product | null>(null);
 
@@ -326,6 +438,28 @@ function QrOrderSession({ token }: { token: string }) {
     } catch (err) {
       clearSubmittingAddon();
       const apiErr = err instanceof ApiClientError ? err : null;
+      if (apiErr?.code === ErrorCodes.QR_SESSION_REDIRECTED) {
+        const rawRedirect = (apiErr.details as { redirect?: unknown } | undefined)?.redirect;
+        const parsedRedirect = PublicMenuRedirectSchema.safeParse(rawRedirect);
+        if (parsedRedirect.success) {
+          const redirect = parsedRedirect.data;
+          const noticeTitle =
+            apiErr.message ||
+            `Đơn hàng của bạn vừa được chuyển sang ${redirect.targetTableLabel}. Vui lòng bấm Gửi lại để xác nhận.`;
+          setCartSheetOpen(false);
+          performTargetNavigation({
+            targetQrToken: redirect.targetQrToken,
+            targetOrderMode: redirect.targetOrderMode,
+            targetOrderId: redirect.targetOrderId,
+            targetTableLabel: redirect.targetTableLabel,
+            guestSessionToken: redirect.guestSessionToken,
+            noticeTitle,
+            noticeVariant: 'warning',
+            openCartSheet: true,
+          });
+          return;
+        }
+      }
       if (
         apiErr !== null &&
         (apiErr.code === 'QR_WIFI_REQUIRED' ||
@@ -346,7 +480,7 @@ function QrOrderSession({ token }: { token: string }) {
     }
   };
 
-  if (isPending) {
+  if (isPending || (menuData?.redirect && normalizeQrToken(menuData.redirect.targetQrToken) !== token)) {
     return <PageSkeleton variant="qr" label={resolveMessage('qr.loading.menu').title} />;
   }
   if (qrRotated) {

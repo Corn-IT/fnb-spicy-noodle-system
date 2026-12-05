@@ -100,3 +100,22 @@ export function writeStoredDraftCart(qrToken: string, cart: CartLineItem[]): voi
     // The in-memory cart is still usable.
   }
 }
+
+export function migrateStoredDraftCart(
+  fromQrToken: string,
+  toQrToken: string,
+  currentCart: CartLineItem[],
+): void {
+  if (!toQrToken || fromQrToken === toQrToken) return;
+  try {
+    const existingTarget = readStoredDraftCart(toQrToken);
+    if (currentCart.length > 0) {
+      writeStoredDraftCart(toQrToken, [...existingTarget, ...currentCart]);
+    }
+    if (fromQrToken) {
+      localStorage.removeItem(DRAFT_PREFIX + fromQrToken);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}

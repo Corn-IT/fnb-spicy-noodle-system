@@ -1,4 +1,7 @@
-import { resolveTableQrOrderId } from '../common/security/table-qr-session.util';
+import {
+  resolveTableQrOrderId,
+  verifyTableGuestSessionToken,
+} from '../common/security/table-qr-session.util';
 import { createHash } from 'node:crypto';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -560,22 +563,49 @@ export class PosSocketGateway
     const orderId = typeof auth.orderId === 'number' ? auth.orderId : Number(auth.orderId);
     if (Number.isSafeInteger(orderId) && orderId >= 1) {
       if (table) {
-        const resolved = await resolveTableQrOrderId(this.prisma, table, orderId);
+        const tableIdentity = { ...table, qrRevision: table.qrRevision ?? 1 };
+        if (
+          orderId !== table.activeOrderId &&
+          !verifyTableGuestSessionToken(auth.guestSessionToken, orderId, table.id, tableIdentity.qrRevision)
+        ) {
+          throw new Error('Order does not belong to this QR table session');
+        }
+        const resolved = await resolveTableQrOrderId(this.prisma, tableIdentity, orderId);
         if (!resolved) throw new Error('Order does not belong to this QR table session');
         client.data.orderId = resolved;
         return;
       }
       const order = await this.prisma.order.findUnique({
         where: { id: orderId },
-        select: { id: true, orderCode: true, orderType: true, orderSource: true, status: true },
+        select: { id: true, orderCode: true, orderType: true, orderSource: true, status: true, mergedIntoOrderId: true },
       });
       if (
-        !order || order.orderType !== 'TAKEAWAY' || order.orderSource !== 'QR_CODE' || order.status === 'VOIDED'
-        || !verifyTakeawayGuestSessionToken(auth.guestSessionToken, order.id, order.orderCode)
+        !order ||
+        order.status === 'VOIDED' ||
+        order.status === 'PAID' ||
+        !verifyTakeawayGuestSessionToken(auth.guestSessionToken, order.id, order.orderCode)
       ) {
         throw new Error('Order does not belong to this QR table session');
       }
-      client.data.orderId = orderId;
+      let activeId = order.id;
+      if (order.status === 'MERGED') {
+        let nextId: number | null = order.mergedIntoOrderId ?? null;
+        const visited = new Set<number>([order.id]);
+        while (nextId !== null && !visited.has(nextId) && visited.size < 32) {
+          visited.add(nextId);
+          const mergedTarget = await this.prisma.order.findUnique({
+            where: { id: nextId },
+            select: { id: true, status: true, mergedIntoOrderId: true },
+          });
+          if (!mergedTarget || mergedTarget.status === 'VOIDED' || mergedTarget.status === 'PAID') {
+            throw new Error('Order does not belong to this QR table session');
+          }
+          activeId = mergedTarget.id;
+          if (mergedTarget.status !== 'MERGED') break;
+          nextId = mergedTarget.mergedIntoOrderId ?? null;
+        }
+      }
+      client.data.orderId = activeId;
     }
   }
 }

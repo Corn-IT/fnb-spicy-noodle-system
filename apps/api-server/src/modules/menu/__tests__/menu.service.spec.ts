@@ -1,6 +1,8 @@
 import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import { signTableGuestSessionToken } from '../../../common/security/table-qr-session.util';
+import { signTakeawayGuestSessionToken } from '../../../common/security/takeaway-qr.util';
 import { MenuService } from '../menu.service';
 
 const productRow = {
@@ -342,7 +344,8 @@ describe('MenuService', () => {
     expect(posSocketGateway.emitMenuUpdated).toHaveBeenCalledTimes(1);
   });
 
-  it('resolves transferred activeOrder for DINE_IN F5 only when transferred from the requested table (anti-IDOR) and exposes subtotal/discountAmount', async () => {
+  it('never leaks transferred order under old table QR URL and returns signed redirect only for verified old guest tab (anti-IDOR)', async () => {
+    const table3Token = 'c'.repeat(64);
     const prisma = {
       diningTable: {
         findUnique: vi.fn().mockResolvedValue({
@@ -357,65 +360,68 @@ describe('MenuService', () => {
       order: {
         findUnique: vi
           .fn()
-          // 1. Transferred order lookup -> belongs to table ID 1 via a QR grant
-          .mockResolvedValueOnce({
-            id: 700,
-            tableId: 3,
-            status: 'SERVING',
-            mergedIntoOrderId: null,
-            qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-          })
-          // 2. loadPublicActiveOrder for 700
+          // 1. Transferred order lookup with valid guestSessionToken -> resolves destination Bàn 03
           .mockResolvedValueOnce({
             id: 700,
             orderCode: 'HD-700',
-            status: 'SERVING',
-            subtotalAmount: new Prisma.Decimal('100000.00'),
-            discountAmount: new Prisma.Decimal('10000.00'),
-            totalAmount: new Prisma.Decimal('90000.00'),
-            createdAt: new Date('2026-11-22T05:00:00.000Z'),
-            table: { name: 'Bàn 03' },
-            items: [
-              {
-                id: 1,
-                productId: 1,
-                product: { name: 'Mì bò' },
-                quantity: 1,
-                unitPrice: new Prisma.Decimal('100000.00'),
-                batchNo: 1,
-                kitchenStatus: 'PRINTED',
-                itemNote: null,
-                modifiersSnapshot: [],
-                createdAt: new Date('2026-11-22T05:00:00.000Z'),
-              },
-            ],
-          })
-          // 3. Cross-table IDOR attempt (order 888 belongs to Bàn 08, never transferred from Bàn 01)
-          .mockResolvedValueOnce({
-            id: 888,
-            tableId: 8,
+            orderType: 'DINE_IN',
+            tableId: 3,
+            takeawayNumber: null,
             status: 'SERVING',
             mergedIntoOrderId: null,
-            tableTransferLogs: [{ action: 'MOVE', fromTable: 'Bàn 01 mới', toTable: 'Bàn 08' }],
+            qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
+            table: { id: 3, name: 'Bàn 03', qrToken: table3Token, qrRevision: 2 },
+          })
+          // 2. Cross-table IDOR attempt (order 888 never transferred from Bàn 01)
+          .mockResolvedValueOnce({
+            id: 888,
+            orderCode: 'HD-888',
+            orderType: 'DINE_IN',
+            tableId: 8,
+            takeawayNumber: null,
+            status: 'SERVING',
+            mergedIntoOrderId: null,
+            qrTransferGrants: [],
+            table: { id: 8, name: 'Bàn 08', qrToken: 'd'.repeat(64), qrRevision: 1 },
           }),
       },
     };
     const service = new MenuService(prisma as never);
 
-    const movedRes = await service.getPublicMenu('ban01-zry8', { activeOrderId: 700 });
-    expect(movedRes.activeOrder).toMatchObject({
-      orderId: 700,
-      subtotalAmount: 100000,
-      discountAmount: 10000,
-      totalAmount: 90000,
-      tableLabel: 'Bàn 03',
+    // Without guestSessionToken (fresh scan / unverified F5): Table 1 stays clean AVAILABLE!
+    const freshRes = await service.getPublicMenu('ban01-zry8', { activeOrderId: 700 });
+    expect(freshRes.table).toMatchObject({ tableName: 'Bàn 01 mới', status: 'AVAILABLE', activeOrderId: null });
+    expect(freshRes.activeOrder).toBeNull();
+    expect(freshRes.redirect).toBeUndefined();
+
+    // Old guest tab waking up with signed guestSessionToken -> returns redirect to Bàn 03, never Bàn 03's items under Bàn 01!
+    const guestToken = signTableGuestSessionToken(700, 1, 1);
+    const movedRes = await service.getPublicMenu('ban01-zry8', {
+      activeOrderId: 700,
+      guestSessionToken: guestToken,
+    });
+    expect(movedRes.table).toMatchObject({ tableName: 'Bàn 01 mới', status: 'AVAILABLE', activeOrderId: null });
+    expect(movedRes.activeOrder).toBeNull();
+    expect(movedRes.redirect).toMatchObject({
+      targetQrToken: table3Token,
+      targetOrderMode: 'DINE_IN',
+      targetOrderId: 700,
+      targetTableLabel: 'Bàn 03',
+      guestSessionToken: signTableGuestSessionToken(700, 3, 2),
     });
 
-    const idorRes = await service.getPublicMenu('ban01-zry8', { activeOrderId: 888 });
+    // IDOR attempt even with forged/other orderId returns no activeOrder and no redirect
+    const idorToken = signTableGuestSessionToken(888, 1, 1);
+    const idorRes = await service.getPublicMenu('ban01-zry8', {
+      activeOrderId: 888,
+      guestSessionToken: idorToken,
+    });
     expect(idorRes.activeOrder).toBeNull();
+    expect(idorRes.redirect).toBeUndefined();
   });
 
-  it('keeps swapped guest attached to their transferred order even when the physical table holds another active order', async () => {
+  it('redirects swapped guest tab to their new table while keeping physical table clean for new guests', async () => {
+    const table2Token = 'b'.repeat(64);
     const prisma = {
       diningTable: {
         findUnique: vi.fn().mockResolvedValue({
@@ -430,31 +436,35 @@ describe('MenuService', () => {
       order: {
         findUnique: vi
           .fn()
-          // 1. resolveTransferredTableOrderId(118, Bàn 01) -> swapped from Bàn 01 to Bàn 02
-          .mockResolvedValueOnce({
-            id: 118,
-            tableId: 2,
-            status: 'SERVING',
-            mergedIntoOrderId: null,
-            qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-          })
-          // 2. loadPublicActiveOrder(118)
+          // 1. Old swapped tab (118) with valid token -> resolves to Bàn 02
           .mockResolvedValueOnce({
             id: 118,
             orderCode: 'HD-118',
+            orderType: 'DINE_IN',
+            tableId: 2,
+            takeawayNumber: null,
             status: 'SERVING',
-            subtotalAmount: new Prisma.Decimal('10000.00'),
+            mergedIntoOrderId: null,
+            qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
+            table: { id: 2, name: 'Bàn 02', qrToken: table2Token, qrRevision: 1 },
+          })
+          // 2. Fresh scan at Bàn 01 -> loads Bàn 01's actual order 119
+          .mockResolvedValueOnce({
+            id: 119,
+            orderCode: 'HD-119',
+            status: 'SERVING',
+            subtotalAmount: new Prisma.Decimal('45000.00'),
             discountAmount: new Prisma.Decimal('0.00'),
-            totalAmount: new Prisma.Decimal('10000.00'),
+            totalAmount: new Prisma.Decimal('45000.00'),
             createdAt: new Date('2026-11-22T05:00:00.000Z'),
-            table: { name: 'Bàn 02' },
+            table: { name: 'Bàn 01' },
             items: [
               {
-                id: 1,
+                id: 2,
                 productId: 1,
-                product: { name: 'Topping' },
-                quantity: 2,
-                unitPrice: new Prisma.Decimal('5000.00'),
+                product: { name: 'Mì bò' },
+                quantity: 1,
+                unitPrice: new Prisma.Decimal('45000.00'),
                 batchNo: 1,
                 kitchenStatus: 'PRINTED',
                 itemNote: null,
@@ -467,13 +477,107 @@ describe('MenuService', () => {
     };
     const service = new MenuService(prisma as never);
 
-    const res = await service.getPublicMenu('ban01-zry8', { activeOrderId: 118 });
-    expect(res.activeOrder).toMatchObject({
-      orderId: 118,
-      tableLabel: 'Bàn 02',
-      totalAmount: 10000,
+    const swappedRes = await service.getPublicMenu('ban01-zry8', {
+      activeOrderId: 118,
+      guestSessionToken: signTableGuestSessionToken(118, 1, 1),
     });
-    expect(res.table.activeOrderId).toBe(118);
+    expect(swappedRes.activeOrder).toBeNull();
+    expect(swappedRes.redirect).toMatchObject({
+      targetQrToken: table2Token,
+      targetOrderMode: 'DINE_IN',
+      targetOrderId: 118,
+      targetTableLabel: 'Bàn 02',
+    });
+
+    const newGuestRes = await service.getPublicMenu('ban01-zry8');
+    expect(newGuestRes.activeOrder).toMatchObject({
+      orderId: 119,
+      tableLabel: 'Bàn 01',
+      totalAmount: 45000,
+    });
+    expect(newGuestRes.guestSessionToken).toBe(signTableGuestSessionToken(119, 1, 1));
+    expect(newGuestRes.redirect).toBeUndefined();
+  });
+
+  it('redirects multi-hop MOVE -> MERGE table guest and TAKEAWAY -> DINE_IN guest cleanly', async () => {
+    const table1Token = 'a'.repeat(64);
+    const table4Token = 'd'.repeat(64);
+    const takeawayToken = 'e'.repeat(64);
+    const prisma = {
+      diningTable: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({ id: 2, name: 'Bàn 02', status: 'AVAILABLE', activeOrderId: null, qrRevision: 1 })
+          .mockResolvedValueOnce(null),
+      },
+      product: { findMany: vi.fn().mockResolvedValue([]) },
+      masterData: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue({ isActive: true, metadata: { qrToken: takeawayToken } }),
+      },
+      order: {
+        findUnique: vi
+          .fn()
+          // Multi-hop: Bàn 2 (order 200) moved to Bàn 4, then merged into order 100 on Bàn 1
+          .mockResolvedValueOnce({
+            id: 200,
+            orderCode: 'HD-200',
+            orderType: 'DINE_IN',
+            tableId: 4,
+            takeawayNumber: null,
+            status: 'MERGED',
+            mergedIntoOrderId: 100,
+            qrTransferGrants: [{ tableId: 2, qrRevision: 1 }],
+            table: null,
+          })
+          .mockResolvedValueOnce({
+            id: 100,
+            orderCode: 'HD-100',
+            orderType: 'DINE_IN',
+            tableId: 1,
+            takeawayNumber: null,
+            status: 'SERVING',
+            mergedIntoOrderId: null,
+            qrTransferGrants: [{ tableId: 2, qrRevision: 1 }, { tableId: 4, qrRevision: 1 }],
+            table: { id: 1, name: 'Bàn 01', qrToken: table1Token, qrRevision: 1 },
+          })
+          // Takeaway order 300 moved to Bàn 4
+          .mockResolvedValueOnce(null) // loadPublicActiveOrder returns null because orderType is DINE_IN now
+          .mockResolvedValueOnce({
+            id: 300,
+            orderCode: 'HD-300',
+            orderType: 'DINE_IN',
+            status: 'SERVING',
+            mergedIntoOrderId: null,
+            table: { id: 4, name: 'Bàn 04', qrToken: table4Token, qrRevision: 1 },
+          }),
+      },
+    };
+    const service = new MenuService(prisma as never);
+
+    const multiHopRes = await service.getPublicMenu('ban02-p34g', {
+      activeOrderId: 200,
+      guestSessionToken: signTableGuestSessionToken(200, 2, 1),
+    });
+    expect(multiHopRes.activeOrder).toBeNull();
+    expect(multiHopRes.redirect).toMatchObject({
+      targetQrToken: table1Token,
+      targetOrderMode: 'DINE_IN',
+      targetOrderId: 100,
+      targetTableLabel: 'Bàn 01',
+    });
+
+    const takeawayMovedRes = await service.getPublicMenu(takeawayToken, {
+      activeOrderId: 300,
+      guestSessionToken: signTakeawayGuestSessionToken(300, 'HD-300'),
+    });
+    expect(takeawayMovedRes.activeOrder).toBeNull();
+    expect(takeawayMovedRes.redirect).toMatchObject({
+      targetQrToken: table4Token,
+      targetOrderMode: 'DINE_IN',
+      targetOrderId: 300,
+      targetTableLabel: 'Bàn 04',
+    });
   });
 
   it('automatically attaches the default Size (M +0đ / L +7.000đ) modifier group when creating a product in one of the 10 drink categories with empty modifierGroups', async () => {

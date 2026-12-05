@@ -184,6 +184,15 @@ export const PublicMenuActiveOrderSchema = z.object({
 }).strict();
 export type PublicMenuActiveOrder = z.infer<typeof PublicMenuActiveOrderSchema>;
 
+export const PublicMenuRedirectSchema = z.object({
+  targetQrToken: QrTokenSchema,
+  targetOrderMode: z.enum(['DINE_IN', 'TAKEAWAY']),
+  targetOrderId: IdSchema,
+  targetTableLabel: z.string().trim().min(1),
+  guestSessionToken: z.string().trim().min(16).max(256),
+}).strict();
+export type PublicMenuRedirect = z.infer<typeof PublicMenuRedirectSchema>;
+
 export const PublicMenuResponseSchema = z.object({
   orderMode: z.enum(['DINE_IN', 'TAKEAWAY']).optional(),
   table: z.object({
@@ -195,6 +204,8 @@ export const PublicMenuResponseSchema = z.object({
   stations: z.array(PublicMenuStationSchema).optional(),
   categories: z.array(PublicMenuCategorySchema).optional(),
   activeOrder: PublicMenuActiveOrderSchema.nullable().optional(),
+  guestSessionToken: z.string().trim().min(16).max(256).optional(),
+  redirect: PublicMenuRedirectSchema.nullable().optional(),
   products: z.array(ProductSchema),
   updatedAt: z.string().optional(),
 }).strict();

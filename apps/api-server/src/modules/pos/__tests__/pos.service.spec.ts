@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { ErrorCodes } from '@fnb/shared';
 import { Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signTableGuestSessionToken } from '../../../common/security/table-qr-session.util';
 import { KitchenSplitService } from '../kitchen-split.service';
 import { PosService } from '../pos.service';
 import { TableTransferService } from '../table-transfer.service';
@@ -348,30 +349,51 @@ describe('PosService', () => {
     expect(result).toMatchObject({ orderId: 42, tableLabel: 'Bàn 07', items: [{ name: 'Mì bò', batchNo: 1, lineTotal: 100 }] });
   });
 
-  it('should route an add-on from an old QR tab to its moved active order', async () => {
+  it('should reject an add-on from an old QR tab with QR_SESSION_REDIRECTED (without appending) when guestSessionToken is valid', async () => {
     const harness = createHarness();
     harness.prisma.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01 mới', qrToken: 'a'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     harness.tx.order.findUnique.mockResolvedValue({
       id: 538, orderCode: 'HD-20261107-0039', orderType: 'DINE_IN', orderSource: 'QR_CODE',
       tableId: 7, takeawayNumber: null, status: 'SERVING', mergedIntoOrderId: null,
       qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-      table: { id: 7, name: 'Bàn 07' }, totalAmount: new Prisma.Decimal('100.00'),
+      table: { id: 7, name: 'Bàn 07', qrToken: 'c'.repeat(64), qrRevision: 1 }, totalAmount: new Prisma.Decimal('100.00'),
     });
-    harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 1 } });
-    harness.tx.order.update.mockResolvedValue({ id: 538, totalAmount: new Prisma.Decimal('200.00') });
     const service = createPosService(harness);
 
-    const result = await service.createQrOrder({
-      qrToken: 'a'.repeat(64), activeOrderId: 538, items: [{ productId: 11, quantity: 1 }],
-    });
+    const redirectErr = await service.createQrOrder({
+      qrToken: 'a'.repeat(64),
+      activeOrderId: 538,
+      guestSessionToken: signTableGuestSessionToken(538, 1, 1),
+      items: [{ productId: 11, quantity: 1 }],
+    }).catch((err: unknown) => err as ConflictException);
 
-    expect(result).toMatchObject({ orderId: 538, currentTableLabel: 'Bàn 07', batchNo: 2 });
-    expect(harness.tx.order.create).not.toHaveBeenCalled();
-    expect(harness.tx.orderItem.createMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({ orderId: 538, batchNo: 2 })] }));
-    expect(harness.gateway.emitQrAddonOrder).toHaveBeenCalledOnce();
+    expect(redirectErr).toBeInstanceOf(ConflictException);
+    expect(redirectErr.getResponse()).toMatchObject({
+      code: ErrorCodes.QR_SESSION_REDIRECTED,
+      details: {
+        redirect: {
+          targetQrToken: 'c'.repeat(64),
+          targetOrderMode: 'DINE_IN',
+          targetOrderId: 538,
+          targetTableLabel: 'Bàn 07',
+          guestSessionToken: signTableGuestSessionToken(538, 7, 1),
+        },
+      },
+    });
+    expect(harness.tx.orderItem.createMany).not.toHaveBeenCalled();
+    expect(harness.gateway.emitQrAddonOrder).not.toHaveBeenCalled();
+
+    // Without guestSessionToken -> rejects with POS_CONCURRENT_MODIFICATION without revealing targetQrToken
+    const unauthErr = await service.createQrOrder({
+      qrToken: 'a'.repeat(64),
+      activeOrderId: 538,
+      items: [{ productId: 11, quantity: 1 }],
+    }).catch((err: unknown) => err as ConflictException);
+    expect(unauthErr).toBeInstanceOf(ConflictException);
+    expect(unauthErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_CONCURRENT_MODIFICATION });
   });
 
-  it('should route an add-on from a merged QR session to the surviving order', async () => {
+  it('should reject an add-on from a merged QR session with QR_SESSION_REDIRECTED pointing to the surviving table', async () => {
     const harness = createHarness();
     harness.tx.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01 mới', qrToken: 'a'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     harness.tx.order.findUnique
@@ -379,36 +401,46 @@ describe('PosService', () => {
       .mockResolvedValueOnce({
         id: 538, orderCode: 'HD-20261107-0039', orderType: 'DINE_IN', orderSource: 'QR_CODE',
         tableId: 1, takeawayNumber: null, status: 'MERGED', mergedIntoOrderId: 540, qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-        table: { id: 1, name: 'Bàn 01' }, totalAmount: new Prisma.Decimal('100.00'),
+        table: { id: 1, name: 'Bàn 01', qrToken: 'a'.repeat(64), qrRevision: 1 }, totalAmount: new Prisma.Decimal('100.00'),
       })
       .mockResolvedValueOnce({
         id: 540, orderCode: 'HD-20261107-0041', orderType: 'DINE_IN', orderSource: 'POS_COUNTER',
         tableId: 7, takeawayNumber: null, status: 'SERVING', mergedIntoOrderId: null,
         qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-        table: { id: 7, name: 'Bàn 07' }, totalAmount: new Prisma.Decimal('300.00'),
+        table: { id: 7, name: 'Bàn 07', qrToken: 'c'.repeat(64), qrRevision: 2 }, totalAmount: new Prisma.Decimal('300.00'),
       });
-    harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 2 } });
-    harness.tx.order.update.mockResolvedValue({ id: 540, totalAmount: new Prisma.Decimal('400.00') });
     const service = createPosService(harness);
 
-    const result = await service.createQrOrder({
-      qrToken: 'a'.repeat(64), activeOrderId: 538, items: [{ productId: 11, quantity: 1 }],
-    });
+    const err = await service.createQrOrder({
+      qrToken: 'a'.repeat(64),
+      activeOrderId: 538,
+      guestSessionToken: signTableGuestSessionToken(538, 1, 1),
+      items: [{ productId: 11, quantity: 1 }],
+    }).catch((e: unknown) => e as ConflictException);
 
-    expect(result).toMatchObject({ orderId: 540, activeOrderId: 540, currentTableLabel: 'Bàn 07', batchNo: 3 });
-    expect(harness.tx.orderItem.createMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: [expect.objectContaining({ orderId: 540, batchNo: 3 })],
-    }));
-    expect(harness.tx.order.create).not.toHaveBeenCalled();
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({
+      code: ErrorCodes.QR_SESSION_REDIRECTED,
+      details: {
+        redirect: {
+          targetQrToken: 'c'.repeat(64),
+          targetOrderMode: 'DINE_IN',
+          targetOrderId: 540,
+          targetTableLabel: 'Bàn 07',
+          guestSessionToken: signTableGuestSessionToken(540, 7, 2),
+        },
+      },
+    });
+    expect(harness.tx.orderItem.createMany).not.toHaveBeenCalled();
   });
 
-  it('should retry QR add-on routing when the source order merges while waiting for its row lock', async () => {
+  it('should retry QR add-on lock when the source order merges while waiting for its row lock, then return QR_SESSION_REDIRECTED', async () => {
     const harness = createHarness();
     harness.tx.diningTable.findUnique.mockResolvedValue({ id: 1, name: 'Bàn 01 mới', qrToken: 'a'.repeat(64), qrRevision: 1, status: 'AVAILABLE', activeOrderId: null });
     const mergedSource = {
       id: 538, orderCode: 'HD-20261107-0039', orderType: 'DINE_IN', orderSource: 'QR_CODE',
       tableId: 1, takeawayNumber: null, status: 'MERGED', mergedIntoOrderId: 540, qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-      table: { id: 1, name: 'Bàn 01' }, totalAmount: new Prisma.Decimal('100.00'),
+      table: { id: 1, name: 'Bàn 01', qrToken: 'a'.repeat(64), qrRevision: 1 }, totalAmount: new Prisma.Decimal('100.00'),
     };
     harness.tx.order.findUnique
       .mockResolvedValueOnce({ id: 538, mergedIntoOrderId: null })
@@ -419,20 +451,32 @@ describe('PosService', () => {
         id: 540, orderCode: 'HD-20261107-0041', orderType: 'DINE_IN', orderSource: 'POS_COUNTER',
         tableId: 7, takeawayNumber: null, status: 'SERVING', mergedIntoOrderId: null,
         qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
-        table: { id: 7, name: 'Bàn 07' }, totalAmount: new Prisma.Decimal('300.00'),
+        table: { id: 7, name: 'Bàn 07', qrToken: 'c'.repeat(64), qrRevision: 1 }, totalAmount: new Prisma.Decimal('300.00'),
       });
-    harness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 2 } });
-    harness.tx.order.update.mockResolvedValue({ id: 540, totalAmount: new Prisma.Decimal('400.00') });
     const service = createPosService(harness);
 
-    const result = await service.createQrOrder({
-      qrToken: 'a'.repeat(64), activeOrderId: 538, items: [{ productId: 11, quantity: 1 }],
-    });
+    const err = await service.createQrOrder({
+      qrToken: 'a'.repeat(64),
+      activeOrderId: 538,
+      guestSessionToken: signTableGuestSessionToken(538, 1, 1),
+      items: [{ productId: 11, quantity: 1 }],
+    }).catch((e: unknown) => e as ConflictException);
 
-    expect(result).toMatchObject({ orderId: 540, currentTableLabel: 'Bàn 07' });
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({
+      code: ErrorCodes.QR_SESSION_REDIRECTED,
+      details: {
+        redirect: {
+          targetQrToken: 'c'.repeat(64),
+          targetOrderId: 540,
+          targetTableLabel: 'Bàn 07',
+        },
+      },
+    });
     expect(harness.prisma.$transaction).toHaveBeenCalledTimes(2);
     expect(harness.lockedTables).toHaveLength(4);
     expect(harness.lockedTables.map((sql) => sql.includes('FROM orders'))).toEqual([true, false, true, false]);
+    expect(harness.tx.orderItem.createMany).not.toHaveBeenCalled();
   });
 
   it('should reject cross-table IDOR and takeaway order hijacking in createQrOrder', async () => {

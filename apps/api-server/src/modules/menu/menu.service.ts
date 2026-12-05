@@ -1,4 +1,8 @@
-import { resolveTableQrOrderId } from '../../common/security/table-qr-session.util';
+import {
+  resolveTableQrOrderTarget,
+  signTableGuestSessionToken,
+  verifyTableGuestSessionToken,
+} from '../../common/security/table-qr-session.util';
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
@@ -19,12 +23,15 @@ import {
   type AuthPrincipal,
   type CreateProductInput,
   type ImportMenuExcelRequest,
+  type PublicMenuRedirect,
   type UpdateProductInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
+  getOrCreateTakeawayQrToken,
   isTakeawayQrToken,
+  signTakeawayGuestSessionToken,
   verifyTakeawayGuestSessionToken,
 } from '../../common/security/takeaway-qr.util';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
@@ -218,6 +225,10 @@ export class MenuService {
               requireTakeawayGuestToken: options.guestSessionToken,
             })
           : null;
+      const takeawayRedirect =
+        !loadedTakeaway && options?.activeOrderId && options?.guestSessionToken
+          ? await this.resolveTakeawayTransferRedirect(options.activeOrderId, options.guestSessionToken)
+          : null;
       const takeawayLabel = loadedTakeaway?.takeawayNumber
         ? formatOrderTakeawayLabel(loadedTakeaway.takeawayNumber, loadedTakeaway.takeawayLabelFormat)
         : 'Mang về';
@@ -237,23 +248,71 @@ export class MenuService {
         stations: catalog.stations,
         categories: catalog.categories,
         activeOrder: loadedTakeaway?.activeOrder ?? null,
+        ...(loadedTakeaway?.activeOrder && options?.guestSessionToken
+          ? { guestSessionToken: options.guestSessionToken }
+          : {}),
+        ...(takeawayRedirect ? { redirect: takeawayRedirect } : {}),
         products: catalog.products,
         updatedAt: new Date().toISOString(),
       });
     }
 
     const catalog = await this.getCachedPublicMenuCatalog();
-    const transferredOrderId =
-      options?.activeOrderId && options.activeOrderId !== table.activeOrderId
-        ? await resolveTableQrOrderId(this.prisma, table, options.activeOrderId)
+    const tableRevision = table.qrRevision ?? 1;
+    const hasVerifiedTableGuest = Boolean(
+      options?.activeOrderId &&
+        options.activeOrderId !== table.activeOrderId &&
+        verifyTableGuestSessionToken(options.guestSessionToken, options.activeOrderId, table.id, tableRevision),
+    );
+    const redirectTarget =
+      hasVerifiedTableGuest && options?.activeOrderId
+        ? await resolveTableQrOrderTarget(this.prisma, { ...table, qrRevision: tableRevision }, options.activeOrderId)
         : null;
-    let loadedTableOrder =
-      transferredOrderId !== null
-        ? await this.loadPublicActiveOrder(transferredOrderId)
-        : null;
-    if (!loadedTableOrder && table.activeOrderId !== null) {
-      loadedTableOrder = await this.loadPublicActiveOrder(table.activeOrderId);
+
+    let redirect: PublicMenuRedirect | null = null;
+    if (redirectTarget) {
+      if (redirectTarget.orderType === 'TAKEAWAY') {
+        const takeawayQrToken = await getOrCreateTakeawayQrToken(this.prisma);
+        if (takeawayQrToken && QrTokenSchema.safeParse(takeawayQrToken).success) {
+          redirect = {
+            targetQrToken: takeawayQrToken,
+            targetOrderMode: 'TAKEAWAY',
+            targetOrderId: redirectTarget.id,
+            targetTableLabel: formatOrderTakeawayLabel(
+              redirectTarget.takeawayNumber,
+              redirectTarget.takeawayLabelFormat,
+            ),
+            guestSessionToken: signTakeawayGuestSessionToken(redirectTarget.id, redirectTarget.orderCode),
+          };
+        }
+      } else if (
+        redirectTarget.orderType === 'DINE_IN' &&
+        redirectTarget.tableId !== table.id &&
+        redirectTarget.table?.qrToken &&
+        QrTokenSchema.safeParse(redirectTarget.table.qrToken).success
+      ) {
+        redirect = {
+          targetQrToken: redirectTarget.table.qrToken,
+          targetOrderMode: 'DINE_IN',
+          targetOrderId: redirectTarget.id,
+          targetTableLabel: redirectTarget.table.name,
+          guestSessionToken: signTableGuestSessionToken(
+            redirectTarget.id,
+            redirectTarget.table.id,
+            redirectTarget.table.qrRevision ?? 1,
+          ),
+        };
+      }
     }
+
+    const loadedTableOrder =
+      !redirect && table.activeOrderId !== null
+        ? await this.loadPublicActiveOrder(table.activeOrderId)
+        : null;
+    const activeGuestSessionToken =
+      !redirect && loadedTableOrder?.activeOrder
+        ? signTableGuestSessionToken(loadedTableOrder.activeOrder.orderId, table.id, tableRevision)
+        : undefined;
 
     return PublicMenuResponseSchema.parse({
       orderMode: 'DINE_IN',
@@ -261,14 +320,75 @@ export class MenuService {
         tableId: table.id,
         tableName: table.name,
         status: table.status,
-        activeOrderId: loadedTableOrder?.activeOrder?.orderId ?? table.activeOrderId,
+        activeOrderId: redirect ? table.activeOrderId : (loadedTableOrder?.activeOrder?.orderId ?? table.activeOrderId),
       },
       stations: catalog.stations,
       categories: catalog.categories,
-      activeOrder: loadedTableOrder?.activeOrder ?? null,
+      activeOrder: redirect ? null : (loadedTableOrder?.activeOrder ?? null),
+      ...(activeGuestSessionToken ? { guestSessionToken: activeGuestSessionToken } : {}),
+      ...(redirect ? { redirect } : {}),
       products: catalog.products,
       updatedAt: new Date().toISOString(),
     });
+  }
+
+  private async resolveTakeawayTransferRedirect(
+    orderId: number,
+    guestSessionToken: string,
+  ): Promise<PublicMenuRedirect | null> {
+    if (typeof this.prisma.order?.findUnique !== 'function') {
+      return null;
+    }
+    const source = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderCode: true,
+        orderType: true,
+        status: true,
+        mergedIntoOrderId: true,
+        table: { select: { id: true, name: true, qrToken: true, qrRevision: true } },
+      },
+    });
+    if (!source || !verifyTakeawayGuestSessionToken(guestSessionToken, source.id, source.orderCode)) {
+      return null;
+    }
+
+    let current: typeof source | null = source;
+    const visited = new Set<number>([source.id]);
+    while (current && current.status === 'MERGED' && typeof current.mergedIntoOrderId === 'number' && visited.size < 32) {
+      if (visited.has(current.mergedIntoOrderId)) return null;
+      visited.add(current.mergedIntoOrderId);
+      current = await this.prisma.order.findUnique({
+        where: { id: current.mergedIntoOrderId },
+        select: {
+          id: true,
+          orderCode: true,
+          orderType: true,
+          status: true,
+          mergedIntoOrderId: true,
+          table: { select: { id: true, name: true, qrToken: true, qrRevision: true } },
+        },
+      });
+    }
+
+    if (!current || (current.status !== 'PENDING' && current.status !== 'SERVING')) {
+      return null;
+    }
+    if (current.orderType === 'DINE_IN' && current.table?.qrToken && QrTokenSchema.safeParse(current.table.qrToken).success) {
+      return {
+        targetQrToken: current.table.qrToken,
+        targetOrderMode: 'DINE_IN',
+        targetOrderId: current.id,
+        targetTableLabel: current.table.name,
+        guestSessionToken: signTableGuestSessionToken(
+          current.id,
+          current.table.id,
+          current.table.qrRevision ?? 1,
+        ),
+      };
+    }
+    return null;
   }
 
   private async loadPublicActiveOrder(
@@ -319,7 +439,6 @@ export class MenuService {
     if (takeawayCheck) {
       if (
         order.orderType !== 'TAKEAWAY' ||
-        order.orderSource !== 'QR_CODE' ||
         !verifyTakeawayGuestSessionToken(takeawayCheck.requireTakeawayGuestToken, order.id, order.orderCode)
       ) {
         return null;

@@ -3,12 +3,17 @@ import { Prisma } from '@prisma/client';
 import {
   ErrorCodes,
   KitchenStationSchema,
+  QrTokenSchema,
   TableActionRequestSchema,
   TableActionResponseSchema,
 } from '@fnb/shared';
-import type { ErrorCode, KitchenStation, TableActionRequest, TableActionResponse } from '@fnb/shared';
+import type { ErrorCode, KitchenStation, OrderType, TableActionRequest, TableActionResponse } from '@fnb/shared';
 import { getRequestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import {
+  getOrCreateTakeawayQrToken,
+  signTakeawayGuestSessionToken,
+} from '../../common/security/takeaway-qr.util';
 import {
   formatOrderTakeawayLabel,
   resolveStoreTakeawayLabelFormat,
@@ -17,7 +22,7 @@ import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { recomputeOrderTotals } from './order-totals.helper';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
 import { releaseDraftsForOccupiedTable } from './helpers/pos-drafts.helper';
-import { mergeTableQrGrants } from '../../common/security/table-qr-session.util';
+import { mergeTableQrGrants, signTableGuestSessionToken } from '../../common/security/table-qr-session.util';
 
 const activeStatuses = ['PENDING', 'SERVING'];
 
@@ -113,6 +118,9 @@ export class TableTransferService {
         const takeawayNumber = await allocateTakeawayNumber(tx, now);
         const takeawayLabelFormat = await resolveStoreTakeawayLabelFormat(tx);
         const toLabel = formatOrderTakeawayLabel(takeawayNumber, takeawayLabelFormat);
+        const takeawayQrToken = await getOrCreateTakeawayQrToken(tx);
+        const validTakeawayQrToken = QrTokenSchema.safeParse(takeawayQrToken).success ? takeawayQrToken : undefined;
+        const guestSessionToken = signTakeawayGuestSessionToken(source.id, source.orderCode);
         const logEntry = {
           action: parsed.action,
           fromTable: sourceLabel,
@@ -169,6 +177,9 @@ export class TableTransferService {
           newTableId: null as number | null,
           newTableLabel: toLabel,
           previousTableLabel: sourceLabel,
+          targetQrToken: validTakeawayQrToken,
+          targetOrderMode: 'TAKEAWAY' as OrderType,
+          guestSessionToken,
           tableIds: [sourceTable.id],
           secondRedirect: undefined,
         };
@@ -197,7 +208,15 @@ export class TableTransferService {
         reason: parsed.reason,
       };
       let redirectedOrderId = source.id;
-      let secondRedirect: { orderId: number; fromTable: string; toTable: string; orderStatus: 'PENDING' | 'SERVING' } | undefined;
+      let secondRedirect: {
+        orderId: number;
+        fromTable: string;
+        toTable: string;
+        orderStatus: 'PENDING' | 'SERVING';
+        targetQrToken?: string;
+        targetOrderMode: OrderType;
+        guestSessionToken: string;
+      } | undefined;
       let affectedStations = sourceStations;
 
       if (parsed.action === 'MOVE') {
@@ -357,13 +376,34 @@ export class TableTransferService {
         await releaseDraftsForOccupiedTable(tx, sourceTable.id);
         await releaseDraftsForOccupiedTable(tx, targetTable.id);
         affectedStations = [...new Set([...sourceStations, ...this.printedStations(targetOrder.items)])];
+        const rawSourceQrToken = (sourceTable as { qrToken?: unknown }).qrToken;
+        const validSourceQrToken = QrTokenSchema.safeParse(rawSourceQrToken).success
+          ? (rawSourceQrToken as string)
+          : undefined;
         secondRedirect = {
           orderId: targetOrder.id,
           fromTable: targetTable.name,
           toTable: sourceTable.name,
           orderStatus: targetOrder.status,
+          targetQrToken: validSourceQrToken,
+          targetOrderMode: 'DINE_IN',
+          guestSessionToken: signTableGuestSessionToken(
+            targetOrder.id,
+            sourceTable.id,
+            (sourceTable as { qrRevision?: number }).qrRevision ?? 1,
+          ),
         };
       }
+
+      const rawTargetQrToken = (targetTable as { qrToken?: unknown }).qrToken;
+      const validTargetQrToken = QrTokenSchema.safeParse(rawTargetQrToken).success
+        ? (rawTargetQrToken as string)
+        : undefined;
+      const guestSessionToken = signTableGuestSessionToken(
+        redirectedOrderId,
+        targetTable.id,
+        (targetTable as { qrRevision?: number }).qrRevision ?? 1,
+      );
 
       const kitchenTransferSlip = affectedStations.length > 0 ? {
         orderCode: source.orderCode,
@@ -386,6 +426,9 @@ export class TableTransferService {
         newTableId: targetTable.id as number | null,
         newTableLabel: targetTable.name,
         previousTableLabel: sourceLabel,
+        targetQrToken: validTargetQrToken,
+        targetOrderMode: 'DINE_IN' as OrderType,
+        guestSessionToken,
         tableIds: [sourceTable?.id ?? null, targetTable.id].filter((id): id is number => id !== null),
         secondRedirect,
       };
@@ -397,6 +440,9 @@ export class TableTransferService {
       result.previousTableLabel,
       result.newTableId ?? 0,
       result.newTableLabel,
+      result.targetQrToken,
+      result.targetOrderMode,
+      result.guestSessionToken,
     );
     if (result.secondRedirect) {
       this.emitRedirect(
@@ -405,6 +451,9 @@ export class TableTransferService {
         result.secondRedirect.fromTable,
         result.tableIds[0]!,
         result.secondRedirect.toTable,
+        result.secondRedirect.targetQrToken,
+        result.secondRedirect.targetOrderMode,
+        result.secondRedirect.guestSessionToken,
       );
     }
     const nowIso = new Date().toISOString();
@@ -502,6 +551,9 @@ export class TableTransferService {
     previousTableLabel: string,
     newTableId: number,
     newTableLabel: string,
+    targetQrToken?: string,
+    targetOrderMode?: OrderType,
+    guestSessionToken?: string,
   ): void {
     this.gateway.emitOrderSessionRedirected(previousOrderId, {
       previousOrderId,
@@ -509,6 +561,9 @@ export class TableTransferService {
       previousTableLabel,
       newTableId,
       newTableLabel,
+      ...(targetQrToken ? { targetQrToken } : {}),
+      ...(targetOrderMode ? { targetOrderMode } : {}),
+      ...(guestSessionToken ? { guestSessionToken } : {}),
       message: `Đơn hàng của bạn đã được chuyển sang ${newTableLabel}.`,
     });
   }

@@ -2,10 +2,12 @@ import { ConflictException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runWithRequestContext } from '../../../common/context/request-context';
+import { verifyTableGuestSessionToken } from '../../../common/security/table-qr-session.util';
+import { verifyTakeawayGuestSessionToken } from '../../../common/security/takeaway-qr.util';
 import { TableTransferService } from '../table-transfer.service';
 
-const sourceTable = { id: 1, name: 'Bàn 01', status: 'OCCUPIED', activeOrderId: 42 };
-const targetTable = { id: 7, name: 'Bàn 07', status: 'AVAILABLE', activeOrderId: null };
+const sourceTable = { id: 1, name: 'Bàn 01', status: 'OCCUPIED', activeOrderId: 42, qrToken: 'a'.repeat(64), qrRevision: 1 };
+const targetTable = { id: 7, name: 'Bàn 07', status: 'AVAILABLE', activeOrderId: null, qrToken: 'b'.repeat(64), qrRevision: 1 };
 
 function createHarness() {
   const lockSql: string[] = [];
@@ -118,7 +120,12 @@ describe('TableTransferService', () => {
     expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenCalledWith(42, expect.objectContaining({
       newActiveOrderId: 42,
       newTableLabel: toLabel,
+      targetQrToken: targetTable.qrToken,
+      targetOrderMode: 'DINE_IN',
+      guestSessionToken: expect.stringMatching(/^[a-f0-9]{64}$/),
     }));
+    const redirectPayload = harness.gateway.emitOrderSessionRedirected.mock.calls[0]?.[1] as { guestSessionToken?: string };
+    expect(verifyTableGuestSessionToken(redirectPayload.guestSessionToken, 42, 7, 1)).toBe(true);
     expect(harness.gateway.emitTableOrderNotice).toHaveBeenCalledWith(
       7,
       expect.objectContaining({
@@ -139,7 +146,7 @@ describe('TableTransferService', () => {
         status: 'SERVING', tableTransferLogs: [], table: { id: 1, name: 'Bàn 01' }, items: [],
       });
     harness.tx.diningTable.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => where.id === 7
-      ? { id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 99 }
+      ? { ...targetTable, status: 'OCCUPIED', activeOrderId: 99 }
       : { ...sourceTable });
 
     const failure = await harness.service.executeTableAction(42, {
@@ -232,7 +239,7 @@ describe('TableTransferService', () => {
       .mockResolvedValueOnce(source)
       .mockResolvedValueOnce(targetOrder);
     harness.tx.diningTable.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => where.id === 7
-      ? { id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 99 }
+      ? { ...targetTable, status: 'OCCUPIED', activeOrderId: 99 }
       : { ...sourceTable });
 
     const result = await harness.service.executeTableAction(42, {
@@ -246,7 +253,12 @@ describe('TableTransferService', () => {
       where: { id: 99 }, data: expect.objectContaining({ totalAmount: new Prisma.Decimal('250.00') }),
     }));
     expect(result).toMatchObject({ action: 'MERGE', sourceTableId: 1, targetTableId: 7, requireKitchenNoticePrint: true });
-    expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenCalledWith(42, expect.objectContaining({ newActiveOrderId: 99 }));
+    expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenCalledWith(42, expect.objectContaining({
+      newActiveOrderId: 99,
+      targetQrToken: targetTable.qrToken,
+      targetOrderMode: 'DINE_IN',
+      guestSessionToken: expect.stringMatching(/^[a-f0-9]{64}$/),
+    }));
     expect(harness.gateway.emitTableOrderNotice).toHaveBeenCalledWith(
       7,
       expect.objectContaining({
@@ -280,7 +292,7 @@ describe('TableTransferService', () => {
       .mockResolvedValueOnce(source)
       .mockResolvedValueOnce(targetOrder);
     harness.tx.diningTable.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => where.id === 7
-      ? { id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 99 }
+      ? { ...targetTable, status: 'OCCUPIED', activeOrderId: 99 }
       : { ...sourceTable });
     harness.tx.order.updateMany.mockImplementation(async ({ where, data }: {
       where: { id: { in: number[] } };
@@ -309,6 +321,16 @@ describe('TableTransferService', () => {
     expect(orders.get(99)?.tableId).toBe(1);
     expect(result.kitchenTransferSlip?.affectedStations).toEqual(['BEP_NAU', 'PHA_CHE']);
     expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenCalledTimes(2);
+    expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenNthCalledWith(1, 42, expect.objectContaining({
+      newActiveOrderId: 42,
+      targetQrToken: targetTable.qrToken,
+      targetOrderMode: 'DINE_IN',
+    }));
+    expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenNthCalledWith(2, 99, expect.objectContaining({
+      newActiveOrderId: 99,
+      targetQrToken: sourceTable.qrToken,
+      targetOrderMode: 'DINE_IN',
+    }));
     expect(harness.gateway.emitTableOrderNotice).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ orderId: 99, kind: 'GUEST_ORDER_CREATED', orderStatus: 'SERVING' }),
@@ -380,7 +402,7 @@ describe('TableTransferService', () => {
       })
       .mockResolvedValueOnce({ id: 99, tableId: 7, status: 'PAID', items: [] });
     harness.tx.diningTable.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => where.id === 7
-      ? { id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 99 }
+      ? { ...targetTable, status: 'OCCUPIED', activeOrderId: 99 }
       : { ...sourceTable });
 
     const failure = await harness.service.executeTableAction(42, {
@@ -491,6 +513,13 @@ describe('TableTransferService', () => {
         affectedStations: ['BEP_NAU'],
       },
     });
+    expect(harness.gateway.emitOrderSessionRedirected).toHaveBeenCalledWith(42, expect.objectContaining({
+      newActiveOrderId: 42,
+      targetOrderMode: 'TAKEAWAY',
+      guestSessionToken: expect.stringMatching(/^[a-f0-9]{64}$/),
+    }));
+    const toTakeawayPayload = harness.gateway.emitOrderSessionRedirected.mock.calls[0]?.[1] as { guestSessionToken?: string };
+    expect(verifyTakeawayGuestSessionToken(toTakeawayPayload.guestSessionToken, 42, 'HD-20261107-0007')).toBe(true);
   });
 
   it('should reject table actions when the source table no longer points to the order', async () => {
@@ -541,7 +570,7 @@ describe('TableTransferService', () => {
       })
       .mockResolvedValueOnce({ id: 99, tableId: 7, status: 'PAID' });
     harness.tx.diningTable.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => where.id === 7
-      ? { id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 99 }
+      ? { ...targetTable, status: 'OCCUPIED', activeOrderId: 99 }
       : { ...sourceTable });
 
     const failure = await harness.service.executeTableAction(42, {

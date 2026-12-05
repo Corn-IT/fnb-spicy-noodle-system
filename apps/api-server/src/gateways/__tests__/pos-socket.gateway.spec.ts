@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { UiPreferencesSchema, UserPermissionsSchema, SocketEvents, SocketRooms } from '@fnb/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { signTableGuestSessionToken } from '../../common/security/table-qr-session.util';
 import { PosSocketGateway } from '../pos-socket.gateway';
 
 const staff = {
@@ -403,10 +404,11 @@ describe('PosSocketGateway', () => {
       const prisma = {
         user: { findUnique: vi.fn().mockResolvedValue({ ...staff, activeSessionId: 'sid-1', activeSessionAt: new Date() }) },
         diningTable: {
-          findUnique: vi
-            .fn()
-            .mockResolvedValueOnce({ id: 9, name: 'Bàn 09 mới', activeOrderId: null, qrRevision: 1 })
-            .mockResolvedValueOnce(null),
+          findUnique: vi.fn(async ({ where }: { where: { qrToken: string } }) => (
+            where.qrToken === 'a'.repeat(64)
+              ? { id: 9, name: 'Bàn 09 mới', activeOrderId: null, qrRevision: 1 }
+              : null
+          )),
         },
         masterData: {
           findUnique: vi.fn().mockResolvedValue({ metadata: { qrToken: 'c'.repeat(64) } }),
@@ -451,10 +453,20 @@ describe('PosSocketGateway', () => {
       gateway.handleDisconnect(staffSocket2 as never);
       expect(gateway.isSessionOnline('sid-1')).toBe(false);
 
-      // Transferred table QR guest still authenticates for old table -> redirected room works
-      const transferredGuest = createClient({ qrToken: 'a'.repeat(64), orderId: 77 });
+      // Transferred table QR guest authenticates for old table with signed guestSessionToken so wake-up redirect completes
+      const transferredGuest = createClient({
+        qrToken: 'a'.repeat(64),
+        orderId: 77,
+        guestSessionToken: signTableGuestSessionToken(77, 9, 1),
+      });
       await gateway.handleConnection(transferredGuest as never);
       expect(transferredGuest.join).toHaveBeenCalledWith(expect.arrayContaining([SocketRooms.orderSession(77)]));
+
+      // Transferred table QR guest without signed guestSessionToken is rejected (anti-eavesdropping)
+      const unauthenticatedTransferredGuest = createClient({ qrToken: 'a'.repeat(64), orderId: 77 });
+      await expect(
+        (gateway as unknown as { authenticate: (s: unknown) => Promise<void> }).authenticate(unauthenticatedTransferredGuest),
+      ).rejects.toThrow(/Order does not belong/);
 
       // Takeaway guest without orderId joins PUBLIC_MENU
       const takeawayPublicGuest = createClient({ qrToken: 'c'.repeat(64) });

@@ -132,7 +132,7 @@ export async function shortenLegacyQrTokensHelper(deps: PosRuntimeDeps, userId?:
       const nextToken = await generateUniqueTableQrToken(tx, table.qrToken);
       await tx.diningTable.update({
         where: { id: table.id },
-        data: { qrToken: nextToken },
+        data: { qrToken: nextToken, qrRevision: { increment: 1 } },
       });
       rotatedTables.push({ id: table.id, previousQrToken: table.qrToken });
     }
@@ -355,7 +355,7 @@ export async function rotateTableQrHelper(deps: PosRuntimeDeps, id: number, user
     const nextQrToken = await generateUniqueTableQrToken(tx, existing.qrToken);
     const updated = await tx.diningTable.update({
       where: { id },
-      data: { qrToken: nextQrToken },
+      data: { qrToken: nextQrToken, qrRevision: { increment: 1 } },
     });
 
     return {

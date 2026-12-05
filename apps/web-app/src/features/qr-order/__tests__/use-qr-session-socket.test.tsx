@@ -245,6 +245,7 @@ describe('useQrSessionSocket', () => {
 
     act(() => {
       window.dispatchEvent(new Event('offline'));
+      expect(socketHarness.fakeSocket.disconnect).toHaveBeenCalledTimes(1);
       window.dispatchEvent(new Event('online'));
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -383,5 +384,85 @@ describe('useQrSessionSocket', () => {
     } finally {
       globalThis.BroadcastChannel = OriginalBroadcast;
     }
+  });
+
+  it('invokes onRedirectToTarget, moves session to targetQrToken, and cleans source DINE_IN storage on ORDER_SESSION_REDIRECTED with targetQrToken', () => {
+    const onRedirectToTarget = vi.fn();
+    const ban02 = 'b'.repeat(64);
+    const ban04 = 'd'.repeat(64);
+    const { result } = renderHook(
+      () =>
+        useQrSessionSocket(
+          ban02,
+          'Bàn 02',
+          { tableName: 'Bàn 02', activeOrderId: 200, guestSessionToken: 'g'.repeat(64), orderMode: 'DINE_IN' },
+          { onRedirectToTarget },
+        ),
+      { wrapper },
+    );
+
+    expect(result.current.activeOrderId).toBe(200);
+    expect(localStorage.getItem(`fnb_qr_session_${ban02}`)).toBeNull();
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"activeOrderId":200');
+
+    act(() => {
+      socketHarness.emitServer(SocketEvents.ORDER_SESSION_REDIRECTED, {
+        previousOrderId: 200,
+        newActiveOrderId: 200,
+        previousTableLabel: 'Bàn 02',
+        newTableId: 4,
+        newTableLabel: 'Bàn 04',
+        targetQrToken: ban04,
+        targetOrderMode: 'DINE_IN',
+        guestSessionToken: 'h'.repeat(64),
+        message: 'Đơn hàng của bạn đã được chuyển sang Bàn 04.',
+      });
+    });
+
+    expect(onRedirectToTarget).toHaveBeenCalledWith({
+      targetQrToken: ban04,
+      targetOrderMode: 'DINE_IN',
+      targetOrderId: 200,
+      targetTableLabel: 'Bàn 04',
+      guestSessionToken: 'h'.repeat(64),
+      message: 'Đơn hàng của bạn đã được chuyển sang Bàn 04.',
+    });
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toBeNull();
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban04}`)).toContain('"activeOrderId":200');
+  });
+
+  it('preserves source sessionStorage if ORDER_SESSION_REDIRECTED arrives after pagehide/beforeunload', () => {
+    const ban02 = 'ban02-abc1';
+    const onRedirectToTarget = vi.fn();
+    renderHook(
+      () =>
+        useQrSessionSocket(
+          ban02,
+          'Bàn 02',
+          { tableName: 'Bàn 02', activeOrderId: 201, guestSessionToken: 'k'.repeat(64), orderMode: 'DINE_IN' },
+          { onRedirectToTarget },
+        ),
+      { wrapper },
+    );
+
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"activeOrderId":201');
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+      socketHarness.emitServer(SocketEvents.ORDER_SESSION_REDIRECTED, {
+        previousOrderId: 201,
+        newActiveOrderId: 201,
+        previousTableLabel: 'Bàn 02',
+        newTableId: 4,
+        newTableLabel: 'Bàn 04',
+        targetQrToken: 'ban04-def2',
+        targetOrderMode: 'DINE_IN',
+        guestSessionToken: 'm'.repeat(64),
+        message: 'Đơn hàng của bạn đã được chuyển sang Bàn 04.',
+      });
+    });
+
+    expect(onRedirectToTarget).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"activeOrderId":201');
   });
 });

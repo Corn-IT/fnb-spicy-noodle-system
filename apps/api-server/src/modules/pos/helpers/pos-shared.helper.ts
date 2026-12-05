@@ -130,7 +130,10 @@ export interface PosRuntimeDeps {
 export const physicalStations = new Set(['BEP_NAU', 'BEP_CHIEN', 'PHA_CHE']);
 
 export class RetryQrOrderWithActiveSession extends Error {
-  constructor(readonly activeOrderId: number) {
+  constructor(
+    readonly activeOrderId: number,
+    readonly extraLockOrderIds: number[] = [],
+  ) {
     super('Retry QR order after discovering an active table session');
   }
 }

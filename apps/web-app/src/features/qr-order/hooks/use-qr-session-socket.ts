@@ -3,6 +3,7 @@ import {
   QrOrderNoticePayloadSchema,
   QrTableRotatedPayloadSchema,
   SocketEvents,
+  normalizeQrToken,
   type OrderStatus,
 } from '@fnb/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,9 +16,21 @@ import { resolveCachedAppMessage } from '@/utils/store-messages-cache';
 export interface QrSessionRedirectPayload {
   previousOrderId: number;
   newActiveOrderId: number;
-  previousTableLabel: string;
+  previousTableLabel?: string;
   newTableId: number;
   newTableLabel: string;
+  targetQrToken?: string;
+  targetOrderMode?: 'DINE_IN' | 'TAKEAWAY';
+  guestSessionToken?: string;
+  message: string;
+}
+
+export interface QrTargetRedirect {
+  targetQrToken: string;
+  targetOrderMode: 'DINE_IN' | 'TAKEAWAY';
+  targetOrderId: number;
+  targetTableLabel: string;
+  guestSessionToken: string | null;
   message: string;
 }
 
@@ -54,6 +67,7 @@ interface StoredQrSession {
   activeOrderId: number | null;
   guestSessionToken: string | null;
   currentTableLabel: string;
+  orderMode?: 'DINE_IN' | 'TAKEAWAY';
 }
 
 interface TabSyncMessage {
@@ -62,6 +76,7 @@ interface TabSyncMessage {
   session: QrSessionState;
   endedState: QrEndedState | null;
   addonAutoCancelNotice: string | null;
+  orderMode?: 'DINE_IN' | 'TAKEAWAY';
 }
 
 const EPHEMERAL_AUTO_DISMISS_MS = 6000;
@@ -79,40 +94,116 @@ function formatVnd(amount: number | undefined | null): string {
 function readStoredSession(qrToken: string): Partial<StoredQrSession> {
   const key = getSessionKey(qrToken);
   try {
-    const raw = localStorage.getItem(key) ?? sessionStorage.getItem(key);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Partial<StoredQrSession & { orderStatus?: OrderStatus | null }>;
+    const sessionRaw = sessionStorage.getItem(key);
+    if (sessionRaw) {
+      const parsed = JSON.parse(sessionRaw) as Partial<StoredQrSession & { orderStatus?: OrderStatus | null }>;
+      if (!parsed.activeOrderId && (parsed.orderStatus === 'PAID' || parsed.orderStatus === 'VOIDED')) {
+        return {
+          activeOrderId: null,
+          guestSessionToken: null,
+          currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
+          ...(parsed.orderMode ? { orderMode: parsed.orderMode } : {}),
+        };
+      }
+      return {
+        activeOrderId: typeof parsed.activeOrderId === 'number' ? parsed.activeOrderId : null,
+        guestSessionToken: typeof parsed.guestSessionToken === 'string' ? parsed.guestSessionToken : null,
+        currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
+        ...(parsed.orderMode ? { orderMode: parsed.orderMode } : {}),
+      };
+    }
+
+    // DINE_IN sessions live strictly in tab-scoped sessionStorage; only TAKEAWAY persists in localStorage.
+    const localRaw = localStorage.getItem(key);
+    if (!localRaw) return {};
+    const parsed = JSON.parse(localRaw) as Partial<StoredQrSession & { orderStatus?: OrderStatus | null }>;
+    if (parsed.orderMode !== 'TAKEAWAY') {
+      localStorage.removeItem(key);
+      return {};
+    }
     if (!parsed.activeOrderId && (parsed.orderStatus === 'PAID' || parsed.orderStatus === 'VOIDED')) {
       return {
         activeOrderId: null,
         guestSessionToken: null,
         currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
+        orderMode: 'TAKEAWAY',
       };
     }
     return {
       activeOrderId: typeof parsed.activeOrderId === 'number' ? parsed.activeOrderId : null,
       guestSessionToken: typeof parsed.guestSessionToken === 'string' ? parsed.guestSessionToken : null,
       currentTableLabel: typeof parsed.currentTableLabel === 'string' ? parsed.currentTableLabel : '',
+      orderMode: 'TAKEAWAY',
     };
   } catch {
     return {};
   }
 }
 
-function writeStoredSession(qrToken: string, state: StoredQrSession): void {
+function writeStoredSession(
+  qrToken: string,
+  state: StoredQrSession,
+  orderMode?: 'DINE_IN' | 'TAKEAWAY',
+): void {
+  if (!qrToken) return;
+  const effectiveMode = orderMode ?? state.orderMode;
   const key = getSessionKey(qrToken);
   const minimal: StoredQrSession = {
     activeOrderId: state.activeOrderId,
     guestSessionToken: state.guestSessionToken,
     currentTableLabel: state.currentTableLabel,
+    ...(effectiveMode ? { orderMode: effectiveMode } : {}),
   };
   try {
     const serialized = JSON.stringify(minimal);
-    localStorage.setItem(key, serialized);
     sessionStorage.setItem(key, serialized);
+    if (effectiveMode === 'TAKEAWAY') {
+      localStorage.setItem(key, serialized);
+    } else {
+      localStorage.removeItem(key);
+    }
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function clearStoredQrSession(qrToken: string): void {
+  if (!qrToken) return;
+  const key = getSessionKey(qrToken);
+  try {
+    sessionStorage.removeItem(key);
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function persistRedirectedTargetSession(
+  fromQrToken: string,
+  redirect: {
+    targetQrToken: string;
+    targetOrderMode: 'DINE_IN' | 'TAKEAWAY';
+    targetOrderId: number;
+    targetTableLabel: string;
+    guestSessionToken: string | null;
+  },
+): void {
+  const normalizedFrom = normalizeQrToken(fromQrToken);
+  const normalizedTo = normalizeQrToken(redirect.targetQrToken);
+  if (normalizedFrom && normalizedFrom !== normalizedTo) {
+    clearStoredQrSession(normalizedFrom);
+  }
+  if (!normalizedTo) return;
+  writeStoredSession(
+    normalizedTo,
+    {
+      activeOrderId: redirect.targetOrderId,
+      guestSessionToken: redirect.guestSessionToken,
+      currentTableLabel: redirect.targetTableLabel,
+      orderMode: redirect.targetOrderMode,
+    },
+    redirect.targetOrderMode,
+  );
 }
 
 export interface ServerQrTableSnapshot {
@@ -120,15 +211,22 @@ export interface ServerQrTableSnapshot {
   activeOrderId?: number | null;
   activeOrderStatus?: OrderStatus | null;
   activeOrderTableLabel?: string | null;
+  guestSessionToken?: string | null;
   hasKitchenPrinted?: boolean;
   queriedOrderId?: number | null;
   orderMode?: 'DINE_IN' | 'TAKEAWAY';
+}
+
+export interface UseQrSessionSocketOptions {
+  onRedirectToTarget?: (redirect: QrTargetRedirect) => void;
+  initialNotice?: { title: string; variant?: QrEphemeralNotice['variant'] } | null;
 }
 
 export function useQrSessionSocket(
   qrToken: string,
   initialTableName?: string,
   serverTableSnapshot?: ServerQrTableSnapshot,
+  options?: UseQrSessionSocketOptions,
 ) {
   const queryClient = useQueryClient();
   const initialStored = React.useMemo(() => readStoredSession(qrToken), [qrToken]);
@@ -142,6 +240,7 @@ export function useQrSessionSocket(
   const lastSelfSubmitRef = React.useRef<{ orderId: number; batchNo?: number; at: number } | null>(null);
   const redirectLockRef = React.useRef<{ orderId: number; tableLabel: string } | null>(null);
   const wasDisconnectedRef = React.useRef<boolean>(false);
+  const isPageUnloadingRef = React.useRef<boolean>(false);
 
   const [sessionState, setSessionState] = React.useState<QrSessionState>(() => ({
     activeOrderId: initialStored.activeOrderId ?? null,
@@ -162,9 +261,19 @@ export function useQrSessionSocket(
   const sessionStateRef = React.useRef<QrSessionState>(sessionState);
   sessionStateRef.current = sessionState;
   const endedOrderIdsRef = React.useRef<Set<number>>(new Set());
+  const orderModeRef = React.useRef<'DINE_IN' | 'TAKEAWAY' | undefined>(
+    serverTableSnapshot?.orderMode ?? initialStored.orderMode,
+  );
+  if (serverTableSnapshot?.orderMode) {
+    orderModeRef.current = serverTableSnapshot.orderMode;
+  }
+  const onRedirectToTargetRef = React.useRef(options?.onRedirectToTarget);
+  onRedirectToTargetRef.current = options?.onRedirectToTarget;
 
   React.useEffect(() => {
-    staleCandidateOrderIdRef.current = readStoredSession(qrToken).activeOrderId ?? null;
+    const stored = readStoredSession(qrToken);
+    staleCandidateOrderIdRef.current = stored.activeOrderId ?? null;
+    orderModeRef.current = stored.orderMode;
     endedOrderIdsRef.current.clear();
   }, [qrToken]);
 
@@ -263,6 +372,7 @@ export function useQrSessionSocket(
           session: nextSession,
           endedState: nextEnded,
           addonAutoCancelNotice: nextAddonNotice,
+          ...(orderModeRef.current ? { orderMode: orderModeRef.current } : {}),
         };
         channel.postMessage(message);
       } catch {
@@ -283,7 +393,7 @@ export function useQrSessionSocket(
       sessionStateRef.current = next;
       setSessionState(next);
       if (options?.persist) {
-        writeStoredSession(qrToken, next);
+        writeStoredSession(qrToken, next, orderModeRef.current);
       }
       if (options?.syncTabs) {
         postTabSync(next, options.syncTabs.endedState, options.syncTabs.addonNotice);
@@ -293,8 +403,25 @@ export function useQrSessionSocket(
     [qrToken, postTabSync],
   );
 
+  const initialNoticeShownRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    const initialNotice = options?.initialNotice;
+    if (!initialNotice?.title) return;
+    const noticeKey = `${qrToken}:${initialNotice.title}`;
+    if (initialNoticeShownRef.current === noticeKey) return;
+    initialNoticeShownRef.current = noticeKey;
+    pushEphemeralNotice({
+      dedupeKey: `initial_redirect:${noticeKey}`,
+      variant: initialNotice.variant ?? 'warning',
+      title: initialNotice.title,
+    });
+  }, [qrToken, options?.initialNotice, pushEphemeralNotice]);
+
   const syncTableSnapshot = React.useCallback(
     (tableName?: string, snapshot?: ServerQrTableSnapshot) => {
+      if (snapshot?.orderMode) {
+        orderModeRef.current = snapshot.orderMode;
+      }
       const lock = redirectLockRef.current;
       if (lock && snapshot?.activeOrderId === lock.orderId && snapshot.activeOrderTableLabel === lock.tableLabel) {
         redirectLockRef.current = null;
@@ -317,9 +444,14 @@ export function useQrSessionSocket(
               snapshot?.activeOrderTableLabel &&
               snapshot.activeOrderTableLabel !== prev.currentTableLabel &&
               snapshot.activeOrderId === prev.activeOrderId;
+            const shouldSyncPhysicalTableLabel =
+              !isLockedToStaleLabel &&
+              snapshot?.orderMode !== 'TAKEAWAY' &&
+              snapshot?.activeOrderId === null &&
+              tableName !== prev.currentTableLabel;
             const nextLabel = shouldSetMovedLabel
               ? snapshot.activeOrderTableLabel!
-              : !prev.currentTableLabel || shouldSetTakeawayLabel
+              : !prev.currentTableLabel || shouldSetTakeawayLabel || shouldSyncPhysicalTableLabel
                 ? tableName
                 : prev.currentTableLabel;
 
@@ -334,20 +466,24 @@ export function useQrSessionSocket(
 
       if (!snapshot) return;
 
-      // Sync same-order status updates (PENDING vs SERVING) from server snapshot
+      // Sync same-order status or guestSessionToken updates from server snapshot
       if (
         snapshot.activeOrderId &&
         snapshot.activeOrderId === sessionStateRef.current.activeOrderId &&
-        snapshot.activeOrderStatus &&
-        snapshot.activeOrderStatus !== sessionStateRef.current.orderStatus
+        ((snapshot.activeOrderStatus && snapshot.activeOrderStatus !== sessionStateRef.current.orderStatus) ||
+          (snapshot.guestSessionToken && snapshot.guestSessionToken !== sessionStateRef.current.guestSessionToken))
       ) {
-        commitSessionState((prev) => ({
-          ...prev,
-          currentTableLabel: isLockedToStaleLabel
-            ? prev.currentTableLabel
-            : snapshot.activeOrderTableLabel || tableName || prev.currentTableLabel,
-          orderStatus: snapshot.activeOrderStatus ?? prev.orderStatus,
-        }));
+        commitSessionState(
+          (prev) => ({
+            ...prev,
+            currentTableLabel: isLockedToStaleLabel
+              ? prev.currentTableLabel
+              : snapshot.activeOrderTableLabel || tableName || prev.currentTableLabel,
+            orderStatus: snapshot.activeOrderStatus ?? prev.orderStatus,
+            guestSessionToken: snapshot.guestSessionToken ?? prev.guestSessionToken,
+          }),
+          { persist: Boolean(snapshot.guestSessionToken) },
+        );
       }
 
       // Sync DINE_IN table active order in BOTH directions (idle guest catches new order + active guest clears finished order)
@@ -364,7 +500,7 @@ export function useQrSessionSocket(
               (prev) => ({
                 ...prev,
                 activeOrderId: snapshot.activeOrderId ?? null,
-                guestSessionToken: null,
+                guestSessionToken: snapshot.guestSessionToken ?? null,
                 currentTableLabel: isLockedToStaleLabel
                   ? prev.currentTableLabel
                   : snapshot.activeOrderTableLabel || tableName || prev.currentTableLabel,
@@ -453,6 +589,7 @@ export function useQrSessionSocket(
     serverTableSnapshot?.activeOrderId,
     serverTableSnapshot?.activeOrderStatus,
     serverTableSnapshot?.activeOrderTableLabel,
+    serverTableSnapshot?.guestSessionToken,
     serverTableSnapshot?.orderMode,
   ]);
 
@@ -532,6 +669,7 @@ export function useQrSessionSocket(
         const msg = event.data;
         if (!msg || msg.type !== 'SESSION_SYNC' || msg.senderId === tabIdRef.current) return;
         staleCandidateOrderIdRef.current = null;
+        if (msg.orderMode) orderModeRef.current = msg.orderMode;
         commitSessionState(msg.session, { persist: true });
         setEndedState(msg.endedState);
         setAddonAutoCancelNotice(msg.addonAutoCancelNotice);
@@ -586,6 +724,7 @@ export function useQrSessionSocket(
     };
 
     const handleSessionRedirected = (raw: unknown) => {
+      if (isPageUnloadingRef.current) return;
       const payload = raw as QrSessionRedirectPayload;
       if (!payload || typeof payload.newActiveOrderId !== 'number') return;
 
@@ -596,6 +735,32 @@ export function useQrSessionSocket(
       const title = fallbackNotice.isOverridden
         ? fallbackNotice.title
         : payload.message || fallbackNotice.title;
+
+      const normalizedTargetToken = payload.targetQrToken
+        ? normalizeQrToken(payload.targetQrToken)
+        : '';
+
+      if (normalizedTargetToken && normalizedTargetToken !== qrToken && onRedirectToTargetRef.current) {
+        const targetOrderMode = payload.targetOrderMode ?? 'DINE_IN';
+        persistRedirectedTargetSession(qrToken, {
+          targetQrToken: normalizedTargetToken,
+          targetOrderMode,
+          targetOrderId: payload.newActiveOrderId,
+          targetTableLabel: payload.newTableLabel,
+          guestSessionToken: payload.guestSessionToken ?? null,
+        });
+        queryClient.removeQueries({ queryKey: ['public-menu', qrToken] });
+        void queryClient.invalidateQueries({ queryKey: ['public-menu', normalizedTargetToken] });
+        onRedirectToTargetRef.current({
+          targetQrToken: normalizedTargetToken,
+          targetOrderMode,
+          targetOrderId: payload.newActiveOrderId,
+          targetTableLabel: payload.newTableLabel,
+          guestSessionToken: payload.guestSessionToken ?? null,
+          message: title,
+        });
+        return;
+      }
 
       pushEphemeralNotice({
         dedupeKey: `redirect:${payload.previousOrderId}->${payload.newActiveOrderId}`,
@@ -613,6 +778,7 @@ export function useQrSessionSocket(
         (prev) => ({
           ...prev,
           activeOrderId: payload.newActiveOrderId,
+          guestSessionToken: payload.guestSessionToken ?? prev.guestSessionToken,
           currentTableLabel: payload.newTableLabel || prev.currentTableLabel,
         }),
         { persist: true },
@@ -819,7 +985,7 @@ export function useQrSessionSocket(
         orderStatus: null,
       };
       setSessionState(next);
-      writeStoredSession(qrToken, next);
+      writeStoredSession(qrToken, next, orderModeRef.current);
     };
 
     const handleMenuUpdated = () => {
@@ -906,6 +1072,15 @@ export function useQrSessionSocket(
     const handleWindowOffline = () => {
       wasDisconnectedRef.current = true;
       setIsReconnecting(true);
+      socket.disconnect();
+    };
+
+    const handlePageHide = () => {
+      isPageUnloadingRef.current = true;
+    };
+
+    const handlePageShow = () => {
+      isPageUnloadingRef.current = false;
     };
 
     const handleWindowOnline = () => {
@@ -942,6 +1117,9 @@ export function useQrSessionSocket(
     if (typeof window !== 'undefined') {
       window.addEventListener('offline', handleWindowOffline);
       window.addEventListener('online', handleWindowOnline);
+      window.addEventListener('beforeunload', handlePageHide);
+      window.addEventListener('pagehide', handlePageHide);
+      window.addEventListener('pageshow', handlePageShow);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -961,6 +1139,9 @@ export function useQrSessionSocket(
       if (typeof window !== 'undefined') {
         window.removeEventListener('offline', handleWindowOffline);
         window.removeEventListener('online', handleWindowOnline);
+        window.removeEventListener('beforeunload', handlePageHide);
+        window.removeEventListener('pagehide', handlePageHide);
+        window.removeEventListener('pageshow', handlePageShow);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);

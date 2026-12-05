@@ -1,4 +1,4 @@
-import { DEFAULT_STORE_SETTINGS, SocketEvents, type PublicStoreSettingsResponse } from '@fnb/shared';
+import { DEFAULT_STORE_SETTINGS, ErrorCodes, SocketEvents, type PublicStoreSettingsResponse } from '@fnb/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -1488,10 +1488,206 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
       expect(screen.queryByTestId('qr-realtime-notice')).not.toBeInTheDocument();
     });
     expect(
-      (JSON.parse(localStorage.getItem('fnb_qr_session_ban01-tok') ?? '{}') as {
+      (JSON.parse(sessionStorage.getItem('fnb_qr_session_ban01-tok') ?? '{}') as {
         activeOrderId: number | null;
       }).activeOrderId,
     ).toBeNull();
+    expect(localStorage.getItem('fnb_qr_session_ban01-tok')).toBeNull();
+  });
+
+  it('isolates DINE_IN sessions to sessionStorage and redirects URL across MOVE -> MERGE and submit race while preserving draft cart', async () => {
+    const ban02Token = 'b'.repeat(64);
+    const ban04Token = 'd'.repeat(64);
+    const ban01Token = 'a'.repeat(64);
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const mockSocket = {
+      connected: true,
+      connect: vi.fn(),
+      on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+        const list = listeners.get(event) ?? [];
+        list.push(fn);
+        listeners.set(event, list);
+      }),
+      off: vi.fn((event: string, fn?: (...args: unknown[]) => void) => {
+        if (!fn) listeners.delete(event);
+        else listeners.set(event, (listeners.get(event) ?? []).filter((entry) => entry !== fn));
+      }),
+      disconnect: vi.fn(),
+    };
+    vi.spyOn(socketClient, 'connectPosSocket').mockReturnValue(mockSocket as never);
+    vi.spyOn(socketClient, 'disconnectPosSocket').mockImplementation(() => {});
+
+    // Legacy localStorage DINE_IN session must be ignored and purged on load
+    localStorage.setItem(
+      `fnb_qr_session_${ban02Token}`,
+      JSON.stringify({ activeOrderId: 999, guestSessionToken: 'stale', currentTableLabel: 'Bàn 04' }),
+    );
+    // Customer has 1 item in draft cart at Bàn 02
+    localStorage.setItem(
+      `fnb_qr_draft_cart_${ban02Token}`,
+      JSON.stringify({
+        expiresAt: Date.now() + 60_000,
+        items: [{ productId: 10, name: 'Mì Cay Bò', quantity: 2, unitPrice: 45000, modifiers: [], modifierLabels: [] }],
+      }),
+    );
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
+      if (!url.startsWith('/api/v1/public/menu')) throw new Error(`Unexpected GET ${url}`);
+      const tok = String(config?.params?.token ?? '');
+      if (tok === ban02Token) {
+        return {
+          orderMode: 'DINE_IN',
+          table: { tableId: 2, tableName: 'Bàn 02', status: 'OCCUPIED', activeOrderId: 200 },
+          stations: [],
+          categories: [],
+          guestSessionToken: 'g'.repeat(64),
+          activeOrder: {
+            orderId: 200,
+            orderCode: 'HD-200',
+            status: 'SERVING',
+            totalAmount: 45000,
+            tableLabel: 'Bàn 02',
+            items: [{
+              id: 1, productId: 10, productName: 'Mì Cay Bò', quantity: 1, unitPrice: 45000, lineTotal: 45000,
+              batchNo: 1, kitchenStatus: 'PRINTED', itemNote: null, modifiers: [], createdAt: '2026-12-05T08:00:00.000Z',
+            }],
+            createdAt: '2026-12-05T08:00:00.000Z',
+          },
+          products: [{
+            id: 10, name: 'Mì Cay Bò', price: 45000, station: 'BEP_NAU',
+            isAvailable: true, sortOrder: 1, modifierGroups: [], comboItems: [],
+          }],
+          updatedAt: '2026-12-05T08:00:00.000Z',
+        };
+      }
+      if (tok === ban04Token) {
+        return {
+          orderMode: 'DINE_IN',
+          table: { tableId: 4, tableName: 'Bàn 04', status: 'OCCUPIED', activeOrderId: 200 },
+          stations: [],
+          categories: [],
+          guestSessionToken: 'h'.repeat(64),
+          activeOrder: {
+            orderId: 200,
+            orderCode: 'HD-200',
+            status: 'SERVING',
+            totalAmount: 45000,
+            tableLabel: 'Bàn 04',
+            items: [{
+              id: 1, productId: 10, productName: 'Mì Cay Bò', quantity: 1, unitPrice: 45000, lineTotal: 45000,
+              batchNo: 1, kitchenStatus: 'PRINTED', itemNote: null, modifiers: [], createdAt: '2026-12-05T08:00:00.000Z',
+            }],
+            createdAt: '2026-12-05T08:00:00.000Z',
+          },
+          products: [{
+            id: 10, name: 'Mì Cay Bò', price: 45000, station: 'BEP_NAU',
+            isAvailable: true, sortOrder: 1, modifierGroups: [], comboItems: [],
+          }],
+          updatedAt: '2026-12-05T08:00:00.000Z',
+        };
+      }
+      return {
+        orderMode: 'DINE_IN',
+        table: { tableId: 1, tableName: 'Bàn 01', status: 'OCCUPIED', activeOrderId: 100 },
+        stations: [],
+        categories: [],
+        guestSessionToken: 'j'.repeat(64),
+        activeOrder: {
+          orderId: 100,
+          orderCode: 'HD-100',
+          status: 'SERVING',
+          totalAmount: 90000,
+          tableLabel: 'Bàn 01',
+          items: [{
+            id: 2, productId: 10, productName: 'Mì Cay Bò', quantity: 2, unitPrice: 45000, lineTotal: 90000,
+            batchNo: 1, kitchenStatus: 'PRINTED', itemNote: null, modifiers: [], createdAt: '2026-12-05T08:00:00.000Z',
+          }],
+          createdAt: '2026-12-05T08:00:00.000Z',
+        },
+        products: [{
+          id: 10, name: 'Mì Cay Bò', price: 45000, station: 'BEP_NAU',
+          isAvailable: true, sortOrder: 1, modifierGroups: [], comboItems: [],
+        }],
+        updatedAt: '2026-12-05T08:00:00.000Z',
+      };
+    });
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={[`/q/${ban02Token}`]}>
+            <Routes>
+              <Route path="/q/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 02');
+    });
+    // DINE_IN session must be in sessionStorage ONLY, legacy localStorage cleaned
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"activeOrderId":200');
+
+    // 1. Cashier MOVEs Bàn 02 -> Bàn 04 -> URL & header automatically redirect to Bàn 04, draft cart migrated
+    await act(async () => {
+      for (const h of listeners.get(SocketEvents.ORDER_SESSION_REDIRECTED) ?? []) {
+        h({
+          previousOrderId: 200,
+          newActiveOrderId: 200,
+          previousTableLabel: 'Bàn 02',
+          newTableId: 4,
+          newTableLabel: 'Bàn 04',
+          targetQrToken: ban04Token,
+          targetOrderMode: 'DINE_IN',
+          guestSessionToken: 'h'.repeat(64),
+          message: 'Đơn hàng của bạn đã được chuyển sang Bàn 04.',
+        });
+      }
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 04');
+    });
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban02Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toContain('Mì Cay Bò');
+
+    // 2. Submit race: customer clicks submit on Bàn 04 right as Bàn 04 MERGEs into Bàn 01 -> 409 QR_SESSION_REDIRECTED redirects & keeps cart
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      new ApiClientError({
+        statusCode: 409,
+        error: 'Conflict',
+        code: ErrorCodes.QR_SESSION_REDIRECTED,
+        message: 'Đơn hàng của bạn vừa được chuyển sang Bàn 01. Vui lòng bấm Gửi lại để xác nhận.',
+        details: {
+          redirect: {
+            targetQrToken: ban01Token,
+            targetOrderMode: 'DINE_IN',
+            targetOrderId: 100,
+            targetTableLabel: 'Bàn 01',
+            guestSessionToken: 'j'.repeat(64),
+          },
+        },
+      }),
+    );
+
+    fireEvent.click(screen.getByTestId('qr-submit-order-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 01');
+    });
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban04Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban01Token}`)).toContain('Mì Cay Bò');
   });
 });
 
@@ -1768,5 +1964,200 @@ describe('QrOrderPage real-device edge cases (Wave 18B)', () => {
         value: originalExecCommand,
       });
     }
+  });
+
+  it('isolates DINE_IN sessions to sessionStorage and redirects URL across MOVE -> MERGE and submit race while preserving draft cart', async () => {
+    const ban02Token = 'b'.repeat(64);
+    const ban04Token = 'd'.repeat(64);
+    const ban01Token = 'a'.repeat(64);
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const mockSocket = {
+      connected: true,
+      connect: vi.fn(),
+      on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+        const list = listeners.get(event) ?? [];
+        list.push(fn);
+        listeners.set(event, list);
+      }),
+      off: vi.fn((event: string, fn?: (...args: unknown[]) => void) => {
+        if (!fn) listeners.delete(event);
+        else listeners.set(event, (listeners.get(event) ?? []).filter((entry) => entry !== fn));
+      }),
+      disconnect: vi.fn(),
+    };
+    vi.spyOn(socketClient, 'connectPosSocket').mockReturnValue(mockSocket as never);
+    vi.spyOn(socketClient, 'disconnectPosSocket').mockImplementation(() => {});
+
+    // Legacy localStorage DINE_IN session must be ignored and purged on load
+    localStorage.setItem(
+      `fnb_qr_session_${ban02Token}`,
+      JSON.stringify({ activeOrderId: 999, guestSessionToken: 'stale', currentTableLabel: 'Bàn 04' }),
+    );
+    // Customer has 1 item in draft cart at Bàn 02
+    localStorage.setItem(
+      `fnb_qr_draft_cart_${ban02Token}`,
+      JSON.stringify({
+        expiresAt: Date.now() + 60_000,
+        items: [{ productId: 10, name: 'Mì Cay Bò', quantity: 2, unitPrice: 45000, modifiers: [], modifierLabels: [] }],
+      }),
+    );
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) => {
+      if (!url.startsWith('/api/v1/public/menu')) throw new Error(`Unexpected GET ${url}`);
+      const tok = String(config?.params?.token ?? '');
+      if (tok === ban02Token) {
+        return {
+          orderMode: 'DINE_IN',
+          table: { tableId: 2, tableName: 'Bàn 02', status: 'OCCUPIED', activeOrderId: 200 },
+          stations: [],
+          categories: [],
+          guestSessionToken: 'g'.repeat(64),
+          activeOrder: {
+            orderId: 200,
+            orderCode: 'HD-200',
+            status: 'SERVING',
+            totalAmount: 45000,
+            tableLabel: 'Bàn 02',
+            items: [{
+              id: 1, productId: 10, productName: 'Mì Cay Bò', quantity: 1, unitPrice: 45000, lineTotal: 45000,
+              batchNo: 1, kitchenStatus: 'PRINTED', itemNote: null, modifiers: [], createdAt: '2026-12-05T08:00:00.000Z',
+            }],
+            createdAt: '2026-12-05T08:00:00.000Z',
+          },
+          products: [{
+            id: 10, name: 'Mì Cay Bò', price: 45000, station: 'BEP_NAU',
+            isAvailable: true, sortOrder: 1, modifierGroups: [], comboItems: [],
+          }],
+          updatedAt: '2026-12-05T08:00:00.000Z',
+        };
+      }
+      if (tok === ban04Token) {
+        return {
+          orderMode: 'DINE_IN',
+          table: { tableId: 4, tableName: 'Bàn 04', status: 'OCCUPIED', activeOrderId: 200 },
+          stations: [],
+          categories: [],
+          guestSessionToken: 'h'.repeat(64),
+          activeOrder: {
+            orderId: 200,
+            orderCode: 'HD-200',
+            status: 'SERVING',
+            totalAmount: 45000,
+            tableLabel: 'Bàn 04',
+            items: [{
+              id: 1, productId: 10, productName: 'Mì Cay Bò', quantity: 1, unitPrice: 45000, lineTotal: 45000,
+              batchNo: 1, kitchenStatus: 'PRINTED', itemNote: null, modifiers: [], createdAt: '2026-12-05T08:00:00.000Z',
+            }],
+            createdAt: '2026-12-05T08:00:00.000Z',
+          },
+          products: [{
+            id: 10, name: 'Mì Cay Bò', price: 45000, station: 'BEP_NAU',
+            isAvailable: true, sortOrder: 1, modifierGroups: [], comboItems: [],
+          }],
+          updatedAt: '2026-12-05T08:00:00.000Z',
+        };
+      }
+      return {
+        orderMode: 'DINE_IN',
+        table: { tableId: 1, tableName: 'Bàn 01', status: 'OCCUPIED', activeOrderId: 100 },
+        stations: [],
+        categories: [],
+        guestSessionToken: 'j'.repeat(64),
+        activeOrder: {
+          orderId: 100,
+          orderCode: 'HD-100',
+          status: 'SERVING',
+          totalAmount: 90000,
+          tableLabel: 'Bàn 01',
+          items: [{
+            id: 2, productId: 10, productName: 'Mì Cay Bò', quantity: 2, unitPrice: 45000, lineTotal: 90000,
+            batchNo: 1, kitchenStatus: 'PRINTED', itemNote: null, modifiers: [], createdAt: '2026-12-05T08:00:00.000Z',
+          }],
+          createdAt: '2026-12-05T08:00:00.000Z',
+        },
+        products: [{
+          id: 10, name: 'Mì Cay Bò', price: 45000, station: 'BEP_NAU',
+          isAvailable: true, sortOrder: 1, modifierGroups: [], comboItems: [],
+        }],
+        updatedAt: '2026-12-05T08:00:00.000Z',
+      };
+    });
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{ settings: makePublicSettings(), messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={[`/q/${ban02Token}`]}>
+            <Routes>
+              <Route path="/q/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 02');
+    });
+    // DINE_IN session must be in sessionStorage ONLY, legacy localStorage cleaned
+    expect(localStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toContain('"activeOrderId":200');
+
+    // 1. Cashier MOVEs Bàn 02 -> Bàn 04 -> URL & header automatically redirect to Bàn 04, draft cart migrated
+    await act(async () => {
+      for (const h of listeners.get(SocketEvents.ORDER_SESSION_REDIRECTED) ?? []) {
+        h({
+          previousOrderId: 200,
+          newActiveOrderId: 200,
+          previousTableLabel: 'Bàn 02',
+          newTableId: 4,
+          newTableLabel: 'Bàn 04',
+          targetQrToken: ban04Token,
+          targetOrderMode: 'DINE_IN',
+          guestSessionToken: 'h'.repeat(64),
+          message: 'Đơn hàng của bạn đã được chuyển sang Bàn 04.',
+        });
+      }
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 04');
+    });
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban02Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban02Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toContain('Mì Cay Bò');
+
+    // 2. Submit race: customer clicks submit on Bàn 04 right as Bàn 04 MERGEs into Bàn 01 -> 409 QR_SESSION_REDIRECTED redirects & keeps cart
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      new ApiClientError({
+        statusCode: 409,
+        error: 'Conflict',
+        code: ErrorCodes.QR_SESSION_REDIRECTED,
+        message: 'Đơn hàng của bạn vừa được chuyển sang Bàn 01. Vui lòng bấm Gửi lại để xác nhận.',
+        details: {
+          redirect: {
+            targetQrToken: ban01Token,
+            targetOrderMode: 'DINE_IN',
+            targetOrderId: 100,
+            targetTableLabel: 'Bàn 01',
+            guestSessionToken: 'j'.repeat(64),
+          },
+        },
+      }),
+    );
+
+    fireEvent.click(screen.getByTestId('qr-submit-order-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('qr-table-header')).toHaveTextContent('Bàn 01');
+    });
+    expect(sessionStorage.getItem(`fnb_qr_session_${ban04Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban04Token}`)).toBeNull();
+    expect(localStorage.getItem(`fnb_qr_draft_cart_${ban01Token}`)).toContain('Mì Cay Bò');
   });
 });

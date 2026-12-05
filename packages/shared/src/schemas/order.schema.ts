@@ -210,6 +210,19 @@ export const QrOrderResponseSchema = z.object({
 }).strict();
 export type QrOrderResponse = z.infer<typeof QrOrderResponseSchema>;
 
+export const QrSessionRedirectPayloadSchema = z.object({
+  previousOrderId: IdSchema,
+  newActiveOrderId: IdSchema,
+  previousTableLabel: z.string().min(1).optional(),
+  newTableId: z.number().int().nonnegative(),
+  newTableLabel: z.string().min(1),
+  targetQrToken: QrTokenSchema.optional(),
+  targetOrderMode: OrderTypeSchema.optional(),
+  guestSessionToken: z.string().min(16).optional(),
+  message: z.string().min(1),
+}).strict();
+export type QrSessionRedirectPayload = z.infer<typeof QrSessionRedirectPayloadSchema>;
+
 export const OrderItemSourceSchema = z.enum(['POS_COUNTER', 'QR_CODE']);
 export type OrderItemSource = z.infer<typeof OrderItemSourceSchema>;
 
