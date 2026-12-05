@@ -31,6 +31,7 @@ import {
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
+import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 
@@ -105,6 +106,7 @@ export class DiscountsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(AuditLogService) private readonly auditLogService?: AuditLogService,
+    @Optional() @Inject(PosSocketGateway) private readonly posSocketGateway?: PosSocketGateway,
   ) {}
 
   async list(queryInput: unknown, now = new Date()): Promise<DiscountListResponse> {
@@ -202,6 +204,7 @@ export class DiscountsService {
       },
     });
 
+    this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'created', discountId: created.id });
     return this.toDiscountRecord(created, 0);
   }
 
@@ -312,6 +315,7 @@ export class DiscountsService {
       },
     });
 
+    this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'updated', discountId: updated.id });
     const totals = await this.computeTotalDiscountedMap(this.prisma, [updated.id]);
     return this.toDiscountRecord(updated, totals.get(updated.id) ?? 0);
   }
@@ -357,6 +361,7 @@ export class DiscountsService {
       metadata: { discountId: updated.id, code: updated.code, isActive: updated.isActive },
     });
 
+    this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'toggled', discountId: updated.id });
     const totals = await this.computeTotalDiscountedMap(this.prisma, [updated.id]);
     return this.toDiscountRecord(updated, totals.get(updated.id) ?? 0);
   }
@@ -395,6 +400,7 @@ export class DiscountsService {
       metadata: { discountId: id, deleted: result.deleted, archived: result.archived },
     });
 
+    this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'removed', discountId: id });
     return { deleted: result.deleted, archived: result.archived };
   }
 

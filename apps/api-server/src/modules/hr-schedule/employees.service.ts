@@ -231,6 +231,7 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
+    this.posSocketGateway?.emitEmployeesUpdated?.();
     return createdEmployee;
   }
 
@@ -379,6 +380,7 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
+    this.posSocketGateway?.emitEmployeesUpdated?.();
     return updatedEmployee;
   }
 
@@ -399,6 +401,7 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
+    this.posSocketGateway?.emitEmployeesUpdated?.();
     return { id: res.id, isDeleted: true };
   }
 
@@ -457,6 +460,7 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
+    this.posSocketGateway?.emitEmployeesUpdated?.();
     return { id: res.id, deleted: true };
   }
 
@@ -488,6 +492,7 @@ export class EmployeesService {
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
+    this.posSocketGateway?.emitEmployeesUpdated?.();
     return { id: res.id, isDeleted: !isActive, isActive };
   }
 

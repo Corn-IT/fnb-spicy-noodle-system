@@ -28,6 +28,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../common/utils/search-normalize.util';
 import { businessDateString, businessDayRange, dateOnly } from '../../common/utils/business-date.util';
 import { getShiftRange, queryShiftSalesTotals } from '../../common/utils/cashflow-settlement.util';
+import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 
 const DEFAULT_BUDGET_KEY = InternalMdmRecord.CASHFLOW_DEFAULT_OPENING_BUDGET;
 const ZERO = new Prisma.Decimal(0);
@@ -69,6 +70,7 @@ export class CashflowService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(AuditLogService) private readonly auditLogService?: AuditLogService,
+    @Optional() @Inject(PosSocketGateway) private readonly posSocketGateway?: PosSocketGateway,
   ) {}
 
   async getDefaultOpeningBudget(): Promise<number> {
@@ -282,6 +284,8 @@ export class CashflowService {
         discrepancyAmount: diffValue,
       },
     });
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'settled', settlementId: created.id });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'cashflow_settled' });
     return this.toSettlementResponse(created);
   }
 
@@ -389,6 +393,8 @@ export class CashflowService {
       return saved;
     });
 
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'compensated', settlementId: id });
+    this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'cashflow_compensated' });
     return this.toSettlementResponse(updated);
   }
 
@@ -448,6 +454,7 @@ export class CashflowService {
         },
       });
     }
+    this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'default_budget' });
     return { openingBudget: decimalValue.toNumber() };
   }
 

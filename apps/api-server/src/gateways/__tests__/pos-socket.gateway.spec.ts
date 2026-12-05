@@ -49,8 +49,20 @@ describe('PosSocketGateway', () => {
 
     const account = { socketsLeave: vi.fn(), socketsJoin: vi.fn(), emit: vi.fn() };
     (gateway as unknown as { server: unknown }).server = { in: () => ({ except: () => account }) };
-    gateway.emitPermissionsUpdated(3, UserPermissionsSchema.parse({ pos: { view: true } }));
-    expect(account.socketsLeave).toHaveBeenCalledWith([SocketRooms.STAFF_SCHEDULES, SocketRooms.STAFF_PAYROLL]);
+    gateway.emitPermissionsUpdated(3, UserPermissionsSchema.parse({ pos: { view: true }, dashboard: { view: false } }));
+    expect(account.socketsLeave).toHaveBeenCalledWith([
+      SocketRooms.STAFF_DASHBOARD,
+      SocketRooms.STAFF_INVOICES,
+      SocketRooms.STAFF_CASHFLOW,
+      SocketRooms.STAFF_INVENTORY,
+      SocketRooms.STAFF_DISCOUNTS,
+      SocketRooms.STAFF_PAYMENT_QR,
+      SocketRooms.STAFF_EMPLOYEES,
+      SocketRooms.STAFF_SCHEDULES,
+      SocketRooms.STAFF_PAYROLL,
+      SocketRooms.STAFF_MDM,
+      SocketRooms.STAFF_RBAC,
+    ]);
     expect(account.socketsJoin).toHaveBeenCalledWith([SocketRooms.POS_CASHIER]);
     expect(account.emit).toHaveBeenCalledWith(SocketEvents.PERMISSIONS_UPDATED, expect.anything());
   });
@@ -341,14 +353,20 @@ describe('PosSocketGateway', () => {
     expect(emissions).toEqual([
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.ORDER_QR_NEW, payload },
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.TABLE_GRID_SYNC, payload },
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { updatedAt: expect.any(String) } },
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.ORDER_QR_ADDON, payload },
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.TABLE_GRID_SYNC, payload },
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { updatedAt: expect.any(String) } },
       { room: SocketRooms.orderSession(42), event: SocketEvents.ORDER_STATUS_UPDATED, payload },
       { room: SocketRooms.orderSession(42), event: SocketEvents.ORDER_SESSION_REDIRECTED, payload },
       { room: SocketRooms.POS_CASHIER, event: SocketEvents.TABLE_GRID_SYNC, payload },
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { updatedAt: expect.any(String) } },
       { room: null, event: SocketEvents.MENU_UPDATED, payload: { updatedAt: 't1' } },
       { room: SocketRooms.STAFF_SCHEDULES, event: SocketEvents.SCHEDULE_UPDATED, payload },
+      { room: SocketRooms.STAFF_PAYROLL, event: SocketEvents.PAYROLL_UPDATED, payload: { updatedAt: expect.any(String) } },
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { updatedAt: expect.any(String) } },
       { room: SocketRooms.STAFF_PAYROLL, event: SocketEvents.PAYROLL_UPDATED, payload },
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { updatedAt: expect.any(String) } },
       { room: null, event: SocketEvents.STORE_SETTINGS_UPDATED, payload: { version: 'v1' } },
       {
         room: SocketRooms.userAccount(7),
@@ -464,5 +482,138 @@ describe('PosSocketGateway', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('enforces strict 12-module RBAC room isolation, session revocation cleanup, and sanitized cross-room emitters', async () => {
+    const cases = [
+      { key: 'pos', room: SocketRooms.POS_CASHIER },
+      { key: 'dashboard', room: SocketRooms.STAFF_DASHBOARD },
+      { key: 'invoices', room: SocketRooms.STAFF_INVOICES },
+      { key: 'cashflow', room: SocketRooms.STAFF_CASHFLOW },
+      { key: 'inventory', room: SocketRooms.STAFF_INVENTORY },
+      { key: 'discounts', room: SocketRooms.STAFF_DISCOUNTS },
+      { key: 'paymentQr', room: SocketRooms.STAFF_PAYMENT_QR },
+      { key: 'employees', room: SocketRooms.STAFF_EMPLOYEES },
+      { key: 'schedules', room: SocketRooms.STAFF_SCHEDULES },
+      { key: 'payroll', room: SocketRooms.STAFF_PAYROLL },
+      { key: 'mdm', room: SocketRooms.STAFF_MDM },
+      { key: 'rbac', room: SocketRooms.STAFF_RBAC },
+    ] as const;
+
+    for (const entry of cases) {
+      const jwt = { verifyAsync: vi.fn().mockResolvedValue({ sub: 11, tokenType: 'access' }) };
+      const permissions = UserPermissionsSchema.parse({
+        [entry.key]: { view: true },
+        ...(entry.key === 'dashboard' ? {} : { dashboard: { view: false } }),
+      });
+      const prisma = { user: { findUnique: vi.fn().mockResolvedValue({ ...staff, id: 11, permissions }) } };
+      const client = createClient({ token: 'tok' });
+      const gateway = new PosSocketGateway(jwt as never, prisma as never);
+      await gateway.handleConnection(client as never);
+      expect(client.join).toHaveBeenCalledExactlyOnceWith([SocketRooms.userAccount(11), entry.room]);
+    }
+
+    // Super admin joins all 12 business rooms
+    const superJwt = { verifyAsync: vi.fn().mockResolvedValue({ sub: 1, tokenType: 'access' }) };
+    const superPrisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          ...staff,
+          id: 1,
+          isSuperAdmin: true,
+          permissions: UserPermissionsSchema.parse({}),
+        }),
+      },
+    };
+    const superClient = createClient({ token: 'tok' });
+    const superGateway = new PosSocketGateway(superJwt as never, superPrisma as never);
+    await superGateway.handleConnection(superClient as never);
+    expect(superClient.join).toHaveBeenCalledExactlyOnceWith([
+      SocketRooms.userAccount(1),
+      ...cases.map((c) => c.room),
+    ]);
+
+    // emitSessionRevoked strips all 12 rooms + userAccount
+    const revokeRoom = { socketsJoin: vi.fn(), socketsLeave: vi.fn(), emit: vi.fn(), disconnectSockets: vi.fn() };
+    const gateway = new PosSocketGateway({} as JwtService, {} as PrismaService);
+    const emissions: Array<{ room: string | string[]; event: string; payload: unknown }> = [];
+    (gateway as unknown as { server: unknown }).server = {
+      to: (room: string | string[]) => ({ emit: (event: string, payload: unknown) => emissions.push({ room, event, payload }) }),
+      in: () => revokeRoom,
+    };
+    gateway.emitSessionRevoked('sid-revoke', { reason: 'ADMIN_REVOKED', at: '2026-12-05T02:00:00.000Z' }, 99);
+    expect(revokeRoom.socketsLeave).toHaveBeenCalledWith([
+      ...cases.map((c) => c.room),
+      SocketRooms.userAccount(99),
+    ]);
+
+    // Zero leakage from TABLE_GRID_SYNC -> STAFF_DASHBOARD
+    emissions.length = 0;
+    gateway.emitTableGridSync({ orderId: 88, sensitiveAmount: 999000 });
+    expect(emissions).toEqual([
+      { room: SocketRooms.POS_CASHIER, event: SocketEvents.TABLE_GRID_SYNC, payload: { orderId: 88, sensitiveAmount: 999000 } },
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { updatedAt: expect.any(String) } },
+    ]);
+
+    // Category-scoped MDM routing + new back-office emitters
+    emissions.length = 0;
+    gateway.emitDashboardUpdated({ reason: 'void' });
+    gateway.emitInvoicesUpdated({ reason: 'checkout' });
+    gateway.emitCashflowUpdated({ reason: 'settled' });
+    gateway.emitInventoryUpdated({ reason: 'created' });
+    gateway.emitDiscountsUpdated({ reason: 'toggled' });
+    gateway.emitPaymentQrUpdated({ reason: 'reordered' });
+    gateway.emitEmployeesUpdated({ reason: 'updated' });
+    gateway.emitMdmUpdated({ category: 'SUPPLIER' });
+    gateway.emitMdmUpdated({ category: 'POSITION' });
+    gateway.emitMdmUpdated({ category: 'MENU_CATEGORY' });
+    gateway.emitRbacUpdated({ reason: 'permissions_updated' });
+
+    expect(emissions).toEqual([
+      { room: SocketRooms.STAFF_DASHBOARD, event: SocketEvents.DASHBOARD_UPDATED, payload: { reason: 'void' } },
+      { room: SocketRooms.STAFF_INVOICES, event: SocketEvents.INVOICES_UPDATED, payload: { reason: 'checkout' } },
+      { room: SocketRooms.STAFF_CASHFLOW, event: SocketEvents.CASHFLOW_UPDATED, payload: { reason: 'settled' } },
+      { room: SocketRooms.STAFF_INVENTORY, event: SocketEvents.INVENTORY_UPDATED, payload: { reason: 'created' } },
+      { room: [SocketRooms.STAFF_DISCOUNTS, SocketRooms.POS_CASHIER], event: SocketEvents.DISCOUNTS_UPDATED, payload: { reason: 'toggled' } },
+      { room: [SocketRooms.STAFF_PAYMENT_QR, SocketRooms.POS_CASHIER], event: SocketEvents.PAYMENT_QR_UPDATED, payload: { reason: 'reordered' } },
+      {
+        room: [SocketRooms.STAFF_EMPLOYEES, SocketRooms.STAFF_SCHEDULES, SocketRooms.STAFF_PAYROLL, SocketRooms.STAFF_RBAC],
+        event: SocketEvents.EMPLOYEES_UPDATED,
+        payload: { reason: 'updated' },
+      },
+      {
+        room: [SocketRooms.STAFF_MDM, SocketRooms.STAFF_INVENTORY],
+        event: SocketEvents.MDM_UPDATED,
+        payload: { updatedAt: expect.any(String), category: 'SUPPLIER' },
+      },
+      {
+        room: [SocketRooms.STAFF_MDM, SocketRooms.STAFF_EMPLOYEES],
+        event: SocketEvents.MDM_UPDATED,
+        payload: { updatedAt: expect.any(String), category: 'POSITION' },
+      },
+      {
+        room: SocketRooms.STAFF_MDM,
+        event: SocketEvents.MDM_UPDATED,
+        payload: { updatedAt: expect.any(String), category: 'MENU_CATEGORY' },
+      },
+      { room: SocketRooms.STAFF_RBAC, event: SocketEvents.RBAC_UPDATED, payload: { reason: 'permissions_updated' } },
+    ]);
+  });
+
+  it('emitTakeawayQrRotated notifies stale takeaway guests with TABLE_QR_ROTATED before disconnecting them', () => {
+    const expired = { emit: vi.fn(), disconnectSockets: vi.fn() };
+    const inRoom = vi.fn(() => expired);
+    const gateway = new PosSocketGateway({} as JwtService, {} as PrismaService);
+    (gateway as unknown as { server: unknown }).server = { in: inRoom };
+
+    gateway.emitTakeawayQrRotated('t'.repeat(64));
+
+    expect(inRoom).toHaveBeenCalledWith(expect.stringMatching(/^table_qr_takeaway_[a-f0-9]{64}$/));
+    expect(expired.emit).toHaveBeenCalledExactlyOnceWith(SocketEvents.TABLE_QR_ROTATED, {
+      tableId: null,
+      rotatedAt: expect.any(String),
+    });
+    expect(expired.emit).toHaveBeenCalledBefore(expired.disconnectSockets);
+    expect(expired.disconnectSockets).toHaveBeenCalledOnce();
   });
 });
