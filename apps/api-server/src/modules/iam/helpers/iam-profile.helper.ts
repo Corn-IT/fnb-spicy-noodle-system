@@ -360,6 +360,12 @@ export async function updateUiPreferencesHelper(
     };
     const persisted = {
       theme: merged.theme,
+      ...(merged.themeFollowStore === undefined || merged.themeFollowStore === true
+        ? {}
+        : { theme_follow_store: merged.themeFollowStore }),
+      ...(merged.themeCustomization === undefined || merged.themeCustomization === null
+        ? {}
+        : { theme_customization: merged.themeCustomization }),
       sidebar_width: merged.sidebarWidth,
       column_widths: merged.columnWidths,
       display_scale: merged.displayScale,

@@ -1,4 +1,4 @@
-import type { ColorOverride, StoreSettings } from '@fnb/shared';
+import { DEFAULT_BRAND_COLOR, type ColorOverride, type StoreSettings } from '@fnb/shared';
 import { AlertTriangle, CheckCircle2, Palette, RotateCcw, Settings } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -33,11 +33,11 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function hslVarToHex(hslVar: string): string {
   const parts = hslVar.trim().split(/\s+/);
-  if (parts.length < 3) return '#E11D48';
+  if (parts.length < 3) return DEFAULT_BRAND_COLOR;
   const h = Number.parseFloat(parts[0] ?? '0') / 360;
   const s = Number.parseFloat((parts[1] ?? '0').replace('%', '')) / 100;
   const l = Number.parseFloat((parts[2] ?? '0').replace('%', '')) / 100;
-  if ([h, s, l].some((n) => Number.isNaN(n))) return '#E11D48';
+  if ([h, s, l].some((n) => Number.isNaN(n))) return DEFAULT_BRAND_COLOR;
 
   const hue2rgb = (p: number, q: number, t: number) => {
     let tt = t;
@@ -88,7 +88,7 @@ export function ThemeColorOverrideSection({
   const isOnPrimary = idPrefix === 'primary-text';
   const safeBrandFallback = HEX_COLOR_RE.test(brandColor.trim())
     ? brandColor.trim().toUpperCase()
-    : '#E11D48';
+    : DEFAULT_BRAND_COLOR;
   const lightFallbackHex = isOnPrimary ? '#FFFFFF' : safeBrandFallback;
   const lightHsl = isOnPrimary
     ? resolvedVars.light.primaryForeground
@@ -471,7 +471,7 @@ export function ThemeDualPreviewCard({ resolvedVars }: ThemeDualPreviewCardProps
 export function resolveDraftThemeVariables(
   draft: Pick<StoreSettings, 'brandColor' | 'primaryTextColor' | 'accentTextColor' | 'priceColor'>,
 ): StoreThemeVariables {
-  const safeBrand = HEX_COLOR_RE.test(draft.brandColor.trim()) ? draft.brandColor.trim() : '#E11D48';
+  const safeBrand = HEX_COLOR_RE.test(draft.brandColor.trim()) ? draft.brandColor.trim() : DEFAULT_BRAND_COLOR;
   const safeOverride = (override: ColorOverride): ColorOverride => ({
     light:
       override.light && HEX_COLOR_RE.test(override.light.trim()) ? override.light.trim() : null,

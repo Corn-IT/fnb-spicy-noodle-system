@@ -88,7 +88,7 @@ export function QrMenuBrowser({
                 className={`inline-flex min-h-9 max-w-full shrink-0 items-center justify-center rounded-full px-3 py-1 text-center text-xs font-semibold leading-snug break-words transition-all select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${
                   isStationSelected
                     ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'bg-muted/70 text-muted-foreground border border-border/50'
+                    : 'bg-card/90 text-muted-foreground border border-border/80 hover:bg-card'
                 }`}
               >
                 {tab.label}
@@ -178,9 +178,9 @@ export function QrMenuBrowser({
                 data-testid={`qr-product-card-${product.id}`}
                 onClick={() => onProductClick(product)}
                 className={cn(
-                  'relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border bg-card p-2 sm:p-3 shadow-xs transition hover:border-primary/60 active:scale-[0.98] touch-manipulation',
+                  'relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border bg-card/95 p-2 sm:p-3 shadow-xs transition hover:border-primary/60 active:scale-[0.98] touch-manipulation',
                   inCartQty > 0
-                    ? 'border-primary/60 bg-primary/[0.03] ring-1 ring-primary/20'
+                    ? 'border-primary/60 bg-card ring-1 ring-primary/30'
                     : 'border-border/70',
                 )}
               >

@@ -14,6 +14,7 @@ import {
   UiPreferencesSchema,
   UserAdminRecordSchema,
   UserPermissionsSchema,
+  UserThemeCustomizationSchema,
   sanitizeNavGroupOrder,
   sanitizeNavOrder,
   type AuthResponse,
@@ -158,8 +159,21 @@ export function toUiPreferences(value: Prisma.JsonValue): UiPreferences {
   const asBoolean = (input: unknown): boolean | undefined =>
     typeof input === 'boolean' ? input : undefined;
 
+  const rawThemeFollowStore = asBoolean(stored.theme_follow_store ?? stored.themeFollowStore);
+  const rawThemeCustomization = stored.theme_customization ?? stored.themeCustomization;
+  const parsedThemeCustomization =
+    rawThemeCustomization === null
+      ? { success: true as const, data: null }
+      : rawThemeCustomization !== undefined
+        ? UserThemeCustomizationSchema.safeParse(rawThemeCustomization)
+        : null;
+
   return UiPreferencesSchema.parse({
     theme: stored.theme,
+    ...(rawThemeFollowStore !== undefined ? { themeFollowStore: rawThemeFollowStore } : {}),
+    ...(parsedThemeCustomization?.success
+      ? { themeCustomization: parsedThemeCustomization.data }
+      : {}),
     sidebarWidth: stored.sidebar_width ?? stored.sidebarWidth,
     columnWidths: stored.column_widths ?? stored.columnWidths,
     displayScale: {

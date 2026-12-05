@@ -161,7 +161,7 @@ function drawQrCardToCanvas(
   const accentColor =
     params.accentColor && /^#[0-9a-fA-F]{6}$/.test(params.accentColor.trim())
       ? params.accentColor.trim().toUpperCase()
-      : '#EA580C';
+      : '#C86428';
   const logoDims = logoImage ? resolveCanvasImageDimensions(logoImage) : { width: 0, height: 0 };
   const hasLogo = Boolean(logoImage && logoDims.width > 0 && logoDims.height > 0);
   const showLinkText = params.showLinkText !== false;

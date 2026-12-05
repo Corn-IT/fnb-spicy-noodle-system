@@ -1,11 +1,14 @@
+import type { UserThemeCustomization } from '@fnb/shared';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
+import { readSystemThemeMode } from '@/hooks/use-system-theme';
 import { setQrVoiceAlertEnabled } from '@/lib/voice-alert-preference';
 
 export const UI_PREFERENCES_STORAGE_KEY = 'fnb-ui-preferences' as const;
 
 export type ThemeMode = 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark' | 'system';
 
 /** Per-account display scale override. Missing values fall back to the store-level setting. */
 export interface UserDisplayScaleOverride {
@@ -17,19 +20,22 @@ const EMPTY_DISPLAY_SCALE_OVERRIDE: UserDisplayScaleOverride = { perPath: {} };
 
 /** Shape of `uiPreferences` in login and refresh responses. Every key may be absent. */
 export type ServerUiPreferences = {
-    theme?: 'light' | 'dark' | 'system';
-    sidebarWidth?: number;
-    columnWidths?: Record<string, number>;
-    displayScale?: { globalPercent?: number; perPath?: Record<string, number> };
-    navOrder?: string[];
-    navGroupOrder?: string[];
-    sidebarCollapsed?: boolean;
-    voiceAlertEnabled?: boolean;
-  };
+  theme?: ThemePreference;
+  themeFollowStore?: boolean;
+  themeCustomization?: UserThemeCustomization | null;
+  sidebarWidth?: number;
+  columnWidths?: Record<string, number>;
+  displayScale?: { globalPercent?: number; perPath?: Record<string, number> };
+  navOrder?: string[];
+  navGroupOrder?: string[];
+  sidebarCollapsed?: boolean;
+  voiceAlertEnabled?: boolean;
+};
 
 export interface UiPreferencesState {
-  theme: ThemeMode;
+  theme: ThemePreference;
   hasExplicitTheme: boolean;
+  themeCustomization: UserThemeCustomization | null;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
   columnWidths: Record<string, Record<string, number>>;
@@ -44,7 +50,9 @@ export interface UiPreferencesState {
   setUserDisplayScale: (scale: UserDisplayScaleOverride) => void;
   setUserNavOrder: (order: string[]) => void;
   setUserNavGroupOrder: (order: string[]) => void;
-  setTheme: (theme: ThemeMode) => void;
+  setTheme: (theme: ThemePreference) => void;
+  setThemeCustomization: (customization: UserThemeCustomization | null) => void;
+  resetThemeCustomization: () => void;
   resetThemeToStoreDefault: () => void;
   toggleTheme: () => void;
   setSidebarWidth: (width: number) => void;
@@ -96,8 +104,9 @@ export function unflattenColumnWidths(
 export const useUiPreferencesStore = create<UiPreferencesState>()(
   persist(
     (set, get) => ({
-      theme: 'light',
+      theme: 'system',
       hasExplicitTheme: false,
+      themeCustomization: null,
       sidebarWidth: 260,
       sidebarCollapsed: false,
       columnWidths: {},
@@ -112,8 +121,15 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
       setUserNavOrder: (order) => set({ userNavOrder: order }),
       setUserNavGroupOrder: (order) => set({ userNavGroupOrder: order }),
       setTheme: (theme) => set({ theme, hasExplicitTheme: true }),
-      resetThemeToStoreDefault: () => set({ hasExplicitTheme: false }),
-      toggleTheme: () => set({ theme: get().theme === 'dark' ? 'light' : 'dark', hasExplicitTheme: true }),
+      setThemeCustomization: (themeCustomization) => set({ themeCustomization }),
+      resetThemeCustomization: () => set({ themeCustomization: null }),
+      resetThemeToStoreDefault: () =>
+        set({ theme: 'system', hasExplicitTheme: false, themeCustomization: null }),
+      toggleTheme: () => {
+        const current = get().theme;
+        const resolved = current === 'system' ? readSystemThemeMode() : current;
+        set({ theme: resolved === 'dark' ? 'light' : 'dark', hasExplicitTheme: true });
+      },
       setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       setTableColumnWidths: (tableId, widths) =>
@@ -132,23 +148,30 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
         // The voice switch is read from device storage at alert time. An account without a choice
         // gets the default (on) so another account's choice never carries over.
         setQrVoiceAlertEnabled(prefs.voiceAlertEnabled ?? true);
-        set((state) => ({
-          theme:
-            prefs.theme === 'dark' || prefs.theme === 'light'
+        set((state) => {
+          const explicitFollowStore =
+            typeof prefs.themeFollowStore === 'boolean' ? !prefs.themeFollowStore : undefined;
+          const nextTheme =
+            prefs.theme === 'dark' || prefs.theme === 'light' || prefs.theme === 'system'
               ? prefs.theme
-              : state.theme,
-          // 'system' means the account never picked a theme: drop the previous account's explicit choice
-          // so the store default applies.
-          hasExplicitTheme:
-            prefs.theme === 'dark' || prefs.theme === 'light'
-              ? true
-              : prefs.theme === 'system'
-                ? false
-                : state.hasExplicitTheme,
-          sidebarWidth:
-            typeof prefs.sidebarWidth === 'number'
-              ? clampSidebarWidth(prefs.sidebarWidth)
-              : state.sidebarWidth,
+              : state.theme;
+          const nextHasExplicitTheme =
+            explicitFollowStore !== undefined
+              ? explicitFollowStore
+              : prefs.theme === 'dark' || prefs.theme === 'light'
+                ? true
+                : prefs.theme === 'system'
+                  ? false
+                  : state.hasExplicitTheme;
+
+          return {
+            theme: nextTheme,
+            hasExplicitTheme: nextHasExplicitTheme,
+            themeCustomization: prefs.themeCustomization ?? null,
+            sidebarWidth:
+              typeof prefs.sidebarWidth === 'number'
+                ? clampSidebarWidth(prefs.sidebarWidth)
+                : state.sidebarWidth,
           columnWidths: prefs.columnWidths
             ? {
                 ...state.columnWidths,
@@ -166,8 +189,9 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
           userNavOrder: [...(prefs.navOrder ?? [])],
           userNavGroupOrder: [...(prefs.navGroupOrder ?? [])],
           sidebarCollapsed: prefs.sidebarCollapsed ?? false,
-          userVoiceAlertEnabled: prefs.voiceAlertEnabled,
-        }));
+            userVoiceAlertEnabled: prefs.voiceAlertEnabled,
+          };
+        });
       },
     }),
     {
@@ -176,6 +200,7 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
       partialize: (state) => ({
         theme: state.theme,
         hasExplicitTheme: state.hasExplicitTheme,
+        themeCustomization: state.themeCustomization,
         sidebarWidth: state.sidebarWidth,
         sidebarCollapsed: state.sidebarCollapsed,
         columnWidths: state.columnWidths,

@@ -2,9 +2,15 @@ import type { StoreSettings } from '@fnb/shared';
 import * as React from 'react';
 
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { resolveThemeMode, useSystemTheme } from '@/hooks/use-system-theme';
 import { ApiClientError } from '@/lib/api-client';
 import { syncDocumentThemeMode } from '@/utils/store-theme';
 import type { GuestQrCoordinates } from '../api/qr-order.api';
+import {
+  readQrGuestThemePreference,
+  writeQrGuestThemePreference,
+  type QrGuestThemeChoice,
+} from '../utils/qr-theme-storage';
 
 export interface QrSecurityBlockState {
   code: 'QR_WIFI_REQUIRED' | 'QR_GEO_REQUIRED' | 'QR_GEO_OUT_OF_RANGE';
@@ -31,21 +37,18 @@ export function useQrOrderSecurity(params: {
   const [gpsErrorMsg, setGpsErrorMsg] = React.useState<string | null>(null);
   const autoTriedGpsRef = React.useRef(false);
 
-  const [systemDark, setSystemDark] = React.useState(() =>
-    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches,
+  const systemMode = useSystemTheme();
+  const [guestThemeChoice, setGuestThemeChoiceState] = React.useState<QrGuestThemeChoice | null>(
+    () => readQrGuestThemePreference(),
   );
-  React.useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const update = () => setSystemDark(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+
+  const setGuestThemeChoice = React.useCallback((choice: QrGuestThemeChoice | null) => {
+    setGuestThemeChoiceState(choice);
+    writeQrGuestThemePreference(choice);
   }, []);
 
-  const effectiveQrTheme = settings.qr.theme === 'system'
-    ? (systemDark ? 'dark' : 'light')
-    : settings.qr.theme;
+  const effectiveQrPreference = guestThemeChoice ?? settings.qr.theme;
+  const effectiveQrTheme = resolveThemeMode(effectiveQrPreference, systemMode);
 
   React.useEffect(() => {
     syncDocumentThemeMode(
@@ -57,8 +60,9 @@ export function useQrOrderSecurity(params: {
     );
     document.title = qrStoreName;
     return () => {
+      const storeFallbackMode = resolveThemeMode(settings.defaultTheme, systemMode);
       syncDocumentThemeMode(
-        settings.defaultTheme,
+        storeFallbackMode,
         settings.brandColor,
         settings.accentTextColor,
         settings.priceColor,
@@ -73,6 +77,7 @@ export function useQrOrderSecurity(params: {
     settings.priceColor,
     settings.primaryTextColor,
     settings.defaultTheme,
+    systemMode,
   ]);
 
   const handleRequestGuestGps = React.useCallback(() => {
@@ -163,5 +168,9 @@ export function useQrOrderSecurity(params: {
     gpsErrorMsg,
     handleRequestGuestGps,
     qrSecurityBlock,
+    effectiveQrPreference,
+    effectiveQrTheme,
+    systemMode,
+    setGuestThemeChoice,
   };
 }

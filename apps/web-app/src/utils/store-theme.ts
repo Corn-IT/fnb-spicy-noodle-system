@@ -15,8 +15,13 @@ export interface ThemeCssVariables {
 }
 
 export const CARD_SURFACE_HSL = {
-  light: '0 0% 100%',
-  dark: '222.2 41% 11.5%',
+  light: '36 33% 97%',
+  dark: '24 11% 12.5%',
+} as const;
+
+export const PAGE_BACKGROUND_HEX = {
+  light: '#F3F0EA',
+  dark: '#181513',
 } as const;
 
 export interface StoreThemeVariables {
@@ -333,6 +338,10 @@ export function syncDocumentThemeMode(
   const root = document.documentElement;
   root.classList.remove('light', 'dark');
   root.classList.add(mode);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', PAGE_BACKGROUND_HEX[mode]);
+  }
   applyStoreThemeVariables(brandColor, mode, accentTextColor, priceColor, primaryTextColor);
 }
 

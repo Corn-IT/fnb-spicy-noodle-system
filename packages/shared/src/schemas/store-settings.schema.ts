@@ -4,11 +4,12 @@ import {
   validateStoreMessagesMap,
 } from '../constants/message-catalog';
 import { TakeawayLabelFormat, TakeawayLabelFormatSchema } from '../enums/order.enum';
+import { DEFAULT_BRAND_COLOR } from '../constants/theme-presets';
 import { IsoDateTimeSchema } from './common.schema';
 
 const PlainText = (max: number) => z.string().trim().max(max);
 const HexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Mã màu phải có dạng #RRGGBB');
-const ThemeModeSchema = z.enum(['light', 'dark']);
+const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
 const QrThemeModeSchema = z.enum(['light', 'dark', 'system']);
 const NavPathSchema = z.string().trim().startsWith('/', 'Đường dẫn menu phải bắt đầu bằng /').max(64);
 const NavGroupKeySchema = z.string().trim().min(1, 'Mã nhóm menu không được để trống').max(32);
@@ -365,7 +366,7 @@ export const QR_CARD_DEFAULTS: QrCardSettings = {
   takeawayHeadline: 'QUÉT MÃ QR ĐẶT MÓN MANG VỀ',
   takeawaySubtitle: 'Quét mã QR để tự đặt món Mang về',
   footerText: 'Mở Camera hoặc truy cập nhanh:',
-  accentColor: '#EA580C',
+  accentColor: DEFAULT_BRAND_COLOR,
   showLogo: false,
   showLinkText: true,
 };
@@ -439,6 +440,7 @@ export const StoreSettingsSchema = z.object({
     subtitle: PlainText(80),
     welcomeMessage: PlainText(160),
     theme: QrThemeModeSchema,
+    backgroundPatternEnabled: z.boolean().default(true),
   }).strict(),
   qrCard: QrCardSettingsSchema,
   receipt: z.object({
@@ -557,16 +559,17 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'Ăn Vặt Tran',
   subtitle: 'Hệ thống vận hành',
   description: 'Đăng nhập vào hệ thống Bán hàng & Quản trị Vận hành',
-  brandColor: '#E11D48',
+  brandColor: DEFAULT_BRAND_COLOR,
   primaryTextColor: { light: null, dark: null },
   accentTextColor: { light: null, dark: null },
   priceColor: { light: null, dark: null },
-  defaultTheme: 'light',
+  defaultTheme: 'system',
   qr: {
     storeName: '',
     subtitle: '',
     welcomeMessage: '',
     theme: 'system',
+    backgroundPatternEnabled: true,
   },
   qrCard: cloneDefaultQrCardSettings(),
   receipt: {
@@ -591,16 +594,17 @@ export const NEUTRAL_STORE_SETTINGS: PublicStoreSettingsResponse = {
   storeName: 'POS',
   subtitle: '',
   description: '',
-  brandColor: '#E11D48',
+  brandColor: DEFAULT_BRAND_COLOR,
   primaryTextColor: { light: null, dark: null },
   accentTextColor: { light: null, dark: null },
   priceColor: { light: null, dark: null },
-  defaultTheme: 'light',
+  defaultTheme: 'system',
   qr: {
     storeName: '',
     subtitle: '',
     welcomeMessage: '',
     theme: 'system',
+    backgroundPatternEnabled: true,
   },
   qrCard: cloneDefaultQrCardSettings(),
   receipt: {

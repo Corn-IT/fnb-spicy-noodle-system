@@ -1,6 +1,7 @@
 import {
   ALLOWED_STORE_NAV_PATHS,
   DEFAULT_AI_ASSISTANT_SETTINGS,
+  DEFAULT_BRAND_COLOR,
   DEFAULT_STORE_SETTINGS,
   ErrorCodes,
   TakeawayLabelFormat,
@@ -45,6 +46,7 @@ import { AiAssistantSettingsPanel } from './ai-assistant-settings-panel';
 import { APP_NAVIGATION_ROUTES } from '@/lib/app-navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { QrCardCustomizer } from '@/components/qr-card';
+import { ThemePresetGrid } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -73,17 +75,6 @@ import {
   ThemeDualPreviewCard,
   type ColorOverridePreset,
 } from './theme-color-override-section';
-
-const BRAND_COLOR_PRESETS = [
-  { hex: '#E11D48', name: 'Đỏ Hoa Hồng (Mặc định)' },
-  { hex: '#EA580C', name: 'Cam Đậm' },
-  { hex: '#D97706', name: 'Vàng Hổ Phách' },
-  { hex: '#059669', name: 'Xanh Ngọc' },
-  { hex: '#0284C7', name: 'Xanh Dương Nhạt' },
-  { hex: '#2563EB', name: 'Xanh Cobalt' },
-  { hex: '#7C3AED', name: 'Tím Royal' },
-  { hex: '#334155', name: 'Xám Than Slate' },
-] as const;
 
 const PRIMARY_TEXT_PRESETS: readonly ColorOverridePreset[] = [
   { name: 'Trắng tinh', light: '#FFFFFF', dark: '#FFFFFF' },
@@ -719,7 +710,38 @@ export function StoreSettingsPage() {
 
         <TabsContent value="theme" className="mt-4 min-w-0 w-full">
           <div className="min-w-0 space-y-5 rounded-xl border bg-card p-4 sm:p-5 shadow-xs">
-            <div className="space-y-3">
+            <div className="space-y-2.5">
+              <div>
+                <span className="block text-sm font-semibold">
+                  Bộ chủ đề mặc định gợi ý (1 chạm đồng bộ 4 màu)
+                </span>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Chọn nhanh bảng màu hài hoà cho cả nền Kem Ấm (Sáng) và Than Ấm (Tối), hoặc tự tuỳ chỉnh từng màu bên dưới.
+                </p>
+              </div>
+              <ThemePresetGrid
+                disabled={!canUpdate}
+                testIdPrefix="store-theme-preset"
+                value={{
+                  brandColor: draft.brandColor,
+                  primaryTextColor: draft.primaryTextColor,
+                  accentTextColor: draft.accentTextColor,
+                  priceColor: draft.priceColor,
+                }}
+                onSelectPreset={(preset) => {
+                  setValidationError(null);
+                  setDraft((prev) => ({
+                    ...prev,
+                    brandColor: preset.brandColor,
+                    primaryTextColor: { ...preset.primaryTextColor },
+                    accentTextColor: { ...preset.accentTextColor },
+                    priceColor: { ...preset.priceColor },
+                  }));
+                }}
+              />
+            </div>
+
+            <div className="space-y-3 border-t pt-4">
               <label htmlFor="brand-color-hex-input" className="block text-sm font-semibold">
                 Màu chủ đạo thương hiệu (Primary Brand Color)
               </label>
@@ -728,7 +750,7 @@ export function StoreSettingsPage() {
                   type="color"
                   aria-label="Chọn màu thương hiệu"
                   disabled={!canUpdate}
-                  value={/^#[0-9a-fA-F]{6}$/.test(draft.brandColor) ? draft.brandColor : '#E11D48'}
+                  value={/^#[0-9a-fA-F]{6}$/.test(draft.brandColor) ? draft.brandColor : DEFAULT_BRAND_COLOR}
                   onChange={(e) => {
                     setValidationError(null);
                     setDraft((prev) => ({ ...prev, brandColor: e.target.value.toUpperCase() }));
@@ -744,7 +766,7 @@ export function StoreSettingsPage() {
                     setValidationError(null);
                     setDraft((prev) => ({ ...prev, brandColor: e.target.value }));
                   }}
-                  placeholder="#E11D48"
+                  placeholder={DEFAULT_BRAND_COLOR}
                   className="w-36 font-mono uppercase"
                 />
                 {contrastAnalysis ? (
@@ -760,28 +782,6 @@ export function StoreSettingsPage() {
                     ) : null}
                   </div>
                 ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {BRAND_COLOR_PRESETS.map((preset) => (
-                  <button
-                    key={preset.hex}
-                    type="button"
-                    disabled={!canUpdate}
-                    title={preset.name}
-                    onClick={() => {
-                      setValidationError(null);
-                      setDraft((prev) => ({ ...prev, brandColor: preset.hex }));
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-muted/60 disabled:opacity-50"
-                  >
-                    <span
-                      className="h-3.5 w-3.5 rounded-full border border-black/15"
-                      style={{ backgroundColor: preset.hex }}
-                    />
-                    <span>{preset.name}</span>
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -834,23 +834,29 @@ export function StoreSettingsPage() {
 
             <div className="space-y-2 border-t pt-4">
               <span className="block text-sm font-semibold">
-                Giao diện chung cho nhân viên và trang đăng nhập
+                Chế độ hiển thị mặc định cho nhân viên & trang đăng nhập
               </span>
               <p className="text-xs text-muted-foreground">
-                Mọi tài khoản dùng giao diện này trên tất cả thiết bị.
+                Áp dụng cho tài khoản mới hoặc khi nhân viên chưa tuỳ chỉnh riêng. Mỗi nhân viên có thể tự đổi Sáng/Tối/Theo thiết bị hoặc màu cá nhân không cần phân quyền.
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
-                {(['light', 'dark'] as const).map((mode) => (
+                {(
+                  [
+                    { value: 'system', label: 'Theo thiết bị (System)' },
+                    { value: 'light', label: 'Giao diện Sáng (Light)' },
+                    { value: 'dark', label: 'Giao diện Tối (Dark)' },
+                  ] as const
+                ).map((option) => (
                   <Button
-                    key={mode}
+                    key={option.value}
                     type="button"
                     size="sm"
                     disabled={!canUpdate}
-                    variant={draft.defaultTheme === mode ? 'default' : 'outline'}
-                    data-testid={`default-theme-btn-${mode}`}
-                    onClick={() => setDraft((prev) => ({ ...prev, defaultTheme: mode }))}
+                    variant={draft.defaultTheme === option.value ? 'default' : 'outline'}
+                    data-testid={`default-theme-btn-${option.value}`}
+                    onClick={() => setDraft((prev) => ({ ...prev, defaultTheme: option.value }))}
                   >
-                    {mode === 'light' ? 'Giao diện Sáng (Light)' : 'Giao diện Tối (Dark)'}
+                    {option.label}
                   </Button>
                 ))}
               </div>
@@ -927,7 +933,10 @@ export function StoreSettingsPage() {
             </div>
 
             <div className="space-y-2 border-t pt-4">
-              <span className="block text-sm font-semibold">Giao diện Sáng/Tối trang khách QR</span>
+              <span className="block text-sm font-semibold">Giao diện Sáng/Tối mặc định trang khách QR</span>
+              <p className="text-xs text-muted-foreground">
+                Khách hàng vẫn có nút đổi nhanh Sáng / Tối / Theo thiết bị ngay trên đầu trang QR (lưu trên máy khách).
+              </p>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
@@ -954,6 +963,60 @@ export function StoreSettingsPage() {
                   </Button>
                 ))}
               </div>
+            </div>
+
+            <div className="space-y-3 border-t pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <label htmlFor="qr-bg-pattern-toggle" className="text-sm font-semibold">
+                    Hoạ tiết nền ẩm thực trang khách QR (tự đổi Sáng / Tối)
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Hiển thị hoa văn nhẹ gồm tô mì cay, ớt, gà rán, khoai tây chiên, nem nướng và trà sữa trên nền trang gọi món QR.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold">
+                  <input
+                    id="qr-bg-pattern-toggle"
+                    type="checkbox"
+                    data-testid="qr-bg-pattern-toggle"
+                    disabled={!canUpdate}
+                    checked={draft.qr.backgroundPatternEnabled}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        qr: { ...prev.qr, backgroundPatternEnabled: e.target.checked },
+                      }))
+                    }
+                    className="h-4 w-4"
+                  />
+                  <span>{draft.qr.backgroundPatternEnabled ? 'Đang bật' : 'Đang tắt'}</span>
+                </label>
+              </div>
+              {draft.qr.backgroundPatternEnabled ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div
+                    className="flex h-16 items-center justify-between rounded-lg border px-3 text-xs font-semibold text-[#241F1B]"
+                    style={{
+                      backgroundColor: '#F3F0EA',
+                      backgroundImage: "url('/images/qr-food-pattern-light.svg')",
+                      backgroundSize: '180px 180px',
+                    }}
+                  >
+                    <span>Mẫu nền Sáng (Kem Ấm)</span>
+                  </div>
+                  <div
+                    className="flex h-16 items-center justify-between rounded-lg border border-stone-700 px-3 text-xs font-semibold text-[#F5F2ED]"
+                    style={{
+                      backgroundColor: '#181513',
+                      backgroundImage: "url('/images/qr-food-pattern-dark.svg')",
+                      backgroundSize: '180px 180px',
+                    }}
+                  >
+                    <span>Mẫu nền Tối (Than Ấm)</span>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
 

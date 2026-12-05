@@ -21,6 +21,7 @@ import { PageSkeleton } from '@/components/loading';
 import { SystemErrorView } from '@/components/error-display';
 import { executeCleanLogout } from '@/components/layout/top-navbar';
 import { TOUCH_PATHS, TouchCashDrawerButton, useTouchShell } from '@/components/touch-shell';
+import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
@@ -449,6 +450,7 @@ export function PosTouchPage() {
               </button>
             ) : null}
             <TouchCashDrawerButton className="max-[899px]:px-3 max-[899px]:[&>span]:hidden" />
+            <ThemeSwitcherPopover variant="touch" testId="touch-pos-theme-toggle" />
             <Button
               type="button"
               variant="outline"

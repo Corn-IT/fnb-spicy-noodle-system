@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import { useQrVoiceToggle } from '@/hooks/use-qr-voice-toggle';
@@ -92,6 +93,8 @@ export function TouchSubpageHeader() {
           <Sparkles className="h-5 w-5" />
         </Button>
       ) : null}
+
+      <ThemeSwitcherPopover variant="touch" testId="touch-subpage-theme-toggle" />
 
       <Button
         type="button"

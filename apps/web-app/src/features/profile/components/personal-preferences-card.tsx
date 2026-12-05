@@ -1,6 +1,7 @@
 import type { UpdateUiPreferencesInput } from '@fnb/shared';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import * as React from 'react';
+import { ThemeCustomizerPanel } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { persistAccountPreferences } from '@/lib/persist-account-preferences';
 import { setQrVoiceAlertEnabled } from '@/lib/voice-alert-preference';
@@ -47,7 +48,10 @@ export function PersonalPreferencesCard() {
   return (
     <section data-testid="profile-personal-preferences-card" className="min-w-0 space-y-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
       <h2 className="flex items-center gap-2 text-base font-semibold"><SlidersHorizontal className="h-4 w-4" />Cá nhân của tôi</h2>
-      <p className="text-sm text-muted-foreground">Giao diện, tỉ lệ hiển thị và thứ tự menu áp dụng theo cài đặt chung của cửa hàng. Bạn có thể điều chỉnh loa và thanh bên cho tài khoản của mình.</p>
+      <p className="text-sm text-muted-foreground">Bạn có thể tự do chọn chế độ Sáng/Tối/Theo thiết bị, chủ đề màu sắc, bật tắt loa và thu gọn thanh bên cho riêng tài khoản của mình. Tỉ lệ hiển thị và thứ tự menu áp dụng theo cài đặt chung của cửa hàng.</p>
+      <div className="rounded-xl border bg-muted/20 p-3.5">
+        <ThemeCustomizerPanel showSaveStatus={false} />
+      </div>
       <Button type="button" variant="outline" size="sm" data-testid="personal-preferences-reset-all" disabled={!sidebarCollapsed && sidebarWidth === 260 && userVoiceAlertEnabled !== false} onClick={handleResetAll}>
         <RotateCcw className="mr-1.5 h-3.5 w-3.5" />Đặt lại loa và thanh bên
       </Button>

@@ -9,6 +9,7 @@ export * from './constants/message-catalog';
 export * from './constants/qr-voice-config';
 export * from './constants/socket-events';
 export * from './constants/system-metadata';
+export * from './constants/theme-presets';
 export * from './constants/vietqr-banks';
 
 export * from './schemas/common.schema';

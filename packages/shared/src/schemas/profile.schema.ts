@@ -4,8 +4,22 @@ import { IdSchema, IsoDateTimeSchema } from './common.schema';
 import {
   ALLOWED_STORE_NAV_GROUP_KEYS,
   ALLOWED_STORE_NAV_PATHS,
+  ColorOverrideSchema,
   DisplayScalePercentSchema,
 } from './store-settings.schema';
+
+const HexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Mã màu phải có dạng #RRGGBB');
+
+export const UserThemeCustomizationSchema = z
+  .object({
+    presetId: z.string().trim().min(1).max(40).nullable().optional(),
+    brandColor: HexColorSchema.nullable().optional(),
+    primaryTextColor: ColorOverrideSchema.nullable().optional(),
+    accentTextColor: ColorOverrideSchema.nullable().optional(),
+    priceColor: ColorOverrideSchema.nullable().optional(),
+  })
+  .strict();
+export type UserThemeCustomization = z.infer<typeof UserThemeCustomizationSchema>;
 
 const NAV_PATH_SET: ReadonlySet<string> = new Set(ALLOWED_STORE_NAV_PATHS);
 const NAV_GROUP_KEY_SET: ReadonlySet<string> = new Set(ALLOWED_STORE_NAV_GROUP_KEYS);
@@ -45,6 +59,8 @@ export type UserDisplayScale = z.infer<typeof UserDisplayScaleSchema>;
 
 const UiPreferenceFields = {
   theme: z.enum(['light', 'dark', 'system']),
+  themeFollowStore: z.boolean(),
+  themeCustomization: UserThemeCustomizationSchema.nullable(),
   sidebarWidth: z.number().int().min(180).max(480),
   columnWidths: z.record(z.string().min(1), z.number().finite().positive().max(2000)),
   displayScale: UserDisplayScaleSchema,
@@ -59,6 +75,8 @@ const UiPreferenceFields = {
 
 export const UiPreferencesSchema = z.object({
   theme: UiPreferenceFields.theme.default('system'),
+  themeFollowStore: UiPreferenceFields.themeFollowStore.optional(),
+  themeCustomization: UiPreferenceFields.themeCustomization.optional(),
   sidebarWidth: UiPreferenceFields.sidebarWidth.default(260),
   columnWidths: UiPreferenceFields.columnWidths.default({}),
   displayScale: UiPreferenceFields.displayScale.default({ perPath: {} }),
@@ -72,6 +90,8 @@ export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
 
 export const UpdateUiPreferencesSchema = z.object({
   theme: UiPreferenceFields.theme.optional(),
+  themeFollowStore: UiPreferenceFields.themeFollowStore.optional(),
+  themeCustomization: UiPreferenceFields.themeCustomization.optional(),
   sidebarWidth: UiPreferenceFields.sidebarWidth.optional(),
   columnWidths: UiPreferenceFields.columnWidths.optional(),
   displayScale: UiPreferenceFields.displayScale.optional(),

@@ -12,6 +12,7 @@ import * as React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { StoreBrandLogo } from '@/components/store-brand-logo';
+import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -181,7 +182,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen w-screen items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-primary/5 p-4 dark:from-slate-950 dark:via-slate-900 dark:to-primary/10">
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-background via-background to-primary/10 p-4">
+      <div className="flex w-full max-w-md justify-end sm:absolute sm:right-4 sm:top-4 sm:z-20 sm:w-auto">
+        <ThemeSwitcherPopover variant="login" testId="login-theme-toggle" />
+      </div>
       <div className="relative w-full max-w-md rounded-2xl border bg-card/95 p-5 shadow-2xl backdrop-blur-md sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <StoreBrandLogo

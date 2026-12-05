@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { APP_NAVIGATION_ROUTES } from '@/lib/app-navigation';
 import { MobileAlertControlButton } from '@/components/layout/mobile-alert-controls';
 import { StoreBrandLogo } from '@/components/store-brand-logo';
+import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -148,6 +149,7 @@ export function TopNavbar({
           data-testid="navbar-right-controls"
           className="flex shrink-0 items-center gap-1.5 sm:gap-2.5"
         >
+        <ThemeSwitcherPopover variant="navbar" />
         {/* 1. Search / Command Palette (Ctrl+K) */}
         <Button
           type="button"

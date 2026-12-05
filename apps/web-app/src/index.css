@@ -5,55 +5,57 @@
 @layer base {
   :root {
     color-scheme: light;
-    --background: 210 40% 98%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 346.8 77.2% 49.8%;
-    --primary-foreground: 0 0% 100%;
-    --accent-text: 346.8 77.2% 41%;
-    --price: 346.8 77.2% 41%;
-    --secondary: 214.3 31.8% 91.4%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 94.5%;
-    --muted-foreground: 215.3 25% 33%;
-    --accent: 210 40% 93%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 44%;
-    --destructive-foreground: 210 40% 98%;
-    --destructive-text: 0 84.2% 44%;
-    --border: 214.3 31.8% 85%;
-    --input: 214.3 31.8% 83%;
-    --ring: 346.8 77.2% 49.8%;
+    /* Warm Paper palette: eases eye strain vs stark #FFFFFF while keeping WCAG AA contrast */
+    --background: 40 24% 94%;
+    --foreground: 27 14% 12%;
+    --card: 36 33% 97%;
+    --card-foreground: 27 14% 12%;
+    --popover: 36 33% 97.5%;
+    --popover-foreground: 27 14% 12%;
+    --primary: 22.5 66.7% 47.1%;
+    --primary-foreground: 222.2 84% 4.9%;
+    --accent-text: 22.5 76% 32%;
+    --price: 175 77% 26%;
+    --secondary: 38 20% 89%;
+    --secondary-foreground: 27 14% 15%;
+    --muted: 38 22% 90.5%;
+    --muted-foreground: 28 12% 37%;
+    --accent: 36 25% 89%;
+    --accent-foreground: 27 14% 14%;
+    --destructive: 0 76% 42%;
+    --destructive-foreground: 36 33% 97%;
+    --destructive-text: 0 76% 42%;
+    --border: 36 18% 82%;
+    --input: 36 18% 79%;
+    --ring: 22.5 66.7% 47.1%;
     --radius: 0.5rem;
   }
 
   .dark {
     color-scheme: dark;
-    --background: 222.2 47.4% 7%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 41% 11.5%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 41% 12.5%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 346.8 77.2% 49%;
-    --primary-foreground: 0 0% 100%;
-    --accent-text: 346.8 82% 70%;
-    --price: 346.8 82% 70%;
-    --secondary: 217.2 32.6% 18.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 16.5%;
-    --muted-foreground: 215 20.2% 74%;
-    --accent: 217.2 32.6% 20%;
-    --accent-foreground: 210 40% 98%;
+    /* Warm Charcoal palette: pairs naturally with Terracotta orange without blue glare */
+    --background: 24 12% 8.5%;
+    --foreground: 36 20% 95%;
+    --card: 24 11% 12.5%;
+    --card-foreground: 36 20% 95%;
+    --popover: 24 11% 14%;
+    --popover-foreground: 36 20% 95%;
+    --primary: 22.5 66.7% 51.1%;
+    --primary-foreground: 222.2 84% 4.9%;
+    --accent-text: 24 85% 67%;
+    --price: 171 66% 50%;
+    --secondary: 24 10% 19%;
+    --secondary-foreground: 36 20% 95%;
+    --muted: 24 10% 17%;
+    --muted-foreground: 30 10% 68%;
+    --accent: 24 11% 21%;
+    --accent-foreground: 36 20% 95%;
     --destructive: 0 72% 46%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive-foreground: 36 20% 95%;
     --destructive-text: 0 84% 70%;
-    --border: 217.2 32.6% 23%;
-    --input: 217.2 32.6% 24%;
-    --ring: 346.8 77.2% 54%;
+    --border: 24 10% 22%;
+    --input: 24 10% 24%;
+    --ring: 22.5 66.7% 51.1%;
   }
 }
 
@@ -309,6 +311,18 @@ html[data-pos-touch] [contenteditable='true'] {
 
 .lona-pet-float {
   animation: lona-pet-float 3.2s ease-in-out infinite;
+}
+
+/* Customer QR subtle seamless food doodle wallpaper */
+.qr-food-wallpaper {
+  background-color: hsl(var(--background));
+  background-image: url('/images/qr-food-pattern-light.svg');
+  background-repeat: repeat;
+  background-size: 280px 280px;
+}
+
+.dark .qr-food-wallpaper {
+  background-image: url('/images/qr-food-pattern-dark.svg');
 }
 
 @media (prefers-reduced-motion: reduce) {

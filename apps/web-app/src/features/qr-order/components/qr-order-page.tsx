@@ -91,6 +91,10 @@ function QrOrderSession({ token }: { token: string }) {
     gpsErrorMsg,
     handleRequestGuestGps,
     qrSecurityBlock,
+    effectiveQrPreference,
+    effectiveQrTheme,
+    systemMode,
+    setGuestThemeChoice,
   } = useQrOrderSecurity({
     settings,
     qrStoreName,
@@ -394,8 +398,16 @@ function QrOrderSession({ token }: { token: string }) {
 
   return (
     <div
+      data-qr-wallpaper={settings.qr.backgroundPatternEnabled ? 'enabled' : 'disabled'}
+      className={
+        settings.qr.backgroundPatternEnabled
+          ? 'min-h-screen w-full qr-food-wallpaper text-foreground'
+          : 'min-h-screen w-full bg-background text-foreground'
+      }
+    >
+    <div
       data-qr-order-root="true"
-      className={`mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl bg-background ${bottomSpacerClass} text-foreground`}
+      className={`mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl ${bottomSpacerClass} text-foreground`}
     >
       <QrOrderHeader
         qrLogoUrl={qrLogoUrl}
@@ -411,6 +423,10 @@ function QrOrderSession({ token }: { token: string }) {
         activeOrder={activeOrder}
         activeOrderId={activeOrderId}
         orderStatus={orderStatus}
+        effectiveQrPreference={effectiveQrPreference}
+        effectiveQrTheme={effectiveQrTheme}
+        systemMode={systemMode}
+        onChangeGuestTheme={setGuestThemeChoice}
         onDismissEphemeralNotice={dismissEphemeralNotice}
         onStartNewOrderSession={() => startNewOrderSession(isTakeaway ? 'Mang về' : menuData.table.tableName)}
         onDismissAddonAutoCancelNotice={dismissAddonAutoCancelNotice}
@@ -508,6 +524,7 @@ function QrOrderSession({ token }: { token: string }) {
         }}
         onConfirm={handleConfirmModifier}
       />
+    </div>
     </div>
   );
 }

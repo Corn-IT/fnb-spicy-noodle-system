@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router-dom';
 import { executeCleanLogout } from '@/components/layout/top-navbar';
 import { useThermalPrinterConfigStore } from '@/components/print-slips';
 import { StoreBrandLogo } from '@/components/store-brand-logo';
+import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
@@ -198,7 +199,7 @@ export function TouchHubPage() {
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 min-[1100px]:gap-2">
-
+          <ThemeSwitcherPopover variant="hub" testId="touch-hub-theme-toggle" />
 
           {fullscreen.isSupported ? (
             <Button

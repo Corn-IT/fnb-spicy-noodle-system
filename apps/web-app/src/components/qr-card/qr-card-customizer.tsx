@@ -1,5 +1,6 @@
 import {
   cloneDefaultQrCardSettings,
+  DEFAULT_BRAND_COLOR,
   QR_CARD_DEFAULTS,
   resolveQrCardDisplay,
   type QrCardSettings,
@@ -23,11 +24,12 @@ import { isLocalhostOrPrivateHost } from '@/utils/qr-export';
 import { generateOfflineQrDataUrl } from '@/utils/qr-svg';
 
 const QR_CARD_COLOR_PRESETS = [
-  { hex: '#EA580C', label: 'Cam Đậm (Mặc định)' },
-  { hex: '#E11D48', label: 'Đỏ Hoa Hồng' },
+  { hex: DEFAULT_BRAND_COLOR, label: 'Cam Đất Quán (Mặc định)' },
+  { hex: '#EA580C', label: 'Cam Cháy' },
+  { hex: '#C82333', label: 'Đỏ Ớt Cay' },
   { hex: '#059669', label: 'Xanh Ngọc' },
-  { hex: '#2563EB', label: 'Xanh Cobalt' },
-  { hex: '#0F172A', label: 'Đen Slate' },
+  { hex: '#1D5FD6', label: 'Xanh Cobalt' },
+  { hex: '#3D3732', label: 'Than Tối Giản' },
 ] as const;
 
 export interface QrCardCustomizerProps {
@@ -82,6 +84,7 @@ export function QrCardCustomizer({
           subtitle: '',
           welcomeMessage: '',
           theme: 'system',
+          backgroundPatternEnabled: true,
         },
         qrCard: value,
       }),
@@ -297,7 +300,7 @@ export function QrCardCustomizer({
               type="color"
               aria-label="Chọn màu thẻ QR"
               disabled={disabled}
-              value={/^#[0-9a-fA-F]{6}$/.test(value.accentColor) ? value.accentColor : '#EA580C'}
+              value={/^#[0-9a-fA-F]{6}$/.test(value.accentColor) ? value.accentColor : DEFAULT_BRAND_COLOR}
               onChange={(e) => updateField('accentColor', e.target.value.toUpperCase())}
               className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5 disabled:opacity-50"
             />
@@ -308,7 +311,7 @@ export function QrCardCustomizer({
               value={value.accentColor}
               onChange={(e) => updateField('accentColor', e.target.value)}
               className="h-7 w-24 font-mono text-xs uppercase"
-              placeholder="#EA580C"
+              placeholder={DEFAULT_BRAND_COLOR}
             />
           </div>
         </div>
