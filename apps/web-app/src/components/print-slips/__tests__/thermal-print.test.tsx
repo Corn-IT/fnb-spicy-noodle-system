@@ -651,7 +651,7 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       description: 'Mì cay 7 cấp độ',
       brandColor: '#2563EB',
       defaultTheme: 'light' as const,
-      qr: { storeName: '', subtitle: '', welcomeMessage: '', theme: 'system' as const },
+      qr: { ...DEFAULT_STORE_SETTINGS.qr },
       receipt: {
         printName: 'QUÁN MÌ CAY SEOUL',
         address: '123 Lê Lợi, Hà Nội',

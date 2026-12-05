@@ -376,7 +376,7 @@ describe('@fnb/shared store-settings contracts', () => {
 
     const resolved = contracts.resolveQrCardDisplay({
       storeName: 'Ăn Vặt Tran',
-      qr: { storeName: '  Tran QR  ', subtitle: '', welcomeMessage: '', theme: 'system' },
+      qr: { ...contracts.DEFAULT_STORE_SETTINGS.qr, storeName: '  Tran QR  ' },
       qrCard: {
         ...contracts.QR_CARD_DEFAULTS,
         tableHeadline: '   ',

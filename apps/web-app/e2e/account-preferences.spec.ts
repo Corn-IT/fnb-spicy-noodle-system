@@ -149,7 +149,7 @@ test.describe('Store policy and remaining account preferences', () => {
     expect(hrefs.indexOf('/pos')).toBeLessThan(hrefs.indexOf('/cashflow'));
   });
 
-  test('profile explains store management and exposes no personal theme, scale or menu controls', async ({ page }) => {
+  test('profile keeps store-managed scale and menu while allowing personal theme overrides', async ({ page }) => {
     await signInWithPreferences(page, { theme: 'light', displayScale: { globalPercent: 80, perPath: {} } }, { defaultTheme: 'dark' });
     const saves = await captureSaves(page);
     await page.goto('/profile');
@@ -158,7 +158,8 @@ test.describe('Store policy and remaining account preferences', () => {
     await expect(card.getByText(/cài đặt chung của cửa hàng/i).first()).toBeVisible();
     await expect(card.getByRole('list', { name: 'Thứ tự nhóm menu' })).toHaveCount(0);
     await expect(page.getByTestId('personal-per-path-scale')).toHaveCount(0);
-    await expect(page.locator('html')).toHaveClass(/dark/);
+    await expect(page.getByTestId('theme-customizer-panel')).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/light/);
     expect(saves).toEqual([]);
   });
 

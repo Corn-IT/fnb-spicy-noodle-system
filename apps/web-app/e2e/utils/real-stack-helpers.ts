@@ -51,17 +51,25 @@ export async function setUiTheme(page: Page, theme: 'light' | 'dark'): Promise<v
     }
     const state = (parsed.state as Record<string, unknown> | undefined) ?? parsed;
     state.theme = targetTheme;
+    state.hasExplicitTheme = true;
     if (parsed.state) parsed.state = state;
     else parsed = state;
     localStorage.setItem('fnb-ui-preferences', JSON.stringify(parsed));
+
+    if (window.location.pathname.startsWith('/q/') || window.location.pathname.startsWith('/qr/')) {
+      try {
+        localStorage.setItem('fnb-qr-guest-theme', targetTheme);
+      } catch {}
+    }
+
     const root = document.documentElement;
     root.classList.toggle('dark', targetTheme === 'dark');
     // Remove inline CSS color tokens so CSS :root / .dark palette (and WCAG contrast) applies immediately
-    for (const prop of ['--primary', '--primary-foreground', '--ring', '--accent-text', '--price']) {
+    for (const prop of ['--primary', '--primary-foreground', '--ring', '--primary-text', '--accent-text', '--price']) {
       root.style.removeProperty(prop);
     }
   }, theme);
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(250);
 }
 
 export async function apiLoginContext(

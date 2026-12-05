@@ -385,6 +385,65 @@ describe('IamService', () => {
     expect(result.voiceAlertEnabled).toBeUndefined();
   });
 
+  it('should persist and reset per-user themeFollowStore and themeCustomization while ignoring corrupt customization JSON', async () => {
+    const custom = {
+      presetId: 'matcha',
+      brandColor: '#157A5E',
+      primaryTextColor: { light: null, dark: null },
+      accentTextColor: { light: '#0F5E48', dark: '#34D399' },
+      priceColor: { light: '#9A4212', dark: '#FB923C' },
+    };
+    const prisma = {
+      user: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({
+            id: 4,
+            uiPreferences: { theme: 'light', theme_customization: { brandColor: 'corrupt-hex' } },
+          })
+          .mockResolvedValueOnce({
+            id: 4,
+            uiPreferences: { theme: 'system', theme_follow_store: false, theme_customization: custom },
+          }),
+        update: vi.fn().mockImplementation(async ({ data }: { data: { uiPreferences: unknown } }) => ({
+          uiPreferences: data.uiPreferences,
+        })),
+      },
+    };
+    const service = new IamService(withTransaction(prisma) as never, { signAsync: vi.fn() } as never, { get: vi.fn() } as never);
+
+    const saved = await service.updateUiPreferences(4, {
+      theme: 'system',
+      themeFollowStore: false,
+      themeCustomization: custom,
+    });
+    expect(prisma.user.update).toHaveBeenNthCalledWith(1, {
+      where: { id: 4 },
+      data: {
+        uiPreferences: expect.objectContaining({
+          theme: 'system',
+          theme_follow_store: false,
+          theme_customization: custom,
+        }),
+      },
+      select: { uiPreferences: true },
+    });
+    expect(saved.theme).toBe('system');
+    expect(saved.themeFollowStore).toBe(false);
+    expect(saved.themeCustomization).toEqual(custom);
+
+    const reset = await service.updateUiPreferences(4, {
+      theme: 'system',
+      themeFollowStore: true,
+      themeCustomization: null,
+    });
+    const resetPersisted = prisma.user.update.mock.calls[1]?.[0].data.uiPreferences as Record<string, unknown>;
+    expect(resetPersisted).not.toHaveProperty('theme_follow_store');
+    expect(resetPersisted).not.toHaveProperty('theme_customization');
+    expect(reset.theme).toBe('system');
+    expect(reset.themeCustomization).toBeUndefined();
+  });
+
   it('should lock the account row before reading and write inside the same transaction', async () => {
     const calls: string[] = [];
     const tx = {

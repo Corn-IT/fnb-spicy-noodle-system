@@ -22,10 +22,23 @@ afterEach(() => {
   useAuthStore.getState().clearAuth();
 });
 
-describe('store configuration authority', () => {
-  it('ignores legacy account overrides on a 320px phone and retains them in storage', () => {
+describe('store configuration authority & personal theme policy', () => {
+  it('keeps store authority for nav/scale on a 320px phone while allowing personal theme and color overrides', () => {
     vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(320);
-    useUiPreferencesStore.setState({ theme: 'light', hasExplicitTheme: true, userDisplayScale: { globalPercent: 80, perPath: { '/pos': 80 } }, userNavOrder: ['/menu'], userNavGroupOrder: ['finance'] });
+    useUiPreferencesStore.setState({
+      theme: 'light',
+      hasExplicitTheme: true,
+      themeCustomization: {
+        presetId: 'matcha',
+        brandColor: '#157A5E',
+        primaryTextColor: { light: null, dark: null },
+        accentTextColor: { light: '#0F5E48', dark: '#34D399' },
+        priceColor: { light: '#9A4212', dark: '#FB923C' },
+      },
+      userDisplayScale: { globalPercent: 80, perPath: { '/pos': 80 } },
+      userNavOrder: ['/menu'],
+      userNavGroupOrder: ['finance'],
+    });
     function Consumer() {
       const { navOrder, navGroupOrder } = useEffectiveNavOrder();
       const percent = useDisplayScale('/pos');
@@ -33,10 +46,18 @@ describe('store configuration authority', () => {
     }
     const view = render(<StoreSettingsContext.Provider value={{ settings }}><ThemeProvider><Consumer /></ThemeProvider></StoreSettingsContext.Provider>);
     expect(view.getByRole('status').textContent).toBe(JSON.stringify({ navOrder: ['/pos'], navGroupOrder: ['sales'], percent: 150 }));
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.classList.contains('light')).toBe(true);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--primary')).toContain('163.');
     expect(document.documentElement.style.getPropertyValue('--page-zoom')).toBe('1.5');
     expect(useUiPreferencesStore.getState().userDisplayScale.globalPercent).toBe(80);
     expect(useUiPreferencesStore.getState().theme).toBe('light');
+
+    // Resetting personal theme falls back to store defaultTheme ('dark')
+    act(() => {
+      useUiPreferencesStore.getState().resetThemeToStoreDefault();
+    });
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 
   it('refreshes settings and authenticated messages on focus/reconnect and preserves cache on failure', async () => {

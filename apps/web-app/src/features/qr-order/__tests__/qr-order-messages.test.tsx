@@ -96,9 +96,14 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
     const previousPath = window.location.pathname;
     window.history.replaceState(null, '', '/qr/table-5-token');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      table: { tableId: 5, tableName: 'Bàn 05', status: 'AVAILABLE', activeOrderId: null },
-      stations: [], categories: [], activeOrder: null, products: [], updatedAt: null,
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/v1/public/menu')) {
+        return {
+          table: { tableId: 5, tableName: 'Bàn 05', status: 'AVAILABLE', activeOrderId: null },
+          stations: [], categories: [], activeOrder: null, products: [], updatedAt: '2026-11-15T10:00:00.000Z',
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
     });
     const settings = makePublicSettings({ defaultTheme: 'light', qr: { ...DEFAULT_STORE_SETTINGS.qr, theme: 'dark' } });
     const content = (current: PublicStoreSettingsResponse) => (
@@ -118,6 +123,61 @@ describe('QrOrderPage custom message catalog (Story 17)', () => {
       view.rerender(content({ ...settings, brandColor: '#059669', updatedAt: '2026-11-27T12:00:00.000Z' }));
       expect(document.documentElement.classList.contains('dark')).toBe(true);
     } finally {
+      view.unmount();
+      client.clear();
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+
+  it('lets QR guests switch between light, dark, and system themes and toggles food doodle wallpaper', async () => {
+    const previousPath = window.location.pathname;
+    window.history.replaceState(null, '', '/qr/table-5-token');
+    localStorage.removeItem('fnb-qr-guest-theme');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/v1/public/menu')) {
+        return {
+          table: { tableId: 5, tableName: 'Bàn 05', status: 'AVAILABLE', activeOrderId: null },
+          stations: [], categories: [], activeOrder: null, products: [], updatedAt: '2026-11-15T10:00:00.000Z',
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const settings = makePublicSettings({
+      defaultTheme: 'light',
+      qr: { ...DEFAULT_STORE_SETTINGS.qr, theme: 'light', backgroundPatternEnabled: true },
+    });
+    const content = (current: PublicStoreSettingsResponse) => (
+      <QueryClientProvider client={client}>
+        <StoreSettingsContext.Provider value={{ settings: current }}>
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/qr/table-5-token']}>
+              <Routes><Route path="/qr/:token" element={<QrOrderPage />} /></Routes>
+            </MemoryRouter>
+          </ThemeProvider>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>
+    );
+    const view = render(content(settings));
+    try {
+      const trigger = await screen.findByTestId('qr-theme-switcher-btn');
+      expect(document.querySelector('[data-qr-wallpaper="enabled"]')).toHaveClass('qr-food-wallpaper');
+      expect(document.documentElement.classList.contains('light')).toBe(true);
+
+      fireEvent.click(trigger);
+      fireEvent.click(await screen.findByTestId('qr-guest-theme-dark'));
+      await waitFor(() => expect(document.documentElement.classList.contains('dark')).toBe(true));
+      expect(localStorage.getItem('fnb-qr-guest-theme')).toBe('dark');
+
+      view.rerender(
+        content({
+          ...settings,
+          qr: { ...settings.qr, backgroundPatternEnabled: false },
+        }),
+      );
+      expect(document.querySelector('[data-qr-wallpaper="disabled"]')).not.toHaveClass('qr-food-wallpaper');
+    } finally {
+      localStorage.removeItem('fnb-qr-guest-theme');
       view.unmount();
       client.clear();
       window.history.replaceState(null, '', previousPath);
