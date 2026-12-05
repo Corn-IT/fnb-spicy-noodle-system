@@ -29,8 +29,8 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [pos-unified-page](../../apps/web-app/src/features/pos-counter/components/pos-unified-page.tsx) · [pos-touch-page](../../apps/web-app/src/features/pos-counter/touch/pos-touch-page.tsx)
 - API: [PosPushController](../api/http-api.md#pospushcontroller) · [PosController](../api/http-api.md#poscontroller)
 - Dữ liệu liên quan: `orders`, `order_items`, `dining_tables`, `pos_drafts`, `takeaway_sequences`, `split_payment_quotes`, `cash_drawer_grants`.
-- Khi đối chiếu: Giỏ nháp có revision. Gửi bếp lấy phần mới. Phiếu tách gắn với món và người nhận. Mở két sau thu tiền dùng quyền một lần của phiên.
-- Kiểm thử giao diện trong repo: [checkout-cash-drawer.test](../../apps/web-app/src/features/pos-counter/__tests__/checkout-cash-drawer.test.tsx) · [pos-counter.test](../../apps/web-app/src/features/pos-counter/__tests__/pos-counter.test.tsx).
+- Khi đối chiếu: Giỏ nháp có revision. Gửi bếp lấy phần mới. Phiếu tách gắn với món và người nhận. Mở két sau thu tiền dùng quyền một lần của phiên. Món `NEW` thuộc đơn `QR_CODE` có ghi chú nghi vấn hiển thị cờ nhắc nhẹ thu ngân kiểm tra.
+- Kiểm thử giao diện trong repo: [checkout-cash-drawer.test](../../apps/web-app/src/features/pos-counter/__tests__/checkout-cash-drawer.test.tsx) · [pos-counter.test](../../apps/web-app/src/features/pos-counter/__tests__/pos-counter.test.tsx) · [pos-note-guard-flags.test](../../apps/web-app/src/features/pos-counter/__tests__/pos-note-guard-flags.test.tsx).
 
 ## qr-order
 
@@ -39,8 +39,8 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [qr-order-page](../../apps/web-app/src/features/qr-order/components/qr-order-page.tsx) · [qr-order-header](../../apps/web-app/src/features/qr-order/components/qr-order-header.tsx) · [qr-food-pattern-light](../../apps/web-app/public/images/qr-food-pattern-light.svg) · [qr-food-pattern-dark](../../apps/web-app/public/images/qr-food-pattern-dark.svg)
 - API: [PosController](../api/http-api.md#poscontroller)
 - Dữ liệu liên quan: `dining_tables`, `orders`, `order_items`, `products`.
-- Khi đối chiếu: Khi QR đổi hoặc phiên chuyển bàn, đối chiếu token, phiên khách và sự kiện đúng bàn/đơn.
-- Kiểm thử giao diện trong repo: [modifier-selector-sheet.test](../../apps/web-app/src/features/qr-order/__tests__/modifier-selector-sheet.test.tsx) · [qr-order-categories.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-categories.test.tsx).
+- Khi đối chiếu: Khi QR đổi hoặc phiên chuyển bàn, đối chiếu token, phiên khách và sự kiện đúng bàn/đơn. Ghi chú món và ghi chú Mang về đi qua `QrNoteGuard` (`@fnb/shared`) để gợi ý chọn tuỳ chọn trả phí theo cấu hình `qr.noteGuard`.
+- Kiểm thử giao diện trong repo: [modifier-selector-sheet.test](../../apps/web-app/src/features/qr-order/__tests__/modifier-selector-sheet.test.tsx) · [qr-note-guard.test](../../apps/web-app/src/features/qr-order/__tests__/qr-note-guard.test.tsx) · [qr-order-categories.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-categories.test.tsx).
 
 ## discounts
 
@@ -146,11 +146,11 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 
 **Cài đặt cửa hàng và thiết bị.** Cấu hình thương hiệu, giao diện, mẫu in, thông báo, tài sản ảnh và trợ lý. Cấu hình phần cứng máy in lưu theo thiết bị.
 
-- Màn hình: [desktop-printer-page](../../apps/web-app/src/features/store-settings/components/desktop-printer-page.tsx) · [store-settings-page](../../apps/web-app/src/features/store-settings/components/store-settings-page.tsx) · [touch-printer-page](../../apps/web-app/src/features/store-settings/components/touch-printer-page.tsx) · [theme-switcher-popover](../../apps/web-app/src/components/theme/theme-switcher-popover.tsx) · [theme-preset-grid](../../apps/web-app/src/components/theme/theme-preset-grid.tsx) · [theme-init](../../apps/web-app/public/theme-init.js)
+- Màn hình: [desktop-printer-page](../../apps/web-app/src/features/store-settings/components/desktop-printer-page.tsx) · [store-settings-page](../../apps/web-app/src/features/store-settings/components/store-settings-page.tsx) · [qr-note-guard-settings-card](../../apps/web-app/src/features/store-settings/components/qr-note-guard-settings-card.tsx) · [touch-printer-page](../../apps/web-app/src/features/store-settings/components/touch-printer-page.tsx) · [theme-switcher-popover](../../apps/web-app/src/components/theme/theme-switcher-popover.tsx) · [theme-preset-grid](../../apps/web-app/src/components/theme/theme-preset-grid.tsx) · [theme-init](../../apps/web-app/public/theme-init.js)
 - API: [StoreSettingsController](../api/http-api.md#storesettingscontroller)
 - Dữ liệu liên quan: `master_data`.
-- Khi đối chiếu: Khi máy quầy mới có cấu hình in khác, kiểm profile trình duyệt và quyền configureDevicePrinter trước khi đổi cài đặt toàn quán.
-- Kiểm thử giao diện trong repo: [ai-assistant-settings.test](../../apps/web-app/src/features/store-settings/__tests__/ai-assistant-settings.test.tsx) · [message-catalog-regression.test](../../apps/web-app/src/features/store-settings/__tests__/message-catalog-regression.test.ts).
+- Khi đối chiếu: Khi máy quầy mới có cấu hình in khác, kiểm profile trình duyệt và quyền configureDevicePrinter trước khi đổi cài đặt toàn quán. Cấu hình `qr.noteGuard` đồng bộ realtime xuống QR & POS qua `store-settings:updated`.
+- Kiểm thử giao diện trong repo: [ai-assistant-settings.test](../../apps/web-app/src/features/store-settings/__tests__/ai-assistant-settings.test.tsx) · [qr-note-guard-settings.test](../../apps/web-app/src/features/store-settings/__tests__/qr-note-guard-settings.test.tsx) · [message-catalog-regression.test](../../apps/web-app/src/features/store-settings/__tests__/message-catalog-regression.test.ts).
 
 ## profile
 

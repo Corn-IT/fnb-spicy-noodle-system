@@ -20,7 +20,7 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [11 · Hoá đơn, nhập kho và kết ca trên giao diện](story-11-frontend-invoices-inventory-and-cashflow.md)
 - [12 · Quản trị nhân sự, MDM, RBAC và đóng gói triển khai](story-12-frontend-hr-excel-schedule-mdm-and-rbac.md)
 
-## 13–21 · Thanh toán, cấu hình cửa hàng và POS cảm ứng
+## 13–22 · Thanh toán, cấu hình cửa hàng, POS cảm ứng và chống sót ghi chú QR
 
 - [13 · Xoay vòng mã QR thanh toán](story-13-payment-qr-rotation.md)
 - [14 · Cấu hình và nhận diện cửa hàng](story-14-dynamic-store-settings-and-branding.md)
@@ -31,3 +31,4 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [19 · Máy in nhiệt và két tiền](story-19-physical-thermal-printer-and-cash-drawer.md)
 - [20 · Các tab sơ đồ bàn trên POS cảm ứng](story-20-pos-touch-board-tabs.md)
 - [21 · Khung POS cảm ứng và trung tâm quản lý](story-21-pos-touch-shell-and-hub.md)
+- [22 · Chống bỏ sót & gian lận đồ gọi thêm trong ghi chú QR](story-22-qr-note-guard-anti-fraud.md)

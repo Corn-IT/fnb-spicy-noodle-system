@@ -28,6 +28,10 @@ description: Core business logic for POS order creation, takeaway numbering, del
   - Đơn QR mới/gọi thêm phát Socket.io + Web Push VAPID (`push_subscriptions`) + âm thanh/giọng nói tiếng Việt.
   - Service Worker (`sw.js`) gọi `GET /api/v1/public/orders/qr-pending-check` (chỉ trả `{ stillPending: boolean }`) để không báo lại thông báo cũ khi điện thoại tỉnh giấc sau Android Doze / iOS Low Power.
   - `QrAutoCancelService` quét mỗi 10s để nhắc quá hạn và tự động huỷ đơn QR `PENDING` hoặc món QR add-on `NEW` quá thời gian cấu hình, phát `order:qr_auto_cancelled`.
+- **Kiểm soát ghi chú chứa đồ gọi thêm tính phí (`QrNoteGuard`, `EC-POS-08`):**
+  - Bộ máy thuần `@fnb/shared` (`analyzeQrItemNote`, `analyzeQrTakeawayNote`) chạy trên đơn QR (`POST /api/v1/public/orders/qr`) trong `resolveOrderItems` cho cả `DINE_IN` lẫn `TAKEAWAY`: từ chối HTTP `422 QR_NOTE_CONTAINS_PAID_MODIFIER` (kèm `{ itemIndex, modifierId }` trong `details.items`) nếu phát hiện tuỳ chọn `extraPrice > 0` chưa được tích chọn hoặc món topping bán rời (`isStandaloneAddonMenuProduct`, truy vấn có điều kiện khi `orderLevelNote` không rỗng) mà khách viết thêm vào `itemNote` hoặc `orderLevelNote`.
+  - **Cấu hình & Khoá dòng:** Cấu hình `StoreSettings.qr.noteGuard` (`enabled`, `quickNoteChips`, `customSynonyms`) **MUST** được đọc qua `resolveStoreQrNoteGuardConfig()` **trước** khi vào `$transaction` / `SELECT ... FOR UPDATE` (Hard Invariant 5).
+  - **Ngoại lệ bắt buộc:** Ghi chú chế biến hợp lệ cho topping **đã chọn sẵn** (VD: `"Để riêng phần Nấm Kim Châm ra không bỏ chung tô mì"`), yêu cầu phủ định (`"Không hành"`, `"Ít cay"`, `"Không bỏ nấm"`), khử đồng âm (`EXCLUDED_ACCENTED_HOMONYMS_BY_NORM`: `"Ít dầu mỡ"`, `"đau bụng"`, `"năm bát"`), đổi vị (`"Đổi tôm sang mực"`), và món không có nhóm `0đ` mặc định (chuyển sang cờ POS mềm) phải cho qua không chặn; vẫn bắt các mẫu lách `"bỏ <món> vào tô"`, viết liền không khoảng trắng và hậu tố tiền tách rời (`10 k`). **KHÔNG** áp dụng chặn cứng đối với đơn nhân viên tự tạo/sửa trên `/pos` và `/pos/touch` (`POS_COUNTER`).
 
 ---
 

@@ -20,8 +20,8 @@ Vitest chạy riêng cho shared, API và web. Suite API có test service với P
 
 | Muốn kiểm | Lệnh từ root | Điều kiện và kết quả |
 |---|---|---|
-| Giao diện với API mock | `pnpm --filter @fnb/web-app e2e:mock` | Loại test gắn `@real`. Config mặc định có webServer Vite, Chromium desktop và ba project WebKit với bộ lọc tên file riêng. |
-| Luồng qua API thật trên lab | `E2E_MODE=real E2E_REAL_ISOLATED=1 pnpm --filter @fnb/web-app e2e:real` | Chuẩn bị stack thử và dữ liệu riêng. Script lọc theo `@real`, còn `E2E_MODE` chọn chạy một worker. Đặt `E2E_BASE_URL` đúng lab trước khi chạy. |
+| Giao diện với API mock | `pnpm --filter @fnb/web-app e2e:mock` | Loại test gắn `@real`. Config mặc định có webServer Vite, Chromium desktop và ba project WebKit với bộ lọc tên file riêng (bao gồm `qr-note-guard-pos-flow.spec.ts`). |
+| Luồng qua API thật trên lab | `E2E_MODE=real E2E_REAL_ISOLATED=1 pnpm --filter @fnb/web-app e2e:real` | Chuẩn bị stack thử và dữ liệu riêng (bao gồm `@real qr-note-guard-real.spec.ts`). Script lọc theo `@real`, còn `E2E_MODE` chọn chạy một worker. Đặt `E2E_BASE_URL` đúng lab trước khi chạy. |
 | Các wave preprod | `pnpm --filter @fnb/web-app exec playwright test -c playwright.preprod.config.ts` | Config riêng quét `e2e/preprod`, một worker, base URL mặc định cổng 5174. Cần stack lab đang phục vụ, đặt cờ và tài khoản theo từng spec. |
 | Tra danh sách test trước khi chạy | `pnpm --filter @fnb/web-app exec playwright test --list` | Hiện test mà cấu hình đã chọn thu thập được trên từng project. |
 
