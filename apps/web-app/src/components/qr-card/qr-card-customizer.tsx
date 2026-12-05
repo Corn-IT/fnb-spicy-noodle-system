@@ -85,6 +85,7 @@ export function QrCardCustomizer({
           welcomeMessage: '',
           theme: 'system',
           backgroundPatternEnabled: true,
+          menuLayout: 'expanded',
         },
         qrCard: value,
       }),

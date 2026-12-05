@@ -529,3 +529,26 @@ describe('thermal font families', () => {
     expect(contracts.ThermalFontFamilySchema.safeParse('remote-font').success).toBe(false);
   });
 });
+
+describe('QR menu layout settings', () => {
+  it('defaults qr.menuLayout to expanded and merges legacy settings without menuLayout cleanly', () => {
+    expect(contracts.DEFAULT_STORE_SETTINGS.qr.menuLayout).toBe('expanded');
+    expect(contracts.QrMenuLayoutModeSchema.safeParse('horizontal').success).toBe(true);
+    expect(contracts.QrMenuLayoutModeSchema.safeParse('sidebar').success).toBe(true);
+    expect(contracts.QrMenuLayoutModeSchema.safeParse('unknown-layout').success).toBe(false);
+
+    const legacy = structuredClone(contracts.DEFAULT_STORE_SETTINGS) as Record<string, unknown>;
+    legacy.qr = {
+      storeName: 'Legacy QR',
+      subtitle: '',
+      welcomeMessage: '',
+      theme: 'system',
+      backgroundPatternEnabled: true,
+    };
+
+    const parsed = contracts.StoreSettingsSchema.parse(
+      contracts.mergeStoreSettingsWithDefaults(legacy),
+    );
+    expect(parsed.qr.menuLayout).toBe('expanded');
+  });
+});

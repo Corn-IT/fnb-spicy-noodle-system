@@ -184,7 +184,10 @@ function extractFormSettings(source: StoreSettings): StoreSettings {
     accentTextColor: { ...source.accentTextColor },
     priceColor: { ...source.priceColor },
     defaultTheme: source.defaultTheme,
-    qr: { ...source.qr },
+    qr: {
+      ...source.qr,
+      menuLayout: source.qr?.menuLayout ?? 'expanded',
+    },
     qrCard: { ...source.qrCard },
     receipt: { ...source.receipt },
     navLabels: { ...source.navLabels },
@@ -741,6 +744,39 @@ export function StoreSettingsPage() {
               />
             </div>
 
+            <div className="space-y-2 border-t pt-4">
+              <span className="block text-sm font-semibold">Kiểu hiển thị menu mặc định trang khách QR</span>
+              <p className="text-xs text-muted-foreground">
+                Khách hàng vẫn có thể đổi nhanh kiểu xem menu ngay trên thanh tìm kiếm trang QR (lưu trên máy khách).
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { value: 'expanded', label: 'Mở rộng (Mặc định)' },
+                    { value: 'horizontal', label: 'Cuộn ngang 2 hàng' },
+                    { value: 'sidebar', label: 'Danh mục cột trái' },
+                  ] as const
+                ).map((option) => (
+                  <Button
+                    key={option.value}
+                    type="button"
+                    size="sm"
+                    disabled={!canUpdate}
+                    variant={draft.qr.menuLayout === option.value ? 'default' : 'outline'}
+                    data-testid={`qr-menu-layout-btn-${option.value}`}
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        qr: { ...prev.qr, menuLayout: option.value },
+                      }))
+                    }
+                  >
+                    {option.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
             <div className="space-y-3 border-t pt-4">
               <label htmlFor="brand-color-hex-input" className="block text-sm font-semibold">
                 Màu chủ đạo thương hiệu (Primary Brand Color)
@@ -956,6 +992,39 @@ export function StoreSettingsPage() {
                       setDraft((prev) => ({
                         ...prev,
                         qr: { ...prev.qr, theme: option.value },
+                      }))
+                    }
+                  >
+                    {option.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t pt-4">
+              <span className="block text-sm font-semibold">Kiểu hiển thị menu mặc định trang khách QR</span>
+              <p className="text-xs text-muted-foreground">
+                Khách hàng vẫn có thể đổi nhanh kiểu xem menu ngay trên thanh tìm kiếm trang QR (lưu trên máy khách).
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { value: 'expanded', label: 'Mở rộng (Mặc định)' },
+                    { value: 'horizontal', label: 'Cuộn ngang 2 hàng' },
+                    { value: 'sidebar', label: 'Danh mục cột trái' },
+                  ] as const
+                ).map((option) => (
+                  <Button
+                    key={option.value}
+                    type="button"
+                    size="sm"
+                    disabled={!canUpdate}
+                    variant={draft.qr.menuLayout === option.value ? 'default' : 'outline'}
+                    data-testid={`qr-menu-layout-btn-${option.value}`}
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        qr: { ...prev.qr, menuLayout: option.value },
                       }))
                     }
                   >

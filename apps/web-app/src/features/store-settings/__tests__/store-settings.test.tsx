@@ -820,6 +820,8 @@ describe('StoreSettingsPage (Story 14)', () => {
 
     await user.click(screen.getByRole('tab', { name: /Trang khách QR/i }));
     expect(screen.getByTestId('qr-card-customizer')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-menu-layout-btn-expanded')).toBeInTheDocument();
+    await user.click(screen.getByTestId('qr-menu-layout-btn-sidebar'));
 
     const tableSubtitleInput = screen.getByTestId('input-qr-card-table-subtitle');
     fireEvent.change(tableSubtitleInput, { target: { value: 'Quét gọi món tại chỗ cực nhanh' } });
@@ -854,6 +856,9 @@ describe('StoreSettingsPage (Story 14)', () => {
       expect(putSpy).toHaveBeenCalledWith(
         '/api/v1/settings',
         expect.objectContaining({
+          qr: expect.objectContaining({
+            menuLayout: 'sidebar',
+          }),
           qrCard: expect.objectContaining({
             tableSubtitle: 'Quét gọi món tại chỗ cực nhanh',
             takeawayTitle: 'Đặt Mang Về Online',
@@ -1064,6 +1069,7 @@ describe('StoreSettingsPage (Story 14)', () => {
 
     await user.click(screen.getByRole('tab', { name: /Trang khách QR/i }));
     expect(screen.getByTestId('qr-card-customizer')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-menu-layout-btn-horizontal')).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('input-qr-card-table-subtitle'), {
       target: { value: 'Quét để xem menu & gọi món' },

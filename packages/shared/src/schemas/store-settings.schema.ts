@@ -11,6 +11,17 @@ const PlainText = (max: number) => z.string().trim().max(max);
 const HexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Mã màu phải có dạng #RRGGBB');
 const ThemeModeSchema = z.enum(['light', 'dark', 'system']);
 const QrThemeModeSchema = z.enum(['light', 'dark', 'system']);
+export const QrMenuLayoutMode = {
+  EXPANDED: 'expanded',
+  HORIZONTAL: 'horizontal',
+  SIDEBAR: 'sidebar',
+} as const;
+export type QrMenuLayoutMode = (typeof QrMenuLayoutMode)[keyof typeof QrMenuLayoutMode];
+export const QrMenuLayoutModeSchema = z.enum([
+  QrMenuLayoutMode.EXPANDED,
+  QrMenuLayoutMode.HORIZONTAL,
+  QrMenuLayoutMode.SIDEBAR,
+]);
 const NavPathSchema = z.string().trim().startsWith('/', 'Đường dẫn menu phải bắt đầu bằng /').max(64);
 const NavGroupKeySchema = z.string().trim().min(1, 'Mã nhóm menu không được để trống').max(32);
 
@@ -441,6 +452,7 @@ export const StoreSettingsSchema = z.object({
     welcomeMessage: PlainText(160),
     theme: QrThemeModeSchema,
     backgroundPatternEnabled: z.boolean().default(true),
+    menuLayout: QrMenuLayoutModeSchema.default(QrMenuLayoutMode.EXPANDED),
   }).strict(),
   qrCard: QrCardSettingsSchema,
   receipt: z.object({
@@ -570,6 +582,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     welcomeMessage: '',
     theme: 'system',
     backgroundPatternEnabled: true,
+    menuLayout: QrMenuLayoutMode.EXPANDED,
   },
   qrCard: cloneDefaultQrCardSettings(),
   receipt: {
@@ -605,6 +618,7 @@ export const NEUTRAL_STORE_SETTINGS: PublicStoreSettingsResponse = {
     welcomeMessage: '',
     theme: 'system',
     backgroundPatternEnabled: true,
+    menuLayout: QrMenuLayoutMode.EXPANDED,
   },
   qrCard: cloneDefaultQrCardSettings(),
   receipt: {
