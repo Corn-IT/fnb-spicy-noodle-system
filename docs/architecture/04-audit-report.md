@@ -42,7 +42,7 @@ Tài liệu này lưu giữ đầy đủ kết quả kiểm định chéo (Cross
 | **Frontend Features (`apps/web-app/src/features/`)** | 10 modules (0–9) | **16 features độc lập** (tuân thủ Invariant 1): `dashboard`, `pos-counter` (gồm Desktop `/pos` & Touch Shell `/pos/touch/*`), `qr-order`, `menu`, `discounts`, `invoices`, `inventory`, `cashflow`, `payment-qr`, `employees`, `schedules`, `payroll`, `master-data`, `rbac`, `store-settings`, `profile` |
 | **RBAC Permission Modules (`rbac.schema.ts`)** | 9 nhóm quyền | **14 nhóm quyền chi tiết** (kèm normalizer tương thích ngược legacy keys `mdm:write`, `rbac:manage`) |
 | **MDM Categories (`MdmCategory`)** | 4–5 danh mục | **7 danh mục người dùng** (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`) + nhóm nội bộ `SYSTEM_CONFIG` |
-| **Realtime WebSocket (`PosSocketGateway`)** | 5 sự kiện cơ bản | **16 sự kiện Socket.io** trên namespace `/pos` + **Web Push VAPID** (`push_subscriptions`) |
+| **Realtime WebSocket (`PosSocketGateway`)** | 5 sự kiện cơ bản | **25 sự kiện Socket.io** cô lập theo **12 phòng RBAC** trên namespace `/pos` + **Web Push VAPID** (`push_subscriptions`) |
 | **Print & Hardware Channels** | Browser `--kiosk-printing` | **3 chế độ in 80mm** (Browser Kiosk, Android POS USB RawBT `iMin D3-505`, LAN ESC/POS `:9100` `iPOS.vn iTP6`) + **Bung két tiền RJ11** |
 
 ---
@@ -149,4 +149,4 @@ Trong quá trình rà soát toàn bộ mã nguồn so với hồ sơ Phase 2, ph
 ---
 
 > **KẾT LUẬN CỦA PRINCIPAL ARCHITECT & QA AUDITOR (2026-11-28):**  
-> Toàn bộ 3 sơ đồ kiến trúc (`01-verified-erd.mmd`, `02-verified-state-machines.mmd`, `03-verified-sequences.mmd`) cùng bộ tài liệu `docs/bmad/` và `docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md` đã được đối chiếu và nghiệm thu toàn diện trực tiếp trên mã nguồn thực tế (20 bảng DB, 20 SQL migrations, 15 NestJS modules, 16 frontend features, 16 sự kiện Socket.io, Stories 01–21). Xem đầy đủ bằng chứng kiểm thử và các bản vá hồi quy tại `docs/qa/comprehensive-qa-ledger.md` và `docs/qa/comprehensive-qa-report.md`.
+> Toàn bộ 3 sơ đồ kiến trúc (`01-verified-erd.mmd`, `02-verified-state-machines.mmd`, `03-verified-sequences.mmd`) cùng bộ tài liệu `docs/bmad/` và `docs/HUONG_DAN_SU_DUNG_VA_GIAI_PHAP.md` đã được đối chiếu và nghiệm thu toàn diện trực tiếp trên mã nguồn thực tế (20 bảng DB, 20 SQL migrations, 15 NestJS modules, 16 frontend features, 25 sự kiện Socket.io trên 12 phòng RBAC cô lập, Stories 01–21). Xem đầy đủ bằng chứng kiểm thử và các bản vá hồi quy tại `docs/qa/comprehensive-qa-ledger.md` và `docs/qa/comprehensive-qa-report.md`.

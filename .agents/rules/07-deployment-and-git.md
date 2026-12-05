@@ -74,6 +74,7 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 3. Chỉ seed một lần trên DB mới hoàn toàn. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
 4. Giữ `FNB_MFA_ENCRYPTION_KEY` hiện hành cho API để đọc các seed đã mã hóa. Kiểm tra tài khoản đã bật MFA và tài khoản chưa bật sau migration. Tài khoản tự quản lý MFA trong Hồ sơ.
 5. Khởi động API và Caddy. Kiểm tra `/api/v1/health` trả `200 OK` với `"status":"ok","database":"connected"`.
+6. Xác nhận `scripts/monitoring/health-probe.sh` chạy sạch (kiểm tra `/api/v1/health`, RAM/Disk và cảnh báo sớm hạn chứng chỉ Internal TLS `api-server.crt`, `postgres.crt`, `ca.crt` qua `FNB_INTERNAL_TLS_WARN_DAYS=21`, cooldown 12h) và `fail2ban` (`sshd` jail với `backend = systemd`, `maxretry = 5`) đang `active` trên VPS.
 
 
 ## 5. MUST / NEVER Commit
