@@ -30,6 +30,7 @@ FNB_ALERT_PROJECT_NAME="${FNB_ALERT_PROJECT_NAME:-Ăn Vặt Tran}"
 FNB_DOMAIN="${FNB_DOMAIN:-pos.anvattran.com}"
 FNB_PROJECT_DIR="${FNB_PROJECT_DIR:-/opt/fnb-pos}"
 FNB_MONITOR_STATE_DIR="${FNB_MONITOR_STATE_DIR:-/run/fnb-monitor}"
+FNB_TELEGRAM_API_BASE="${FNB_TELEGRAM_API_BASE:-https://api.telegram.org}"
 
 mkdir -p "${FNB_MONITOR_STATE_DIR}"
 
@@ -52,14 +53,15 @@ send_telegram_message() {
   fi
 
   python3 - "${FNB_TELEGRAM_BOT_TOKEN}" "${FNB_TELEGRAM_CHAT_ID}" "${text}" <<'PY' || true
-import json, re, sys, urllib.error, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 
 token, chat_id, text = sys.argv[1], sys.argv[2], sys.argv[3]
+api_base = os.environ.get("FNB_TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
 
 def post(payload_dict):
     data = json.dumps(payload_dict).encode("utf-8")
     req = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
+        f"{api_base}/bot{token}/sendMessage",
         data=data,
         headers={"Content-Type": "application/json"},
         method="POST",

@@ -11,6 +11,9 @@ HEALTH_URL="${FNB_HEALTH_URL:-https://${FNB_DOMAIN}/api/v1/health}"
 DISK_WARN_PCT="${FNB_DISK_WARN_PCT:-85}"
 RAM_WARN_PCT="${FNB_RAM_WARN_PCT:-90}"
 DOWN_REMIND_SEC="${FNB_DOWN_REMIND_SEC:-900}"
+INTERNAL_TLS_DIR="${FNB_INTERNAL_TLS_DIR:-${FNB_PROJECT_DIR}/certs/internal}"
+INTERNAL_TLS_WARN_DAYS="${FNB_INTERNAL_TLS_WARN_DAYS:-21}"
+INTERNAL_TLS_COOLDOWN_SEC="${FNB_INTERNAL_TLS_COOLDOWN_SEC:-43200}"
 
 STATE_FILE="${FNB_MONITOR_STATE_DIR}/health_state"
 DOWN_SINCE_FILE="${FNB_MONITOR_STATE_DIR}/health_down_since"
@@ -35,6 +38,59 @@ try:
 except Exception as err:
     ms = int((time.monotonic() - t0) * 1000)
     print(f"{err} ({ms}ms)")
+    sys.exit(1)
+PY
+}
+
+check_internal_tls_certs() {
+  [[ -d "${INTERNAL_TLS_DIR}" ]] || return 0
+  python3 - "${INTERNAL_TLS_DIR}" "${INTERNAL_TLS_WARN_DAYS}" <<'PY'
+import datetime, math, os, subprocess, sys
+
+cert_dir = sys.argv[1]
+warn_days = int(sys.argv[2])
+now_utc = datetime.datetime.now(datetime.timezone.utc)
+vn_tz = datetime.timezone(datetime.timedelta(hours=7))
+issues = []
+
+for name in ("api-server.crt", "postgres.crt", "ca.crt"):
+    cert_path = os.path.join(cert_dir, name)
+    if not os.path.isfile(cert_path):
+        continue
+    proc = subprocess.run(
+        ["openssl", "x509", "-in", cert_path, "-noout", "-enddate"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if proc.returncode != 0:
+        issues.append(f"UNREADABLE|{name}|-999|N/A")
+        continue
+    raw = ""
+    for line in proc.stdout.splitlines():
+        if line.startswith("notAfter="):
+            raw = line.split("=", 1)[1].strip()
+            break
+    try:
+        clean = " ".join(raw.split())
+        if clean.endswith(" GMT") or clean.endswith(" UTC"):
+            clean = clean[:-4].strip()
+        expiry_utc = datetime.datetime.strptime(clean, "%b %d %H:%M:%S %Y").replace(
+            tzinfo=datetime.timezone.utc
+        )
+    except Exception:
+        issues.append(f"UNREADABLE|{name}|-999|N/A")
+        continue
+
+    days_left = math.floor((expiry_utc - now_utc).total_seconds() / 86400)
+    vn_date = expiry_utc.astimezone(vn_tz).strftime("%d/%m/%Y")
+    if days_left <= 0:
+        issues.append(f"EXPIRED|{name}|{days_left}|{vn_date}")
+    elif days_left <= warn_days:
+        issues.append(f"EXPIRING|{name}|{days_left}|{vn_date}")
+
+if issues:
+    print("\n".join(issues))
     sys.exit(1)
 PY
 }
@@ -136,6 +192,36 @@ if (( ram_pct >= RAM_WARN_PCT )); then
 ────────────────
 • RAM VPS: <b>${mem_info}</b> (ngưỡng ${RAM_WARN_PCT}%)
 • Ổ đĩa (/): ${disk_pct}% | Load: ${load_1m}
+• Lúc: $(vn_timestamp)"
+  fi
+fi
+
+tls_report=""
+if ! tls_report="$(check_internal_tls_certs)"; then
+  if check_and_update_cooldown "internal_tls_expiry" "${INTERNAL_TLS_COOLDOWN_SEC}"; then
+    tls_icon="⚠️"
+    tls_title="CHỨNG CHỈ INTERNAL TLS SẮP HẾT HẠN"
+    if grep -qE '^(EXPIRED|UNREADABLE)\|' <<<"${tls_report}"; then
+      tls_icon="🔴"
+      tls_title="CHỨNG CHỈ INTERNAL TLS HẾT HẠN / LỖI"
+    fi
+    tls_lines=""
+    while IFS='|' read -r status cert_name days_left expiry_date; do
+      [[ -z "${status}" ]] && continue
+      cert_html="$(escape_tg_html "${cert_name}")"
+      date_html="$(escape_tg_html "${expiry_date}")"
+      if [[ "${status}" == "EXPIRED" ]]; then
+        tls_lines="${tls_lines}• <code>${cert_html}</code>: <b>Đã hết hạn</b> (${days_left} ngày · hạn ${date_html})\n"
+      elif [[ "${status}" == "UNREADABLE" ]]; then
+        tls_lines="${tls_lines}• <code>${cert_html}</code>: <b>Không đọc được chứng chỉ</b>\n"
+      else
+        tls_lines="${tls_lines}• <code>${cert_html}</code>: còn <b>${days_left} ngày</b> (hạn ${date_html})\n"
+      fi
+    done <<<"${tls_report}"
+    tls_lines_rendered="$(printf '%b' "${tls_lines}")"
+    send_telegram_message "${tls_icon} <b>[${proj_html}] ${tls_title}</b>
+────────────────
+${tls_lines_rendered}• Gia hạn: chạy <code>./scripts/provision-internal-tls.sh</code> rồi recreate <code>postgres api-server caddy</code>
 • Lúc: $(vn_timestamp)"
   fi
 fi
