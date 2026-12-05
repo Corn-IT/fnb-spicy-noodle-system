@@ -13,16 +13,16 @@ description: Frontend React UX, POS core layout, Base Table (TanStack Table v8),
 
 ### Sidebar & Navbar (Desktop Shell — `AppShell`)
 - **Sidebar (trái):** Resizable (`180px–480px`), hỗ trợ thu gọn (`sidebarCollapsed`), tuỳ biến tên/thứ tự nhóm menu cấp cửa hàng (`navLabels`, `navGroupLabels`, `navOrder`, `navGroupOrder`) áp dụng cho mọi tài khoản. Các thứ tự cá nhân cũ trong `users.ui_preferences` được giữ nhưng không ghi đè cấu hình cửa hàng. **CHỈ** hiện màn hình mà user có quyền `view = true` (hoặc `isSuperAdmin`).
-- **Navbar (trên):** Command Palette (`Ctrl+K` / `Cmd+K`, lọc tuyệt đối theo RBAC), chuyển nhanh POS Cảm ứng, điều khiển cảnh báo âm thanh/Web Push, Avatar dropdown (`Hồ sơ tài khoản`, `Đăng xuất`).
-- **Trang Hồ sơ (`/profile`):** JOIN `employees` + `users`; `Chức vụ` & `Chuyên môn` readonly; cho phép sửa thông tin cá nhân/ngân hàng, tải/xoá Avatar (`/api/v1/profile/avatar`), đổi mật khẩu (`PATCH /api/v1/profile/password`), xem phiên hiện tại, và **Đặt lại loa và thanh bên**.
-- **Cài đặt Cửa hàng Động (`/settings`):** Áp dụng động qua `StoreSettingsProvider` (`brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`, `pageHeaders`, `displayScale` `80%–150%`, `logo`/`favicon`/`qr-logo`, 5 mẫu `printTemplates`, `qrCard`, và `messages` catalog).
+- **Navbar (trên):** Command Palette (`Ctrl+K` / `Cmd+K`, lọc tuyệt đối theo RBAC), chuyển nhanh POS Cảm ứng, tuỳ chỉnh giao diện cá nhân (`ThemeSwitcherPopover` không yêu cầu phân quyền), điều khiển cảnh báo âm thanh/Web Push, Avatar dropdown (`Hồ sơ tài khoản`, `Đăng xuất`).
+- **Trang Hồ sơ (`/profile`):** JOIN `employees` + `users`; `Chức vụ` & `Chuyên môn` readonly; cho phép sửa thông tin cá nhân/ngân hàng, tải/xoá Avatar (`/api/v1/profile/avatar`), đổi mật khẩu (`PATCH /api/v1/profile/password`), tuỳ chỉnh giao diện cá nhân (`Sáng/Tối/Theo thiết bị`, Preset/Custom màu), xem phiên hiện tại, và **Đặt lại loa và thanh bên**.
+- **Cài đặt Cửa hàng Động (`/settings`):** Áp dụng động qua `StoreSettingsProvider` (7 `THEME_PRESETS` với mặc định `#C86428` Cam Đất & `defaultTheme: 'system'`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`, `pageHeaders`, `displayScale` `80%–150%`, `logo`/`favicon`/`qr-logo`, `qr.backgroundPatternEnabled`, 5 mẫu `printTemplates`, `qrCard`, và `messages` catalog).
 
 ## 2. Logout Behavior (Hard Invariant 9)
 
 Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 1. `queryClient.clear()` → xoá sạch bộ nhớ đệm API dữ liệu nghiệp vụ.
 2. Xoá auth tokens & Zustand auth state (`auth.store.ts`).
-3. **FORBIDDEN** xoá `ui_preferences` (`theme`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled`) khỏi `localStorage` và DB.
+3. **FORBIDDEN** xoá `ui_preferences` (`theme`, `themeFollowStore`, `themeCustomization`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled`) khỏi `localStorage` và DB.
 4. Khi tài khoản thay đổi `ui_preferences`, đồng bộ đa thiết bị qua `account:preferences_updated` và sync khi focus lại cửa sổ.
 
 ## 3. BaseTable Component (`apps/web-app/src/components/base-table/`)
@@ -88,10 +88,11 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 
 - Bắt buộc duy trì đồng thời: `window.addEventListener('beforeunload', ...)` + React Router navigation blocker + hộp thoại xác nhận khi đổi tuần chưa lưu.
 
-## Chính sách cấu hình cửa hàng dùng chung
+## Chính sách cấu hình cửa hàng dùng chung & Tuỳ biến Giao diện
 
-- Theme, display scale (80–150%, gồm điện thoại và Touch POS), thứ tự menu/nhóm luôn lấy từ Store Settings; không dùng override cá nhân cũ. Giữ dữ liệu `ui_preferences` và hành vi logout.
-- QR khách dùng `qr.theme`; `system` theo OS và cập nhật khi OS đổi. Không có nút theme riêng.
+- Display scale (80–150%, gồm điện thoại và Touch POS) và thứ tự menu/nhóm luôn lấy từ Store Settings; không dùng override cá nhân cũ.
+- **Giao diện (Light Kem Ấm dịu mắt `#F3F0EA` / Dark Than Ấm `#181513`) & Màu sắc cá nhân:** Store Settings giữ bộ mặc định thương hiệu quán (`#C86428`, `defaultTheme: 'system'`); mọi tài khoản được tự do đổi `Sáng / Tối / Theo thiết bị` (tự động đổi theo `prefers-color-scheme`), chọn 1 trong 7 Chủ đề gợi ý hoặc tuỳ chỉnh 4 màu nhận diện cho riêng mình không cần phân quyền (lưu `users.ui_preferences` + `localStorage`, đồng bộ qua `account:preferences_updated`, có nút quay về mặc định quán, giữ nguyên khi đăng xuất theo Invariant 9).
+- **QR khách:** Giữ bảng màu thương hiệu quán, hỗ trợ nút đổi nhanh `Sáng / Tối / Theo thiết bị` riêng ngay trên header QR (lưu `fnb-qr-guest-theme` trong `localStorage`, mặc định dùng `qr.theme = 'system'` theo OS và tự đổi khi OS đổi), kèm hoạ tiết nền doodle ẩm thực Light/Dark (`qr-food-pattern-light.svg` / `qr-food-pattern-dark.svg`, điều khiển qua `qr.backgroundPatternEnabled`).
 - Giỏ QR lưu món, số lượng và tuỳ chọn theo mã QR tối đa bốn giờ kể từ lần sửa các mục trong giỏ. Ghi chú món và ghi chú đơn chỉ giữ ở trang đang mở tới khi gửi. Khi nạp ứng dụng, dọn bản nháp quá hạn và bỏ ghi chú khỏi dữ liệu cũ.
 - Settings, danh mục thông báo và toàn bộ các phân hệ staff (`SocketProvider.reconcile()`) đồng bộ authenticated khi socket connect/reconnect, trở lại foreground (`visibilitychange`), mạng `online`; Settings & thông báo còn làm mới mỗi 60 giây foreground; giữ cache khi offline. Riêng `admin-store-settings` invalidate với `refetchType: 'none'` để giữ draft quản trị và phiên bản `expectedUpdatedAt` cho 409.
 - Trên header Bán hàng cảm ứng, Super Admin hoặc người có `pos.openCashDrawer` có nút mở két một chạm. Trong Máy in cảm ứng, nút thủ công cần xác nhận và chấp nhận thêm `settings.update`. [Header](../../apps/web-app/src/components/touch-shell/touch-cash-drawer-button.tsx) · [Màn máy in](../../apps/web-app/src/features/store-settings/components/touch-printer-page.tsx)

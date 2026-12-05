@@ -36,7 +36,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 
 **Đặt món bằng QR.** Khách mở thực đơn theo QR bàn hoặc mang về, tạo đơn và gọi thêm. Phiên khách nhận thông báo duyệt, huỷ hoặc đổi đích đơn.
 
-- Màn hình: [qr-order-page](../../apps/web-app/src/features/qr-order/components/qr-order-page.tsx)
+- Màn hình: [qr-order-page](../../apps/web-app/src/features/qr-order/components/qr-order-page.tsx) · [qr-order-header](../../apps/web-app/src/features/qr-order/components/qr-order-header.tsx) · [qr-food-pattern-light](../../apps/web-app/public/images/qr-food-pattern-light.svg) · [qr-food-pattern-dark](../../apps/web-app/public/images/qr-food-pattern-dark.svg)
 - API: [PosController](../api/http-api.md#poscontroller)
 - Dữ liệu liên quan: `dining_tables`, `orders`, `order_items`, `products`.
 - Khi đối chiếu: Khi QR đổi hoặc phiên chuyển bàn, đối chiếu token, phiên khách và sự kiện đúng bàn/đơn.
@@ -146,7 +146,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 
 **Cài đặt cửa hàng và thiết bị.** Cấu hình thương hiệu, giao diện, mẫu in, thông báo, tài sản ảnh và trợ lý. Cấu hình phần cứng máy in lưu theo thiết bị.
 
-- Màn hình: [desktop-printer-page](../../apps/web-app/src/features/store-settings/components/desktop-printer-page.tsx) · [store-settings-page](../../apps/web-app/src/features/store-settings/components/store-settings-page.tsx) · [touch-printer-page](../../apps/web-app/src/features/store-settings/components/touch-printer-page.tsx)
+- Màn hình: [desktop-printer-page](../../apps/web-app/src/features/store-settings/components/desktop-printer-page.tsx) · [store-settings-page](../../apps/web-app/src/features/store-settings/components/store-settings-page.tsx) · [touch-printer-page](../../apps/web-app/src/features/store-settings/components/touch-printer-page.tsx) · [theme-switcher-popover](../../apps/web-app/src/components/theme/theme-switcher-popover.tsx) · [theme-preset-grid](../../apps/web-app/src/components/theme/theme-preset-grid.tsx) · [theme-init](../../apps/web-app/public/theme-init.js)
 - API: [StoreSettingsController](../api/http-api.md#storesettingscontroller)
 - Dữ liệu liên quan: `master_data`.
 - Khi đối chiếu: Khi máy quầy mới có cấu hình in khác, kiểm profile trình duyệt và quyền configureDevicePrinter trước khi đổi cài đặt toàn quán.

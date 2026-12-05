@@ -32,6 +32,7 @@ Prisma schema mô tả trạng thái đích. Lịch sử SQL còn chứa chuyể
 | [20261202030000_track_staff_session_activity](../../apps/api-server/prisma/migrations/20261202030000_track_staff_session_activity/migration.sql) | Lưu mốc hoạt động gần nhất của phiên nhân viên. |
 | [20261202040000_bind_cash_drawer_to_payment](../../apps/api-server/prisma/migrations/20261202040000_bind_cash_drawer_to_payment/migration.sql) | Gắn quyền mở két có hạn với hoá đơn, phiên và request ID. |
 | [20261204000000_add_mfa_self_service](../../apps/api-server/prisma/migrations/20261204000000_add_mfa_self_service/migration.sql) | Thêm dữ liệu xác nhận MFA đang thiết lập, theo dõi mã TOTP và lần thử. |
+| [20261205130000_migrate_default_terracotta_theme](../../apps/api-server/prisma/migrations/20261205130000_migrate_default_terracotta_theme/migration.sql) | Nâng cấp màu thương hiệu mặc định từ `#E11D48` sang `#C86428` (Cam Đất) và `defaultTheme` sang `system` nếu cửa hàng chưa tuỳ chỉnh màu riêng. |
 
 ## Cài mới, nâng cấp và seed
 

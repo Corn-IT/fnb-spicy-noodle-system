@@ -111,7 +111,7 @@ Hàm `MdmService.findOrCreate()` **MUST** thực hiện: `trim()` → chuẩn ho
 - `GET /api/v1/mdm/lookup`: **MUST** mở cho mọi tài khoản `authenticated` (`JwtAuthGuard`, không yêu cầu quyền MDM).
 
 ### Invariant 9: Giữ UI Preferences khi Đăng xuất
-Khi bấm Đăng xuất: gọi `queryClient.clear()` và xoá Token/Auth State. **FORBIDDEN** xoá `ui_preferences` (`theme`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled`). Giá trị `ui_preferences` được lưu vào `localStorage` VÀ đồng bộ lên `users.ui_preferences` trên Database.
+Khi bấm Đăng xuất: gọi `queryClient.clear()` và xoá Token/Auth State. **FORBIDDEN** xoá `ui_preferences` (`theme`, `themeFollowStore`, `themeCustomization`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled`). Giá trị `ui_preferences` được lưu vào `localStorage` VÀ đồng bộ lên `users.ui_preferences` trên Database.
 
 ### Invariant 10: Kiểu Tiền tệ
 Mọi cột liên quan đến tiền (`price`, `subtotal_amount`, `discount_amount`, `total_amount`, `total_cost`, `opening_budget`, `cash_amount`, `transfer_amount`, `daily_limit`/`monthly_limit`/`yearly_limit`, `value`/`max_discount_amount`/`min_order_amount`, v.v.) **MUST** dùng `NUMERIC(12, 2)` trong PostgreSQL và `Decimal` (`@db.Decimal(12, 2)`) trong Prisma. **FORBIDDEN** dùng `FLOAT`, `DOUBLE`, hoặc `Int` cho tiền tệ.

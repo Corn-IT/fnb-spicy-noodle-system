@@ -58,7 +58,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 | `is_super_admin` | BOOLEAN | NOT NULL DEFAULT FALSE |
 | `role_label` | VARCHAR(64) | Nullable (nhãn vai trò hiển thị tuỳ chỉnh) |
 | `permissions` | JSONB | NOT NULL DEFAULT `'{}'` (14 nhóm quyền) |
-| `ui_preferences` | JSONB | NOT NULL DEFAULT `'{}'` (`theme`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled`) |
+| `ui_preferences` | JSONB | NOT NULL DEFAULT `'{}'` (`theme`, `theme_follow_store`, `theme_customization`, `sidebarWidth`, `columnWidths`, `displayScale`, `navOrder`, `navGroupOrder`, `sidebarCollapsed`, `voiceAlertEnabled`) |
 | `is_active` | BOOLEAN | NOT NULL DEFAULT TRUE |
 | `active_session_id`, `active_session_ip`, `active_session_device`, `active_session_agent`, `active_session_at` | VARCHAR / TIMESTAMPTZ(6) | Single-Session tracking |
 | `last_revoked_notice` | JSONB | Nullable (`{ reason, at }`) |
