@@ -37,6 +37,10 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
+  SheetKeyboardDoneButton,
+  SheetKeyboardHidden,
+  SheetKeyboardScrollSync,
+  SheetKeyboardVisible,
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
@@ -102,6 +106,7 @@ export function ModifierSelectorSheet({
     Record<number, QrAutoAppliedModifierRecord>
   >({});
   const [manuallyRejectedModifierIds, setManuallyRejectedModifierIds] = React.useState<number[]>([]);
+  const noteSectionRef = React.useRef<HTMLDivElement | null>(null);
 
   const selectionRef = React.useRef({
     selectedByGroup,
@@ -547,7 +552,11 @@ export function ModifierSelectorSheet({
         data-testid="modifier-selector-sheet"
         className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-2xl border-t"
       >
-        <SheetHeader className="shrink-0 border-b pl-4 pr-14 pt-1.5 pb-3 text-left sm:pl-5 sm:pr-12 sm:pt-2">
+        <SheetKeyboardScrollSync
+          targetRef={noteSectionRef}
+          scrollOnClose={autoSelectedItems.length > 0 || uiAnalysis.blockingIssues.length > 0}
+        />
+        <SheetHeader flush={false} className="shrink-0 border-b pl-4 pr-14 pt-1.5 pb-3 text-left sm:pl-5 sm:pr-12 sm:pt-2">
           <SheetTitle className="flex flex-wrap items-baseline gap-2 text-xl font-bold">
             <Flame className="h-5 w-5 text-accent-text self-center shrink-0" />
             <span>{product.name}</span>
@@ -556,8 +565,16 @@ export function ModifierSelectorSheet({
                 ({product.subtitle})
               </span>
             ) : null}
+            <SheetKeyboardVisible>
+              <span
+                data-testid="modifier-keyboard-header-price"
+                className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-accent-text tabular-nums"
+              >
+                {lineTotal.toLocaleString('vi-VN')} đ
+              </span>
+            </SheetKeyboardVisible>
           </SheetTitle>
-          <SheetDescription className="text-sm" data-testid="modifier-sheet-description">
+          <SheetDescription hideOnKeyboard className="text-sm" data-testid="modifier-sheet-description">
             {hasModifierGroups ? (
               <>
                 Giá gốc: <strong>{product.price.toLocaleString('vi-VN')} đ</strong> — Tuỳ chỉnh các phần ăn theo sở thích của bạn.
@@ -895,14 +912,17 @@ export function ModifierSelectorSheet({
             );
           })}
 
-          <div className="space-y-2">
-            <label
-              htmlFor="modifier-item-note"
-              data-testid="modifier-note-label"
-              className="text-[15px] font-bold"
-            >
-              {noteContext.label}
-            </label>
+          <div ref={noteSectionRef} className="space-y-2 scroll-mt-2 scroll-mb-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="modifier-item-note"
+                data-testid="modifier-note-label"
+                className="text-[15px] font-bold"
+              >
+                {noteContext.label}
+              </label>
+              <SheetKeyboardDoneButton testId="qr-note-keyboard-done-btn" />
+            </div>
 
             {activeQuickNoteChips.length > 0 ? (
               <div className="flex flex-wrap gap-1.5" data-testid="qr-quick-note-chips">
@@ -1259,17 +1279,19 @@ export function ModifierSelectorSheet({
           </div>
         </div>
 
-        <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-          <Button
-            type="button"
-            data-testid="confirm-modifier-btn"
-            disabled={!isAllRequiredSelected || uiAnalysis.hasBlockingIssue}
-            onClick={handleSubmit}
-            className="h-auto min-h-12 w-full whitespace-normal bg-primary px-4 py-2 text-[15px] font-bold leading-snug text-primary-foreground hover:bg-primary/90"
-          >
-            {confirmLabel ?? 'Thêm vào giỏ'} — {lineTotal.toLocaleString('vi-VN')} đ
-          </Button>
-        </SheetFooter>
+        <SheetKeyboardHidden>
+          <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+            <Button
+              type="button"
+              data-testid="confirm-modifier-btn"
+              disabled={!isAllRequiredSelected || uiAnalysis.hasBlockingIssue}
+              onClick={handleSubmit}
+              className="h-auto min-h-12 w-full whitespace-normal bg-primary px-4 py-2 text-[15px] font-bold leading-snug text-primary-foreground hover:bg-primary/90"
+            >
+              {confirmLabel ?? 'Thêm vào giỏ'} — {lineTotal.toLocaleString('vi-VN')} đ
+            </Button>
+          </SheetFooter>
+        </SheetKeyboardHidden>
       </SheetContent>
     </Sheet>
   );

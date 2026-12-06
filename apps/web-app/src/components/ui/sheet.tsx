@@ -1,9 +1,26 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import * as React from 'react';
 
 import { isEventFromToastViewport } from '@/components/ui/toast';
+import {
+  useMobileKeyboard,
+  type MobileKeyboardState,
+} from '@/hooks/use-mobile-keyboard';
 import { cn } from '@/utils/cn';
+
+const SheetKeyboardContext = React.createContext<MobileKeyboardState>({
+  isKeyboardOpen: false,
+  bottomOffsetPx: 0,
+  sheetMaxHeightPx: null,
+  visibleHeightPx: null,
+  dismissKeyboard: () => {},
+});
+
+/** Reads the mobile soft-keyboard state observed by the enclosing bottom `SheetContent`. */
+export function useSheetKeyboardState(): MobileKeyboardState {
+  return React.useContext(SheetKeyboardContext);
+}
 
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
@@ -79,6 +96,7 @@ export const SheetContent = React.forwardRef<
       onTouchMove,
       onTouchEnd,
       onTouchCancel,
+      style,
       ...props
     },
     ref,
@@ -86,6 +104,7 @@ export const SheetContent = React.forwardRef<
     const internalRef = React.useRef<HTMLDivElement | null>(null);
     const overlayRef = React.useRef<HTMLDivElement | null>(null);
     const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+    const mobileKeyboard = useMobileKeyboard(side === 'bottom');
     const isDismissingRef = React.useRef(false);
     const cleanupTimersRef = React.useRef<number[]>([]);
     const swipeStateRef = React.useRef<{
@@ -356,66 +375,97 @@ export const SheetContent = React.forwardRef<
       window.addEventListener('pointercancel', onPointerUp);
     };
 
+    const mergedKeyboardStyle = React.useMemo<React.CSSProperties | undefined>(() => {
+      if (side !== 'bottom' || !mobileKeyboard.isKeyboardOpen) {
+        return style;
+      }
+      return {
+        ...style,
+        bottom:
+          mobileKeyboard.bottomOffsetPx > 0
+            ? `${mobileKeyboard.bottomOffsetPx}px`
+            : style?.bottom,
+        maxHeight:
+          mobileKeyboard.sheetMaxHeightPx != null
+            ? `${mobileKeyboard.sheetMaxHeightPx}px`
+            : style?.maxHeight,
+      };
+    }, [
+      side,
+      mobileKeyboard.isKeyboardOpen,
+      mobileKeyboard.bottomOffsetPx,
+      mobileKeyboard.sheetMaxHeightPx,
+      style,
+    ]);
+
     return (
       <SheetPortal>
         <SheetOverlay
           ref={overlayRef}
           className={side === 'bottom' ? 'animate-sheet-overlay-in' : undefined}
         />
-        <DialogPrimitive.Content
-          ref={setMergedRef}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchCancel}
-          className={cn(
-            'fixed z-50 flex flex-col bg-background shadow-2xl transition ease-in-out',
-            flush ? 'gap-0 overflow-hidden p-0' : 'gap-4 p-4 sm:p-6',
-            side === 'right' && 'inset-y-0 right-0 h-full h-dvh w-full max-w-lg border-l',
-            side === 'right' && flush && 'sm:rounded-l-2xl',
-            side === 'left' && 'inset-y-0 left-0 h-full h-dvh w-full max-w-lg border-r',
-            side === 'top' && 'inset-x-0 top-0 border-b',
-            side === 'bottom' && 'inset-x-0 bottom-0 border-t animate-sheet-slide-up',
-            className,
-          )}
-          onPointerDownOutside={(event) => {
-            if (isEventFromToastViewport(event)) {
-              event.preventDefault();
-              return;
-            }
-            onPointerDownOutside?.(event);
-          }}
-          onInteractOutside={(event) => {
-            if (isEventFromToastViewport(event)) {
-              event.preventDefault();
-              return;
-            }
-            onInteractOutside?.(event);
-          }}
-          {...props}
-        >
-          {side === 'bottom' ? (
-            <div
-              data-testid="sheet-drag-handle"
-              aria-hidden="true"
-              onPointerDown={handleDragHandlePointerDown}
-              className="mx-auto mt-1 mb-0.5 flex h-5 w-16 shrink-0 cursor-grab items-center justify-center touch-none active:cursor-grabbing"
-            >
-              <span className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
-            </div>
-          ) : null}
-          {children}
-          <DialogPrimitive.Close
-            ref={closeButtonRef}
+        <SheetKeyboardContext.Provider value={mobileKeyboard}>
+          <DialogPrimitive.Content
+            ref={setMergedRef}
+            data-keyboard-open={side === 'bottom' && mobileKeyboard.isKeyboardOpen ? 'true' : undefined}
+            style={mergedKeyboardStyle}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchCancel}
             className={cn(
-              'absolute inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg opacity-75 transition-opacity hover:bg-accent hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring touch-ui:right-2 touch-ui:top-2 touch-ui:h-11 touch-ui:w-11',
-              flush ? 'right-2.5 top-2.5 sm:right-3 sm:top-2.5' : 'right-2.5 top-2.5 sm:right-4 sm:top-4',
+              'fixed z-50 flex flex-col bg-background shadow-2xl transition ease-in-out',
+              flush ? 'gap-0 overflow-hidden p-0' : 'gap-4 p-4 sm:p-6',
+              side === 'right' && 'inset-y-0 right-0 h-full h-dvh w-full max-w-lg border-l',
+              side === 'right' && flush && 'sm:rounded-l-2xl',
+              side === 'left' && 'inset-y-0 left-0 h-full h-dvh w-full max-w-lg border-r',
+              side === 'top' && 'inset-x-0 top-0 border-b',
+              side === 'bottom' && 'inset-x-0 bottom-0 border-t animate-sheet-slide-up',
+              className,
+              side === 'bottom' && mobileKeyboard.isKeyboardOpen && !flush && 'gap-2 pt-1.5 pb-2',
             )}
-            aria-label="Đóng ngăn kéo"
+            onPointerDownOutside={(event) => {
+              if (isEventFromToastViewport(event)) {
+                event.preventDefault();
+                return;
+              }
+              onPointerDownOutside?.(event);
+            }}
+            onInteractOutside={(event) => {
+              if (isEventFromToastViewport(event)) {
+                event.preventDefault();
+                return;
+              }
+              onInteractOutside?.(event);
+            }}
+            {...props}
           >
-            <X className="h-4 w-4" />
-          </DialogPrimitive.Close>
-        </DialogPrimitive.Content>
+            {side === 'bottom' ? (
+              <div
+                data-testid="sheet-drag-handle"
+                aria-hidden="true"
+                onPointerDown={handleDragHandlePointerDown}
+                className={cn(
+                  'mx-auto flex w-16 shrink-0 cursor-grab items-center justify-center touch-none active:cursor-grabbing',
+                  mobileKeyboard.isKeyboardOpen ? 'mt-0.5 mb-0 h-3.5' : 'mt-1 mb-0.5 h-5',
+                )}
+              >
+                <span className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
+              </div>
+            ) : null}
+            {children}
+            <DialogPrimitive.Close
+              ref={closeButtonRef}
+              className={cn(
+                'absolute inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg opacity-75 transition-opacity hover:bg-accent hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring touch-ui:right-2 touch-ui:top-2 touch-ui:h-11 touch-ui:w-11',
+                flush ? 'right-2.5 top-2.5 sm:right-3 sm:top-2.5' : 'right-2.5 top-2.5 sm:right-4 sm:top-4',
+              )}
+              aria-label="Đóng ngăn kéo"
+            >
+              <X className="h-4 w-4" />
+            </DialogPrimitive.Close>
+          </DialogPrimitive.Content>
+        </SheetKeyboardContext.Provider>
       </SheetPortal>
     );
   },
@@ -431,6 +481,7 @@ export function SheetHeader({
   className,
   ...props
 }: SheetHeaderProps) {
+  const { isKeyboardOpen } = useSheetKeyboardState();
   return (
     <div
       className={cn(
@@ -439,6 +490,7 @@ export function SheetHeader({
           ? 'shrink-0 space-y-1 rounded-b-2xl border-b border-border/80 bg-card px-3.5 py-2.5 pr-14 shadow-2xs sm:px-4 sm:py-3 sm:pr-12 touch-ui:pr-14'
           : 'space-y-2',
         className,
+        isKeyboardOpen && (flush ? 'py-2 space-y-0.5 sm:py-2' : 'pb-2 space-y-0.5'),
       )}
       {...props}
     />
@@ -497,12 +549,98 @@ SheetTitle.displayName = DialogPrimitive.Title.displayName;
 
 export const SheetDescription = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Description>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn('text-sm text-muted-foreground', className)}
-    {...props}
-  />
-));
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description> & {
+    /** Hide visually while keeping description attached for accessibility when mobile keyboard is open. */
+    hideOnKeyboard?: boolean;
+  }
+>(({ className, hideOnKeyboard = false, ...props }, ref) => {
+  const { isKeyboardOpen } = useSheetKeyboardState();
+  return (
+    <DialogPrimitive.Description
+      ref={ref}
+      className={cn(
+        'text-sm text-muted-foreground',
+        className,
+        hideOnKeyboard && isKeyboardOpen && 'sr-only',
+      )}
+      {...props}
+    />
+  );
+});
 SheetDescription.displayName = DialogPrimitive.Description.displayName;
+
+/** Hides non-essential chrome or fixed CTA bars while the mobile soft keyboard is covering the screen. */
+export function SheetKeyboardHidden({ children }: { children: React.ReactNode }) {
+  const { isKeyboardOpen } = useSheetKeyboardState();
+  if (isKeyboardOpen) return null;
+  return <>{children}</>;
+}
+
+/** Displays mobile keyboard helper controls (such as a "Xong" dismiss button) only while keyboard is open. */
+export function SheetKeyboardVisible({ children }: { children: React.ReactNode }) {
+  const { isKeyboardOpen } = useSheetKeyboardState();
+  if (!isKeyboardOpen) return null;
+  return <>{children}</>;
+}
+
+export interface SheetKeyboardDoneButtonProps {
+  testId?: string;
+  label?: string;
+  className?: string;
+}
+
+/** 1-tap button that blurs the active input to close the mobile soft keyboard cleanly. */
+export function SheetKeyboardDoneButton({
+  testId,
+  label = 'Xong',
+  className,
+}: SheetKeyboardDoneButtonProps) {
+  const { isKeyboardOpen, dismissKeyboard } = useSheetKeyboardState();
+  if (!isKeyboardOpen) return null;
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={dismissKeyboard}
+      className={cn(
+        'inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-accent-text hover:bg-primary/15 active:scale-95',
+        className,
+      )}
+    >
+      <Check className="h-3.5 w-3.5 shrink-0" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/** Keeps the active input or validation feedback inside scroll view when keyboard state toggles. */
+export function SheetKeyboardScrollSync({
+  targetRef,
+  scrollOnClose = false,
+}: {
+  targetRef: React.RefObject<HTMLElement | null>;
+  scrollOnClose?: boolean;
+}) {
+  const { isKeyboardOpen } = useSheetKeyboardState();
+  const prevOpenRef = React.useRef(false);
+
+  React.useEffect(() => {
+    const becameOpen = isKeyboardOpen && !prevOpenRef.current;
+    const becameClosed = !isKeyboardOpen && prevOpenRef.current;
+    prevOpenRef.current = isKeyboardOpen;
+
+    if (!becameOpen && !(becameClosed && scrollOnClose)) {
+      return;
+    }
+
+    const rafId = window.requestAnimationFrame(() => {
+      const el = targetRef.current;
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isKeyboardOpen, scrollOnClose, targetRef]);
+
+  return null;
+}

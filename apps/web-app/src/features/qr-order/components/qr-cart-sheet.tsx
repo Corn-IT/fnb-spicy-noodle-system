@@ -31,6 +31,10 @@ import {
   SheetContent,
   SheetDescription,
   SheetHeader,
+  SheetKeyboardDoneButton,
+  SheetKeyboardHidden,
+  SheetKeyboardScrollSync,
+  SheetKeyboardVisible,
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
@@ -318,6 +322,7 @@ export function QrCartSheet({
   const { notify, resolveMessage } = useAppMessages();
   const { settings } = useStoreSettings();
   const noteGuardConfig = settings.qr.noteGuard;
+  const takeawayNoteSectionRef = React.useRef<HTMLDivElement | null>(null);
 
   const shouldCheckTakeawayNote = isTakeaway && !resolvedActiveOrderId;
 
@@ -361,12 +366,24 @@ export function QrCartSheet({
         data-testid="qr-cart-sheet"
         className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3"
       >
+        <SheetKeyboardScrollSync
+          targetRef={takeawayNoteSectionRef}
+          scrollOnClose={liveTakeawayAnalysis.blockingIssues.length > 0}
+        />
         <SheetHeader className="shrink-0 pb-3 border-b text-left pr-10">
-          <SheetTitle className="text-lg font-bold flex items-center gap-2">
-            <ShoppingBag className="h-5 w-5 text-accent-text" />
-            Giỏ hàng ({cartCount} món)
+          <SheetTitle className="text-lg font-bold flex flex-wrap items-center gap-2">
+            <ShoppingBag className="h-5 w-5 text-accent-text shrink-0" />
+            <span>Giỏ hàng ({cartCount} món)</span>
+            <SheetKeyboardVisible>
+              <span
+                data-testid="qr-cart-keyboard-header-price"
+                className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-accent-text tabular-nums"
+              >
+                {cartTotal.toLocaleString('vi-VN')} đ
+              </span>
+            </SheetKeyboardVisible>
           </SheetTitle>
-          <SheetDescription className="text-sm text-muted-foreground">
+          <SheetDescription hideOnKeyboard className="text-sm text-muted-foreground">
             Đang gọi món cho {resolvedTableName}
           </SheetDescription>
         </SheetHeader>
@@ -525,15 +542,19 @@ export function QrCartSheet({
 
           {isTakeaway && !resolvedActiveOrderId ? (
             <div
+              ref={takeawayNoteSectionRef}
               data-testid="qr-takeaway-customer-fields"
-              className="space-y-2 rounded-xl border bg-muted/30 p-3"
+              className="space-y-2 rounded-xl border bg-muted/30 p-3 scroll-mt-2 scroll-mb-2"
             >
-              <label
-                htmlFor="qr-takeaway-note"
-                className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                Ghi chú đơn Mang về (tuỳ chọn)
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="qr-takeaway-note"
+                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  Ghi chú đơn Mang về (tuỳ chọn)
+                </label>
+                <SheetKeyboardDoneButton testId="qr-takeaway-keyboard-done-btn" />
+              </div>
               <Input
                 id="qr-takeaway-note"
                 name="takeawayNote"
@@ -641,57 +662,59 @@ export function QrCartSheet({
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t pt-3 space-y-2.5">
-          {isAddonForDineIn ? (
-            <AddonServingModeToggle
-              variant="sheet"
-              addonIsTakeawayBatch={addonIsTakeawayBatch}
-              onChange={onAddonModeChange}
-            />
-          ) : null}
-          <div className="flex items-center justify-between">
-            <span className="text-[15px] font-semibold text-muted-foreground">Tổng cộng</span>
-            <span className="text-xl font-extrabold text-price tabular-nums">
-              {cartTotal.toLocaleString('vi-VN')} đ
-            </span>
-          </div>
-          <Button
-            type="button"
-            data-testid="qr-cart-submit-btn"
-            disabled={
-              isSubmitting ||
-              hasUnavailableCartItem ||
-              isPaidLocked ||
-              liveTakeawayAnalysis.hasBlockingIssue
-            }
-            onClick={() => {
-              if (liveTakeawayAnalysis.hasBlockingIssue) {
-                return;
+        <SheetKeyboardHidden>
+          <div className="shrink-0 border-t pt-3 space-y-2.5">
+            {isAddonForDineIn ? (
+              <AddonServingModeToggle
+                variant="sheet"
+                addonIsTakeawayBatch={addonIsTakeawayBatch}
+                onChange={onAddonModeChange}
+              />
+            ) : null}
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-semibold text-muted-foreground">Tổng cộng</span>
+              <span className="text-xl font-extrabold text-price tabular-nums">
+                {cartTotal.toLocaleString('vi-VN')} đ
+              </span>
+            </div>
+            <Button
+              type="button"
+              data-testid="qr-cart-submit-btn"
+              disabled={
+                isSubmitting ||
+                hasUnavailableCartItem ||
+                isPaidLocked ||
+                liveTakeawayAnalysis.hasBlockingIssue
               }
-              onOpenChange(false);
-              onSubmitOrder();
-            }}
-            className="w-full min-h-12 h-auto py-3 px-3 bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                <span>Đang gửi đơn...</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="h-4 w-4 shrink-0" />
-                <span>
-                  {isPaidLocked
-                    ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
-                    : hasUnavailableCartItem
-                      ? 'Vui lòng xoá món hết hàng trước khi gửi'
-                      : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món)`}
-                </span>
-              </>
-            )}
-          </Button>
-        </div>
+              onClick={() => {
+                if (liveTakeawayAnalysis.hasBlockingIssue) {
+                  return;
+                }
+                onOpenChange(false);
+                onSubmitOrder();
+              }}
+              className="w-full min-h-12 h-auto py-3 px-3 bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <span>Đang gửi đơn...</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="h-4 w-4 shrink-0" />
+                  <span>
+                    {isPaidLocked
+                      ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
+                      : hasUnavailableCartItem
+                        ? 'Vui lòng xoá món hết hàng trước khi gửi'
+                        : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món)`}
+                  </span>
+                </>
+              )}
+            </Button>
+          </div>
+        </SheetKeyboardHidden>
       </SheetContent>
     </Sheet>
   );
