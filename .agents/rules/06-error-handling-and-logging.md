@@ -56,8 +56,11 @@ Gọi lại `split-kitchen` khi hết món mới trả HTTP 200 và `tickets: []
 
 ## 4. Audit Logging (`AuditLogModule` — `audit_logs`)
 
-- Mọi thao tác ghi quan trọng trên 13 phân hệ (`POS`, `DISCOUNTS`, `MENU`, `INVOICES`, `INVENTORY`, `CASHFLOW`, `PAYMENT_QR`, `EMPLOYEES`, `SCHEDULES`, `PAYROLL`, `MDM`, `RBAC`, `SETTINGS`) **MUST** ghi nhận qua `AuditLogService`.
-- **Bảo mật dữ liệu nhạy cảm:** `ip_address` và `device_label` chỉ được trả về qua API khi `actor.isSuperAdmin === true` (`AuditLogController`). Nhật ký module `RBAC` chỉ cho phép Super Admin xem.
+- Mọi thao tác ghi quan trọng trên 13 phân hệ (`POS`, `DISCOUNTS`, `MENU`, `INVOICES`, `INVENTORY`, `CASHFLOW`, `PAYMENT_QR`, `EMPLOYEES`, `SCHEDULES`, `PAYROLL`, `MDM`, `RBAC`, `SETTINGS`) **MUST** ghi nhận qua `AuditLogService` sử dụng hợp đồng `schemaVersion: 2` dùng chung (`AuditChangeEntry`, `AuditContextEntry`, `AuditOperationType`, `diffStoreSettings()`, `AUDIT_MODULE_CONFIG` trong `@fnb/shared` và `apps/api-server/src/common/audit/audit-change.util.ts`).
+- **Phân loại dữ liệu chi tiết Trước / Sau:**
+  - Các thao tác biến đổi dữ liệu (`CREATE`, `UPDATE`, `STATE_CHANGE`, `DELETE`) **MUST** ghi `metadata.changes` theo từng trường tiếng Việt có `from`, `to`, `group`, `kind` (`text | money | boolean | status | list`) và `collapsible: true` cho danh sách dài (chi tiết món gọi, thành phần combo/nhóm tuỳ chọn, 9 mệnh giá kết ca, kết quả nhập Excel, nhóm cấu hình cửa hàng). Không dump JSON thô trong pop-up.
+  - Các sự kiện không có Trước/Sau (`EVENT`: in lại hoá đơn/phiếu bếp, mở két tiền, xoay vòng/vượt hạn mức QR, đăng nhập/đăng xuất/làm mới phiên/thu hồi phiên MFA) **MUST** ghi `metadata.context` có cấu trúc.
+- **Bảo mật dữ liệu nhạy cảm:** `AuditLogService.sanitizeAuditMetadata()` tự động ẩn secrets, mật khẩu, token và ảnh base64; CCCD/STK nhân sự dùng `maskSensitiveIdentifier()`. `ip_address` và `device_label` chỉ trả về khi `actor.isSuperAdmin === true`. Nhật ký `RBAC` chỉ Super Admin xem được; `EMPLOYEES` ẩn `metadata`/IP/thiết bị nếu người xem không phải Super Admin và thiếu `employees:update`; `MENU` chấp nhận `menu:view || pos:view`. Đồng bộ cùng bộ lọc tại `AuditLogController` và `DashboardService.loadRecentAuditLogs`.
 
 ## 5. Structured Application Logging & Request ID Tracing
 

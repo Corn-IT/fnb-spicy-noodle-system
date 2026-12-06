@@ -72,6 +72,10 @@ Ngoài các test TypeScript, CI còn kiểm cú pháp script shell và chạy un
 - HR: `short_name` & chống trùng `N.V.Anh (#12)`; nhân viên `is_deleted = true` vẫn render xám mờ `(Đã nghỉ)` trên `/schedules` và `/payroll`.
 - Logout: gọi `queryClient.clear()`, xoá token/auth state, **giữ nguyên `ui_preferences`**.
 
+### 4.6. Audit History Before/After & Responsive Matrix:
+- **Shared & Backend:** `audit-diff.util.spec.ts`, `audit-change.util.spec.ts`, `session-audit.util.spec.ts`, `audit-log.controller-permissions.spec.ts`, `dashboard.service.spec.ts` cùng test audit của từng module (`pos`, `menu`, `mdm`, `discounts`, `invoices`, `inventory`, `cashflow`, `payment-qr`, `hr-schedule`, `payroll`, `store-settings`, `iam-rbac`). Đảm bảo `metadata.changes`/`context` schemaVersion 2 không chứa secret/base64/JSON thô và che `EMPLOYEES` với người thiếu `employees:update`.
+- **Frontend & E2E:** `audit-history-parser.test.ts`, `audit-history-detail-v2.test.tsx`, `audit-history-drawer.spec.tsx`, `dashboard-page.test.tsx` (đạt ngưỡng coverage `>= 95%` trên `src/components/audit-history-drawer/*.{ts,tsx}`), Playwright mock 13 module + Dashboard + `/pos/touch` (`audit-history-responsive.spec.ts`), ma trận full-size 38 `FULL_RESPONSIVE_VIEWPORTS` × Light/Dark × 4 `displayScale` (`audit-history-responsive-matrix.spec.ts`), và kiểm thử full-stack cô lập DB (`@real audit-history-before-after-smoke-real.spec.ts`).
+
 ## 5. Pre-Completion Checklist
 
 **TRƯỚC KHI** báo cáo hoàn thành bất kỳ thay đổi code nào, Agent **MUST** chạy:

@@ -63,7 +63,7 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 - `GET /api/v1/users` → `rbac:view` (ẩn IP/thiết bị phiên đối với non-SuperAdmin).
 - `POST /api/v1/users`, `PUT /api/v1/users/:id`, `PUT /api/v1/users/:id/permissions`, `POST /api/v1/users/:id/reset-password`, `GET /api/v1/users/:id/session-history`, `POST /api/v1/users/:id/revoke-session` → **`@SuperAdminOnly()`**.
 - Trong production, đổi tên đăng nhập, đổi nhân sự liên kết và đặt lại mật khẩu qua `/users` yêu cầu Super Admin bật MFA và nhập mã TOTP chưa dùng. Xác minh phiên, tiêu thụ mã và ghi thay đổi trong cùng giao dịch. Phiên hợp lệ chưa bật MFA, thiếu mã hoặc mã sai nhận `403`. Phiên hết hiệu lực nhận `401`.
-- `GET /api/v1/audit-logs/:module` → `JwtAuthGuard` + quyền `view` của module tương ứng (riêng `RBAC` chỉ Super Admin; IP/thiết bị chỉ trả cho Super Admin).
+- `GET /api/v1/audit-logs/:module` → `JwtAuthGuard` + quyền `view` của module tương ứng (`MENU` chấp nhận `menu:view || pos:view`; `RBAC` chỉ Super Admin; `EMPLOYEES` ẩn `metadata`/IP/thiết bị khi thiếu `employees:update` và không phải Super Admin; `ipAddress`/`deviceLabel` chỉ trả cho Super Admin). `DashboardService.loadRecentAuditLogs` áp dụng cùng quy tắc phạm vi và che dữ liệu nhạy cảm.
 - `GET/PUT/PATCH/DELETE /api/v1/profile/*` & `GET /api/v1/store-messages` → `AuthenticatedOnly`.
 - `GET /api/v1/profile` trả thông tin phiên hiện tại của chính tài khoản, không trả SID. `POST /api/v1/profile/session/revoke` chỉ thu hồi phiên được xác thực của chính người dùng. Yêu cầu mật khẩu hiện tại và mã TOTP chưa dùng nếu phiên thuộc chính sách MFA. Thu hồi thành công vô hiệu REST, refresh, Socket.io và thông báo của phiên cũ, đồng thời giữ `ui_preferences`.
 

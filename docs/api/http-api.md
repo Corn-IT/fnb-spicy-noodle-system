@@ -47,8 +47,10 @@ Client tạo khoá mới cho mỗi ý định gửi và giữ khoá đó nếu p
 
 | Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
 |---|---|---|---|---|
-| `GET /api/v1/audit-logs/:module` | `Param 'module',` [AuditModuleSchema](../../packages/shared/src/schemas/audit-log.schema.ts#L20)<br>`Query` [AuditLogScopedQuerySchema](../../packages/shared/src/schemas/audit-log.schema.ts#L205) | `JwtAuthGuard` | HTTP 200 · `items`, `total`, `page`, `limit` | [listByModule](../../apps/api-server/src/common/audit/audit-log.controller.ts#L38) |
-| `GET /api/v1/audit-logs` | `Query` [AuditLogFilterQuerySchema](../../packages/shared/src/schemas/audit-log.schema.ts#L217) | `JwtAuthGuard` | HTTP 200 · `items`, `total`, `page`, `limit` | [list](../../apps/api-server/src/common/audit/audit-log.controller.ts#L51) |
+| `GET /api/v1/audit-logs/:module` | `Param 'module',` [AuditModuleSchema](../../packages/shared/src/schemas/audit-log.schema.ts#L20)<br>`Query` [AuditLogScopedQuerySchema](../../packages/shared/src/schemas/audit-log.schema.ts#L252) | `JwtAuthGuard` | HTTP 200 · `items`, `total`, `page`, `limit` | [listByModule](../../apps/api-server/src/common/audit/audit-log.controller.ts#L24) |
+| `GET /api/v1/audit-logs` | `Query` [AuditLogFilterQuerySchema](../../packages/shared/src/schemas/audit-log.schema.ts#L264) | `JwtAuthGuard` | HTTP 200 · `items`, `total`, `page`, `limit` | [list](../../apps/api-server/src/common/audit/audit-log.controller.ts#L37) |
+
+Mỗi bản ghi mới trả `metadata.schemaVersion = 2` (`operationType`, `subject`, `reason`, `changes` Trước/Sau theo nhóm, `context` cho `EVENT`). Quyền xem lọc theo phân hệ: `MENU` chấp nhận `menu:view` hoặc `pos:view`, `RBAC` chỉ Super Admin, `EMPLOYEES` ẩn `metadata`/IP/thiết bị nếu người gọi thiếu `employees:update` và không phải Super Admin, còn `ipAddress`/`deviceLabel` chỉ trả cho Super Admin. [Quy ước kiểm toán](../../.agents/rules/06-error-handling-and-logging.md#4-audit-logging-auditlogmodule--audit_logs)
 
 ## InternalBizController
 

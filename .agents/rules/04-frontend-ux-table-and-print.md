@@ -34,6 +34,10 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - **Master Data (`/master-data`):** Quản trị 7 danh mục chuẩn hoá (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`).
 - **Phân quyền (`/rbac`):** Tách riêng **Drawer Thông tin tài khoản** (`PUT /api/v1/users/:id`) và **Drawer Phân quyền** (`PUT /api/v1/users/:id/permissions`); hàng Super Admin luôn readonly/disabled.
 - **Toast & Overlays:** Bấm tắt toast góc màn hình **KHÔNG** được làm đóng Dialog/Drawer/Dropdown đang mở (`utils/toast-target.ts`).
+- **Audit History Drawer & Detail Modal (`components/audit-history-drawer/`):**
+  - Drawer dùng chung cho 13 phân hệ quản trị + nút bấm trực tiếp trên thẻ `"Nhật ký Hệ thống gần đây"` của `/dashboard` (`dashboard-insights-row.tsx`) mở `AuditHistoryDetail` (`"Chi tiết thao tác"`); **KHÔNG** gắn nút lịch sử lên thanh header `/pos/touch`.
+  - `audit-history-parser.ts` chuẩn hoá cả `schemaVersion: 2` (`changes` Trước/Sau phân nhóm + `context` cho `EVENT`) lẫn bản ghi cũ (`SETTINGS` `{ before, after }` qua `diffStoreSettings()`, upload/xoá tài nguyên ảnh, `INVOICES` đổi PTTT, `voidReason`/scalar cũ), ẩn mã lý do nội bộ kiểu `UPPER_SNAKE_CASE` khi `context` đã có bản dịch tiếng Việt, và hiển thị thông báo rõ ràng khi bản ghi cũ trước nâng cấp không có ảnh chụp Trước/Sau.
+  - Danh sách dài (`collapsible: true`) dùng nút `Xem đầy đủ` / `Thu gọn` đạt touch-target; nút `Đặt lại` và ô chọn lọc thao tác (`AUDIT_MODULE_CONFIG`) đạt `>= 32px` ở mọi viewport; khung lọc đặt trong `SheetBody` để footer phân trang không tràn khỏi màn `320px` ở `displayScale = 150%`. Dùng `text-primary-text` (NEVER `text-primary`). `EMPLOYEES` hiển thị thông báo khoá quyền khi người xem thiếu `employees:update` & `!isSuperAdmin`.
 
 ## 4. POS Desktop (`/pos`) & POS Cảm ứng Touch Shell (`/pos/touch/*`)
 
