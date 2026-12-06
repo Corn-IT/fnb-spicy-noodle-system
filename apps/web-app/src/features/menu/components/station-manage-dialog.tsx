@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -214,13 +215,15 @@ export function StationManageDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent closeLabel="Đóng" className="max-w-xl" data-testid="station-manage-dialog">
-        <DialogHeader className="pr-16">
+      <DialogContent flush closeLabel="Đóng" className="max-w-xl" data-testid="station-manage-dialog">
+        <DialogHeader flush className="pr-20 sm:pr-20">
           <DialogTitle>Quản lý Khu vực Bếp (Tầng 1 - MDM)</DialogTitle>
           <DialogDescription>
             Thêm mới, đổi tên, Ẩn/Hiện hoặc Xoá Khu vực Bếp (Tầng 1). Chỉ có thể xoá Khu vực Bếp khi toàn bộ Danh mục (Tầng 2) và Món ăn (Tầng 3) bên trong đã được xoá hết.
           </DialogDescription>
         </DialogHeader>
+
+        <DialogBody className="space-y-3.5">
 
         {canWriteMdm ? (
           <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-3">
@@ -395,6 +398,7 @@ export function StationManageDialog({
           ))
           )}
         </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

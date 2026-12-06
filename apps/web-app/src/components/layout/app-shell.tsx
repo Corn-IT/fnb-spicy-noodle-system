@@ -584,7 +584,7 @@ export function AppShell() {
           <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
 
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-            <SheetContent side="left" className="w-[min(18rem,calc(100vw-2rem))] p-0 flex flex-col">
+            <SheetContent side="left" flush className="w-[min(18rem,calc(100vw-2rem))]">
               <MobileSidebarNav
                 onClose={() => setMobileMenuOpen(false)}
                 onOpenCommandPalette={() => setCommandOpen(true)}

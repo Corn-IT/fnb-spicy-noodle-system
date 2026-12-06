@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -160,10 +161,11 @@ export function InvoiceDetailModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        flush
         data-testid="invoice-detail-modal"
-        className="flex max-h-[88dvh] sm:max-h-[85vh] w-[calc(100vw-2rem)] sm:max-w-2xl flex-col p-0 gap-0 overflow-hidden rounded-2xl border bg-card shadow-2xl"
+        className="max-h-[88dvh] sm:max-h-[85vh] w-[calc(100vw-2rem)] sm:max-w-2xl"
       >
-        <DialogHeader className="px-4 py-3 sm:px-5 sm:py-3.5 border-b shrink-0 text-left bg-card pr-12">
+        <DialogHeader flush>
           <DialogTitle className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-base sm:text-lg font-bold">Chi tiết Hoá đơn {detail?.orderCode ?? ''}</span>
             {detail ? (
@@ -197,11 +199,11 @@ export function InvoiceDetailModal({
         </DialogHeader>
 
         {isLoading || !detail ? (
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <DialogBody className="p-0 sm:p-0">
             <ModalDetailSkeleton />
-          </div>
+          </DialogBody>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3 sm:px-5 sm:py-3.5 space-y-3 text-sm">
+          <DialogBody className="space-y-3 text-sm">
             {detail.pendingPaymentEdit ? (
               <div
                 data-testid="invoice-detail-pending-banner"
@@ -357,10 +359,10 @@ export function InvoiceDetailModal({
                 </div>
               </div>
             ) : null}
-          </div>
+          </DialogBody>
         )}
 
-        <DialogFooter className="px-4 py-2.5 sm:px-5 sm:py-3 border-t bg-muted/20 shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <DialogFooter flush className="justify-between">
           {reprintFeedback ? (
             <p
               data-testid="reprint-feedback"

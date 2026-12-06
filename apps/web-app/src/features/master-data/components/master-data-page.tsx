@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -607,8 +608,8 @@ export function MasterDataPage() {
       </Tabs>
 
       <Dialog open={upsertOpen} onOpenChange={setUpsertOpen}>
-        <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0" data-testid="mdm-upsert-dialog">
-          <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-3">
+        <DialogContent flush data-testid="mdm-upsert-dialog">
+          <DialogHeader flush>
             <DialogTitle>{editingItem ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}</DialogTitle>
             <DialogDescription>
               {editingItem
@@ -616,7 +617,7 @@ export function MasterDataPage() {
                 : `Thêm mới vào danh mục ${TAB_CATEGORIES.find((t) => t.value === activeTab)?.label}`}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+          <DialogBody className="space-y-3">
             <div className="space-y-1">
               <label htmlFor="mdm-name-input" className="text-xs font-semibold text-muted-foreground">
                 Tên hiển thị *
@@ -824,8 +825,8 @@ export function MasterDataPage() {
                 {formError}
               </div>
             ) : null}
-          </div>
-          <DialogFooter className="shrink-0 border-t px-6 py-4 gap-2 sm:gap-0">
+          </DialogBody>
+          <DialogFooter flush>
             <Button
               variant="outline"
               className="font-semibold active:scale-[0.98] transition-transform select-none"

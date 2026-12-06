@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { useAuthStore } from '@/stores/auth.store';
@@ -222,8 +222,8 @@ export function EmployeeFormDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col p-0 overflow-hidden" data-testid="employee-form-drawer">
-        <SheetHeader className="p-5 border-b shrink-0 text-left bg-card pr-12">
+      <SheetContent side="right" flush className="w-full sm:max-w-lg" data-testid="employee-form-drawer">
+        <SheetHeader flush>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>
             {isCreate
@@ -234,7 +234,7 @@ export function EmployeeFormDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 flex flex-col gap-3">
+        <SheetBody className="flex flex-col gap-3">
           <FieldRow label="Họ và tên *">
             <Input data-testid="emp-fullname" value={form.fullName} readOnly={isReadonly} onChange={(e) => update('fullName', e.target.value)} />
           </FieldRow>
@@ -348,10 +348,10 @@ export function EmployeeFormDrawer({
               {formError}
             </div>
           ) : null}
-        </div>
+        </SheetBody>
 
         {!isReadonly ? (
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end gap-2">
+          <SheetFooter flush>
             <Button
               variant="outline"
               className="h-9 px-4 font-semibold active:scale-[0.98]"
@@ -369,7 +369,7 @@ export function EmployeeFormDrawer({
             </Button>
           </SheetFooter>
         ) : (
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end">
+          <SheetFooter flush>
             <Button
               variant="outline"
               className="h-9 px-4 font-semibold active:scale-[0.98]"

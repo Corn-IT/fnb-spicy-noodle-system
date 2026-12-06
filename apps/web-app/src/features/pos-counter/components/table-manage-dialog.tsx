@@ -26,6 +26,7 @@ import { QrCardQuickDialog } from '@/components/qr-card';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -484,11 +485,12 @@ export function TableManageDialog({
         }}
       >
         <DialogContent
+          flush
           closeLabel="Đóng"
-          className="flex max-h-[90dvh] max-w-4xl sm:max-w-4xl lg:max-w-5xl flex-col gap-0 overflow-hidden p-0"
+          className="max-w-4xl sm:max-w-4xl lg:max-w-5xl"
           data-testid="table-manage-dialog"
         >
-          <DialogHeader className="shrink-0 border-b border-border/80 px-4 py-3.5 sm:px-6 sm:py-4 pr-16">
+          <DialogHeader flush className="pr-20 sm:pr-20">
             <div className="flex flex-wrap items-start justify-between gap-2 pr-6">
               <div>
                 <DialogTitle className="flex items-center gap-2">
@@ -541,7 +543,7 @@ export function TableManageDialog({
             </div>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6 sm:py-4 space-y-4">
+          <DialogBody className="space-y-4">
           {isLocalHostOrigin ? (
             <div
               data-testid="table-manage-localhost-warning"
@@ -855,7 +857,7 @@ export function TableManageDialog({
               </div>
             )}
           </div>
-          </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 

@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -74,8 +75,9 @@ export function ProductOptionsDialog({
       }}
     >
       <DialogContent
+        flush
         data-testid="pos-modifier-modal"
-        className="flex max-h-[90dvh] sm:max-h-[86vh] w-[calc(100vw-1.5rem)] sm:max-w-2xl lg:max-w-3xl flex-col p-0 gap-0 overflow-hidden rounded-2xl border bg-card shadow-2xl"
+        className="max-h-[90dvh] sm:max-h-[86vh] w-[calc(100vw-1.5rem)] sm:max-w-2xl lg:max-w-3xl"
       >
         {product ? (
           <ProductOptionsForm
@@ -197,7 +199,7 @@ function ProductOptionsForm({
 
   return (
     <>
-      <DialogHeader className="px-4 py-3 sm:px-5 sm:py-3.5 border-b shrink-0 text-left bg-card">
+      <DialogHeader flush>
         <DialogTitle className="flex flex-wrap items-baseline gap-2 text-base sm:text-lg font-bold touch-ui:text-xl">
           <Flame className="h-5 w-5 text-accent-text shrink-0 self-center" />
           <span>{product.name}</span>
@@ -227,7 +229,7 @@ function ProductOptionsForm({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3 sm:px-5 sm:py-3.5 space-y-3.5">
+      <DialogBody className="space-y-3.5">
         {product.modifierGroups.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border/70 bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
             Món này chưa cấu hình tuỳ chọn thêm. Bạn có thể chỉnh số lượng hoặc ghi chú bếp bên dưới.
@@ -566,9 +568,9 @@ function ProductOptionsForm({
             </Button>
           </div>
         </div>
-      </div>
+      </DialogBody>
 
-      <DialogFooter className="px-4 py-2.5 sm:px-5 sm:py-3 border-t bg-muted/20 shrink-0 flex flex-col-reverse sm:flex-row gap-2 sm:gap-2 sm:justify-between sm:items-center">
+      <DialogFooter flush className="flex-col-reverse sm:flex-row sm:justify-between sm:items-center">
         <div className="text-xs text-muted-foreground touch-ui:text-sm">
           Tổng cộng:{' '}
           <strong className="text-sm text-price touch-ui:text-lg">

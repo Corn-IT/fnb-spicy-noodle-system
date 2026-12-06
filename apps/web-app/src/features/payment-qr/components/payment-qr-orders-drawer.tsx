@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
@@ -79,11 +81,12 @@ export function PaymentQrOrdersDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        flush
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className="flex h-full w-full max-w-2xl sm:max-w-3xl flex-col overflow-hidden"
+        className="w-full max-w-2xl sm:max-w-3xl"
         data-testid="payment-qr-orders-drawer"
       >
-        <SheetHeader className="pr-10 text-left">
+        <SheetHeader flush>
           <SheetTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-accent-text" />
             <span>
@@ -97,6 +100,7 @@ export function PaymentQrOrdersDrawer({
           </SheetDescription>
         </SheetHeader>
 
+        <SheetBody className="flex flex-col gap-3">
         {/* Summary Cards */}
         {account ? (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-2.5 shrink-0">
@@ -316,10 +320,11 @@ export function PaymentQrOrdersDrawer({
             </div>
           )}
         </div>
+        </SheetBody>
 
         {/* Pagination */}
         {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t pt-2 text-xs shrink-0">
+          <SheetFooter flush className="justify-between text-xs">
             <span className="text-muted-foreground">
               Trang {page} / {totalPages} ({total} hoá đơn)
             </span>
@@ -328,7 +333,7 @@ export function PaymentQrOrdersDrawer({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 sm:h-7 text-xs"
+                className="h-9 2xl:h-7 text-xs"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
@@ -338,14 +343,14 @@ export function PaymentQrOrdersDrawer({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 sm:h-7 text-xs"
+                className="h-9 2xl:h-7 text-xs"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               >
                 Sau
               </Button>
             </div>
-          </div>
+          </SheetFooter>
         ) : null}
       </SheetContent>
     </Sheet>

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -201,13 +202,15 @@ export function CategoryManageDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent closeLabel="Đóng" className="max-w-xl" data-testid="category-manage-dialog">
-        <DialogHeader className="pr-16">
+      <DialogContent flush closeLabel="Đóng" className="max-w-xl" data-testid="category-manage-dialog">
+        <DialogHeader flush className="pr-20 sm:pr-20">
           <DialogTitle>Quản lý Danh mục con Thực đơn (Tầng 2 - MDM)</DialogTitle>
           <DialogDescription>
             Tạo danh mục con (VD: Mì cay, Bánh mì chảo, Lẩu...), Ẩn/Hiện danh mục trên POS & QR, hoặc Xoá danh mục (chỉ được xoá khi bên trong không còn sản phẩm nào).
           </DialogDescription>
         </DialogHeader>
+
+        <DialogBody className="space-y-3.5">
 
         {canWriteMdm ? (
           <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-3">
@@ -423,6 +426,7 @@ export function CategoryManageDialog({
             })
           )}
         </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

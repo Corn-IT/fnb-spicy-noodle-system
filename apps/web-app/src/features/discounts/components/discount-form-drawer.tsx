@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -253,10 +254,11 @@ export function DiscountFormDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        flush
+        className="w-full sm:max-w-2xl"
         data-testid="discount-form-drawer"
       >
-        <SheetHeader className="shrink-0 space-y-1 border-b border-border bg-card px-5 py-4 pr-12 text-left">
+        <SheetHeader flush>
           <SheetTitle className="flex items-center gap-2 text-base font-bold sm:text-lg">
             <Tag className="h-5 w-5 shrink-0 text-accent-text" />
             <span className="truncate">
@@ -275,7 +277,7 @@ export function DiscountFormDrawer({
           onSubmit={(e) => void handleSubmit(e)}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain touch-pan-y p-5">
+          <SheetBody className="space-y-4">
           {isLocked ? (
             <div
               data-testid="discount-locked-banner"
@@ -643,9 +645,9 @@ export function DiscountFormDrawer({
             />
             <span>Kích hoạt mã ngay sau khi lưu</span>
           </label>
-          </div>
+          </SheetBody>
 
-          <SheetFooter className="mt-0 flex shrink-0 flex-row items-center justify-end gap-2 border-t border-border bg-muted/20 px-5 py-3">
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"

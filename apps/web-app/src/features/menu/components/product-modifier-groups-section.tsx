@@ -144,50 +144,50 @@ export function ProductModifierGroupsSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
+            className="h-auto min-h-9 2xl:min-h-7 max-w-full whitespace-normal py-1.5 px-2.5 text-left text-xs font-semibold"
             onClick={addPresetDrinkSizeGroup}
           >
-            <Layers className="h-3.5 w-3.5 text-sky-600" />
+            <Layers className="h-3.5 w-3.5 shrink-0 text-sky-600" />
             <span>Size Pha chế (M +0đ / L +7k)</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
+            className="h-auto min-h-9 2xl:min-h-7 max-w-full whitespace-normal py-1.5 px-2.5 text-left text-xs font-semibold"
             onClick={addPresetSpiceGroup}
           >
-            <Flame className="h-3.5 w-3.5 text-accent-text" />
+            <Flame className="h-3.5 w-3.5 shrink-0 text-accent-text" />
             <span>Cấp độ cay (0–7)</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
+            className="h-auto min-h-9 2xl:min-h-7 max-w-full whitespace-normal py-1.5 px-2.5 text-left text-xs font-semibold"
             onClick={addPresetDefaultGarnishGroup}
           >
-            <CheckSquare className="h-3.5 w-3.5 text-emerald-600" />
+            <CheckSquare className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
             <span>Đồ ăn mặc định (0đ - Auto bật)</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
+            className="h-auto min-h-9 2xl:min-h-7 max-w-full whitespace-normal py-1.5 px-2.5 text-left text-xs font-semibold"
             onClick={addPresetMainIngredientSubstitutionGroup}
           >
-            <RefreshCw className="h-3.5 w-3.5 text-blue-600" />
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-blue-600" />
             <span>Đồ ăn chính (Đổi món thông minh)</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 2xl:h-7 px-2.5 text-xs font-semibold"
+            className="h-auto min-h-9 2xl:min-h-7 max-w-full whitespace-normal py-1.5 px-2.5 text-left text-xs font-semibold"
             onClick={addPresetExtraToppingGroup}
           >
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" />
             <span>Đồ ăn thêm (+Giá)</span>
           </Button>
         </div>

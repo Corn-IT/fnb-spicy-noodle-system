@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -114,17 +115,18 @@ export function EditInventoryImportDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        flush
         data-testid="edit-import-dialog"
-        className="flex max-h-[90dvh] w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-xl"
+        className="sm:max-w-xl"
       >
-        <DialogHeader className="shrink-0">
+        <DialogHeader flush>
           <DialogTitle>Chỉnh sửa Phiếu Nhập hàng</DialogTitle>
           <DialogDescription>
             Cập nhật thông tin nguyên liệu, nhà cung cấp, đơn giá, số lượng hoặc nguồn tiền.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+        <DialogBody className="space-y-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">
               Nhà cung cấp (MDM)
@@ -257,9 +259,9 @@ export function EditInventoryImportDialog({
               {previewTotal.toLocaleString('vi-VN')} đ
             </span>
           </div>
-        </div>
+        </DialogBody>
 
-        <DialogFooter className="shrink-0 gap-2 border-t pt-3">
+        <DialogFooter flush>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ bỏ
           </Button>

@@ -7,6 +7,7 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -176,10 +177,11 @@ export function InventoryImportDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        flush
         data-testid="inventory-import-drawer"
-        className="w-full max-w-2xl sm:max-w-2xl flex flex-col p-0 overflow-hidden"
+        className="w-full max-w-2xl sm:max-w-2xl"
       >
-        <SheetHeader className="p-5 border-b shrink-0 text-left bg-card pr-12">
+        <SheetHeader flush>
           <SheetTitle>Thêm mới Phiếu Nhập hàng Nguyên vật liệu</SheetTitle>
           <SheetDescription>
             Chọn nguyên liệu có sẵn để tự điền ĐVT & đơn giá gần nhất, hoặc gõ tên mới để hệ thống tự
@@ -187,7 +189,7 @@ export function InventoryImportDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 space-y-4">
+        <SheetBody className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">
               Nhà cung cấp (MDM) *
@@ -388,9 +390,9 @@ export function InventoryImportDrawer({
               {batchTotal.toLocaleString('vi-VN')} đ
             </span>
           </div>
-        </div>
+        </SheetBody>
 
-        <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end gap-2">
+        <SheetFooter flush>
           <Button
             type="button"
             variant="outline"

@@ -17,8 +17,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
@@ -131,7 +133,8 @@ export function AuditHistoryDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full sm:max-w-3xl flex-col gap-3 overflow-hidden p-0"
+        flush
+        className="w-full sm:max-w-3xl"
         onEscapeKeyDown={(event) => {
           // Radix installs nested layer listeners in an effect, so an early Escape can reach the drawer.
           if (selectedEntry) {
@@ -140,9 +143,9 @@ export function AuditHistoryDrawer({
           }
         }}
       >
-        <SheetHeader className="border-b border-border px-6 py-4">
-          <div className="flex items-center gap-2 pr-8">
-            <History className="h-5 w-5 text-accent-text" />
+        <SheetHeader flush>
+          <div className="flex items-center gap-2">
+            <History className="h-5 w-5 text-accent-text shrink-0" />
             <SheetTitle>
               {title ?? moduleConfig.title}
             </SheetTitle>
@@ -152,7 +155,7 @@ export function AuditHistoryDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="space-y-2.5 border-b border-border px-6 pb-3.5">
+        <div className="shrink-0 space-y-2.5 border-b border-border/80 px-3.5 py-2.5 sm:px-4 sm:py-3">
           <div className="flex h-9 items-center rounded-md border border-input bg-background shadow-sm focus-within:ring-1 focus-within:ring-ring">
             <div ref={dropdownRef} className="relative h-full shrink-0 border-r border-input">
               <button
@@ -287,7 +290,7 @@ export function AuditHistoryDrawer({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-2">
+        <SheetBody className="py-2.5 sm:py-3">
           {query.isLoading ? (
             <AuditTimelineSkeleton />
           ) : query.isError ? (
@@ -347,9 +350,9 @@ export function AuditHistoryDrawer({
               </table>
             </div>
           )}
-        </div>
+        </SheetBody>
 
-        <div className="flex items-center justify-between border-t border-border px-6 py-3 text-xs text-muted-foreground">
+        <SheetFooter flush className="justify-between text-xs text-muted-foreground">
           <span>
             Tổng {total} bản ghi • Trang {page}/{totalPages}
           </span>
@@ -359,7 +362,7 @@ export function AuditHistoryDrawer({
               variant="outline"
               size="sm"
               aria-label="Trang trước"
-              className="h-7 px-2"
+              className="h-9 2xl:h-7 px-2.5 2xl:px-2"
               onClick={() => setPage((prev) => Math.max(1, prev - 1))}
               disabled={page <= 1 || query.isFetching}
             >
@@ -370,14 +373,14 @@ export function AuditHistoryDrawer({
               variant="outline"
               size="sm"
               aria-label="Trang sau"
-              className="h-7 px-2"
+              className="h-9 2xl:h-7 px-2.5 2xl:px-2"
               onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
               disabled={page >= totalPages || query.isFetching}
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
-        </div>
+        </SheetFooter>
         <AuditHistoryDetail item={selectedEntry} isSuperAdmin={isSuperAdmin}
           onClose={() => setSelectedEntry(null)}
           onCloseAutoFocus={(event) => {

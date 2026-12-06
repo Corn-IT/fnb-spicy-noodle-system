@@ -31,8 +31,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -1245,11 +1247,12 @@ export function LiveInvoicePanel({
 
       <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>
         <DialogContent
+          flush
           closeLabel="Đóng"
-          className="flex max-h-[90dvh] w-[calc(100vw-2rem)] sm:max-w-3xl lg:max-w-4xl flex-col p-0 gap-0 overflow-hidden"
+          className="w-[calc(100vw-2rem)] sm:max-w-3xl lg:max-w-4xl"
           data-testid="zoom-invoice-dialog"
         >
-          <DialogHeader className="border-b px-5 py-3.5 pr-20">
+          <DialogHeader flush className="pr-20 sm:pr-20">
             <DialogTitle className="flex flex-wrap items-center gap-2 text-lg font-bold">
               <span>{resolvedHeaderLabel}</span>
               <Badge
@@ -1270,7 +1273,7 @@ export function LiveInvoicePanel({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-4">
+          <DialogBody className="space-y-4">
             {sortedBatches.length === 0 ? (
               <div className="py-10 text-center text-sm text-muted-foreground">
                 Đơn chưa có món nào.
@@ -1333,14 +1336,14 @@ export function LiveInvoicePanel({
                 </div>
               ))
             )}
-          </div>
+          </DialogBody>
 
-          <div className="flex items-center justify-between border-t bg-muted/20 px-5 py-3">
+          <DialogFooter flush className="justify-between">
             <span className="text-sm font-medium text-muted-foreground">Tổng thanh toán</span>
             <span className="text-xl font-black text-price tabular-nums">
               {order.totalAmount.toLocaleString('vi-VN')} đ
             </span>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

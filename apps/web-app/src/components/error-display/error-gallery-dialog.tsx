@@ -9,6 +9,7 @@ import { SystemErrorView } from '@/components/error-display/system-error-view';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -33,10 +34,11 @@ export function ErrorGalleryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        flush
         data-testid="error-gallery-dialog"
-        className="flex max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] max-w-4xl flex-col overflow-hidden p-0"
+        className="max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] max-w-4xl"
       >
-        <DialogHeader className="shrink-0 border-b px-4 pt-4 pb-3 pr-12 sm:px-6 sm:pt-5">
+        <DialogHeader flush>
           <DialogTitle>Xem trước Bộ màn hình Mã lỗi Hệ thống ({HTTP_ERROR_CATALOG.length} mã)</DialogTitle>
           <DialogDescription>
             Kiểm tra trực quan lý do giải thích, hướng xử lý, Chi tiết kỹ thuật và nút quay lại ở
@@ -44,7 +46,7 @@ export function ErrorGalleryDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4 p-4 sm:p-6">
+        <DialogBody className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chọn mã lỗi">
               {HTTP_ERROR_CATALOG.map((entry) => {
@@ -99,7 +101,7 @@ export function ErrorGalleryDialog({
               className="min-h-0"
             />
           </div>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

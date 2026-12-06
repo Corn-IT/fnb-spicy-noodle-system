@@ -13,6 +13,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -247,10 +248,11 @@ export function ProductFormDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-4xl p-0 gap-0 overflow-hidden flex flex-col h-dvh"
+        flush
+        className="w-full sm:max-w-4xl"
         data-testid="product-form-drawer"
       >
-        <SheetHeader className="p-4 sm:p-5 border-b border-border bg-card shrink-0 pr-12">
+        <SheetHeader flush>
           <SheetTitle className="text-base sm:text-xl font-bold leading-snug">
             {editingProduct ? `Cấu hình món: ${editingProduct.name}` : 'Thêm món mới vào Thực đơn'}
           </SheetTitle>
@@ -259,7 +261,7 @@ export function ProductFormDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-6 space-y-5">
+        <SheetBody className="space-y-4">
           <ProductBasicInfoSection
             name={name}
             subtitle={subtitle}
@@ -293,9 +295,9 @@ export function ProductFormDrawer({
             modifierGroups={modifierGroups}
             onModifierGroupsChange={setModifierGroups}
           />
-        </div>
+        </SheetBody>
 
-        <SheetFooter className="p-3.5 sm:p-4 bg-card border-t border-border shrink-0 flex flex-row flex-wrap justify-end gap-2">
+        <SheetFooter flush>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ bỏ
           </Button>

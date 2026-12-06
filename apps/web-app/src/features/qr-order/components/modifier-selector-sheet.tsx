@@ -332,10 +332,11 @@ export function ModifierSelectorSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        flush
         data-testid="modifier-selector-sheet"
-        className="mx-auto flex w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-t-2xl border-t p-0"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-2xl border-t"
       >
-        <SheetHeader className="shrink-0 border-b px-4 pt-1.5 pb-3 pr-12 text-left sm:px-5 sm:pt-2">
+        <SheetHeader className="shrink-0 border-b pl-4 pr-14 pt-1.5 pb-3 text-left sm:pl-5 sm:pr-12 sm:pt-2">
           <SheetTitle className="flex flex-wrap items-baseline gap-2 text-xl font-bold">
             <Flame className="h-5 w-5 text-accent-text self-center shrink-0" />
             <span>{product.name}</span>

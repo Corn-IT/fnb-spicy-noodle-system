@@ -28,6 +28,8 @@ SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
 export interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   side?: 'right' | 'left' | 'top' | 'bottom';
+  /** Edge-to-edge layout without outer wrapper padding/gap; pair with flush Header/Body/Footer. */
+  flush?: boolean;
 }
 
 const SWIPE_DISMISS_MIN_PX = 130;
@@ -68,6 +70,7 @@ export const SheetContent = React.forwardRef<
   (
     {
       side = 'right',
+      flush = false,
       className,
       children,
       onPointerDownOutside,
@@ -366,9 +369,11 @@ export const SheetContent = React.forwardRef<
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchCancel}
           className={cn(
-            'fixed z-50 flex flex-col gap-4 bg-background p-4 sm:p-6 shadow-2xl transition ease-in-out',
-            side === 'right' && 'inset-y-0 right-0 h-full w-full max-w-lg border-l',
-            side === 'left' && 'inset-y-0 left-0 h-full w-full max-w-lg border-r',
+            'fixed z-50 flex flex-col bg-background shadow-2xl transition ease-in-out',
+            flush ? 'gap-0 overflow-hidden p-0' : 'gap-4 p-4 sm:p-6',
+            side === 'right' && 'inset-y-0 right-0 h-full h-dvh w-full max-w-lg border-l',
+            side === 'right' && flush && 'sm:rounded-l-2xl',
+            side === 'left' && 'inset-y-0 left-0 h-full h-dvh w-full max-w-lg border-r',
             side === 'top' && 'inset-x-0 top-0 border-b',
             side === 'bottom' && 'inset-x-0 bottom-0 border-t animate-sheet-slide-up',
             className,
@@ -402,7 +407,10 @@ export const SheetContent = React.forwardRef<
           {children}
           <DialogPrimitive.Close
             ref={closeButtonRef}
-            className="absolute right-2.5 top-2.5 sm:right-4 sm:top-4 inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-md opacity-75 transition-opacity hover:bg-accent hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring touch-ui:right-2 touch-ui:top-2 touch-ui:h-11 touch-ui:w-11"
+            className={cn(
+              'absolute inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg opacity-75 transition-opacity hover:bg-accent hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring touch-ui:right-2 touch-ui:top-2 touch-ui:h-11 touch-ui:w-11',
+              flush ? 'right-2.5 top-2.5 sm:right-3 sm:top-2.5' : 'right-2.5 top-2.5 sm:right-4 sm:top-4',
+            )}
             aria-label="Đóng ngăn kéo"
           >
             <X className="h-4 w-4" />
@@ -414,20 +422,62 @@ export const SheetContent = React.forwardRef<
 );
 SheetContent.displayName = DialogPrimitive.Content.displayName;
 
-export function SheetHeader({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col space-y-2 text-left', className)} {...props} />;
+export interface SheetHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
+  flush?: boolean;
 }
 
-export function SheetFooter({
+export function SheetHeader({
+  flush = false,
+  className,
+  ...props
+}: SheetHeaderProps) {
+  return (
+    <div
+      className={cn(
+        'flex flex-col text-left',
+        flush
+          ? 'shrink-0 space-y-1 rounded-b-2xl border-b border-border/80 bg-card px-3.5 py-2.5 pr-14 shadow-2xs sm:px-4 sm:py-3 sm:pr-12 touch-ui:pr-14'
+          : 'space-y-2',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function SheetBody({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('mt-auto flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2', className)}
+      className={cn(
+        'min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3.5 py-3 sm:px-4 sm:py-3.5',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export interface SheetFooterProps extends React.HTMLAttributes<HTMLDivElement> {
+  flush?: boolean;
+}
+
+export function SheetFooter({
+  flush = false,
+  className,
+  ...props
+}: SheetFooterProps) {
+  return (
+    <div
+      className={cn(
+        'mt-auto flex',
+        flush
+          ? 'shrink-0 flex-row flex-wrap items-center justify-end gap-2 rounded-t-2xl border-t border-border/80 bg-card px-3.5 py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.04)] sm:px-4 sm:py-3 [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:py-1.5'
+          : 'flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2',
+        className,
+      )}
       {...props}
     />
   );

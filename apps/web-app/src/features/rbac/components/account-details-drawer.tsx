@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -231,10 +232,11 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-lg flex flex-col p-0 overflow-hidden"
+        flush
+        className="w-full sm:max-w-lg"
         data-testid="account-details-drawer"
       >
-        <SheetHeader className="p-5 border-b shrink-0 text-left bg-card pr-12">
+        <SheetHeader flush>
           <SheetTitle>Chi tiết tài khoản: @{user.username}</SheetTitle>
           <SheetDescription>
             {isSuperAdmin
@@ -245,7 +247,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 flex flex-col gap-4">
+        <SheetBody className="flex flex-col gap-4">
           {mfaSetupRequired && (
             <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">
               Thao tác này cần ứng dụng xác thực.{' '}
@@ -474,10 +476,10 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
               </div>
             </form>
           ) : null}
-        </div>
+        </SheetBody>
 
         {!isDisabled ? (
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end gap-2">
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"
@@ -497,7 +499,7 @@ export function AccountDetailsDrawer({ open, onOpenChange, user }: AccountDetail
             </Button>
           </SheetFooter>
         ) : (
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end">
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"

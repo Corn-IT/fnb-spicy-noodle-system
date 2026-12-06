@@ -17,6 +17,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -548,15 +549,15 @@ export function PayrollPage() {
 
       {/* Dialog Cấu hình Công thức Tính lương */}
       <Dialog open={configOpen} onOpenChange={setConfigOpen}>
-        <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0 sm:max-w-lg" data-testid="payroll-config-dialog">
+        <DialogContent flush className="sm:max-w-lg" data-testid="payroll-config-dialog">
           <form onSubmit={(e) => void handleSaveConfig(e)} className="flex min-h-0 flex-1 flex-col">
-            <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-3">
+            <DialogHeader flush>
               <DialogTitle>Cấu hình Công thức Bảng tính lương</DialogTitle>
               <DialogDescription>
                 Điều chỉnh động các thông số tính công cho nhân viên Full-time và Part-time.
               </DialogDescription>
             </DialogHeader>
-            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+            <DialogBody className="space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold">
                   Lương cơ bản Full-time mặc định (VNĐ)
@@ -646,8 +647,8 @@ export function PayrollPage() {
                   {' '}(mức mặc định hiện tại: {previewFullTimeHourlyRate.toLocaleString('vi-VN')} đ/giờ)
                 </div>
               </div>
-            </div>
-            <DialogFooter className="shrink-0 border-t px-6 py-4 gap-2 sm:gap-0">
+            </DialogBody>
+            <DialogFooter flush>
               <Button type="button" variant="outline" onClick={() => setConfigOpen(false)}>
                 Huỷ bỏ
               </Button>
@@ -665,9 +666,9 @@ export function PayrollPage() {
 
       {/* Dialog Chỉnh sửa Bảng lương từng nhân viên */}
       <Dialog open={editingRow !== null} onOpenChange={(open) => !open && setEditingRow(null)}>
-        <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden p-0 sm:max-w-lg" data-testid="edit-employee-payroll-dialog">
+        <DialogContent flush className="sm:max-w-lg" data-testid="edit-employee-payroll-dialog">
           <form onSubmit={(e) => void handleSaveEmployeePayroll(e)} className="flex min-h-0 flex-1 flex-col">
-            <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-3">
+            <DialogHeader flush>
               <DialogTitle>
                 Chỉnh sửa lương: {editingRow?.fullName} ({editingRow?.shortName})
               </DialogTitle>
@@ -676,7 +677,7 @@ export function PayrollPage() {
               </DialogDescription>
             </DialogHeader>
             {editingRow ? (
-              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+              <DialogBody className="space-y-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">Ca làm chính</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -812,9 +813,9 @@ export function PayrollPage() {
                     {previewEditedSalary.toLocaleString('vi-VN')} đ
                   </strong>
                 </div>
-              </div>
+              </DialogBody>
             ) : null}
-            <DialogFooter className="shrink-0 border-t px-6 py-4 gap-2 sm:gap-0">
+            <DialogFooter flush>
               <Button type="button" variant="outline" onClick={() => setEditingRow(null)}>
                 Huỷ bỏ
               </Button>

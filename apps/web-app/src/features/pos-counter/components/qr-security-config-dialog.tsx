@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -218,10 +219,11 @@ export function QrSecurityConfigDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        flush
         data-testid="qr-security-config-dialog"
-        className="flex max-h-[90dvh] max-w-xl flex-col gap-0 overflow-hidden p-0"
+        className="max-w-xl"
       >
-        <DialogHeader className="shrink-0 border-b border-border/80 px-5 py-4 pr-12">
+        <DialogHeader flush>
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <ShieldCheck className="h-5 w-5 text-accent-text" />
             Cấu hình Bảo mật Quét QR Chống Spam Từ Xa
@@ -233,7 +235,7 @@ export function QrSecurityConfigDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <DialogBody>
         {isLoading ? (
           <QrSecurityFormSkeleton />
         ) : (
@@ -549,9 +551,9 @@ export function QrSecurityConfigDialog({
             </div>
           </div>
         )}
-        </div>
+        </DialogBody>
 
-        <DialogFooter className="shrink-0 border-t border-border/80 bg-background px-5 py-3 gap-2 sm:gap-2">
+        <DialogFooter flush>
           <Button
             type="button"
             variant="outline"

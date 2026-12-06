@@ -394,15 +394,16 @@ export function AiAssistantDrawer() {
     <Sheet open={isOpen} onOpenChange={setOpen}>
       <SheetContent
         side="right"
+        flush
         data-testid="ai-assistant-drawer"
         data-gemini-border={chatMutation.isPending ? 'spinning' : 'static'}
         className={cn(
-          'flex flex-col gap-0 p-0 gemini-drawer-border',
+          'gemini-drawer-border',
           chatMutation.isPending && 'gemini-drawer-border--spinning',
           isExpanded ? 'w-full sm:max-w-[680px]' : 'w-full sm:max-w-[440px]',
         )}
       >
-        <SheetHeader className="border-b bg-card px-4 py-2.5 pr-12 shrink-0">
+        <SheetHeader flush className="py-2.5 sm:py-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
               <span
@@ -624,7 +625,7 @@ export function AiAssistantDrawer() {
         </div>
 
         {/* Footer & Composer */}
-        <div className="border-t bg-card p-3 space-y-2 shrink-0">
+        <div className="shrink-0 space-y-2 rounded-t-2xl border-t border-border/80 bg-card p-3 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
           {turns.length > 0 && suggestions.length > 0 ? (
             <div
               data-scroll-intended="true"

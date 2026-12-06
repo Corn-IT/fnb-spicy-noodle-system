@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -134,10 +135,11 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-lg flex flex-col p-0 overflow-hidden"
+        flush
+        className="w-full sm:max-w-lg"
         data-testid="create-user-drawer"
       >
-        <SheetHeader className="p-5 border-b shrink-0 text-left bg-card pr-12">
+        <SheetHeader flush>
           <SheetTitle>Cấp Tài khoản Đăng nhập Mới</SheetTitle>
           <SheetDescription>
             Liên kết 1-1 với nhân sự chưa có tài khoản và thiết lập ma trận phân quyền ban đầu.
@@ -145,7 +147,7 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
         </SheetHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col">
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 space-y-4">
+          <SheetBody className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="create-user-employee" className="text-xs font-semibold">
                 Nhân viên được cấp tài khoản *
@@ -282,9 +284,9 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                 {formError}
               </div>
             ) : null}
-          </div>
+          </SheetBody>
 
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end gap-2">
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"

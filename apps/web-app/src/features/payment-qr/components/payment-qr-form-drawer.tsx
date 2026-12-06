@@ -18,6 +18,7 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -287,10 +288,11 @@ export function PaymentQrFormDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+        flush
+        className="w-full sm:max-w-xl"
         data-testid="payment-qr-form-drawer"
       >
-        <SheetHeader className="shrink-0 border-b border-border/80 px-6 py-4 pr-12">
+        <SheetHeader flush>
           <SheetTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-accent-text" />
             <span>
@@ -303,7 +305,7 @@ export function PaymentQrFormDrawer({
         </SheetHeader>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          <SheetBody className="space-y-4">
           {isLockedBankFields ? (
             <div
               data-testid="payment-qr-locked-warning"
@@ -541,8 +543,8 @@ export function PaymentQrFormDrawer({
             </div>
           ) : null}
 
-          </div>
-          <SheetFooter className="shrink-0 border-t border-border/80 bg-background px-6 py-3">
+          </SheetBody>
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"

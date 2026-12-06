@@ -29,7 +29,7 @@ export interface CommandDialogProps {
 export function CommandDialog({ children, open, onOpenChange }: CommandDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-hidden p-0 shadow-2xl">
+      <DialogContent flush className="shadow-2xl">
         <DialogTitle className="sr-only">Tìm kiếm nhanh màn hình (Ctrl+K)</DialogTitle>
         <Command className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5">
           {children}

@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -98,10 +99,11 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-3xl flex flex-col p-0 overflow-hidden"
+        flush
+        className="w-full sm:max-w-3xl"
         data-testid="permissions-drawer"
       >
-        <SheetHeader className="p-5 border-b shrink-0 text-left bg-card pr-12">
+        <SheetHeader flush>
           <SheetTitle>
             Phân quyền: {user.employee?.fullName ?? user.username} (@{user.username})
           </SheetTitle>
@@ -114,7 +116,7 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 flex flex-col gap-4">
+        <SheetBody className="flex flex-col gap-4">
           {isSuperAdmin ? (
             <div
               className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
@@ -133,7 +135,7 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
                   size="sm"
                   variant="outline"
                   data-testid="preset-cashier-btn"
-                  className="h-7 px-2.5 text-xs"
+                  className="h-10 2xl:h-7 px-2.5 text-xs"
                   onClick={() => setDraft(buildCashierPresetPermissions())}
                 >
                   Thu ngân mẫu
@@ -143,7 +145,7 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
                   size="sm"
                   variant="outline"
                   data-testid="preset-manager-btn"
-                  className="h-7 px-2.5 text-xs"
+                  className="h-10 2xl:h-7 px-2.5 text-xs"
                   onClick={() => setDraft(buildFullStaffPermissions())}
                 >
                   Quản lý ca
@@ -153,7 +155,7 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
                   size="sm"
                   variant="ghost"
                   data-testid="preset-clear-btn"
-                  className="h-7 px-2.5 text-xs"
+                  className="h-10 2xl:h-7 px-2.5 text-xs"
                   onClick={() => setDraft(cloneDefaultPermissions())}
                 >
                   Xoá chọn hết
@@ -171,10 +173,10 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
             onToggle={togglePermission}
             onToggleModule={toggleModulePermissions}
           />
-        </div>
+        </SheetBody>
 
         {!isDisabled ? (
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end gap-2">
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"
@@ -194,7 +196,7 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
             </Button>
           </SheetFooter>
         ) : (
-          <SheetFooter className="p-4 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-end">
+          <SheetFooter flush>
             <Button
               type="button"
               variant="outline"
