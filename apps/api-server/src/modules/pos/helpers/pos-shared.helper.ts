@@ -814,9 +814,12 @@ export async function resolveOrderItems(
         for (const issue of analysis.blockingIssues) {
           violations.push({
             itemIndex,
-            modifierId: issue.modifierId,
+            modifierId: issue.modifierId > 0 ? issue.modifierId : null,
             productName: product.name,
-            modifierName: issue.modifierName,
+            modifierName:
+              issue.kind === 'BLOCK_AMBIGUOUS'
+                ? `${issue.modifierName} (cần chọn 1 loại cụ thể)`
+                : issue.modifierName,
             extraPrice: issue.extraPrice,
           });
         }

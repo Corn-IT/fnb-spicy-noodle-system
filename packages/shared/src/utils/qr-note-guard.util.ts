@@ -120,16 +120,43 @@ export interface CompiledPaidModifierTarget {
   autoAcronyms?: ReadonlySet<string>;
 }
 
+export interface QrAmbiguousCandidate {
+  groupId: number;
+  groupName: string;
+  groupIsSingleSelect: boolean;
+  groupAllowQuantity: boolean;
+  groupMaxSelect: number;
+  modifierId: number;
+  modifierName: string;
+  extraPrice: number;
+  isAvailable: boolean;
+}
+
+export interface CompiledPartialTargetEntry {
+  phrase: string;
+  tokens: string[];
+  target: CompiledPaidModifierTarget;
+}
+
+export interface CompiledAmbiguousPartialGroup {
+  phrase: string;
+  tokens: string[];
+  targets: CompiledPaidModifierTarget[];
+}
+
 export interface ProductNoteGuardIndex {
   productId: number;
   paidTargets: CompiledPaidModifierTarget[];
   zeroPricePhrases: Set<string>;
   substitutionPhrases: Set<string>;
   groupById?: ReadonlyMap<number, QrNoteGuardModifierGroupLike>;
+  uniquePartialTargets?: readonly CompiledPartialTargetEntry[];
+  ambiguousPartialGroups?: readonly CompiledAmbiguousPartialGroup[];
 }
 
 export type QrNoteIssueKind =
   | 'BLOCK_CONVERT'
+  | 'BLOCK_AMBIGUOUS'
   | 'BLOCK_OUT_OF_STOCK'
   | 'BLOCK_LIMIT_REACHED'
   | 'SOFT_INCREASE_QTY';
@@ -156,6 +183,28 @@ export interface QrItemNoteIssue {
   singleRemoveEnd?: number;
   maxAchievableQty?: number;
   limitReached?: boolean;
+  isPartialMatch?: boolean;
+  ambiguousCandidates?: QrAmbiguousCandidate[];
+}
+
+export interface QrAutoAppliedModifierRecord {
+  groupId: number;
+  modifierId: number;
+  modifierName: string;
+  extraPrice: number;
+  addedQty: number;
+  groupIsSingleSelect: boolean;
+  previousSingleSelectId: number | null;
+}
+
+export interface ReconcileQrAutoSelectResult {
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById: Record<number, number>;
+  autoAppliedByModifierId: Record<number, QrAutoAppliedModifierRecord>;
+  manuallyRejectedModifierIds: number[];
+  autoSelectedItems: QrAutoAppliedModifierRecord[];
+  analysis: QrItemNoteAnalysisResult;
+  selectionChanged: boolean;
 }
 
 export interface QrPosNoteReviewFlag {
@@ -332,7 +381,93 @@ const EXCLUDED_ACCENTED_HOMONYMS_BY_NORM: Record<string, ReadonlySet<string>> = 
   dau: new Set(['dầu', 'đau', 'dâu', 'đầu', 'dấu', 'đấu', 'đâu', 'dẫu']),
   nam: new Set(['năm', 'nằm', 'nắm', 'nậm', 'nẫm', 'nám']),
   bo: new Set(['bỏ', 'bố', 'bộ', 'bờ', 'bở', 'bớ', 'bồ']),
+  kem: new Set(['kèm', 'kém', 'kẽm']),
+  trung: new Set(['trụng', 'trúng', 'trung', 'trùng', 'trũng']),
+  muc: new Set(['mức', 'mục', 'múc']),
 };
+
+/**
+ * Generic nouns/vessels/adjectives that MUST NEVER become standalone 1-word partial head triggers.
+ */
+const PARTIAL_HEAD_WORD_STOPWORDS = new Set([
+  'them',
+  'goi',
+  'chon',
+  'topping',
+  'banh',
+  'thit',
+  'nuoc',
+  'tra',
+  'sua',
+  'sot',
+  'da',
+  'duong',
+  'size',
+  'co',
+  'li',
+  'ly',
+  'coc',
+  'noi',
+  'to',
+  'bat',
+  'chen',
+  'dia',
+  'phan',
+  'suat',
+  'mon',
+  'combo',
+  'rau',
+  'vien',
+  'hat',
+  'cu',
+  'qua',
+  'trai',
+  'gap',
+  'doi',
+  'cay',
+  'ngot',
+  'man',
+  'nhat',
+  'gion',
+  'mem',
+  'nong',
+  'nguoi',
+  'tuoi',
+  'kho',
+  'chin',
+  'tai',
+  'nho',
+  'lon',
+  'vua',
+  'dac',
+  'biet',
+  'truyen',
+  'thong',
+  'full',
+  'extra',
+  'double',
+  'up',
+  'nang',
+  'len',
+  'kem',
+  'shot',
+  'kim',
+  'xuc',
+  'tran',
+  'chau',
+  'pho',
+  'an',
+  'uong',
+  'dung',
+  'loai',
+  'vi',
+  'set',
+  'cai',
+  'con',
+  'mieng',
+  'lat',
+  'o',
+]);
 
 const DAU_NON_FOOD_FOLLOWERS = new Set(['mo', 'an', 'bung', 'dau', 'hong', 'oi', 'ot', 'hao', 'me']);
 const NAM_NUMBER_FOLLOWERS = new Set(['bat', 'chen', 'dia', 'cai', 'muong', 'thia', 'to', 'ly', 'coc', 'nguoi', 'dua', 'suat', 'phan']);
@@ -513,8 +648,11 @@ interface ClauseSegment {
   start: number;
   end: number;
   hasLeadingPlus: boolean;
+  precededByListSeparator: boolean;
   tokens: NoteToken[];
 }
+
+const BREAK_LIST_SEP_RE = /[.;\n]|nhưng|còn/iu;
 
 const DIACRITICS_RE = /[\u0300-\u036f]/g;
 const D_STROKE_RE = /[đĐ]/g;
@@ -931,6 +1069,78 @@ export function buildProductNoteGuardIndex(
     return maxLenB - maxLenA;
   });
 
+  const exactPaidPhrases = new Set<string>();
+  for (const target of paidTargets) {
+    for (const phrase of target.phrases) {
+      exactPaidPhrases.add(phrase);
+    }
+  }
+
+  const partialBucket = new Map<string, Map<number, CompiledPaidModifierTarget>>();
+  for (const target of paidTargets) {
+    if (target.fromSlashModifier) continue;
+    const withoutParens = target.modifierName.replace(/\([^)]*\)/g, ' ').trim();
+    const cleanedPrimary = withoutParens.replace(/^(?:thêm|gọi\s+thêm|topping)\s+/i, '').trim();
+    const normPrimary = normalizeNoteText(cleanedPrimary)
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!normPrimary) continue;
+    const words = normPrimary.split(' ').filter(Boolean);
+    const partialCandidates: string[] = [];
+
+    if (words.length >= 2) {
+      const head1 = words[0]!;
+      if (
+        head1.length >= 2 &&
+        !PARTIAL_HEAD_WORD_STOPWORDS.has(head1) &&
+        !AUTO_INITIAL_STOPWORDS.has(head1) &&
+        !FREE_SINGLE_TOKENS.has(head1) &&
+        !exactPaidPhrases.has(head1)
+      ) {
+        partialCandidates.push(head1);
+      }
+    }
+    if (words.length >= 3) {
+      const head2 = `${words[0]} ${words[1]}`;
+      if (
+        !AUTO_INITIAL_STOPWORDS.has(words[0]!) &&
+        !UPGRADE_VESSEL_NOUNS.has(words[0]!) &&
+        !exactPaidPhrases.has(head2) &&
+        !FREE_ALLOWLIST_SET.has(head2)
+      ) {
+        partialCandidates.push(head2);
+      }
+    }
+
+    for (const candidatePhrase of partialCandidates) {
+      let byModId = partialBucket.get(candidatePhrase);
+      if (!byModId) {
+        byModId = new Map<number, CompiledPaidModifierTarget>();
+        partialBucket.set(candidatePhrase, byModId);
+      }
+      byModId.set(target.modifierId, target);
+    }
+  }
+
+  const uniquePartialTargets: CompiledPartialTargetEntry[] = [];
+  const ambiguousPartialGroups: CompiledAmbiguousPartialGroup[] = [];
+  for (const [phrase, byModId] of partialBucket.entries()) {
+    const tokens = phrase.split(' ').filter(Boolean);
+    if (tokens.length === 0) continue;
+    const targets = [...byModId.values()];
+    if (targets.length === 1) {
+      uniquePartialTargets.push({ phrase, tokens, target: targets[0]! });
+    } else if (targets.length >= 2) {
+      targets.sort((a, b) => a.extraPrice - b.extraPrice || a.modifierId - b.modifierId);
+      ambiguousPartialGroups.push({ phrase, tokens, targets });
+    }
+  }
+  const byPhraseSpecificity = (a: { phrase: string }, b: { phrase: string }) =>
+    b.phrase.split(' ').length - a.phrase.split(' ').length || b.phrase.length - a.phrase.length;
+  uniquePartialTargets.sort(byPhraseSpecificity);
+  ambiguousPartialGroups.sort(byPhraseSpecificity);
+
   const groupById = new Map<number, QrNoteGuardModifierGroupLike>();
   for (const g of product.modifierGroups) {
     groupById.set(g.id, g);
@@ -942,6 +1152,8 @@ export function buildProductNoteGuardIndex(
     zeroPricePhrases,
     substitutionPhrases,
     groupById,
+    uniquePartialTargets,
+    ambiguousPartialGroups,
   };
 }
 
@@ -1032,6 +1244,7 @@ function splitIntoClauses(note: string): ClauseSegment[] {
   CLAUSE_SEP_RE.lastIndex = 0;
   let cursor = 0;
   let hasLeadingPlus = false;
+  let precededByListSeparator = false;
 
   let match: RegExpExecArray | null = CLAUSE_SEP_RE.exec(note);
   while (match !== null) {
@@ -1040,10 +1253,18 @@ function splitIntoClauses(note: string): ClauseSegment[] {
       const slice = note.slice(cursor, end);
       const tokens = tokenizeSlice(slice, cursor);
       if (tokens.length > 0) {
-        segments.push({ text: slice, start: cursor, end, hasLeadingPlus, tokens });
+        segments.push({
+          text: slice,
+          start: cursor,
+          end,
+          hasLeadingPlus,
+          precededByListSeparator,
+          tokens,
+        });
       }
     }
     hasLeadingPlus = match[0].includes('+');
+    precededByListSeparator = !BREAK_LIST_SEP_RE.test(match[0]);
     cursor = match.index + match[0].length;
     match = CLAUSE_SEP_RE.exec(note);
   }
@@ -1052,11 +1273,26 @@ function splitIntoClauses(note: string): ClauseSegment[] {
     const slice = note.slice(cursor);
     const tokens = tokenizeSlice(slice, cursor);
     if (tokens.length > 0) {
-      segments.push({ text: slice, start: cursor, end: note.length, hasLeadingPlus, tokens });
+      segments.push({
+        text: slice,
+        start: cursor,
+        end: note.length,
+        hasLeadingPlus,
+        precededByListSeparator,
+        tokens,
+      });
     }
   }
 
   return segments;
+}
+
+function clauseHasNegationOrReduction(clause: ClauseSegment): boolean {
+  for (let i = 0; i < clause.tokens.length; i++) {
+    if (isTokenNegation(clause.tokens, i)) return true;
+    if (REDUCTION_NORMS.has(clause.tokens[i]!.norm)) return true;
+  }
+  return false;
 }
 
 function isBoPutIntoVerb(tokens: readonly NoteToken[], boIdx: number): boolean {
@@ -1690,6 +1926,7 @@ interface MatchedClauseTargetHit {
   phrase: string;
   rawQty: number;
   detectedQty: number;
+  isPartialMatch?: boolean;
   removeStart: number;
   removeEnd: number;
   hasTrailingPrepContext: boolean;
@@ -1751,12 +1988,35 @@ function attachMultiHitSingleRemovalSpans(
   }
 }
 
+interface MatchedAmbiguousPartialHit {
+  phrase: string;
+  displayLabel: string;
+  rawQty: number;
+  detectedQty: number;
+  targets: readonly CompiledPaidModifierTarget[];
+  removeStart: number;
+  removeEnd: number;
+  hasTrailingPrepContext: boolean;
+  prefixEnd: number;
+}
+
 function scanClauseForTargetHits(
   clause: ClauseSegment,
   clauseFlags: ReturnType<typeof detectClauseFlags>,
   candidates: readonly ClauseTargetCandidate[],
-): { hits: MatchedClauseTargetHit[]; matchedAnyPaid: boolean; prepReviewFlags: QrPosNoteReviewFlag[] } {
+  partialOptions?: {
+    uniquePartialTargets?: readonly CompiledPartialTargetEntry[];
+    ambiguousPartialGroups?: readonly CompiledAmbiguousPartialGroup[];
+    candidateByModifierId?: ReadonlyMap<number, ClauseTargetCandidate>;
+  },
+): {
+  hits: MatchedClauseTargetHit[];
+  ambiguousHits: MatchedAmbiguousPartialHit[];
+  matchedAnyPaid: boolean;
+  prepReviewFlags: QrPosNoteReviewFlag[];
+} {
   const hits: MatchedClauseTargetHit[] = [];
+  const ambiguousHits: MatchedAmbiguousPartialHit[] = [];
   const prepReviewFlags: QrPosNoteReviewFlag[] = [];
   const { multiWordFreeTokens, singleWordFreeTokens } = collectFreeAllowlistTokenBuckets(clause);
   const claimed = new Set<number>();
@@ -1766,6 +2026,177 @@ function scanClauseForTargetHits(
   for (const st of clauseFlags.freeSubstitutionTokens) claimed.add(st);
   let matchedAnyPaid = false;
 
+  const hasNonVagueOrderVerbBefore = (startIdx: number): boolean =>
+    !clauseFlags.hasPrepOrServingCue &&
+    clause.tokens.slice(0, startIdx).some((tok, idx) => {
+      if (!LEADING_FILLER_VERBS.has(tok.norm) || clauseFlags.hasNegationBefore(idx)) {
+        return false;
+      }
+      const nextNorm = clause.tokens[idx + 1]?.norm;
+      return (
+        nextNorm !== 'nhieu' &&
+        nextNorm !== 'it' &&
+        nextNorm !== 'bot' &&
+        nextNorm !== 'chut' &&
+        nextNorm !== 'xiu'
+      );
+    });
+
+  const tryPrepareUnclaimedMatch = (
+    match: { startIdx: number; endIdx: number },
+    phraseLen: number,
+  ): {
+    rawQty: number;
+    qtyTokenStartIdx: number;
+    qtyTokenEndIdx: number;
+    hasExplicitQtyToken: boolean;
+    hasUnpreppedOrderVerbBefore: boolean;
+    effectiveAdditiveCue: boolean;
+    allowsPartialMatch: boolean;
+    claimTokens: () => void;
+  } | null => {
+    for (let k = match.startIdx; k <= match.endIdx; k++) {
+      if (claimed.has(k) || (phraseLen === 1 && singleWordFreeTokens.has(k))) {
+        return null;
+      }
+    }
+    const claimTokens = () => {
+      for (let k = match.startIdx; k <= match.endIdx; k++) claimed.add(k);
+    };
+    if (clauseFlags.hasNegationBefore(match.startIdx)) {
+      claimTokens();
+      return null;
+    }
+    if (clauseFlags.hasReductionBefore(match.startIdx) && !clauseFlags.hasAdditiveCue) {
+      claimTokens();
+      return null;
+    }
+
+    const { quantity: rawQty, qtyTokenStartIdx, qtyTokenEndIdx } = parseQuantityNearMatch(
+      clause.tokens,
+      match.startIdx,
+      match.endIdx,
+    );
+    const hasExplicitQtyToken =
+      qtyTokenStartIdx < match.startIdx || qtyTokenEndIdx > match.endIdx;
+    const hasUnpreppedOrderVerbBefore = hasNonVagueOrderVerbBefore(match.startIdx);
+    const effectiveAdditiveCue = clauseFlags.hasAdditiveCue || hasUnpreppedOrderVerbBefore;
+    const hasVagueLotWordBefore = clause.tokens
+      .slice(0, match.startIdx)
+      .some((tok) => tok.norm === 'nhieu');
+    const allowsPartialMatch =
+      !clauseFlags.hasPrepOrServingCue &&
+      !(hasVagueLotWordBefore && rawQty < 2) &&
+      (clauseFlags.hasExplicitNewPortionCue || hasUnpreppedOrderVerbBefore || rawQty >= 2);
+
+    return {
+      rawQty,
+      qtyTokenStartIdx,
+      qtyTokenEndIdx,
+      hasExplicitQtyToken,
+      hasUnpreppedOrderVerbBefore,
+      effectiveAdditiveCue,
+      allowsPartialMatch,
+      claimTokens,
+    };
+  };
+
+  const tryMatchCandidate = (
+    candidate: ClauseTargetCandidate,
+    phrase: string,
+    phraseTokens: string[],
+    useAutoAcronyms: boolean,
+    requireExplicitNewPortion: boolean,
+    isPartialMatch: boolean,
+  ): void => {
+    const tokenMatches = findPhraseTokenMatches(
+      clause,
+      phraseTokens,
+      true,
+      useAutoAcronyms ? candidate.target.autoAcronyms : undefined,
+    );
+    for (const match of tokenMatches) {
+      const prepared = tryPrepareUnclaimedMatch(match, phraseTokens.length);
+      if (!prepared) continue;
+      const {
+        rawQty,
+        qtyTokenStartIdx,
+        qtyTokenEndIdx,
+        hasExplicitQtyToken,
+        effectiveAdditiveCue,
+        allowsPartialMatch,
+        claimTokens,
+      } = prepared;
+      if (requireExplicitNewPortion && !allowsPartialMatch) {
+        continue;
+      }
+      const detectedQty = candidate.target.groupAllowQuantity ? Math.max(1, rawQty) : 1;
+
+      if (
+        candidate.requiresAdditiveOrQty &&
+        candidate.selectedQty === 0 &&
+        !effectiveAdditiveCue &&
+        rawQty < 2
+      ) {
+        continue;
+      }
+
+      if (
+        candidate.selectedQty === 0 &&
+        !effectiveAdditiveCue &&
+        rawQty < 2
+      ) {
+        if (candidate.target.overlapsZeroPriceOrProductName) {
+          claimTokens();
+          continue;
+        }
+        if (!hasExplicitQtyToken && clauseFlags.hasPrepOrServingCue) {
+          claimTokens();
+          matchedAnyPaid = true;
+          const cleanedClause = clause.text.trim();
+          if (cleanedClause) {
+            prepReviewFlags.push({
+              clauseText: cleanedClause,
+              reason: `Ghi chú nhắc "${candidate.target.modifierName}" kèm chế biến ("${cleanedClause}")`,
+            });
+          }
+          continue;
+        }
+      }
+
+      if (candidate.selectedQty > 0) {
+        const wantsMorePortions =
+          (candidate.target.groupAllowQuantity && rawQty > candidate.selectedQty) ||
+          (clause.tokens.slice(match.endIdx + 1).some((t) => t.norm === 'nua') &&
+            !clauseFlags.hasPrepOrServingCue);
+
+        if (!wantsMorePortions) {
+          claimTokens();
+          matchedAnyPaid = true;
+          continue;
+        }
+      }
+
+      claimTokens();
+      matchedAnyPaid = true;
+      const span = computeRemovalSpan(
+        clause,
+        qtyTokenStartIdx,
+        match.startIdx,
+        qtyTokenEndIdx,
+      );
+      hits.push({
+        candidate,
+        phrase,
+        rawQty,
+        detectedQty,
+        ...(isPartialMatch ? { isPartialMatch: true } : {}),
+        ...span,
+      });
+    }
+  };
+
+  // Pass 1: Exact phrases, custom/built-in synonyms, dynamic vessel/size variants, safe 3+ acronyms
   for (const candidate of candidates) {
     const compiledList =
       candidate.target.compiledPhrases ??
@@ -1773,100 +2204,56 @@ function scanClauseForTargetHits(
         .map((phrase) => ({ phrase, tokens: phrase.split(' ').filter(Boolean) }))
         .filter((entry) => entry.tokens.length > 0);
     for (const { phrase, tokens: phraseTokens } of compiledList) {
-      const tokenMatches = findPhraseTokenMatches(
-        clause,
-        phraseTokens,
-        true,
-        candidate.target.autoAcronyms,
-      );
+      tryMatchCandidate(candidate, phrase, phraseTokens, true, false, false);
+    }
+  }
+
+  // Pass 2: Unique 1-to-1 safe partial head-words ("nam" -> "Nam kim cham", "bo" -> "Bo My")
+  if (partialOptions?.uniquePartialTargets && partialOptions.candidateByModifierId) {
+    for (const entry of partialOptions.uniquePartialTargets) {
+      const candidate = partialOptions.candidateByModifierId.get(entry.target.modifierId);
+      if (!candidate) continue;
+      tryMatchCandidate(candidate, entry.phrase, entry.tokens, false, true, true);
+    }
+  }
+
+  // Pass 3: Ambiguous partial head-words matching >= 2 options ("tran chau" -> Trân châu trắng / Đường đen)
+  if (partialOptions?.ambiguousPartialGroups && partialOptions.candidateByModifierId) {
+    for (const groupEntry of partialOptions.ambiguousPartialGroups) {
+      const tokenMatches = findPhraseTokenMatches(clause, groupEntry.tokens, true);
       for (const match of tokenMatches) {
-        let overlaps = false;
-        for (let k = match.startIdx; k <= match.endIdx; k++) {
-          if (
-            claimed.has(k) ||
-            (phraseTokens.length === 1 && singleWordFreeTokens.has(k))
-          ) {
-            overlaps = true;
-            break;
-          }
-        }
-        if (overlaps) continue;
+        const prepared = tryPrepareUnclaimedMatch(match, groupEntry.tokens.length);
+        if (!prepared || !prepared.allowsPartialMatch) continue;
+        const { rawQty, qtyTokenStartIdx, qtyTokenEndIdx, claimTokens } = prepared;
 
-        const claimTokens = () => {
-          for (let k = match.startIdx; k <= match.endIdx; k++) claimed.add(k);
-        };
-
-        if (clauseFlags.hasNegationBefore(match.startIdx)) {
-          claimTokens();
-          continue;
-        }
-        if (clauseFlags.hasReductionBefore(match.startIdx) && !clauseFlags.hasAdditiveCue) {
-          claimTokens();
-          continue;
-        }
-
-        const { quantity: rawQty, qtyTokenStartIdx, qtyTokenEndIdx } = parseQuantityNearMatch(
-          clause.tokens,
-          match.startIdx,
-          match.endIdx,
-        );
-        const hasExplicitQtyToken =
-          qtyTokenStartIdx < match.startIdx || qtyTokenEndIdx > match.endIdx;
-        const detectedQty = candidate.target.groupAllowQuantity ? Math.max(1, rawQty) : 1;
-
-        const hasUnpreppedOrderVerbBefore =
-          !clauseFlags.hasPrepOrServingCue &&
-          clause.tokens
-            .slice(0, match.startIdx)
-            .some(
-              (tok, idx) =>
-                LEADING_FILLER_VERBS.has(tok.norm) && !clauseFlags.hasNegationBefore(idx),
-            );
-        const effectiveAdditiveCue = clauseFlags.hasAdditiveCue || hasUnpreppedOrderVerbBefore;
-
-        if (
-          candidate.requiresAdditiveOrQty &&
-          candidate.selectedQty === 0 &&
-          !effectiveAdditiveCue &&
-          rawQty < 2
-        ) {
-          continue;
-        }
-
-        if (
-          candidate.selectedQty === 0 &&
-          !effectiveAdditiveCue &&
-          rawQty < 2
-        ) {
-          if (candidate.target.overlapsZeroPriceOrProductName) {
-            claimTokens();
-            continue;
-          }
-          if (!hasExplicitQtyToken && clauseFlags.hasPrepOrServingCue) {
-            claimTokens();
-            matchedAnyPaid = true;
-            const cleanedClause = clause.text.trim();
-            if (cleanedClause) {
-              prepReviewFlags.push({
-                clauseText: cleanedClause,
-                reason: `Ghi chú nhắc "${candidate.target.modifierName}" kèm chế biến ("${cleanedClause}")`,
-              });
-            }
-            continue;
-          }
-        }
-
-        if (candidate.selectedQty > 0) {
+        const matchedCandidates = groupEntry.targets
+          .map((t) => partialOptions.candidateByModifierId!.get(t.modifierId))
+          .filter((c): c is ClauseTargetCandidate => Boolean(c));
+        const selectedCandidate = matchedCandidates.find((c) => c.selectedQty > 0);
+        if (selectedCandidate) {
           const wantsMorePortions =
-            (candidate.target.groupAllowQuantity && rawQty > candidate.selectedQty) ||
-            (clauseFlags.hasExplicitNewPortionCue && !clauseFlags.hasPrepOrServingCue) ||
+            (selectedCandidate.target.groupAllowQuantity &&
+              rawQty > selectedCandidate.selectedQty) ||
             clause.tokens.slice(match.endIdx + 1).some((t) => t.norm === 'nua');
-
-          if (!wantsMorePortions) {
-            claimTokens();
-            matchedAnyPaid = true;
-            continue;
+          claimTokens();
+          matchedAnyPaid = true;
+          if (wantsMorePortions) {
+            const span = computeRemovalSpan(
+              clause,
+              qtyTokenStartIdx,
+              match.startIdx,
+              qtyTokenEndIdx,
+            );
+            hits.push({
+              candidate: selectedCandidate,
+              phrase: groupEntry.phrase,
+              rawQty,
+              detectedQty: selectedCandidate.target.groupAllowQuantity ? Math.max(1, rawQty) : 1,
+              isPartialMatch: true,
+              ...span,
+            });
           }
+          continue;
         }
 
         claimTokens();
@@ -1877,11 +2264,21 @@ function scanClauseForTargetHits(
           match.startIdx,
           qtyTokenEndIdx,
         );
-        hits.push({
-          candidate,
-          phrase,
+        const rawSlice = clause.tokens
+          .slice(match.startIdx, match.endIdx + 1)
+          .map((t) => t.raw)
+          .join(' ')
+          .trim();
+        const displayLabel = rawSlice
+          ? rawSlice.charAt(0).toUpperCase() + rawSlice.slice(1).toLowerCase()
+          : groupEntry.phrase;
+        const allowQtyAny = groupEntry.targets.some((t) => t.groupAllowQuantity);
+        ambiguousHits.push({
+          phrase: groupEntry.phrase,
+          displayLabel,
           rawQty,
-          detectedQty,
+          detectedQty: allowQtyAny ? Math.max(1, rawQty) : 1,
+          targets: groupEntry.targets,
           ...span,
         });
       }
@@ -1890,7 +2287,7 @@ function scanClauseForTargetHits(
 
   attachMultiHitSingleRemovalSpans(clause, hits);
 
-  return { hits, matchedAnyPaid, prepReviewFlags };
+  return { hits, ambiguousHits, matchedAnyPaid, prepReviewFlags };
 }
 
 function buildAmbiguousPosReviewFlag(
@@ -1911,6 +2308,43 @@ function buildAmbiguousPosReviewFlag(
   return cleanedClause
     ? { clauseText: cleanedClause, reason: `${reasonPrefix} ("${cleanedClause}")` }
     : null;
+}
+
+function computeListClauseContext(
+  clause: ClauseSegment,
+  rawFlags: ReturnType<typeof detectClauseFlags>,
+  activeListAdditive: boolean,
+): {
+  clauseFlags: ReturnType<typeof detectClauseFlags>;
+  inheritedAdditive: boolean;
+  hasNegOrRed: boolean;
+} {
+  const hasNegOrRed = clauseHasNegationOrReduction(clause);
+  const breaksList =
+    !clause.precededByListSeparator ||
+    rawFlags.hasPrepOrServingCue ||
+    rawFlags.freeSubstitutionTokens.size > 0 ||
+    hasNegOrRed;
+  const inheritedAdditive = activeListAdditive && !breaksList;
+  const clauseFlags = inheritedAdditive
+    ? { ...rawFlags, hasAdditiveCue: true, hasExplicitNewPortionCue: true }
+    : rawFlags;
+  return { clauseFlags, inheritedAdditive, hasNegOrRed };
+}
+
+function resolveNextListAdditiveState(
+  clause: ClauseSegment,
+  rawFlags: ReturnType<typeof detectClauseFlags>,
+  hasNegOrRed: boolean,
+  inheritedAdditive: boolean,
+  matchedSomething: boolean,
+): boolean {
+  if (hasNegOrRed || rawFlags.hasPrepOrServingCue || rawFlags.freeSubstitutionTokens.size > 0) {
+    return false;
+  }
+  if (rawFlags.hasExplicitNewPortionCue) return true;
+  if (inheritedAdditive && matchedSomething) return true;
+  return rawFlags.hasAdditiveCue && !isClauseOnlyFreeOrPrep(clause);
 }
 
 /**
@@ -1953,22 +2387,86 @@ export function analyzeQrItemNote(params: {
     sourceProductName: params.product.name,
   }));
 
+  const candidateByModifierId = new Map<number, ClauseTargetCandidate>();
+  for (const cand of candidates) {
+    candidateByModifierId.set(cand.target.modifierId, cand);
+  }
+
   const clauses = splitIntoClauses(rawNote);
   const blockingIssues: QrItemNoteIssue[] = [];
   const softSuggestions: QrItemNoteIssue[] = [];
   const posReviewFlags: QrPosNoteReviewFlag[] = [];
+  let activeListAdditive = false;
 
   for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
     const clause = clauses[clauseIndex]!;
-    const clauseFlags = detectClauseFlags(clause, index.substitutionPhrases);
-    const { hits, matchedAnyPaid, prepReviewFlags } = scanClauseForTargetHits(
+    const rawFlags = detectClauseFlags(clause, index.substitutionPhrases);
+    const { clauseFlags, inheritedAdditive, hasNegOrRed } = computeListClauseContext(
+      clause,
+      rawFlags,
+      activeListAdditive,
+    );
+
+    const { hits, ambiguousHits, matchedAnyPaid, prepReviewFlags } = scanClauseForTargetHits(
       clause,
       clauseFlags,
       candidates,
+      {
+        uniquePartialTargets: index.uniquePartialTargets,
+        ambiguousPartialGroups: index.ambiguousPartialGroups,
+        candidateByModifierId,
+      },
+    );
+
+    activeListAdditive = resolveNextListAdditiveState(
+      clause,
+      rawFlags,
+      hasNegOrRed,
+      inheritedAdditive,
+      hits.length > 0 || ambiguousHits.length > 0 || matchedAnyPaid,
     );
 
     for (const flag of prepReviewFlags) {
       posReviewFlags.push(flag);
+    }
+
+    for (const amb of ambiguousHits) {
+      const availableTargets = amb.targets.filter((t) => t.isAvailable);
+      const representative = availableTargets[0] ?? amb.targets[0]!;
+      const minExtra = availableTargets.length > 0
+        ? Math.min(...availableTargets.map((t) => t.extraPrice))
+        : representative.extraPrice;
+      blockingIssues.push({
+        kind: availableTargets.length === 0 ? 'BLOCK_OUT_OF_STOCK' : 'BLOCK_AMBIGUOUS',
+        groupId: representative.groupId,
+        groupName: representative.groupName,
+        groupIsSingleSelect: representative.groupIsSingleSelect,
+        groupAllowQuantity: representative.groupAllowQuantity,
+        groupMaxSelect: representative.groupMaxSelect,
+        modifierId: 0,
+        modifierName: amb.displayLabel,
+        extraPrice: minExtra,
+        detectedQuantity: amb.detectedQty,
+        currentSelectedQty: 0,
+        matchedPhrase: amb.phrase,
+        clauseIndex,
+        removeStart: amb.removeStart,
+        removeEnd: amb.removeEnd,
+        hasTrailingPrepContext: amb.hasTrailingPrepContext,
+        prefixEnd: amb.prefixEnd,
+        isPartialMatch: true,
+        ambiguousCandidates: amb.targets.map((t) => ({
+          groupId: t.groupId,
+          groupName: t.groupName,
+          groupIsSingleSelect: t.groupIsSingleSelect,
+          groupAllowQuantity: t.groupAllowQuantity,
+          groupMaxSelect: t.groupMaxSelect,
+          modifierId: t.modifierId,
+          modifierName: t.modifierName,
+          extraPrice: t.extraPrice,
+          isAvailable: t.isAvailable,
+        })),
+      });
     }
 
     for (const hit of hits) {
@@ -2006,6 +2504,7 @@ export function analyzeQrItemNote(params: {
           removeEnd: hit.removeEnd,
           hasTrailingPrepContext: hit.hasTrailingPrepContext,
           prefixEnd: hit.prefixEnd,
+          ...(hit.isPartialMatch ? { isPartialMatch: true } : {}),
           ...(hit.singleRemoveStart !== undefined ? { singleRemoveStart: hit.singleRemoveStart } : {}),
           ...(hit.singleRemoveEnd !== undefined ? { singleRemoveEnd: hit.singleRemoveEnd } : {}),
         });
@@ -2042,6 +2541,7 @@ export function analyzeQrItemNote(params: {
         removeEnd: hit.removeEnd,
         hasTrailingPrepContext: hit.hasTrailingPrepContext,
         prefixEnd: hit.prefixEnd,
+        ...(hit.isPartialMatch ? { isPartialMatch: true } : {}),
         ...(hit.singleRemoveStart !== undefined ? { singleRemoveStart: hit.singleRemoveStart } : {}),
         ...(hit.singleRemoveEnd !== undefined ? { singleRemoveEnd: hit.singleRemoveEnd } : {}),
       });
@@ -2300,13 +2800,28 @@ export function analyzeQrTakeawayNote(params: {
   const clauses = splitIntoClauses(rawNote);
   const blockingIssues: QrTakeawayNoteIssue[] = [];
   const posReviewFlags: QrPosNoteReviewFlag[] = [];
+  let activeTakeawayListAdditive = false;
 
   for (const clause of clauses) {
-    const clauseFlags = detectClauseFlags(clause);
+    const rawFlags = detectClauseFlags(clause);
+    const { clauseFlags, inheritedAdditive, hasNegOrRed } = computeListClauseContext(
+      clause,
+      rawFlags,
+      activeTakeawayListAdditive,
+    );
+
     const { hits, matchedAnyPaid, prepReviewFlags } = scanClauseForTargetHits(
       clause,
       clauseFlags,
       candidates,
+    );
+
+    activeTakeawayListAdditive = resolveNextListAdditiveState(
+      clause,
+      rawFlags,
+      hasNegOrRed,
+      inheritedAdditive,
+      hits.length > 0 || matchedAnyPaid,
     );
 
     for (const flag of prepReviewFlags) {
@@ -2484,14 +2999,16 @@ export function analyzePosOrderNoteFlags(params: {
       itemNote: item.itemNote,
       summary: reasons[0] ?? 'Kiểm tra ghi chú gọi thêm',
       reasons,
-      suggestedItems: allModifierIssues.map((issue) => ({
-        groupId: issue.groupId,
-        modifierId: issue.modifierId,
-        modifierName: issue.modifierName,
-        extraPrice: issue.extraPrice,
-        detectedQuantity: issue.detectedQuantity,
-        isAvailable: issue.kind !== 'BLOCK_OUT_OF_STOCK',
-      })),
+      suggestedItems: allModifierIssues
+        .filter((issue) => issue.modifierId > 0)
+        .map((issue) => ({
+          groupId: issue.groupId,
+          modifierId: issue.modifierId,
+          modifierName: issue.modifierName,
+          extraPrice: issue.extraPrice,
+          detectedQuantity: issue.detectedQuantity,
+          isAvailable: issue.kind !== 'BLOCK_OUT_OF_STOCK',
+        })),
     };
   }
 
@@ -2522,5 +3039,281 @@ export function analyzePosOrderNoteFlags(params: {
     flaggedCount,
     itemFlagsById,
     orderNoteReasons,
+  };
+}
+
+function cloneSelectedByGroup(
+  map: Record<number, number[]>,
+): Record<number, number[]> {
+  const out: Record<number, number[]> = {};
+  for (const [k, ids] of Object.entries(map)) {
+    out[Number(k)] = [...ids];
+  }
+  return out;
+}
+
+function areModifierSelectionsEqual(
+  aSel: Record<number, number[]>,
+  aQty: Record<number, number>,
+  bSel: Record<number, number[]>,
+  bQty: Record<number, number>,
+): boolean {
+  const keysA = Object.keys(aSel).filter((k) => (aSel[Number(k)]?.length ?? 0) > 0);
+  const keysB = Object.keys(bSel).filter((k) => (bSel[Number(k)]?.length ?? 0) > 0);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    const gId = Number(key);
+    const listA = aSel[gId] ?? [];
+    const listB = bSel[gId] ?? [];
+    if (listA.length !== listB.length) return false;
+    for (const id of listA) {
+      if (!listB.includes(id)) return false;
+      if ((aQty[id] ?? 1) !== (bQty[id] ?? 1)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Pure, deterministic state-machine helper that reconciles note-driven auto-selection with
+ * manual checkbox/radio selections:
+ * - Strips prior auto-applied deltas to recover the user's true manual selection baseline
+ * - Auto-selects unique paid modifiers (exact, synonym, 3+ char acronym, or safe unique partial head-word)
+ * - Respects `manuallyRejectedModifierIds`, radio conflicts, group `maxSelect` headroom, and `BLOCK_AMBIGUOUS`
+ * - Automatically reverts only the auto-added delta when note keywords are edited away or negated
+ */
+export function reconcileQrAutoSelectedModifiers(params: {
+  product: QrNoteGuardProductLike;
+  index?: ProductNoteGuardIndex;
+  itemNote: string | null | undefined;
+  selectedByGroup: Record<number, number[]>;
+  modifierQuantityById?: Record<number, number>;
+  prevAutoAppliedByModifierId?: Record<number, QrAutoAppliedModifierRecord>;
+  manuallyRejectedModifierIds?: readonly number[];
+  config?: Partial<QrNoteGuardSettings>;
+}): ReconcileQrAutoSelectResult {
+  const index =
+    params.index ??
+    buildProductNoteGuardIndex(params.product, params.config?.customSynonyms ?? []);
+  const groupById =
+    index.groupById ?? new Map(params.product.modifierGroups.map((g) => [g.id, g]));
+  const currentSelected = params.selectedByGroup;
+  const currentQtyMap = params.modifierQuantityById ?? {};
+  const prevAuto = params.prevAutoAppliedByModifierId ?? {};
+
+  // 1. Reconstruct manual baseline by subtracting previously auto-applied additions only
+  const baseSelected = cloneSelectedByGroup(currentSelected);
+  const baseQty: Record<number, number> = { ...currentQtyMap };
+
+  for (const record of Object.values(prevAuto)) {
+    const chosen = baseSelected[record.groupId] ?? [];
+    if (!chosen.includes(record.modifierId)) {
+      continue;
+    }
+    if (record.groupIsSingleSelect) {
+      baseSelected[record.groupId] =
+        record.previousSingleSelectId != null ? [record.previousSingleSelectId] : [];
+      delete baseQty[record.modifierId];
+      continue;
+    }
+    const group = groupById.get(record.groupId);
+    if (group?.allowQuantity) {
+      const existingQty = normalizeModifierQuantity(baseQty[record.modifierId]);
+      const manualRemaining = existingQty - record.addedQty;
+      if (manualRemaining <= 0) {
+        baseSelected[record.groupId] = chosen.filter((id) => id !== record.modifierId);
+        delete baseQty[record.modifierId];
+      } else {
+        baseQty[record.modifierId] = manualRemaining;
+      }
+    } else {
+      baseSelected[record.groupId] = chosen.filter((id) => id !== record.modifierId);
+      delete baseQty[record.modifierId];
+    }
+  }
+
+  const enabled = params.config?.enabled ?? true;
+  const rawNote = params.itemNote?.trim() ?? '';
+  if (!enabled || !rawNote) {
+    return {
+      selectedByGroup: baseSelected,
+      modifierQuantityById: baseQty,
+      autoAppliedByModifierId: {},
+      manuallyRejectedModifierIds: [],
+      autoSelectedItems: [],
+      analysis: {
+        blockingIssues: [],
+        softSuggestions: [],
+        posReviewFlags: [],
+        hasBlockingIssue: false,
+      },
+      selectionChanged: !areModifierSelectionsEqual(
+        currentSelected,
+        currentQtyMap,
+        baseSelected,
+        baseQty,
+      ),
+    };
+  }
+
+  // 2. Analyze against manual baseline
+  const baselineAnalysis = analyzeQrItemNote({
+    product: params.product,
+    index,
+    itemNote: rawNote,
+    selectedByGroup: baseSelected,
+    modifierQuantityById: baseQty,
+    config: params.config,
+  });
+
+  // Prune manual rejections to only items still mentioned as convertible in the current note
+  const mentionedConvertibleIds = new Set<number>();
+  const radioCandidateMap = new Map<number, Set<number>>();
+
+  for (const issue of baselineAnalysis.blockingIssues) {
+    if (issue.kind === 'BLOCK_CONVERT' && issue.modifierId > 0) {
+      mentionedConvertibleIds.add(issue.modifierId);
+      if (issue.groupIsSingleSelect) {
+        const set = radioCandidateMap.get(issue.groupId) ?? new Set<number>();
+        set.add(issue.modifierId);
+        radioCandidateMap.set(issue.groupId, set);
+      }
+    }
+  }
+  for (const soft of baselineAnalysis.softSuggestions) {
+    if (soft.groupAllowQuantity && !soft.limitReached && soft.modifierId > 0) {
+      mentionedConvertibleIds.add(soft.modifierId);
+    }
+  }
+
+  const nextRejectedSet = new Set<number>(
+    (params.manuallyRejectedModifierIds ?? []).filter((id) => mentionedConvertibleIds.has(id)),
+  );
+  const conflictingRadioGroupIds = new Set<number>();
+  for (const [gId, modIds] of radioCandidateMap.entries()) {
+    if (modIds.size >= 2) conflictingRadioGroupIds.add(gId);
+  }
+
+  // 3. Aggregate eligible auto-additions bounded by group capacity
+  const nextSelected = cloneSelectedByGroup(baseSelected);
+  const nextQty: Record<number, number> = { ...baseQty };
+  const nextAuto: Record<number, QrAutoAppliedModifierRecord> = {};
+
+  const desiredQtyByModifierId = new Map<
+    number,
+    { issue: QrItemNoteIssue; totalDesired: number; isManualUpgrade: boolean }
+  >();
+
+  for (const issue of baselineAnalysis.blockingIssues) {
+    if (issue.kind !== 'BLOCK_CONVERT' || issue.modifierId <= 0) continue;
+    if (nextRejectedSet.has(issue.modifierId)) continue;
+    if (issue.groupIsSingleSelect && conflictingRadioGroupIds.has(issue.groupId)) continue;
+    const prev = desiredQtyByModifierId.get(issue.modifierId);
+    const inc = issue.groupAllowQuantity ? Math.max(1, issue.detectedQuantity) : 1;
+    desiredQtyByModifierId.set(issue.modifierId, {
+      issue,
+      totalDesired: prev ? prev.totalDesired + inc : inc,
+      isManualUpgrade: false,
+    });
+  }
+
+  for (const soft of baselineAnalysis.softSuggestions) {
+    if (!soft.groupAllowQuantity || soft.limitReached || soft.modifierId <= 0) continue;
+    if (nextRejectedSet.has(soft.modifierId)) continue;
+    const prev = desiredQtyByModifierId.get(soft.modifierId);
+    if (!prev) {
+      desiredQtyByModifierId.set(soft.modifierId, {
+        issue: soft,
+        totalDesired: Math.max(soft.currentSelectedQty, soft.detectedQuantity),
+        isManualUpgrade: true,
+      });
+    }
+  }
+
+  for (const { issue, totalDesired } of desiredQtyByModifierId.values()) {
+    const group = groupById.get(issue.groupId);
+    if (!group) continue;
+    const mod = group.modifiers.find((m) => m.id === issue.modifierId);
+    if (!mod || mod.isAvailable === false) continue;
+
+    if (issue.groupIsSingleSelect) {
+      const prevIds = nextSelected[group.id] ?? [];
+      const prevSingleId = prevIds[0] ?? null;
+      nextSelected[group.id] = [mod.id];
+      delete nextQty[mod.id];
+      nextAuto[mod.id] = {
+        groupId: group.id,
+        modifierId: mod.id,
+        modifierName: mod.name,
+        extraPrice: mod.extraPrice,
+        addedQty: 1,
+        groupIsSingleSelect: true,
+        previousSingleSelectId: prevSingleId,
+      };
+      continue;
+    }
+
+    const used = getGroupUsedCapacity(group, nextSelected, nextQty);
+    const headroom = Math.max(0, group.maxSelect - used);
+    if (headroom <= 0) continue;
+
+    const currentChosen = nextSelected[group.id] ?? [];
+    const alreadyChosen = currentChosen.includes(mod.id);
+
+    if (group.allowQuantity) {
+      const manualBaseQty = alreadyChosen ? normalizeModifierQuantity(nextQty[mod.id]) : 0;
+      const neededDelta = Math.max(0, totalDesired - manualBaseQty);
+      const addQty = Math.min(headroom, neededDelta);
+      if (addQty <= 0) continue;
+      if (!alreadyChosen) {
+        nextSelected[group.id] = [...currentChosen, mod.id];
+      }
+      nextQty[mod.id] = manualBaseQty + addQty;
+      nextAuto[mod.id] = {
+        groupId: group.id,
+        modifierId: mod.id,
+        modifierName: mod.name,
+        extraPrice: mod.extraPrice,
+        addedQty: addQty,
+        groupIsSingleSelect: false,
+        previousSingleSelectId: null,
+      };
+    } else if (!alreadyChosen) {
+      nextSelected[group.id] = [...currentChosen, mod.id];
+      nextAuto[mod.id] = {
+        groupId: group.id,
+        modifierId: mod.id,
+        modifierName: mod.name,
+        extraPrice: mod.extraPrice,
+        addedQty: 1,
+        groupIsSingleSelect: false,
+        previousSingleSelectId: null,
+      };
+    }
+  }
+
+  // 4. Re-analyze against the reconciled selections so blockingIssues reflects only unresolved items
+  const finalAnalysis = analyzeQrItemNote({
+    product: params.product,
+    index,
+    itemNote: rawNote,
+    selectedByGroup: nextSelected,
+    modifierQuantityById: nextQty,
+    config: params.config,
+  });
+
+  return {
+    selectedByGroup: nextSelected,
+    modifierQuantityById: nextQty,
+    autoAppliedByModifierId: nextAuto,
+    manuallyRejectedModifierIds: [...nextRejectedSet],
+    autoSelectedItems: Object.values(nextAuto),
+    analysis: finalAnalysis,
+    selectionChanged: !areModifierSelectionsEqual(
+      currentSelected,
+      currentQtyMap,
+      nextSelected,
+      nextQty,
+    ),
   };
 }

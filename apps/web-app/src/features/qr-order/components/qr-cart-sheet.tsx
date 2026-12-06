@@ -361,7 +361,7 @@ export function QrCartSheet({
         data-testid="qr-cart-sheet"
         className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3"
       >
-        <SheetHeader className="pb-3 border-b text-left pr-10">
+        <SheetHeader className="shrink-0 pb-3 border-b text-left pr-10">
           <SheetTitle className="text-lg font-bold flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-accent-text" />
             Giỏ hàng ({cartCount} món)
@@ -593,9 +593,9 @@ export function QrCartSheet({
                       return (
                         <div
                           key={`${issue.modifierName}-${issue.removeStart}`}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 bg-background/80 px-2.5 py-2 dark:border-amber-800/60"
+                          className="flex flex-col gap-2 rounded-lg border border-amber-300/60 bg-background/85 p-2.5 dark:border-amber-800/60"
                         >
-                          <div className="min-w-0 flex-1">
+                          <div className="w-full min-w-0 break-words">
                             <span className="font-semibold">{label}</span>{' '}
                             <span className="text-amber-700 dark:text-amber-300">
                               (+{addPrice.toLocaleString('vi-VN')} đ)
@@ -606,17 +606,17 @@ export function QrCartSheet({
                               </p>
                             ) : null}
                           </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex w-full flex-col gap-1.5 min-[420px]:flex-row min-[420px]:flex-wrap">
                             {canAddStandalone ? (
                               <Button
                                 type="button"
                                 size="sm"
                                 data-testid="qr-takeaway-note-convert-btn"
                                 onClick={() => handleAddStandaloneAndCleanNote(issue)}
-                                className="h-7 gap-1 bg-amber-600 px-2 text-xs font-semibold text-white hover:bg-amber-700"
+                                className="h-auto min-h-9 w-full min-[420px]:w-auto gap-1 whitespace-normal bg-amber-600 px-2.5 py-1.5 text-center text-xs font-semibold leading-snug text-white hover:bg-amber-700"
                               >
-                                <PlusCircle className="h-3 w-3" />
-                                Thêm {label}
+                                <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                                <span>Thêm {label}</span>
                               </Button>
                             ) : null}
                             <Button
@@ -625,10 +625,10 @@ export function QrCartSheet({
                               variant="outline"
                               data-testid="qr-takeaway-note-remove-btn"
                               onClick={() => handleRemoveTakeawayIssue(issue)}
-                              className="h-7 px-2 text-xs"
+                              className="h-auto min-h-9 w-full min-[420px]:w-auto gap-1 whitespace-normal px-2.5 py-1.5 text-center text-xs leading-snug"
                             >
-                              <X className="mr-1 h-3 w-3" />
-                              Xoá khỏi ghi chú
+                              <X className="h-3 w-3 shrink-0" />
+                              <span>Xoá khỏi ghi chú</span>
                             </Button>
                           </div>
                         </div>

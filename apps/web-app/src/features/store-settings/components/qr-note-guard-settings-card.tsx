@@ -533,7 +533,7 @@ export function QrNoteGuardSettingsCard({
           ))}
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap gap-2">
           <Input
             value={chipDraft}
             disabled={disabled || currentStationChips.length >= 12}
@@ -551,7 +551,7 @@ export function QrNoteGuardSettingsCard({
             }
             maxLength={40}
             data-testid="qr-note-guard-chip-input"
-            className="h-9 max-w-xs text-sm"
+            className="h-9 min-w-0 flex-1 sm:max-w-xs text-sm"
           />
           <Button
             type="button"
@@ -560,7 +560,7 @@ export function QrNoteGuardSettingsCard({
             disabled={disabled || !chipDraft.trim() || currentStationChips.length >= 12}
             data-testid="qr-note-guard-chip-add-btn"
             onClick={handleAddChip}
-            className="h-9 gap-1"
+            className="h-9 shrink-0 gap-1"
           >
             <Plus className="h-3.5 w-3.5" />
             Thêm gợi ý
@@ -633,13 +633,19 @@ export function QrNoteGuardSettingsCard({
             <div className="flex flex-wrap items-center gap-1.5 text-amber-800 dark:text-amber-300">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span className="font-semibold">
-                Chặn &amp; gợi ý 1 chạm:{' '}
+                {simResult.blockingIssues.some((i) => i.kind === 'BLOCK_AMBIGUOUS')
+                  ? 'Cần khách chọn 1 loại cụ thể: '
+                  : simResult.hasConflictingSingleSelect ||
+                      simResult.blockingIssues.some((i) => i.kind !== 'BLOCK_CONVERT')
+                    ? 'Chặn & yêu cầu xử lý: '
+                    : 'Tự động tích chọn (giữ nguyên ghi chú): '}
                 {simResult.blockingIssues
-                  .map(
-                    (i) =>
-                      `${formatModifierLabel(i.modifierName, i.detectedQuantity)} (+${(
-                        i.extraPrice * i.detectedQuantity
-                      ).toLocaleString('vi-VN')}đ)`,
+                  .map((i) =>
+                    i.kind === 'BLOCK_AMBIGUOUS'
+                      ? `${i.modifierName} (${(i.ambiguousCandidates ?? []).map((c) => c.modifierName).join(' / ')})`
+                      : `${formatModifierLabel(i.modifierName, i.detectedQuantity)} (+${(
+                          i.extraPrice * i.detectedQuantity
+                        ).toLocaleString('vi-VN')}đ)`,
                   )
                   .join(', ')}
               </span>
@@ -672,7 +678,7 @@ export function QrNoteGuardSettingsCard({
           data-testid="qr-note-guard-advanced-toggle"
           aria-expanded={advancedOpen}
           onClick={() => setAdvancedOpen((prev) => !prev)}
-          className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
         >
           <span className="flex items-center gap-1.5">
             {advancedOpen ? (
@@ -716,6 +722,7 @@ export function QrNoteGuardSettingsCard({
                       variant="ghost"
                       disabled={disabled}
                       data-testid="qr-note-guard-synonym-remove-btn"
+                      aria-label={`Xoá từ đồng nghĩa ${entry.canonical}`}
                       onClick={() => handleRemoveSynonym(entry.canonical)}
                       className="h-7 px-2 text-destructive hover:text-destructive"
                     >

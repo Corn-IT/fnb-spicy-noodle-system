@@ -2,19 +2,22 @@ import {
   analyzeQrItemNote,
   buildProductNoteGuardIndex,
   cleanQrNoteAfterConversion,
-  cleanQrNoteForIssues,
   formatModifierLabel,
   normalizeModifierQuantity,
+  reconcileQrAutoSelectedModifiers,
   resolveQrNoteProductContext,
   resolveQrQuickNoteChipsForProduct,
   type ModifierGroup,
   type OrderItemModifierSelection,
   type Product,
+  type QrAmbiguousCandidate,
+  type QrAutoAppliedModifierRecord,
   type QrItemNoteIssue,
 } from '@fnb/shared';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Flame,
   Info,
   ListChecks,
@@ -95,21 +98,52 @@ export function ModifierSelectorSheet({
   const [itemNote, setItemNote] = React.useState('');
   const [debouncedNote, setDebouncedNote] = React.useState('');
   const [dismissedSoftKeys, setDismissedSoftKeys] = React.useState<Set<string>>(() => new Set());
+  const [autoAppliedByModifierId, setAutoAppliedByModifierId] = React.useState<
+    Record<number, QrAutoAppliedModifierRecord>
+  >({});
+  const [manuallyRejectedModifierIds, setManuallyRejectedModifierIds] = React.useState<number[]>([]);
+
+  const selectionRef = React.useRef({
+    selectedByGroup,
+    modifierQuantityById,
+    autoAppliedByModifierId,
+    manuallyRejectedModifierIds,
+  });
+  selectionRef.current = {
+    selectedByGroup,
+    modifierQuantityById,
+    autoAppliedByModifierId,
+    manuallyRejectedModifierIds,
+  };
 
   React.useEffect(() => {
     if (open && product) {
       setQuantity(initialQuantity && initialQuantity > 0 ? initialQuantity : 1);
+      let nextSelected: Record<number, number[]>;
+      let nextQtyMap: Record<number, number>;
+      let nextManualSub: Record<number, number>;
       if (initialModifiers && initialModifiers.length > 0) {
         const hydrated = hydrateModifierSelectionFromExisting(product, initialModifiers);
-        setSelectedByGroup(hydrated.selectedByGroup);
-        setManualSubstituteByModifierId(hydrated.manualSubstituteByModifierId);
-        setModifierQuantityById(hydrated.modifierQuantityById);
+        nextSelected = hydrated.selectedByGroup;
+        nextManualSub = hydrated.manualSubstituteByModifierId;
+        nextQtyMap = hydrated.modifierQuantityById;
       } else {
-        setSelectedByGroup(buildInitialSelectedByGroup(product));
-        setModifierQuantityById({});
-        setManualSubstituteByModifierId({});
+        nextSelected = buildInitialSelectedByGroup(product);
+        nextQtyMap = {};
+        nextManualSub = {};
       }
       const nextNote = initialItemNote ?? '';
+      selectionRef.current = {
+        selectedByGroup: nextSelected,
+        modifierQuantityById: nextQtyMap,
+        autoAppliedByModifierId: {},
+        manuallyRejectedModifierIds: [],
+      };
+      setSelectedByGroup(nextSelected);
+      setModifierQuantityById(nextQtyMap);
+      setManualSubstituteByModifierId(nextManualSub);
+      setAutoAppliedByModifierId({});
+      setManuallyRejectedModifierIds([]);
       setItemNote(nextNote);
       setDebouncedNote(nextNote);
       setDismissedSoftKeys(new Set());
@@ -117,6 +151,7 @@ export function ModifierSelectorSheet({
   }, [open, product, initialQuantity, initialModifiers, initialItemNote]);
 
   React.useEffect(() => {
+    if (!open || !product) return;
     if (!itemNote.trim()) {
       setDebouncedNote('');
       setDismissedSoftKeys(new Set());
@@ -124,14 +159,48 @@ export function ModifierSelectorSheet({
     }
     const timer = window.setTimeout(() => {
       setDebouncedNote(itemNote);
-    }, 250);
+    }, 300);
     return () => window.clearTimeout(timer);
-  }, [itemNote]);
+  }, [open, product, itemNote]);
 
   const noteGuardIndex = React.useMemo(
     () => (product ? buildProductNoteGuardIndex(product, noteGuardConfig.customSynonyms) : null),
     [product, noteGuardConfig.customSynonyms],
   );
+
+  const syncAutoSelectionForNote = React.useCallback(
+    (targetNote: string, overrideRejectedIds?: readonly number[]) => {
+      if (!product || !noteGuardIndex) return null;
+      const snap = selectionRef.current;
+      const result = reconcileQrAutoSelectedModifiers({
+        product,
+        index: noteGuardIndex,
+        itemNote: targetNote,
+        selectedByGroup: snap.selectedByGroup,
+        modifierQuantityById: snap.modifierQuantityById,
+        prevAutoAppliedByModifierId: snap.autoAppliedByModifierId,
+        manuallyRejectedModifierIds: overrideRejectedIds ?? snap.manuallyRejectedModifierIds,
+        config: noteGuardConfig,
+      });
+      selectionRef.current = {
+        selectedByGroup: result.selectedByGroup,
+        modifierQuantityById: result.modifierQuantityById,
+        autoAppliedByModifierId: result.autoAppliedByModifierId,
+        manuallyRejectedModifierIds: result.manuallyRejectedModifierIds,
+      };
+      setSelectedByGroup(result.selectedByGroup);
+      setModifierQuantityById(result.modifierQuantityById);
+      setAutoAppliedByModifierId(result.autoAppliedByModifierId);
+      setManuallyRejectedModifierIds(result.manuallyRejectedModifierIds);
+      return result;
+    },
+    [product, noteGuardIndex, noteGuardConfig],
+  );
+
+  React.useEffect(() => {
+    if (!open || !product || !noteGuardIndex) return;
+    syncAutoSelectionForNote(debouncedNote);
+  }, [open, product, noteGuardIndex, debouncedNote, syncAutoSelectionForNote]);
 
   const noteContext = React.useMemo(
     () => resolveQrNoteProductContext(product),
@@ -143,25 +212,6 @@ export function ModifierSelectorSheet({
     [product, noteGuardConfig],
   );
 
-  const liveAnalysis = React.useMemo(() => {
-    if (!product || !noteGuardIndex) {
-      return {
-        blockingIssues: [] as QrItemNoteIssue[],
-        softSuggestions: [] as QrItemNoteIssue[],
-        posReviewFlags: [],
-        hasBlockingIssue: false,
-      };
-    }
-    return analyzeQrItemNote({
-      product,
-      index: noteGuardIndex,
-      itemNote,
-      selectedByGroup,
-      modifierQuantityById,
-      config: noteGuardConfig,
-    });
-  }, [product, noteGuardIndex, itemNote, selectedByGroup, modifierQuantityById, noteGuardConfig]);
-
   const uiAnalysis = React.useMemo(() => {
     if (!product || !noteGuardIndex) {
       return {
@@ -169,6 +219,7 @@ export function ModifierSelectorSheet({
         softSuggestions: [] as QrItemNoteIssue[],
         posReviewFlags: [],
         hasBlockingIssue: false,
+        hasConflictingSingleSelect: false,
       };
     }
     return analyzeQrItemNote({
@@ -189,6 +240,26 @@ export function ModifierSelectorSheet({
     selectedByGroup,
     modifierQuantityById,
   );
+  const autoSelectedItems = Object.values(autoAppliedByModifierId);
+  const manuallyRejectedSet = new Set(manuallyRejectedModifierIds);
+
+  const commitManualSelectionState = (
+    nextSelected: Record<number, number[]>,
+    nextQtyMap: Record<number, number>,
+    nextAutoMap: Record<number, QrAutoAppliedModifierRecord>,
+    nextRejectedIds: number[],
+  ) => {
+    selectionRef.current = {
+      selectedByGroup: nextSelected,
+      modifierQuantityById: nextQtyMap,
+      autoAppliedByModifierId: nextAutoMap,
+      manuallyRejectedModifierIds: nextRejectedIds,
+    };
+    setSelectedByGroup(nextSelected);
+    setModifierQuantityById(nextQtyMap);
+    setAutoAppliedByModifierId(nextAutoMap);
+    setManuallyRejectedModifierIds(nextRejectedIds);
+  };
 
   const handleToggleModifier = (group: ModifierGroup, modifierId: number) => {
     const result = toggleModifierOptionSelection({
@@ -204,8 +275,27 @@ export function ModifierSelectorSheet({
       });
       return;
     }
-    setSelectedByGroup(result.selectedByGroup);
-    setModifierQuantityById(result.modifierQuantityById);
+    const nextChosen = result.selectedByGroup[group.id] ?? [];
+    const nextAutoMap = { ...autoAppliedByModifierId };
+    const nextRejectedSet = new Set(manuallyRejectedModifierIds);
+
+    for (const [idStr, record] of Object.entries(nextAutoMap)) {
+      const id = Number(idStr);
+      if (record.groupId === group.id && !nextChosen.includes(id)) {
+        delete nextAutoMap[id];
+        nextRejectedSet.add(id);
+      }
+    }
+    if (nextChosen.includes(modifierId)) {
+      nextRejectedSet.delete(modifierId);
+    }
+
+    commitManualSelectionState(
+      result.selectedByGroup,
+      result.modifierQuantityById,
+      nextAutoMap,
+      [...nextRejectedSet],
+    );
   };
 
   const handleStepModifierQuantity = (group: ModifierGroup, modifierId: number, delta: number) => {
@@ -216,8 +306,27 @@ export function ModifierSelectorSheet({
       selectedByGroup,
       modifierQuantityById,
     });
-    setSelectedByGroup(result.selectedByGroup);
-    setModifierQuantityById(result.modifierQuantityById);
+    const nextChosen = result.selectedByGroup[group.id] ?? [];
+    const nextQty = nextChosen.includes(modifierId)
+      ? (result.modifierQuantityById[modifierId] ?? 1)
+      : 0;
+    const nextAutoMap = { ...autoAppliedByModifierId };
+    const nextRejectedSet = new Set(manuallyRejectedModifierIds);
+
+    const record = nextAutoMap[modifierId];
+    if (delta < 0 && record && (nextQty === 0 || nextQty < record.addedQty)) {
+      delete nextAutoMap[modifierId];
+      nextRejectedSet.add(modifierId);
+    } else if (delta > 0 && nextChosen.includes(modifierId)) {
+      nextRejectedSet.delete(modifierId);
+    }
+
+    commitManualSelectionState(
+      result.selectedByGroup,
+      result.modifierQuantityById,
+      nextAutoMap,
+      [...nextRejectedSet],
+    );
   };
 
   const { extraPrice: extraTotal, modifiers: selections, modifierLabels } =
@@ -231,17 +340,50 @@ export function ModifierSelectorSheet({
   const unitPriceWithModifiers = product.price + extraTotal;
   const lineTotal = unitPriceWithModifiers * quantity;
 
-  const convertibleIssues = liveAnalysis.blockingIssues.filter(
+  const convertibleIssues = uiAnalysis.blockingIssues.filter(
     (issue) => issue.kind === 'BLOCK_CONVERT',
   );
   const canConvertAllIssues =
-    convertibleIssues.length >= 2 && !liveAnalysis.hasConflictingSingleSelect;
+    convertibleIssues.length >= 2 && !uiAnalysis.hasConflictingSingleSelect;
   const activeSoftSuggestions = uiAnalysis.softSuggestions.filter((issue) => {
     const key = `${issue.modifierId}:${issue.clauseIndex}:${issue.detectedQuantity}`;
     return !dismissedSoftKeys.has(key);
   });
 
+  const handleUndoAutoSelected = (modifierId: number) => {
+    const record = autoAppliedByModifierId[modifierId];
+    if (!record) return;
+    const nextSelected: Record<number, number[]> = { ...selectedByGroup };
+    const nextQtyMap: Record<number, number> = { ...modifierQuantityById };
+    const group = product.modifierGroups.find((g) => g.id === record.groupId);
+    const chosen = nextSelected[record.groupId] ?? [];
+
+    if (record.groupIsSingleSelect) {
+      nextSelected[record.groupId] =
+        record.previousSingleSelectId != null ? [record.previousSingleSelectId] : [];
+      delete nextQtyMap[modifierId];
+    } else if (group?.allowQuantity) {
+      const remaining = normalizeModifierQuantity(nextQtyMap[modifierId]) - record.addedQty;
+      if (remaining <= 0) {
+        nextSelected[record.groupId] = chosen.filter((id) => id !== modifierId);
+        delete nextQtyMap[modifierId];
+      } else {
+        nextQtyMap[modifierId] = remaining;
+      }
+    } else {
+      nextSelected[record.groupId] = chosen.filter((id) => id !== modifierId);
+      delete nextQtyMap[modifierId];
+    }
+
+    const nextAutoMap = { ...autoAppliedByModifierId };
+    delete nextAutoMap[modifierId];
+    const nextRejectedIds = [...new Set([...manuallyRejectedModifierIds, modifierId])];
+    commitManualSelectionState(nextSelected, nextQtyMap, nextAutoMap, nextRejectedIds);
+  };
+
   const handleConvertIssue = (issue: QrItemNoteIssue) => {
+    const nextRejectedIds = manuallyRejectedModifierIds.filter((id) => id !== issue.modifierId);
+    const prevSingleId = selectedByGroup[issue.groupId]?.[0] ?? null;
     const applied = applyQrNoteIssuesToSelections({
       product,
       issues: [issue],
@@ -249,18 +391,66 @@ export function ModifierSelectorSheet({
       modifierQuantityById,
     });
     if (applied.appliedModifierIds.length > 0) {
-      setSelectedByGroup(applied.selectedByGroup);
-      setModifierQuantityById(applied.modifierQuantityById);
-      const cleaned = cleanQrNoteAfterConversion(itemNote, issue);
-      setItemNote(cleaned);
-      setDebouncedNote(cleaned);
-      notify('qr.noteGuard.convertedToast', {
-        variant: 'success',
-        vars: {
-          itemName: issue.modifierName,
-          price: (issue.extraPrice * issue.detectedQuantity).toLocaleString('vi-VN'),
-        },
-      });
+      const nextAutoMap = { ...autoAppliedByModifierId };
+      const existingRecord = nextAutoMap[issue.modifierId];
+      const deltaAdded =
+        issue.kind === 'SOFT_INCREASE_QTY'
+          ? Math.max(1, issue.detectedQuantity - issue.currentSelectedQty)
+          : Math.max(1, issue.detectedQuantity);
+      nextAutoMap[issue.modifierId] = {
+        groupId: issue.groupId,
+        modifierId: issue.modifierId,
+        modifierName: issue.modifierName,
+        extraPrice: issue.extraPrice,
+        addedQty: existingRecord ? existingRecord.addedQty + deltaAdded : deltaAdded,
+        groupIsSingleSelect: issue.groupIsSingleSelect,
+        previousSingleSelectId: issue.groupIsSingleSelect
+          ? (existingRecord?.previousSingleSelectId ?? prevSingleId)
+          : null,
+      };
+      commitManualSelectionState(
+        applied.selectedByGroup,
+        applied.modifierQuantityById,
+        nextAutoMap,
+        nextRejectedIds,
+      );
+      setDebouncedNote(itemNote);
+    }
+  };
+
+  const handleSelectAmbiguousCandidate = (
+    issue: QrItemNoteIssue,
+    candidate: QrAmbiguousCandidate,
+  ) => {
+    const syntheticIssue: QrItemNoteIssue = {
+      ...issue,
+      kind: 'BLOCK_CONVERT',
+      groupId: candidate.groupId,
+      groupName: candidate.groupName,
+      groupIsSingleSelect: candidate.groupIsSingleSelect,
+      groupAllowQuantity: candidate.groupAllowQuantity,
+      groupMaxSelect: candidate.groupMaxSelect,
+      modifierId: candidate.modifierId,
+      modifierName: candidate.modifierName,
+      extraPrice: candidate.extraPrice,
+    };
+    const nextRejectedIds = manuallyRejectedModifierIds.filter(
+      (id) => id !== candidate.modifierId,
+    );
+    const applied = applyQrNoteIssuesToSelections({
+      product,
+      issues: [syntheticIssue],
+      selectedByGroup,
+      modifierQuantityById,
+    });
+    if (applied.appliedModifierIds.length > 0) {
+      commitManualSelectionState(
+        applied.selectedByGroup,
+        applied.modifierQuantityById,
+        autoAppliedByModifierId,
+        nextRejectedIds,
+      );
+      setDebouncedNote(itemNote);
     }
   };
 
@@ -273,29 +463,44 @@ export function ModifierSelectorSheet({
       modifierQuantityById,
     });
     if (applied.appliedModifierIds.length > 0) {
-      setSelectedByGroup(applied.selectedByGroup);
-      setModifierQuantityById(applied.modifierQuantityById);
       const appliedSet = new Set(applied.appliedModifierIds);
-      const issuesToClean = convertibleIssues.filter((issue) => appliedSet.has(issue.modifierId));
-      const cleaned = cleanQrNoteForIssues(itemNote, issuesToClean);
-      setItemNote(cleaned);
-      setDebouncedNote(cleaned);
-      const totalPrice = issuesToClean.reduce(
-        (sum, issue) => sum + issue.extraPrice * issue.detectedQuantity,
-        0,
+      const nextRejectedIds = manuallyRejectedModifierIds.filter((id) => !appliedSet.has(id));
+      const nextAutoMap = { ...autoAppliedByModifierId };
+      for (const issue of convertibleIssues) {
+        if (!appliedSet.has(issue.modifierId)) continue;
+        nextAutoMap[issue.modifierId] = {
+          groupId: issue.groupId,
+          modifierId: issue.modifierId,
+          modifierName: issue.modifierName,
+          extraPrice: issue.extraPrice,
+          addedQty: Math.max(1, issue.detectedQuantity),
+          groupIsSingleSelect: issue.groupIsSingleSelect,
+          previousSingleSelectId: issue.groupIsSingleSelect
+            ? (selectedByGroup[issue.groupId]?.[0] ?? null)
+            : null,
+        };
+      }
+      commitManualSelectionState(
+        applied.selectedByGroup,
+        applied.modifierQuantityById,
+        nextAutoMap,
+        nextRejectedIds,
       );
-      notify('qr.noteGuard.convertedToast', {
-        variant: 'success',
-        vars: {
-          itemName: issuesToClean.map((i) => i.modifierName).join(', '),
-          price: totalPrice.toLocaleString('vi-VN'),
-        },
-      });
+      setDebouncedNote(itemNote);
     }
   };
 
   const handleRemoveIssueFromNote = (issue: QrItemNoteIssue) => {
     const cleaned = cleanQrNoteAfterConversion(itemNote, issue);
+    const nextRejectedIds =
+      issue.modifierId > 0
+        ? manuallyRejectedModifierIds.filter((id) => id !== issue.modifierId)
+        : manuallyRejectedModifierIds;
+    setManuallyRejectedModifierIds(nextRejectedIds);
+    selectionRef.current = {
+      ...selectionRef.current,
+      manuallyRejectedModifierIds: nextRejectedIds,
+    };
     setItemNote(cleaned);
     setDebouncedNote(cleaned);
   };
@@ -313,8 +518,14 @@ export function ModifierSelectorSheet({
 
   const handleSubmit = () => {
     if (!isAllRequiredSelected) return;
-    if (liveAnalysis.hasBlockingIssue) {
+    if (itemNote !== debouncedNote) {
+      const reconciled = syncAutoSelectionForNote(itemNote);
       setDebouncedNote(itemNote);
+      if (reconciled && (reconciled.selectionChanged || reconciled.analysis.hasBlockingIssue)) {
+        return;
+      }
+    }
+    if (uiAnalysis.hasBlockingIssue) {
       return;
     }
     onConfirm({
@@ -450,7 +661,7 @@ export function ModifierSelectorSheet({
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2 sm:grid-cols-3">
                   {group.modifiers.map((mod) => {
                     const isOutOfStock = mod.isAvailable === false;
                     const isSelected = !isOutOfStock && chosenIds.includes(mod.id);
@@ -507,7 +718,7 @@ export function ModifierSelectorSheet({
                             (isOutOfStock || isLockedByLimit) && 'cursor-not-allowed opacity-60',
                           )}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
                             <span
                               className={cn(
                                 'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
@@ -520,10 +731,10 @@ export function ModifierSelectorSheet({
                             >
                               {isSelected ? <Check className="h-3 w-3 stroke-[3]" /> : null}
                             </span>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1 overflow-hidden">
                               <span
                                 className={cn(
-                                  'block font-bold leading-snug',
+                                  'block break-words font-bold leading-snug',
                                   isOutOfStock ||
                                     (!isSelected && isAutoGroup && (!group.allowSubstitution || !canSubstitute))
                                     ? 'line-through opacity-70'
@@ -732,9 +943,11 @@ export function ModifierSelectorSheet({
               onBlur={() => setDebouncedNote(itemNote)}
               className={cn(
                 'flex w-full rounded-xl border bg-background px-3 py-2 text-base sm:text-[15px] focus:outline-none focus:ring-2',
-                liveAnalysis.blockingIssues.length > 0
+                uiAnalysis.blockingIssues.length > 0
                   ? 'border-amber-500 focus:ring-amber-500/40'
-                  : 'border-input focus:ring-ring',
+                  : autoSelectedItems.length > 0
+                    ? 'border-emerald-500 focus:ring-emerald-500/35'
+                    : 'border-input focus:ring-ring',
               )}
             />
 
@@ -748,7 +961,61 @@ export function ModifierSelectorSheet({
               </p>
             ) : null}
 
-            {liveAnalysis.blockingIssues.length > 0 ? (
+            {autoSelectedItems.length > 0 ? (
+              <div
+                role="status"
+                data-testid="qr-note-guard-auto-selected-card"
+                className="space-y-2 rounded-xl border border-emerald-400/70 bg-emerald-50/90 p-3 text-xs text-emerald-950 dark:border-emerald-700/70 dark:bg-emerald-950/35 dark:text-emerald-100"
+              >
+                <div className="flex items-start gap-2 font-semibold">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <div className="min-w-0 flex-1">
+                    <p>
+                      {resolveMessage('qr.noteGuard.autoSelectedBannerTitle', {
+                        price: autoSelectedItems
+                          .reduce((sum, item) => sum + item.extraPrice * item.addedQty, 0)
+                          .toLocaleString('vi-VN'),
+                      }).title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-normal text-emerald-900/80 dark:text-emerald-200/80">
+                      Ghi chú của bạn vẫn được giữ nguyên; giá bên dưới đã tự động cập nhật.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {autoSelectedItems.map((item) => {
+                    const label = formatModifierLabel(item.modifierName, item.addedQty);
+                    const totalExtra = item.extraPrice * item.addedQty;
+                    return (
+                      <div
+                        key={`auto-${item.modifierId}`}
+                        className="flex flex-col gap-1.5 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between rounded-lg border border-emerald-300/60 bg-background/85 px-2.5 py-2 dark:border-emerald-800/60"
+                      >
+                        <div className="w-full min-[420px]:min-w-0 min-[420px]:flex-1 break-words text-xs">
+                          <span className="font-semibold">{label}</span>{' '}
+                          <span className="text-emerald-700 dark:text-emerald-300">
+                            (+{totalExtra.toLocaleString('vi-VN')} đ)
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          data-testid="qr-note-guard-auto-undo-btn"
+                          onClick={() => handleUndoAutoSelected(item.modifierId)}
+                          className="h-auto min-h-8 w-full min-[420px]:w-auto shrink-0 whitespace-normal px-2.5 py-1 text-xs"
+                        >
+                          Bỏ chọn
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {uiAnalysis.blockingIssues.length > 0 ? (
               <div
                 role="alert"
                 data-testid="qr-note-guard-blocking-card"
@@ -756,10 +1023,12 @@ export function ModifierSelectorSheet({
               >
                 <div className="flex items-start gap-2 font-semibold">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>{resolveMessage('qr.noteGuard.blockingBannerTitle').title}</span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {resolveMessage('qr.noteGuard.blockingBannerTitle').title}
+                  </span>
                 </div>
 
-                {liveAnalysis.hasConflictingSingleSelect ? (
+                {uiAnalysis.hasConflictingSingleSelect ? (
                   <p
                     data-testid="qr-note-guard-conflict-hint"
                     className="text-xs font-medium text-amber-900 dark:text-amber-200"
@@ -769,22 +1038,34 @@ export function ModifierSelectorSheet({
                 ) : null}
 
                 <div className="space-y-2">
-                  {liveAnalysis.blockingIssues.map((issue) => {
+                  {uiAnalysis.blockingIssues.map((issue) => {
                     const formattedName = formatModifierLabel(
                       issue.modifierName,
                       issue.detectedQuantity,
                     );
                     const totalExtra = issue.extraPrice * issue.detectedQuantity;
+                    const wasManuallyRejected =
+                      issue.modifierId > 0 && manuallyRejectedSet.has(issue.modifierId);
+                    const availableAmbiguousCandidates =
+                      issue.kind === 'BLOCK_AMBIGUOUS'
+                        ? (issue.ambiguousCandidates ?? []).filter((c) => c.isAvailable)
+                        : [];
+
                     return (
                       <div
-                        key={`${issue.modifierId}-${issue.clauseIndex}-${issue.removeStart}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 bg-background/80 px-2.5 py-2 dark:border-amber-800/60"
+                        key={`${issue.kind}-${issue.modifierId}-${issue.clauseIndex}-${issue.removeStart}`}
+                        className="flex flex-col gap-2 rounded-lg border border-amber-300/60 bg-background/85 p-2.5 dark:border-amber-800/60"
                       >
-                        <div className="min-w-0 flex-1 text-xs">
-                          <span className="font-semibold">{formattedName}</span>{' '}
-                          <span className="text-amber-700 dark:text-amber-300">
-                            (+{totalExtra.toLocaleString('vi-VN')} đ)
-                          </span>
+                        <div className="w-full min-w-0 break-words text-xs">
+                          <span className="font-semibold">{formattedName}</span>
+                          {issue.kind !== 'BLOCK_AMBIGUOUS' ? (
+                            <>
+                              {' '}
+                              <span className="text-amber-700 dark:text-amber-300">
+                                (+{totalExtra.toLocaleString('vi-VN')} đ)
+                              </span>
+                            </>
+                          ) : null}
                           {issue.kind === 'BLOCK_OUT_OF_STOCK' ? (
                             <p className="mt-0.5 text-[11px] text-destructive">
                               Mục này hiện đang tạm hết, không thể gọi thêm.
@@ -793,6 +1074,18 @@ export function ModifierSelectorSheet({
                             <p className="mt-0.5 text-[11px] text-destructive">
                               Nhóm "{issue.groupName}" đã đạt tối đa {issue.groupMaxSelect} lựa chọn.
                             </p>
+                          ) : issue.kind === 'BLOCK_AMBIGUOUS' ? (
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {resolveMessage('qr.noteGuard.ambiguousPrompt', {
+                                keyword: issue.modifierName,
+                              }).title}
+                            </p>
+                          ) : wasManuallyRejected ? (
+                            <p className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-300">
+                              {resolveMessage('qr.noteGuard.manualUncheckWarning', {
+                                itemName: formattedName,
+                              }).title}
+                            </p>
                           ) : issue.groupIsSingleSelect ? (
                             <p className="mt-0.5 text-[11px] text-muted-foreground">
                               Nhấn để đổi lựa chọn trong nhóm "{issue.groupName}".
@@ -800,29 +1093,59 @@ export function ModifierSelectorSheet({
                           ) : null}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {issue.kind === 'BLOCK_CONVERT' ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              data-testid="qr-note-guard-convert-btn"
-                              onClick={() => handleConvertIssue(issue)}
-                              className="h-8 gap-1 bg-amber-600 px-2.5 text-xs font-semibold text-white hover:bg-amber-700"
-                            >
-                              <PlusCircle className="h-3.5 w-3.5" />
-                              {issue.groupIsSingleSelect ? 'Đổi sang' : 'Chọn'} {formattedName}
-                            </Button>
-                          ) : null}
+                        <div className="flex w-full flex-col gap-1.5 min-[420px]:flex-row min-[420px]:flex-wrap">
+                          {issue.kind === 'BLOCK_AMBIGUOUS'
+                            ? availableAmbiguousCandidates.map((cand) => {
+                                const candLabel = formatModifierLabel(
+                                  cand.modifierName,
+                                  issue.detectedQuantity,
+                                );
+                                const candExtra = cand.extraPrice * issue.detectedQuantity;
+                                return (
+                                  <Button
+                                    key={`amb-${cand.modifierId}`}
+                                    type="button"
+                                    size="sm"
+                                    data-testid="qr-note-guard-disambiguate-btn"
+                                    onClick={() => handleSelectAmbiguousCandidate(issue, cand)}
+                                    className="h-auto min-h-9 w-full min-[420px]:w-auto gap-1 whitespace-normal bg-amber-600 px-2.5 py-1.5 text-center text-xs font-semibold leading-snug text-white hover:bg-amber-700"
+                                  >
+                                    <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                                    <span>
+                                      Chọn {candLabel} (+{candExtra.toLocaleString('vi-VN')} đ)
+                                    </span>
+                                  </Button>
+                                );
+                              })
+                            : issue.kind === 'BLOCK_CONVERT' ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  data-testid="qr-note-guard-convert-btn"
+                                  onClick={() => handleConvertIssue(issue)}
+                                  className="h-auto min-h-9 w-full min-[420px]:w-auto gap-1 whitespace-normal bg-amber-600 px-2.5 py-1.5 text-center text-xs font-semibold leading-snug text-white hover:bg-amber-700"
+                                >
+                                  <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    {wasManuallyRejected
+                                      ? 'Chọn lại'
+                                      : issue.groupIsSingleSelect
+                                        ? 'Đổi sang'
+                                        : 'Chọn'}{' '}
+                                    {formattedName}
+                                  </span>
+                                </Button>
+                              ) : null}
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             data-testid="qr-note-guard-remove-btn"
                             onClick={() => handleRemoveIssueFromNote(issue)}
-                            className="h-8 px-2 text-xs"
+                            className="h-auto min-h-9 w-full min-[420px]:w-auto gap-1 whitespace-normal px-2.5 py-1.5 text-center text-xs leading-snug"
                           >
-                            <X className="mr-1 h-3 w-3" />
-                            Xoá khỏi ghi chú
+                            <X className="h-3 w-3 shrink-0" />
+                            <span>Xoá khỏi ghi chú</span>
                           </Button>
                         </div>
                       </div>
@@ -836,10 +1159,10 @@ export function ModifierSelectorSheet({
                     size="sm"
                     data-testid="qr-note-guard-convert-all-btn"
                     onClick={handleConvertAllIssues}
-                    className="h-8 w-full bg-amber-700 text-xs font-semibold text-white hover:bg-amber-800"
+                    className="h-auto min-h-9 w-full whitespace-normal bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
                   >
-                    <ListChecks className="mr-1.5 h-3.5 w-3.5" />
-                    Chuyển tất cả ({convertibleIssues.length} món) vào tuỳ chọn
+                    <ListChecks className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                    <span>Chọn lại tất cả ({convertibleIssues.length} món)</span>
                   </Button>
                 ) : null}
               </div>
@@ -854,7 +1177,10 @@ export function ModifierSelectorSheet({
                   const targetQty = issue.detectedQuantity;
                   const deltaQty = Math.max(1, targetQty - issue.currentSelectedQty);
                   const deltaExtra = issue.extraPrice * deltaQty;
-                  const canStepMore = issue.groupAllowQuantity && !issue.limitReached && targetQty > issue.currentSelectedQty;
+                  const canStepMore =
+                    issue.groupAllowQuantity &&
+                    !issue.limitReached &&
+                    targetQty > issue.currentSelectedQty;
                   return (
                     <div
                       key={`soft-${issue.modifierId}-${issue.clauseIndex}`}
@@ -862,7 +1188,7 @@ export function ModifierSelectorSheet({
                     >
                       <div className="flex items-start gap-2">
                         <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                        <span>
+                        <span className="min-w-0 flex-1 break-words">
                           Bạn đã chọn <strong>{issue.modifierName}</strong> (x
                           {issue.currentSelectedQty}).{' '}
                           {canStepMore
@@ -872,14 +1198,14 @@ export function ModifierSelectorSheet({
                               : 'Mỗi tô tối đa 1 lựa chọn này; nếu muốn thêm phần, bạn có thể tăng Số lượng món.'}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                      <div className="flex w-full flex-col gap-1.5 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:pl-6">
                         {canStepMore ? (
                           <Button
                             type="button"
                             size="sm"
                             data-testid="qr-note-guard-soft-increase-btn"
                             onClick={() => handleConvertIssue({ ...issue, detectedQuantity: targetQty })}
-                            className="h-7 bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700"
+                            className="h-auto min-h-8 w-full min-[420px]:w-auto whitespace-normal bg-sky-600 px-2.5 py-1 text-center text-xs font-semibold text-white hover:bg-sky-700"
                           >
                             Tăng lên x{targetQty} (+
                             {deltaExtra.toLocaleString('vi-VN')} đ)
@@ -891,7 +1217,7 @@ export function ModifierSelectorSheet({
                           variant="ghost"
                           data-testid="qr-note-guard-soft-dismiss-btn"
                           onClick={() => handleDismissSoftIssue(issue)}
-                          className="h-7 px-2 text-xs text-sky-800 hover:bg-sky-200/60 dark:text-sky-200"
+                          className="h-auto min-h-8 w-full min-[420px]:w-auto whitespace-normal px-2.5 py-1 text-center text-xs text-sky-800 hover:bg-sky-200/60 dark:text-sky-200"
                         >
                           Giữ làm ghi chú chế biến
                         </Button>
@@ -937,9 +1263,9 @@ export function ModifierSelectorSheet({
           <Button
             type="button"
             data-testid="confirm-modifier-btn"
-            disabled={!isAllRequiredSelected || liveAnalysis.hasBlockingIssue}
+            disabled={!isAllRequiredSelected || uiAnalysis.hasBlockingIssue}
             onClick={handleSubmit}
-            className="h-12 w-full bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90"
+            className="h-auto min-h-12 w-full whitespace-normal bg-primary px-4 py-2 text-[15px] font-bold leading-snug text-primary-foreground hover:bg-primary/90"
           >
             {confirmLabel ?? 'Thêm vào giỏ'} — {lineTotal.toLocaleString('vi-VN')} đ
           </Button>
