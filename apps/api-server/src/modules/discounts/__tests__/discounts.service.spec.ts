@@ -621,4 +621,92 @@ describe('DiscountsService', () => {
     await svc.remove(created.id, 1);
     expect(gateway.emitDiscountsUpdated).toHaveBeenCalledWith({ reason: 'removed', discountId: created.id });
   });
+
+  it('records schemaVersion 2 Before/After audit metadata on create, update, toggleStatus, and remove', async () => {
+    const { service, auditLogService } = createDiscountsHarness();
+    const created = await service.create(
+      {
+        code: 'AUDIT20',
+        name: 'Giảm 20k',
+        valueType: 'FIXED',
+        value: 20000,
+        scope: 'ORDER',
+        minOrderAmount: 100000,
+      },
+      7,
+    );
+
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'DISCOUNTS',
+        action: 'Tạo mã giảm giá',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'CREATE',
+          subject: 'AUDIT20 · Giảm 20k',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Mã giảm giá', from: 'Chưa có', to: 'AUDIT20' }),
+            expect.objectContaining({ field: 'Loại & Mức giảm', from: 'Chưa có', to: 'Giảm thẳng 20.000đ' }),
+          ]),
+        }),
+      }),
+    );
+
+    await service.update(
+      created.id,
+      {
+        code: 'AUDIT20',
+        name: 'Giảm 25k',
+        valueType: 'FIXED',
+        value: 25000,
+        scope: 'ORDER',
+        minOrderAmount: 120000,
+      },
+      7,
+    );
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'DISCOUNTS',
+        action: 'Cập nhật mã giảm giá',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'UPDATE',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Tên chương trình', from: 'Giảm 20k', to: 'Giảm 25k' }),
+            expect.objectContaining({ field: 'Loại & Mức giảm', from: 'Giảm thẳng 20.000đ', to: 'Giảm thẳng 25.000đ' }),
+          ]),
+        }),
+      }),
+    );
+
+    await service.toggleStatus(created.id, { isActive: false }, 7);
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'DISCOUNTS',
+        action: 'Tắt mã giảm giá',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
+          changes: [
+            expect.objectContaining({ field: 'Trạng thái mã giảm giá', from: 'Đang bật', to: 'Tạm ngưng' }),
+          ],
+        }),
+      }),
+    );
+
+    await service.remove(created.id, 7);
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'DISCOUNTS',
+        action: 'Xoá mã giảm giá',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'DELETE',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Mã giảm giá', from: 'AUDIT20', to: 'Đã xoá' }),
+          ]),
+        }),
+      }),
+    );
+  });
 });

@@ -590,10 +590,12 @@ describe('MdmService', () => {
       module: 'MENU',
       action: 'Cập nhật danh mục món',
       metadata: expect.objectContaining({
+        schemaVersion: 2,
+        operationType: 'UPDATE',
         changes: expect.arrayContaining([
-          { field: 'Tên hiển thị', from: 'Mì Bò Cay', to: 'Mì Bò Cay Mới' },
-          { field: 'Hiển thị POS/QR', from: 'Đang hiện', to: 'Đang ẩn' },
-          { field: 'Thứ tự hiển thị', from: '1', to: '4' },
+          expect.objectContaining({ field: 'Tên hiển thị', from: 'Mì Bò Cay', to: 'Mì Bò Cay Mới' }),
+          expect.objectContaining({ field: 'Hiển thị POS/QR', from: 'Đang hiện', to: 'Đang ẩn' }),
+          expect.objectContaining({ field: 'Thứ tự hiển thị', from: '1', to: '4' }),
         ]),
       }),
     }));
@@ -688,10 +690,12 @@ describe('MdmService', () => {
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
         metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'UPDATE',
           changes: expect.arrayContaining([
-            { field: 'Trạng thái hoạt động', from: 'Hoạt động', to: 'Ngưng' },
-            { field: 'ĐVT mặc định', from: 'Kg', to: 'Gr' },
-            { field: 'Đơn giá gần nhất', from: '200.000đ', to: '220.000đ' },
+            expect.objectContaining({ field: 'Trạng thái hoạt động', from: 'Hoạt động', to: 'Ngưng', kind: 'status' }),
+            expect.objectContaining({ field: 'ĐVT mặc định', from: 'Kg', to: 'Gr' }),
+            expect.objectContaining({ field: 'Đơn giá gần nhất', from: '200.000đ', to: '220.000đ', kind: 'money' }),
           ]),
         }),
       }),
@@ -742,5 +746,65 @@ describe('MdmService', () => {
     await expect(refService.softDisable(73)).rejects.toMatchObject({ status: 409 });
     await expect(refService.softDisable(74)).rejects.toMatchObject({ status: 409 });
     await expect(refService.softDisable(75)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('records schemaVersion 2 CREATE and DELETE metadata on findOrCreate and softDisable', async () => {
+    const record = vi.fn().mockResolvedValue(undefined);
+    const createdIngredient = {
+      id: 201,
+      category: MdmCategory.INGREDIENT,
+      name: 'Thịt Bò Úc',
+      normalizedName: 'thit bo uc',
+      isActive: true,
+      metadata: { default_unit: 'Kg', last_price: 240000, defaultStation: 'BEP_NAU' },
+    };
+    const prisma = {
+      masterData: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue(createdIngredient),
+        findUnique: vi.fn().mockResolvedValue(createdIngredient),
+        delete: vi.fn().mockResolvedValue(createdIngredient),
+      },
+      inventoryImport: { count: vi.fn().mockResolvedValue(0) },
+    };
+    const svc = new MdmService(prisma as never, undefined, { record } as never);
+    const adminActor = { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never;
+
+    await svc.findOrCreate(
+      MdmCategory.INGREDIENT,
+      'thịt bò úc',
+      { default_unit: 'Kg', last_price: 240000, defaultStation: 'BEP_NAU' },
+      undefined,
+      adminActor,
+    );
+    expect(record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'MDM',
+        action: 'Thêm Nguyên liệu',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'CREATE',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'ĐVT mặc định', to: 'Kg' }),
+            expect.objectContaining({ field: 'Đơn giá gần nhất', to: '240.000đ', kind: 'money' }),
+          ]),
+        }),
+      }),
+    );
+
+    await svc.softDisable(201, adminActor, MdmCategory.INGREDIENT);
+    expect(record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'MDM',
+        action: 'Xoá Nguyên liệu',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'DELETE',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Tên hiển thị', from: 'Thịt Bò Úc', to: 'Đã xoá' }),
+          ]),
+        }),
+      }),
+    );
   });
 });

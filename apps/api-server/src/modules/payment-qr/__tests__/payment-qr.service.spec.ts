@@ -742,5 +742,92 @@ describe('PaymentQrService', () => {
       await svc.remove(created.id, 1);
       expect(gateway.emitPaymentQrUpdated).toHaveBeenCalledWith({ reason: 'removed', paymentAccountId: created.id });
     });
+
+    it('records schemaVersion 2 Before/After audit metadata on create, reorder, update, and remove', async () => {
+      const { prisma } = createQrHarness([
+        makeAccount({ id: 1, label: 'MB Chính', priority: 1, bankCode: 'MB', accountNo: '111111', isActive: true }),
+      ]);
+      const auditLog = { record: vi.fn().mockResolvedValue(undefined) };
+      const svc = new PaymentQrService(prisma as never, auditLog as never);
+
+      const created = await svc.create(
+        {
+          label: 'VCB Dự phòng',
+          bankCode: 'VCB',
+          accountNo: '99887766',
+          accountName: 'NGUYEN VAN B',
+          isActive: true,
+          dailyLimit: 5000000,
+          monthlyLimit: null,
+          yearlyLimit: null,
+        },
+        7,
+      );
+      expect(auditLog.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          module: 'PAYMENT_QR',
+          action: 'Thêm mã QR',
+          metadata: expect.objectContaining({
+            schemaVersion: 2,
+            operationType: 'CREATE',
+            subject: 'VCB Dự phòng (Vietcombank · 99887766)',
+            changes: expect.arrayContaining([
+              expect.objectContaining({ field: 'Nhãn hiển thị', from: 'Chưa có', to: 'VCB Dự phòng' }),
+              expect.objectContaining({ field: 'Hạn mức ngày', from: 'Chưa có', to: '5.000.000đ' }),
+            ]),
+          }),
+        }),
+      );
+
+      await svc.reorder({ orderedIds: [created.id, 1] }, 7);
+      expect(auditLog.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          module: 'PAYMENT_QR',
+          action: 'Đổi thứ tự ưu tiên',
+          metadata: expect.objectContaining({
+            schemaVersion: 2,
+            operationType: 'UPDATE',
+            subject: 'Thứ tự ưu tiên xoay vòng QR',
+            changes: [
+              expect.objectContaining({
+                from: expect.stringContaining('MB Chính'),
+                to: expect.stringContaining('VCB Dự phòng'),
+              }),
+            ],
+          }),
+        }),
+      );
+
+      await svc.update(created.id, { isActive: false, dailyLimit: 6000000 }, 7);
+      expect(auditLog.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          module: 'PAYMENT_QR',
+          action: 'Cập nhật mã QR',
+          metadata: expect.objectContaining({
+            schemaVersion: 2,
+            operationType: 'UPDATE',
+            changes: expect.arrayContaining([
+              expect.objectContaining({ field: 'Trạng thái', from: 'Đang bật', to: 'Đang tắt' }),
+              expect.objectContaining({ field: 'Hạn mức ngày', from: '5.000.000đ', to: '6.000.000đ' }),
+            ]),
+          }),
+        }),
+      );
+
+      await svc.remove(created.id, 7);
+      expect(auditLog.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          module: 'PAYMENT_QR',
+          action: 'Xoá mã QR',
+          metadata: expect.objectContaining({
+            schemaVersion: 2,
+            operationType: 'DELETE',
+            changes: expect.arrayContaining([
+              expect.objectContaining({ field: 'Nhãn hiển thị', from: 'VCB Dự phòng', to: 'Đã xoá' }),
+            ]),
+          }),
+        }),
+      );
+    });
   });
 });

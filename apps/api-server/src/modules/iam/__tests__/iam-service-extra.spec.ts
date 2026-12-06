@@ -371,14 +371,16 @@ describe('IamService additional failure and success paths', () => {
       module: 'RBAC',
       action: 'Cập nhật phân quyền',
       metadata: expect.objectContaining({
+        schemaVersion: 2,
+        operationType: 'UPDATE',
         changes: expect.arrayContaining([
-          { field: 'Bán hàng POS · Xóa giỏ lưu tạm', from: 'Tắt', to: 'Bật' },
-          { field: 'Bán hàng POS · Mở két tiền tự do', from: 'Tắt', to: 'Bật' },
-          { field: 'Bán hàng POS · Giảm giá tay trực tiếp', from: 'Tắt', to: 'Bật' },
-          { field: 'Mã giảm giá · Thêm mới', from: 'Tắt', to: 'Bật' },
-          { field: 'Mã QR thanh toán · Xem', from: 'Tắt', to: 'Bật' },
-          { field: 'Bảng tính lương · Xuất file Excel', from: 'Tắt', to: 'Bật' },
-          { field: 'Quản lý Hoá đơn · Huỷ đơn', from: 'Tắt', to: 'Bật' },
+          expect.objectContaining({ field: 'Bán hàng POS · Xóa giỏ lưu tạm', from: 'Tắt', to: 'Bật', group: 'Bán hàng POS', kind: 'status' }),
+          expect.objectContaining({ field: 'Bán hàng POS · Mở két tiền tự do', from: 'Tắt', to: 'Bật', group: 'Bán hàng POS', kind: 'status' }),
+          expect.objectContaining({ field: 'Bán hàng POS · Giảm giá tay trực tiếp', from: 'Tắt', to: 'Bật', group: 'Bán hàng POS', kind: 'status' }),
+          expect.objectContaining({ field: 'Mã giảm giá · Thêm mới', from: 'Tắt', to: 'Bật', group: 'Mã giảm giá', kind: 'status' }),
+          expect.objectContaining({ field: 'Mã QR thanh toán · Xem', from: 'Tắt', to: 'Bật', group: 'Mã QR thanh toán', kind: 'status' }),
+          expect.objectContaining({ field: 'Bảng tính lương · Xuất file Excel', from: 'Tắt', to: 'Bật', group: 'Bảng tính lương', kind: 'status' }),
+          expect.objectContaining({ field: 'Quản lý Hoá đơn · Huỷ đơn', from: 'Tắt', to: 'Bật', group: 'Quản lý Hoá đơn', kind: 'status' }),
         ]),
       }),
     }));

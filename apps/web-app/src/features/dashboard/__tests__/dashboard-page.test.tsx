@@ -963,4 +963,60 @@ describe('DashboardPage (/dashboard)', () => {
       }),
     ).toBeTruthy();
   });
+
+  it('opens AuditHistoryDetail modal when clicking a recent audit log item in DashboardInsightsRow', () => {
+    const base = makeSuperAdminOverview();
+    base.recentAuditLogs = [
+      {
+        id: 88,
+        module: 'POS',
+        action: 'Huỷ đơn',
+        actorId: 1,
+        actorFullName: 'Thân Thị Loan',
+        actorUsername: 'admin',
+        summary: 'Huỷ đơn HD-088',
+        ipAddress: '10.0.0.1',
+        deviceLabel: 'Chrome',
+        metadata: {
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
+          subject: 'HD-088 · Bàn 07',
+          reason: 'Khách đổi ý',
+          changes: [
+            { field: 'Trạng thái đơn', from: 'Đang phục vụ', to: 'Đã huỷ', group: 'Trạng thái', kind: 'status' },
+          ],
+        },
+        createdAt: '2026-12-06T02:14:19.000Z',
+      },
+    ];
+    useAuthStore.getState().setAuth({
+      accessToken: 'tok',
+      user: {
+        id: 1,
+        employeeId: 1,
+        username: 'admin',
+        fullName: 'Thân Thị Loan',
+        shortName: 'Loan',
+        isSuperAdmin: true,
+        roleLabel: 'Super Admin',
+        permissions: makeSuperAdminOverview() as never,
+      } as never,
+    });
+
+    render(
+      <MemoryRouter>
+        <DashboardInsightsRow data={base} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Huỷ đơn/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Chi tiết thao tác' });
+    expect(dialog).toHaveTextContent('HD-088 · Bàn 07');
+    expect(dialog).toHaveTextContent('Khách đổi ý');
+    expect(dialog).toHaveTextContent('Đang phục vụ');
+    expect(dialog).toHaveTextContent('Đã huỷ');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('dialog', { name: 'Chi tiết thao tác' })).not.toBeInTheDocument();
+  });
 });

@@ -676,4 +676,100 @@ describe('InventoryService', () => {
     expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'inventory_deleted', importId: 88 });
     expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'inventory_deleted' });
   });
+
+  it('records schemaVersion 2 CREATE and DELETE Before/After metadata for createBatch and softDelete', async () => {
+    const h = createHarness();
+    const now = new Date('2026-11-28T08:00:00.000Z');
+    h.tx.masterData.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => {
+      if (where.id === 501) return { id: 501, category: MdmCategory.SUPPLIER, name: 'NCC Tân Bình', isActive: true };
+      if (where.id === 502) return { id: 502, category: MdmCategory.INGREDIENT, name: 'Bò Mỹ', isActive: true };
+      return null;
+    });
+    h.tx.inventoryImport.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 95,
+      ...data,
+      createdAt: now,
+    }));
+    const auditLog = { record: vi.fn().mockResolvedValue(undefined) };
+    const svc = new InventoryService(h.prisma as never, h.mdm as unknown as MdmService, auditLog as never);
+
+    await svc.createBatch(
+      {
+        items: [{ ingredientMdmId: 502, unitName: 'Kg', unitPrice: 180000, quantity: 3 }],
+        supplierMdmId: 501,
+        paymentSource: PaymentSource.CASH_DRAWER,
+        importDate: '2026-11-28',
+        note: 'Nhập đầu ca',
+      },
+      1,
+    );
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'INVENTORY',
+        action: 'Tạo phiếu nhập kho',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'CREATE',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Nguồn tiền chi', from: 'Chưa có', to: 'Tiền két' }),
+            expect.objectContaining({
+              field: 'Mặt hàng nhập (1 dòng)',
+              to: expect.stringContaining('Bò Mỹ · 3 Kg × 180.000đ = 540.000đ'),
+            }),
+            expect.objectContaining({ field: 'Tổng chi phí nhập', to: '540.000đ', kind: 'money' }),
+          ]),
+        }),
+      }),
+    );
+
+    h.tx.inventoryImport.findUnique.mockResolvedValueOnce({
+      id: 95,
+      isDeleted: false,
+      createdAt: new Date(),
+      ingredientMdmId: 502,
+      supplierMdmId: 501,
+      itemNameSnapshot: 'Bò Mỹ',
+      supplierNameSnapshot: 'NCC Tân Bình',
+      unitName: 'Kg',
+      unitPrice: new Prisma.Decimal('180000'),
+      quantity: new Prisma.Decimal('3'),
+      totalCost: new Prisma.Decimal('540000'),
+      paymentSource: 'CASH_DRAWER',
+      importDate: now,
+      note: 'Nhập đầu ca',
+    });
+    h.tx.inventoryImport.update.mockResolvedValueOnce({
+      id: 95,
+      ingredientMdmId: 502,
+      supplierMdmId: 501,
+      itemNameSnapshot: 'Bò Mỹ',
+      supplierNameSnapshot: 'NCC Tân Bình',
+      unitName: 'Kg',
+      unitPrice: new Prisma.Decimal('180000'),
+      quantity: new Prisma.Decimal('3'),
+      totalCost: new Prisma.Decimal('540000'),
+      paymentSource: 'CASH_DRAWER',
+      importDate: now,
+      note: 'Nhập đầu ca',
+      createdBy: 1,
+      isDeleted: true,
+      createdAt: now,
+    });
+    await svc.softDelete(95, cashier());
+    expect(auditLog.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'INVENTORY',
+        action: 'Huỷ phiếu nhập kho',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'DELETE',
+          subject: 'Bò Mỹ (#95)',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Trạng thái phiếu', from: 'Đang hiệu lực', to: 'Đã huỷ phiếu nhập' }),
+            expect.objectContaining({ field: 'Thành tiền', from: '540.000đ', to: '0đ (Loại khỏi chi phí)' }),
+          ]),
+        }),
+      }),
+    );
+  });
 });

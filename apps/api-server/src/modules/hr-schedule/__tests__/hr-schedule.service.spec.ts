@@ -1088,7 +1088,7 @@ describe('EmployeesService and SchedulesService', () => {
           ],
         },
       ])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([{ id: 99, dayOfWeek: 0, timeSlot: 'Full-time', employeeIds: [2] }]);
     harness.tx.employee.findMany.mockResolvedValueOnce([{ id: 1 }]); // only #1 active
 
     const copyRes = await scheduleSvc.copyPreviousWeek(
@@ -1200,13 +1200,58 @@ describe('EmployeesService and SchedulesService', () => {
         module: 'EMPLOYEES',
         action: 'Cập nhật hồ sơ',
         metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'UPDATE',
           changes: expect.arrayContaining([
-            { field: 'Họ và tên', from: 'Nguyễn Văn Anh', to: 'Nguyễn Văn Bảo' },
-            { field: 'Chức vụ', from: 'Thu Ngân', to: 'Quản Lý' },
-            { field: 'Chuyên môn', from: 'Pha Chế', to: 'Bếp Nấu' },
-            { field: 'Ngân hàng', from: 'VPBank', to: 'Vietcombank' },
+            expect.objectContaining({ field: 'Họ và tên', from: 'Nguyễn Văn Anh', to: 'Nguyễn Văn Bảo', group: 'Thông tin cá nhân' }),
+            expect.objectContaining({ field: 'Chức vụ', from: 'Thu Ngân', to: 'Quản Lý', group: 'Công việc' }),
+            expect.objectContaining({ field: 'Chuyên môn', from: 'Pha Chế', to: 'Bếp Nấu', group: 'Công việc' }),
+            expect.objectContaining({ field: 'Ngân hàng', from: 'VPBank', to: 'Vietcombank', group: 'Tài khoản ngân hàng' }),
           ]),
         }),
+      }),
+    );
+
+    // Also cover softDeleteEmployee, setEmployeeActiveStatus, permanentDeleteEmployee v2 audits
+    const txWithStatus = {
+      ...tx,
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      employee: {
+        ...tx.employee,
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({ ...afterEmp, isDeleted: false, user: null })
+          .mockResolvedValueOnce({ ...afterEmp, isDeleted: false, user: null })
+          .mockResolvedValueOnce({
+            ...afterEmp,
+            isDeleted: true,
+            deletedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+            createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
+            user: null,
+          }),
+        update: vi.fn().mockResolvedValue({ ...afterEmp, isDeleted: true }),
+        delete: vi.fn().mockResolvedValue({ id: 12 }),
+      },
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+
+    const empSvc = new EmployeesService(
+      { $transaction: vi.fn(async (op: (client: unknown) => Promise<unknown>) => op(txWithStatus)) } as never,
+      undefined as never,
+      auditLog as never,
+    );
+    await empSvc.setEmployeeActiveStatus(12, false, { id: 1 } as never);
+    await empSvc.softDeleteEmployee(12, { id: 1 } as never);
+    await empSvc.permanentDeleteEmployee(12, { id: 1 } as never);
+    expect(auditLog.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'EMPLOYEES',
+        action: 'Xoá vĩnh viễn nhân sự',
+        metadata: expect.objectContaining({ schemaVersion: 2, operationType: 'DELETE' }),
       }),
     );
   });

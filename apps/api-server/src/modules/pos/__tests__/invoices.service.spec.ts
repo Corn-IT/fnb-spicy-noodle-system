@@ -1074,4 +1074,165 @@ describe('InvoicesService', () => {
     expect(detail.items[0]?.modifiers).toEqual(['Bò Mỹ (10k)', 'Xúc xích (5k) x2', 'Rau thêm x2']);
     expect(detail.items[0]?.pricedModifiers).toEqual(['Bò Mỹ (10k)', 'Xúc xích (5k) x2']);
   });
+
+  it('records schemaVersion 2 Before/After and EVENT metadata for reprint, voidInvoice, requestPaymentMethodEdit, and reviewPaymentMethodEdit', async () => {
+    const harness = createHarness();
+    const auditLogService = { record: vi.fn().mockResolvedValue(undefined) };
+    const svc = new InvoicesService(harness.prisma as never, auditLogService as never);
+
+    harness.prisma.order.findUnique.mockResolvedValueOnce({
+      id: 970,
+      orderCode: 'HD-970',
+      orderType: 'DINE_IN',
+      orderSource: 'POS_COUNTER',
+      tableId: 3,
+      takeawayNumber: null,
+      status: 'PAID',
+      subtotalAmount: new Prisma.Decimal('100000'),
+      discountAmount: new Prisma.Decimal('0'),
+      totalAmount: new Prisma.Decimal('100000'),
+      discountSnapshot: null,
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('100000'),
+      transferAmount: new Prisma.Decimal('0'),
+      paymentAccount: null,
+      note: null,
+      voidReason: null,
+      pendingPaymentEdit: null,
+      createdAt: new Date('2026-12-05T05:00:00.000Z'),
+      paidAt: new Date('2026-12-05T05:10:00.000Z'),
+      table: { id: 3, name: 'Bàn 03' },
+      items: [],
+    });
+
+    await svc.reprint(970, 1);
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'INVOICES',
+        action: 'In lại hoá đơn',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'EVENT',
+          subject: 'HD-970 · Bàn 03',
+          context: expect.arrayContaining([
+            expect.objectContaining({ label: 'Vị trí / Hình thức', value: 'Bàn 03' }),
+          ]),
+        }),
+      }),
+    );
+
+    // voidInvoice Before/After
+    harness.tx.order.findUnique.mockResolvedValueOnce({
+      id: 971,
+      orderCode: 'HD-971',
+      orderType: 'DINE_IN',
+      tableId: 4,
+      takeawayNumber: null,
+      status: 'PAID',
+      subtotalAmount: new Prisma.Decimal('120000'),
+      discountAmount: new Prisma.Decimal('0'),
+      totalAmount: new Prisma.Decimal('120000'),
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('120000'),
+      transferAmount: new Prisma.Decimal('0'),
+      paidAt: new Date('2026-12-05T05:10:00.000Z'),
+      table: { name: 'Bàn 04' },
+    });
+    harness.tx.order.update.mockResolvedValueOnce({
+      id: 971,
+      orderCode: 'HD-971',
+      status: 'VOIDED',
+      voidReason: 'Thu ngân nhập sai món',
+    });
+    await svc.voidInvoice(971, { voidReason: 'Thu ngân nhập sai món' }, 1);
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'INVOICES',
+        action: 'Huỷ hoá đơn',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
+          subject: 'HD-971 · Bàn 04',
+          reason: 'Thu ngân nhập sai món',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Trạng thái hoá đơn', from: 'Đã thanh toán', to: 'Đã huỷ (VOIDED)' }),
+          ]),
+        }),
+      }),
+    );
+
+    // requestPaymentMethodEdit & reviewPaymentMethodEdit (REJECT)
+    harness.tx.order.findUnique.mockResolvedValueOnce({
+      id: 972,
+      orderCode: 'HD-972',
+      status: 'PAID',
+      paymentMethod: 'CASH',
+      paymentAccountId: null,
+      cashAmount: new Prisma.Decimal('100000.00'),
+      transferAmount: new Prisma.Decimal('0.00'),
+      totalAmount: new Prisma.Decimal('100000.00'),
+      paidAt: new Date('2026-11-27T05:00:00.000Z'),
+    });
+    await svc.requestPaymentMethodEdit(
+      972,
+      { paymentMethod: 'TRANSFER', reason: 'Khách quét QR' },
+      { id: 2, username: 'cashier01', isSuperAdmin: false, permissions: { invoices: { approve: false } } } as never,
+    );
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'INVOICES',
+        action: 'Gửi duyệt sửa PTTT',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
+          subject: 'HD-972',
+          reason: 'Khách quét QR',
+        }),
+      }),
+    );
+
+    harness.tx.order.findUnique.mockResolvedValueOnce({
+      id: 972,
+      orderCode: 'HD-972',
+      status: 'PAID',
+      paymentMethod: 'CASH',
+      paymentAccountId: null,
+      paidAt: new Date('2026-11-27T05:00:00.000Z'),
+      pendingPaymentEdit: {
+        reviewVersion,
+        paymentMethod: 'TRANSFER',
+        cashAmount: 0,
+        transferAmount: 100000,
+        reason: 'Khách quét QR',
+        requestedBy: 2,
+        requestedByName: 'Cashier',
+        requestedByUsername: 'cashier01',
+        requestedAt: '2026-11-27T05:05:00.000Z',
+      },
+    });
+    harness.tx.order.update.mockResolvedValueOnce({});
+    await svc.reviewPaymentMethodEdit(
+      972,
+      { decision: 'REJECT', reviewVersion, reviewNote: 'Chưa thấy giao dịch' },
+      { id: 1, isSuperAdmin: true } as never,
+    );
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'INVOICES',
+        action: 'Từ chối sửa PTTT',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
+          reason: 'Chưa thấy giao dịch',
+          changes: expect.arrayContaining([
+            expect.objectContaining({
+              field: 'Trạng thái yêu cầu sửa PTTT',
+              from: expect.stringContaining('Chờ duyệt'),
+              to: expect.stringContaining('Đã từ chối'),
+            }),
+          ]),
+        }),
+      }),
+    );
+  });
 });

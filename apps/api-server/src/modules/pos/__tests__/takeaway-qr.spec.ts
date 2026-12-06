@@ -298,9 +298,17 @@ describe('Takeaway QR End-to-End Backend Logic', () => {
     expect(harness.gateway.emitTableGridSync).toHaveBeenCalledWith({ takeawayQrRotated: true });
     expect(harness.auditLog.record).toHaveBeenCalledWith(
       expect.objectContaining({
-        metadata: {
-          changes: [{ field: 'Mã QR Mang về', from: '***', to: '***' }],
-        },
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          changes: [
+            expect.objectContaining({
+              field: 'Mã QR Mang về',
+              from: '***',
+              to: '***',
+              group: 'Mã QR',
+            }),
+          ],
+        }),
       }),
     );
   });

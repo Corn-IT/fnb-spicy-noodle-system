@@ -322,4 +322,75 @@ describe('PayrollService', () => {
     expect(row11).toMatchObject({ fullShiftDays: 2, customHours: 4, bonusOrAdjustment: 100000, note: 'Thưởng bếp' });
     expect(row12).toMatchObject({ shiftType: 'PART_TIME', fullShiftDays: 1, customHours: 4.5 });
   });
+
+  it('reads existing payroll profile & period overrides before upsert to record true Before/After diff', async () => {
+    const emp = {
+      id: 15,
+      fullName: 'Phạm Thị Hoa',
+      shortName: 'T.Hoa',
+      isDeleted: false,
+      position: { name: 'Phục vụ' },
+      specialty: null,
+    };
+    const prisma = {
+      employee: {
+        findUnique: vi.fn().mockResolvedValue(emp),
+        findMany: vi.fn().mockResolvedValue([emp]),
+      },
+      workSchedule: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      masterData: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            normalizedName: 'payroll_emp_profile_15',
+            metadata: { shiftType: 'FULL_TIME', useCustomRate: false, customBaseSalary: null, customHourlyRate: null },
+          },
+          {
+            normalizedName: 'payroll_period_2026-11-01_2026-11-30_emp_15',
+            metadata: { overrideFullShiftDays: 20, overrideCustomHours: null, bonusOrAdjustment: 100000, note: 'Thưởng cũ' },
+          },
+        ]),
+        upsert: vi.fn().mockResolvedValue({}),
+      },
+      $transaction: vi.fn(async (ops: Array<Promise<unknown>>) => Promise.all(ops)),
+    };
+    const auditLog = { record: vi.fn().mockResolvedValue(undefined) };
+    const svc = new PayrollService(prisma as never, auditLog as never);
+
+    await svc.updateEmployeePayroll(
+      15,
+      {
+        fromDate: '2026-11-01',
+        toDate: '2026-11-30',
+        shiftType: 'PART_TIME',
+        useCustomRate: true,
+        customBaseSalary: null,
+        customHourlyRate: 30000,
+        overrideFullShiftDays: 18,
+        overrideCustomHours: 6,
+        bonusOrAdjustment: 250000,
+        note: 'Chuyển part-time + thưởng lễ',
+      },
+      { id: 1 } as never,
+    );
+
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'PAYROLL',
+        action: 'Chỉnh sửa lương nhân viên',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'UPDATE',
+          subject: 'Phạm Thị Hoa (2026-11-01 → 2026-11-30)',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Hình thức ca', from: 'Full-time', to: 'Part-time' }),
+            expect.objectContaining({ field: 'Lương theo giờ riêng', from: 'Theo cấu hình chung', to: '30.000đ', kind: 'money' }),
+            expect.objectContaining({ field: 'Thưởng / Điều chỉnh kỳ', from: '100.000đ', to: '250.000đ', kind: 'money' }),
+            expect.objectContaining({ field: 'Ghi chú điều chỉnh', from: 'Thưởng cũ', to: 'Chuyển part-time + thưởng lễ' }),
+          ]),
+        }),
+      }),
+    );
+  });
 });

@@ -1815,15 +1815,27 @@ describe('PosService', () => {
     expect(auditLogService.record).toHaveBeenCalledTimes(3);
     expect(auditLogService.record).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ module: 'POS', action: 'Chuyển bàn' }),
+      expect.objectContaining({
+        module: 'POS',
+        action: 'Chuyển bàn',
+        metadata: expect.objectContaining({ schemaVersion: 2, operationType: 'STATE_CHANGE' }),
+      }),
     );
     expect(auditLogService.record).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ module: 'POS', action: 'Chuyển sang Mang về' }),
+      expect.objectContaining({
+        module: 'POS',
+        action: 'Chuyển sang Mang về',
+        metadata: expect.objectContaining({ schemaVersion: 2, operationType: 'STATE_CHANGE' }),
+      }),
     );
     expect(auditLogService.record).toHaveBeenNthCalledWith(
       3,
-      expect.objectContaining({ module: 'POS', action: 'Tách phiếu bếp' }),
+      expect.objectContaining({
+        module: 'POS',
+        action: 'Tách phiếu bếp',
+        metadata: expect.objectContaining({ schemaVersion: 2, operationType: 'STATE_CHANGE' }),
+      }),
     );
   });
 
@@ -3082,6 +3094,76 @@ describe('PosService', () => {
               }),
             ],
           },
+        }),
+      }),
+    );
+  });
+
+  it('records schemaVersion 2 Before/After audit metadata for cancelOrder including voided items and reason', async () => {
+    const harness = createHarness();
+    const auditLogService = { record: vi.fn().mockResolvedValue(undefined) };
+    const kitchenSplitService = { splitKitchen: vi.fn(), reprintKitchen: vi.fn() };
+    const tableTransferService = { executeTableAction: vi.fn() };
+    const service = new PosService(
+      harness.prisma as never,
+      harness.gateway as never,
+      harness.configuration as never,
+      kitchenSplitService as never,
+      tableTransferService as never,
+      auditLogService as never,
+    );
+
+    harness.tx.order.findUnique
+      .mockResolvedValueOnce({ id: 77, tableId: 7 })
+      .mockResolvedValueOnce({
+        id: 77,
+        orderCode: 'HD-20261205-0008',
+        orderType: 'DINE_IN',
+        tableId: 7,
+        takeawayNumber: null,
+        status: 'SERVING',
+        cashierId: 1,
+        subtotalAmount: new Prisma.Decimal('69000.00'),
+        discountAmount: new Prisma.Decimal('0.00'),
+        totalAmount: new Prisma.Decimal('69000.00'),
+        table: { name: 'Bàn 07' },
+        items: [
+          {
+            id: 301,
+            quantity: 1,
+            unitPrice: new Prisma.Decimal('69000.00'),
+            itemNote: 'Ít cay',
+            modifiersSnapshot: [{ name: 'Mức cay 1' }],
+            kitchenStatus: 'PRINTED',
+            product: {
+              name: 'Mì Kim Chi Bò Mỹ',
+              station: 'BEP_NAU',
+              comboParents: [],
+            },
+          },
+        ],
+      });
+    harness.tx.order.update.mockResolvedValueOnce({ id: 77, orderCode: 'HD-20261205-0008', status: 'VOIDED' });
+
+    await service.cancelOrder(77, { voidReason: 'Khách đổi ý không dùng nữa' }, 1);
+
+    expect(auditLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'POS',
+        action: 'Huỷ đơn',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
+          subject: 'HD-20261205-0008 · Bàn 07',
+          reason: 'Khách đổi ý không dùng nữa',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Trạng thái đơn', from: 'Đang phục vụ', to: 'Đã huỷ' }),
+            expect.objectContaining({
+              field: 'Danh sách món (1 dòng)',
+              from: expect.stringContaining('1× Mì Kim Chi Bò Mỹ'),
+              to: expect.stringContaining('Đã huỷ toàn bộ'),
+            }),
+          ]),
         }),
       }),
     );

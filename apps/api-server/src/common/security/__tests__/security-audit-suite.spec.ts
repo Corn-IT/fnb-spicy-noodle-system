@@ -366,11 +366,13 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
         field: 'Số CCCD',
         from: '********1111',
         to: '********9999',
+        group: 'Thông tin cá nhân',
       });
       expect(stkChange).toEqual({
         field: 'STK',
         from: '********9012',
         to: '********1098',
+        group: 'Tài khoản ngân hàng',
       });
     });
   });
@@ -796,7 +798,15 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
           module: 'POS',
           action: 'Đổi mã QR bàn',
           metadata: expect.objectContaining({
-            changes: [{ field: 'Mã QR bàn', from: '***', to: '***' }],
+            schemaVersion: 2,
+            changes: [
+              expect.objectContaining({
+                field: 'Mã QR bàn',
+                from: '***',
+                to: '***',
+                group: 'Mã QR',
+              }),
+            ],
           }),
         }),
       );

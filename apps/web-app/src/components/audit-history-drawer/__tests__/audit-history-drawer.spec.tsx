@@ -54,8 +54,12 @@ describe('AuditHistoryDrawer (Per-Module Isolation & Filter Chips)', () => {
     expect(screen.getByText('Thao tác hành động')).toBeInTheDocument();
     expect(screen.getByText('@superadmin')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }));
-    expect(screen.getAllByText('Hoá đơn: HD-20261114-0001')).toHaveLength(2);
-    expect(screen.getByText('PTTT: Tiền mặt → Chuyển khoản')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Chi tiết thao tác' });
+    expect(dialog).toHaveTextContent('HD-20261114-0001');
+    expect(dialog).toHaveTextContent('Phương thức thanh toán');
+    expect(dialog).toHaveTextContent('Tiền mặt');
+    expect(dialog).toHaveTextContent('Chuyển khoản');
+    expect(dialog).toHaveTextContent('Đã duyệt');
 
     expect(getSpy).toHaveBeenCalledWith(
       '/api/v1/audit-logs/INVOICES',

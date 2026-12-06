@@ -491,12 +491,16 @@ describe('CashflowService', () => {
     expect(auditLogService.record).toHaveBeenCalledWith(
       expect.objectContaining({
         metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'STATE_CHANGE',
           changes: expect.arrayContaining([
-            {
+            expect.objectContaining({
               field: 'Tiền sau điều chỉnh',
               from: `${(1500000).toLocaleString('vi-VN')}đ`,
               to: `${(1400000).toLocaleString('vi-VN')}đ`,
-            },
+              group: 'Đối soát sau điều chỉnh',
+              kind: 'money',
+            }),
           ]),
         }),
       }),
@@ -694,5 +698,34 @@ describe('CashflowService', () => {
     await svc.compensateSettlement(77, { note: 'Bù đủ' }, 1);
     expect(gateway.emitCashflowUpdated).toHaveBeenCalledWith({ reason: 'compensated', settlementId: 77 });
     expect(gateway.emitDashboardUpdated).toHaveBeenCalledWith({ reason: 'cashflow_compensated' });
+  });
+
+  it('records schemaVersion 2 reconciliation rows and collapsible denomination breakdown on settleShift', async () => {
+    const h = createHarness();
+    const auditLogService = { record: vi.fn().mockResolvedValue(undefined) };
+    const svc = new CashflowService(h.prisma as never, auditLogService as never);
+
+    await svc.settleShift(request({ note: 'Khớp ca cuối ngày' }), 9);
+
+    expect(auditLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'CASHFLOW',
+        action: 'Chốt ca tiền mặt',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'CREATE',
+          reason: 'Khớp ca cuối ngày',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Tiền lý thuyết trong két', kind: 'money' }),
+            expect.objectContaining({ field: 'Tiền thực đếm bàn giao', to: '1.335.000đ', kind: 'money' }),
+            expect.objectContaining({
+              field: expect.stringMatching(/^Bảng mệnh giá kiểm đếm/),
+              collapsible: true,
+              to: expect.stringContaining('tờ ='),
+            }),
+          ]),
+        }),
+      }),
+    );
   });
 });

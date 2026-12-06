@@ -989,10 +989,12 @@ describe('IamService.updateUserAccount', () => {
         module: 'RBAC',
         action: 'Cập nhật tài khoản',
         metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'UPDATE',
           changes: expect.arrayContaining([
-            { field: 'Nhân sự liên kết', from: 'Nguyễn Văn A', to: 'Trần Thị B' },
-            { field: 'Tên đăng nhập', from: 'thungan01', to: 'thungan02' },
-            { field: 'Vai trò', from: 'Thu Ngân Quầy', to: 'Quản lý chỉ xem' },
+            expect.objectContaining({ field: 'Nhân sự liên kết', from: 'Nguyễn Văn A', to: 'Trần Thị B' }),
+            expect.objectContaining({ field: 'Tên đăng nhập', from: 'thungan01', to: 'thungan02' }),
+            expect.objectContaining({ field: 'Vai trò', from: 'Thu Ngân Quầy', to: 'Quản lý chỉ xem' }),
           ]),
         }),
       }),

@@ -643,4 +643,92 @@ describe('StoreSettingsService', () => {
       customSynonyms: [{ canonical: 'Nấm kim châm', aliases: ['nam kc', 'nam dai'] }],
     });
   });
+
+  it('records compact grouped v2 diffs in updateSettings, uploadAsset, and deleteAsset without raw blobs or base64', async () => {
+    const { service, auditLogService } = createMockDeps();
+
+    await service.updateSettings(
+      {
+        ...makeSettings({ storeName: 'Mì Cay Seoul CN2', brandColor: '#059669' }),
+        expectedUpdatedAt: null,
+      },
+      1,
+    );
+    const updateCall = auditLogService.record.mock.calls.at(-1)?.[0] as {
+      module: string;
+      action: string;
+      metadata: Record<string, unknown>;
+    };
+    expect(updateCall.module).toBe('SETTINGS');
+    expect(updateCall.action).toBe('Cập nhật cấu hình');
+    expect(updateCall.metadata).toMatchObject({
+      schemaVersion: 2,
+      operationType: 'UPDATE',
+      subject: 'Mì Cay Seoul CN2',
+      changes: expect.arrayContaining([
+        expect.objectContaining({ field: 'Tên cửa hàng', to: 'Mì Cay Seoul CN2' }),
+        expect.objectContaining({ field: 'Màu thương hiệu', to: '#059669' }),
+      ]),
+    });
+    expect(updateCall.metadata.before).toBeUndefined();
+    expect(updateCall.metadata.after).toBeUndefined();
+
+    await service.uploadAsset(
+      StoreAssetKind.LOGO,
+      { mime: 'image/png', base64: PNG_FIXTURE.toString('base64') },
+      1,
+    );
+    const uploadCall = auditLogService.record.mock.calls.at(-1)?.[0] as { metadata: Record<string, unknown> };
+    expect(uploadCall.metadata).toMatchObject({
+      schemaVersion: 2,
+      operationType: 'UPDATE',
+      changes: [
+        expect.objectContaining({
+          field: 'Logo chính',
+          to: expect.stringContaining('image/png'),
+          group: 'Hình ảnh & Tài nguyên',
+        }),
+      ],
+    });
+    expect(JSON.stringify(uploadCall)).not.toContain(PNG_FIXTURE.toString('base64'));
+
+    // Second upload hits existingAsset.isActive before->after branch in uploadAsset
+    await service.uploadAsset(
+      StoreAssetKind.LOGO,
+      { mime: 'image/webp', base64: (await sharp(PNG_FIXTURE).webp().toBuffer()).toString('base64') },
+      1,
+    );
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          changes: [
+            expect.objectContaining({
+              field: 'Logo chính',
+              from: 'image/png · 1 KB',
+              to: expect.stringContaining('image/webp'),
+            }),
+          ],
+        }),
+      }),
+    );
+
+    await service.deleteAsset(StoreAssetKind.LOGO, 1);
+    expect(auditLogService.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'SETTINGS',
+        action: 'Xoá ảnh cửa hàng',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'DELETE',
+          changes: [
+            expect.objectContaining({
+              field: 'Logo chính',
+              to: 'Đã xoá (dùng mặc định)',
+              group: 'Hình ảnh & Tài nguyên',
+            }),
+          ],
+        }),
+      }),
+    );
+  });
 });

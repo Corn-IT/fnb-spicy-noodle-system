@@ -1689,4 +1689,149 @@ describe('MenuService', () => {
       }),
     );
   });
+
+  it('records schemaVersion 2 Before/After metadata on createProduct and deleteProduct', async () => {
+    const auditLog = { record: vi.fn().mockResolvedValue(undefined) };
+    const createdProduct = {
+      id: 88,
+      categoryId: 10,
+      category: { id: 10, name: 'Mỳ Cay', isActive: true, metadata: {} },
+      station: 'COMBO',
+      name: 'Combo Lẩu',
+      subtitle: 'Đặc biệt',
+      price: new Prisma.Decimal('150000'),
+      isAvailable: true,
+      sortOrder: 5,
+      imageUrl: null,
+      modifierGroups: [
+        { id: 1, name: 'Cay', isRequired: true, maxSelect: 1, modifiers: [{ id: 1, name: 'Cấp 1', extraPrice: new Prisma.Decimal('0') }] },
+        { id: 2, name: 'Thịt', isRequired: false, maxSelect: 2, modifiers: [{ id: 2, name: 'Bò', extraPrice: new Prisma.Decimal('15000') }] },
+        { id: 3, name: 'Rau', isRequired: false, maxSelect: 1, modifiers: [{ id: 3, name: 'Hành lá', extraPrice: new Prisma.Decimal('0') }] },
+      ],
+      comboParents: [{ childProductId: 1, quantity: 1 }],
+    };
+    const prisma = {
+      masterData: { findUnique: vi.fn().mockResolvedValue({ id: 10, isActive: true }) },
+      product: {
+        findMany: vi.fn().mockImplementation(async (args?: { where?: { id?: { in?: number[] } } }) => {
+          const all = [
+            { id: 1, name: 'Mì Kim Chi', station: 'BEP_NAU' },
+            { id: 2, name: 'Khoai Tây', station: 'BEP_CHIEN' },
+          ];
+          const ids = args?.where?.id?.in;
+          return Array.isArray(ids) ? all.filter((item) => ids.includes(item.id)) : all;
+        }),
+        findUnique: vi.fn().mockResolvedValue({
+          ...createdProduct,
+          _count: { orderItems: 0, comboChildren: 0 },
+        }),
+        create: vi.fn().mockResolvedValue(createdProduct),
+        update: vi
+          .fn()
+          .mockResolvedValueOnce({
+            ...createdProduct,
+            sortOrder: 9,
+            imageUrl: 'https://cdn.example.com/combo.png',
+            comboParents: [{ childProductId: 2, quantity: 2 }],
+          })
+          .mockResolvedValue({ ...createdProduct, isAvailable: false }),
+        delete: vi.fn().mockResolvedValue(createdProduct),
+      },
+      orderItem: { count: vi.fn().mockResolvedValue(0) },
+      $transaction: vi.fn(async (op: (tx: unknown) => Promise<unknown>) => op(prisma)),
+    };
+    const svc = new MenuService(prisma as never, undefined, auditLog as never);
+
+    await svc.createProduct(
+      {
+        name: 'Combo Lẩu',
+        subtitle: 'Đặc biệt',
+        categoryId: 10,
+        price: 150000,
+        station: 'COMBO',
+        isAvailable: true,
+        sortOrder: 5,
+        comboItems: [{ productId: 1, quantity: 1 }],
+        modifierGroups: [
+          { name: 'Cay', isRequired: true, maxSelect: 1, modifiers: [{ name: 'Cấp 1', extraPrice: 0 }] },
+          { name: 'Thịt', isRequired: false, maxSelect: 2, modifiers: [{ name: 'Bò', extraPrice: 15000 }] },
+          { name: 'Rau', isRequired: false, maxSelect: 1, modifiers: [{ name: 'Hành lá', extraPrice: 0 }] },
+        ],
+      } as never,
+      { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never,
+    );
+    expect(auditLog.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'MENU',
+        action: 'Thêm món ăn',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'CREATE',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: expect.stringContaining('Thành phần Combo') }),
+            expect.objectContaining({ field: expect.stringContaining('Nhóm tuỳ chọn'), collapsible: true }),
+          ]),
+        }),
+      }),
+    );
+
+    await svc.deleteProduct(88, { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never);
+    expect(auditLog.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'MENU',
+        action: 'Xoá món ăn',
+        metadata: expect.objectContaining({
+          schemaVersion: 2,
+          operationType: 'DELETE',
+          subject: 'Combo Lẩu',
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Tên món', from: 'Combo Lẩu', to: 'Đã xoá khỏi thực đơn' }),
+            expect.objectContaining({ field: 'Đơn giá', from: '150.000đ', to: 'Đã xoá' }),
+          ]),
+        }),
+      }),
+    );
+
+    await svc.updateProduct(
+      88,
+      {
+        station: 'COMBO',
+        comboItems: [{ productId: 2, quantity: 2 }],
+        imageUrl: 'https://cdn.example.com/combo.png',
+        sortOrder: 9,
+      } as never,
+      { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never,
+    );
+    expect(auditLog.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'MENU',
+        action: 'Cập nhật món ăn',
+        metadata: expect.objectContaining({
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Thứ tự hiển thị', from: '5', to: '9' }),
+            expect.objectContaining({ field: 'Hình ảnh món', from: 'Chưa có ảnh', to: 'Đã gắn ảnh' }),
+            expect.objectContaining({ field: 'Thành phần Combo' }),
+          ]),
+        }),
+      }),
+    );
+
+    // Also cover historical-archive deleteProduct audit branch
+    prisma.product.findUnique.mockResolvedValueOnce({
+      ...createdProduct,
+      _count: { orderItems: 3, comboChildren: 0 },
+    });
+    await svc.deleteProduct(88, { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never);
+    expect(auditLog.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        module: 'MENU',
+        action: 'Xoá món ăn',
+        metadata: expect.objectContaining({
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Tên món', to: 'Đã lưu trữ (ẩn lịch sử)' }),
+          ]),
+        }),
+      }),
+    );
+  });
 });

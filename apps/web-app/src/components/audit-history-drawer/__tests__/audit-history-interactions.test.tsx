@@ -26,6 +26,7 @@ describe('audit details and context', () => {
     const record = entry(module);
     const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ items: [record], total: 1, page: 1, limit: 20 });
     setup({ module });
+    const drawerDialog = screen.getByRole('dialog');
     const button = await screen.findByRole('button', { name: 'Xem chi tiết' });
     expect(screen.queryByText(record.summary)).not.toBeInTheDocument();
     fireEvent.click(button);
@@ -41,6 +42,12 @@ describe('audit details and context', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Chi tiết thao tác' })).not.toBeInTheDocument());
     expect(button).toHaveFocus();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    if (module === 'MENU') {
+      fireEvent.click(button);
+      expect(screen.getByRole('dialog', { name: 'Chi tiết thao tác' })).toBeInTheDocument();
+      fireEvent.keyDown(drawerDialog, { key: 'Escape', code: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Chi tiết thao tác' })).not.toBeInTheDocument());
+    }
   });
   it('clears selection when the module or drawer state changes', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ items: [entry()], total: 1 });
@@ -54,13 +61,19 @@ describe('audit details and context', () => {
     view.rerender(ui('POS', false));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
-  it('preserves server filters and toggle behavior, closes dropdown outside but ignores toast targets', async () => {
+  it('preserves server filters and toggle behavior, closes dropdown on Escape/outside without dismissing drawer, and ignores toast targets', async () => {
     const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ items: [entry()], total: 1 });
-    setup();
+    const onOpenChange = vi.fn();
+    setup({ onOpenChange });
     await screen.findByRole('button', { name: 'Xem chi tiết' });
     const trigger = screen.getByRole('combobox');
     fireEvent.click(trigger);
     fireEvent.mouseDown(trigger);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    fireEvent.click(trigger);
     expect(screen.getByRole('listbox')).toBeInTheDocument();
     const toast = document.createElement('div'); toast.setAttribute('data-toast-viewport', ''); document.body.appendChild(toast);
     fireEvent.mouseDown(toast); toast.remove();

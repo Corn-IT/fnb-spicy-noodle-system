@@ -605,4 +605,76 @@ describe('DashboardService', () => {
       { name: 'Bò Mỹ (10k)', qty: 2, revenue: 20000 },
     ]);
   });
+
+  it('allows MENU logs for menu:view, sanitizes metadata, and hides EMPLOYEES metadata without employees:update', async () => {
+    const { service, prisma, now } = buildMockDeps();
+    prisma.auditLog.findMany.mockImplementation(async (args?: { where?: { module?: { in?: string[] } } }) => {
+      const sampleLogs = [
+        {
+          id: 11,
+          module: 'MENU',
+          action: 'Cập nhật món',
+          actorId: 1,
+          actorFullName: 'Quản lý Bếp',
+          actorUsername: 'manager',
+          summary: 'Sửa giá Mì Kim Chi',
+          ipAddress: '10.0.0.5',
+          deviceLabel: 'Chrome',
+          metadata: {
+            schemaVersion: 2,
+            operationType: 'UPDATE',
+            subject: 'Mì Kim Chi',
+            changes: [{ field: 'Giá bán', from: '45.000đ', to: '49.000đ' }],
+            accessToken: 'should-be-redacted',
+          },
+          createdAt: now,
+        },
+        {
+          id: 12,
+          module: 'EMPLOYEES',
+          action: 'Cập nhật nhân viên',
+          actorId: 1,
+          actorFullName: 'Admin',
+          actorUsername: 'admin',
+          summary: 'Cập nhật hồ sơ nhân sự',
+          ipAddress: '10.0.0.5',
+          deviceLabel: 'Chrome',
+          metadata: {
+            schemaVersion: 2,
+            operationType: 'UPDATE',
+            subject: 'Nguyễn Văn A',
+            changes: [{ field: 'Lương cơ bản', from: '5.000.000đ', to: '6.000.000đ' }],
+          },
+          createdAt: now,
+        },
+      ];
+      const allowed = args?.where?.module?.in;
+      return Array.isArray(allowed) ? sampleLogs.filter((l) => allowed.includes(l.module)) : sampleLogs;
+    });
+
+    const menuOnlyViewer: AuthPrincipal = {
+      id: 21,
+      employeeId: 21,
+      username: 'menu_viewer',
+      isSuperAdmin: false,
+      permissions: UserPermissionsSchema.parse({
+        dashboard: { view: true },
+        menu: { view: true },
+        employees: { view: true, update: false },
+      }),
+    };
+
+    const restrictedRes = await service.getOverview({ preset: 'today' }, menuOnlyViewer, now);
+    const menuLog = restrictedRes.recentAuditLogs.find((l) => l.module === 'MENU');
+    const empLogRestricted = restrictedRes.recentAuditLogs.find((l) => l.module === 'EMPLOYEES');
+    expect(menuLog).toBeDefined();
+    expect(menuLog?.metadata).toMatchObject({ schemaVersion: 2, subject: 'Mì Kim Chi' });
+    expect((menuLog?.metadata as Record<string, unknown>)?.accessToken).toBe('[REDACTED]');
+    expect(empLogRestricted).toBeDefined();
+    expect(empLogRestricted?.metadata).toEqual({});
+
+    const superRes = await service.getOverview({ preset: 'today' }, makeSuperAdmin(), now);
+    const empLogAdmin = superRes.recentAuditLogs.find((l) => l.module === 'EMPLOYEES');
+    expect(empLogAdmin?.metadata).toMatchObject({ schemaVersion: 2, subject: 'Nguyễn Văn A' });
+  });
 });
