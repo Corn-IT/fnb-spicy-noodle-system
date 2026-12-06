@@ -10,7 +10,7 @@ import * as React from 'react';
 
 import { AuditTimelineSkeleton } from '@/components/loading';
 import { AuditHistoryDetail } from './audit-history-detail';
-import { formatCompactAuditSummary, formatDateTime, getAuditIdentity, resolveActionBadgeClass } from './audit-history-format';
+import { formatCompactAuditSummary, formatDateTime, getAuditChangeCount, getAuditIdentity, resolveActionBadgeClass } from './audit-history-format';
 import { Badge } from '@/components/ui/badge';
 import { isToastTarget } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -44,7 +44,9 @@ export function AuditHistoryDrawer({
   title,
   initialKeyword,
 }: AuditHistoryDrawerProps) {
-  const isSuperAdmin = useAuthStore((s) => s.user?.isSuperAdmin ?? false);
+  const user = useAuthStore((s) => s.user);
+  const isSuperAdmin = user?.isSuperAdmin ?? false;
+  const canViewEmployeeDetail = isSuperAdmin || Boolean(user?.permissions?.employees?.update);
   const moduleConfig = AUDIT_MODULE_CONFIG[module];
   const [selectedEntry, setSelectedEntry] = React.useState<AuditLogItem | null>(null);
   const detailTriggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -140,6 +142,11 @@ export function AuditHistoryDrawer({
           if (selectedEntry) {
             event.preventDefault();
             setSelectedEntry(null);
+            return;
+          }
+          if (dropdownOpen) {
+            event.preventDefault();
+            setDropdownOpen(false);
           }
         }}
       >
@@ -155,9 +162,10 @@ export function AuditHistoryDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="shrink-0 space-y-2.5 border-b border-border/80 px-3.5 py-2.5 sm:px-4 sm:py-3">
-          <div className="flex h-9 items-center rounded-md border border-input bg-background shadow-sm focus-within:ring-1 focus-within:ring-ring">
-            <div ref={dropdownRef} className="relative h-full shrink-0 border-r border-input">
+        <SheetBody className="py-2.5 sm:py-3">
+          <div className="mb-3 space-y-2.5 border-b border-border/80 pb-3">
+            <div className="flex min-h-9 items-stretch rounded-md border border-input bg-background shadow-sm focus-within:ring-1 focus-within:ring-ring">
+            <div ref={dropdownRef} className="relative flex shrink-0 border-r border-input">
               <button
                 type="button"
                 role="combobox"
@@ -166,7 +174,7 @@ export function AuditHistoryDrawer({
                 aria-label={`Bộ lọc thao tác ${moduleConfig.moduleLabel}`}
                 data-testid="audit-action-filter-trigger"
                 onClick={() => setDropdownOpen((prev) => !prev)}
-                className="flex h-full max-w-[190px] items-center justify-between gap-2 rounded-l-md bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent focus:outline-none"
+                className="flex min-h-9 max-w-[190px] items-center justify-between gap-2 rounded-l-md bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent focus:outline-none"
               >
                 <span className="truncate">{selectedActionLabel}</span>
                 <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', dropdownOpen && 'rotate-180')} />
@@ -238,7 +246,7 @@ export function AuditHistoryDrawer({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={handleResetFilters}
-                className="mr-1.5 min-h-9 xl:min-h-0 shrink-0 rounded px-2.5 py-1.5 xl:px-2 xl:py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="mr-1.5 min-h-8 shrink-0 rounded px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 Đặt lại
               </button>
@@ -288,9 +296,8 @@ export function AuditHistoryDrawer({
               Làm mới
             </Button>
           </div>
-        </div>
+          </div>
 
-        <SheetBody className="py-2.5 sm:py-3">
           {query.isLoading ? (
             <AuditTimelineSkeleton />
           ) : query.isError ? (
@@ -321,6 +328,7 @@ export function AuditHistoryDrawer({
                   {items.map((item: AuditLogItem) => {
                     const identity = getAuditIdentity(module, item.metadata);
                     const compactSummary = formatCompactAuditSummary(item);
+                    const changeCount = getAuditChangeCount(item.metadata);
                     return (
                       <tr key={item.id} className="grid grid-cols-2 align-top transition-colors hover:bg-muted/30 sm:table-row">
                         <td className="min-w-0 break-words px-3 py-2.5">
@@ -332,9 +340,16 @@ export function AuditHistoryDrawer({
                         </td>
                         <td className="col-span-2 min-w-0 px-3 pb-2.5 sm:py-2.5">
                           <div className="flex min-w-0 flex-col items-start gap-1.5">
-                            <Badge variant="outline" className={cn('whitespace-normal text-left', resolveActionBadgeClass(item.action))}>
-                              {compactSummary}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="outline" className={cn('whitespace-normal text-left', resolveActionBadgeClass(item.action))}>
+                                {compactSummary}
+                              </Badge>
+                              {changeCount > 0 ? (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  {changeCount} mục Trước/Sau
+                                </Badge>
+                              ) : null}
+                            </div>
                             {identity ? <p className="w-full max-w-[min(17rem,55vw)] truncate text-xs text-muted-foreground" title={identity}>{identity}</p> : null}
                             <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs touch-ui:h-11"
                               onClick={(event) => {
@@ -381,7 +396,10 @@ export function AuditHistoryDrawer({
             </Button>
           </div>
         </SheetFooter>
-        <AuditHistoryDetail item={selectedEntry} isSuperAdmin={isSuperAdmin}
+        <AuditHistoryDetail
+          item={selectedEntry}
+          isSuperAdmin={isSuperAdmin}
+          canViewEmployeeDetail={canViewEmployeeDetail}
           onClose={() => setSelectedEntry(null)}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

@@ -102,19 +102,19 @@ export function formatDateTime(iso: string): string {
 
 
 const identityKeys: Record<AuditModule, readonly [string, string][]> = {
-  POS: [['orderCode', 'Mã đơn'], ['tableLabel', 'Vị trí']],
-  DISCOUNTS: [['code', 'Mã'], ['name', 'Tên']],
-  MENU: [['productName', 'Món'], ['recordName', 'Tên']],
-  INVOICES: [['orderCode', 'Hoá đơn']],
-  INVENTORY: [['itemName', 'Mặt hàng']],
-  CASHFLOW: [['settlementDate', 'Ngày']],
-  EMPLOYEES: [['employeeName', 'Nhân sự']],
-  SCHEDULES: [['targetWeekStartDate', 'Tuần đích'], ['weekStartDate', 'Tuần']],
-  PAYROLL: [['employeeName', 'Nhân sự']],
-  MDM: [['recordName', 'Tên']],
-  RBAC: [['targetUsername', 'Tài khoản']],
-  PAYMENT_QR: [['label', 'Mã QR']],
-  SETTINGS: [['assetLabel', 'Tài nguyên']],
+  POS: [['orderCode', 'Mã đơn'], ['tableLabel', 'Vị trí'], ['label', 'Nhãn'], ['subject', 'Đối tượng']],
+  DISCOUNTS: [['code', 'Mã'], ['name', 'Tên'], ['subject', 'Đối tượng']],
+  MENU: [['productName', 'Món'], ['recordName', 'Tên'], ['subject', 'Đối tượng']],
+  INVOICES: [['orderCode', 'Hoá đơn'], ['tableLabel', 'Vị trí'], ['subject', 'Đối tượng']],
+  INVENTORY: [['itemName', 'Mặt hàng'], ['subject', 'Đối tượng']],
+  CASHFLOW: [['settlementDate', 'Ngày'], ['subject', 'Đối tượng']],
+  EMPLOYEES: [['employeeName', 'Nhân sự'], ['subject', 'Đối tượng']],
+  SCHEDULES: [['targetWeekStartDate', 'Tuần đích'], ['weekStartDate', 'Tuần'], ['subject', 'Đối tượng']],
+  PAYROLL: [['employeeName', 'Nhân sự'], ['subject', 'Đối tượng']],
+  MDM: [['recordName', 'Tên'], ['subject', 'Đối tượng']],
+  RBAC: [['targetUsername', 'Tài khoản'], ['subject', 'Đối tượng']],
+  PAYMENT_QR: [['label', 'Mã QR'], ['subject', 'Đối tượng']],
+  SETTINGS: [['assetLabel', 'Tài nguyên'], ['subject', 'Đối tượng']],
 };
 
 export function getAuditIdentity(module: AuditModule, metadata: Record<string, unknown>): string | null {
@@ -123,6 +123,10 @@ export function getAuditIdentity(module: AuditModule, metadata: Record<string, u
     if (typeof value === 'string' && value.trim()) return `${label}: ${value.trim()}`;
   }
   return null;
+}
+
+export function getAuditChangeCount(metadata: Record<string, unknown>): number {
+  return getAuditChanges(metadata).length;
 }
 
 export function formatCompactAuditSummary(item: AuditLogItem): string {

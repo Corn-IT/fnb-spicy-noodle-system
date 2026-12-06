@@ -1,8 +1,9 @@
-import { type DashboardOverviewResponse, type ProductStation } from '@fnb/shared';
+import { type AuditLogItem, type DashboardOverviewResponse, type ProductStation } from '@fnb/shared';
 import {
   Activity,
   Award,
   CalendarClock,
+  ChevronRight,
   FileSpreadsheet,
   PackageCheck,
   ReceiptText,
@@ -10,7 +11,9 @@ import {
   Tag,
 } from 'lucide-react';
 import * as React from 'react';
+import { AuditHistoryDetail } from '@/components/audit-history-drawer/audit-history-detail';
 import { useTouchAwareNavigate } from '@/components/touch-shell';
+import { useAuthStore } from '@/stores/auth.store';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/utils/cn';
@@ -45,7 +48,12 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 
 export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
   const navigate = useTouchAwareNavigate();
+  const user = useAuthStore((s) => s.user);
+  const isSuperAdmin = user?.isSuperAdmin ?? false;
+  const canViewEmployeeDetail = isSuperAdmin || Boolean(user?.permissions?.employees?.update);
   const [stationTab, setStationTab] = React.useState<StationFilter>('ALL');
+  const [selectedAuditItem, setSelectedAuditItem] = React.useState<AuditLogItem | null>(null);
+  const auditTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   const canViewProfit = data.meta.scope.canViewProfit;
   const topProducts = data.topProducts;
@@ -511,28 +519,52 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
           ) : (
             <div className="divide-y divide-border/60 text-xs" data-testid="dashboard-audit-logs">
               {data.recentAuditLogs.map((log) => (
-                <div key={log.id} className="py-2 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <Badge variant="secondary" className="px-1.5 py-0 text-[9px]">
-                        {log.module}
-                      </Badge>
-                      <span className="font-semibold leading-snug text-foreground break-words">{log.action}</span>
+                <div key={log.id} className="py-1.5 first:pt-0 last:pb-0">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      auditTriggerRef.current = event.currentTarget;
+                      setSelectedAuditItem(structuredClone(log));
+                    }}
+                    className="group flex min-h-11 w-full items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Badge variant="secondary" className="px-1.5 py-0 text-[9px]">
+                            {log.module}
+                          </Badge>
+                          <span className="font-semibold leading-snug text-foreground break-words">
+                            {log.action}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {formatDashboardTimeVi(log.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground break-words">
+                        {log.actorFullName} — {log.summary}
+                        {log.ipAddress ? ` · IP ${log.ipAddress}` : ''}
+                      </p>
                     </div>
-                    <span className="shrink-0 text-[10px] text-muted-foreground">
-                      {formatDashboardTimeVi(log.createdAt)}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground break-words">
-                    {log.actorFullName} — {log.summary}
-                    {log.ipAddress ? ` · IP ${log.ipAddress}` : ''}
-                  </p>
+                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  </button>
                 </div>
               ))}
             </div>
           )}
         </div>
       </section>
+      <AuditHistoryDetail
+        item={selectedAuditItem}
+        isSuperAdmin={isSuperAdmin}
+        canViewEmployeeDetail={canViewEmployeeDetail}
+        onClose={() => setSelectedAuditItem(null)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          auditTriggerRef.current?.focus();
+        }}
+      />
     </div>
   );
 }
