@@ -490,10 +490,15 @@ export async function resolveOrderItems(
   const productIds = [...new Set(itemInputs.map(({ productId }) => productId))];
   const products = await tx.product.findMany({
     where: { id: { in: productIds }, isAvailable: true },
-    include: { modifierGroups: { include: { modifiers: true } } },
+    include: {
+      modifierGroups: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        include: { modifiers: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] } },
+      },
+    },
   }) as PricingProduct[];
   const productsById = new Map(products.map((product) => [product.id, product]));
-  if (products.length !== productIds.length) throw new NotFoundException({ message: 'Một hoặc nhiều món không tồn tại hoặc đã ngừng bán' });
+  if (products.length !== productIds.length) throw new NotFoundException({ message: 'Một hoặc nhiều món không tồn tại hoặc hiện đang tạm hết' });
 
   const resolvedItems = itemInputs.map((input) => {
     const product = productsById.get(input.productId);
@@ -532,7 +537,20 @@ export async function resolveOrderItems(
       );
       const exceptionSelections = selections.filter((selection) => selection.action === 'REMOVED_DEFAULT' || selection.action === 'SUBSTITUTED');
       const isCheckboxAutoGroup = Boolean(group.isAutoSelect || group.allowSubstitution);
-      const hasImplicitRadioDefault = !isCheckboxAutoGroup && group.modifiers.some((m) => m.isDefaultChecked);
+      const hasAvailableModifiers = group.modifiers.some((m) => m.isAvailable !== false);
+      const hasImplicitRadioDefault =
+        !isCheckboxAutoGroup &&
+        group.modifiers.some((m) => m.isDefaultChecked && m.isAvailable !== false);
+
+      if (
+        ((!isCheckboxAutoGroup && group.isRequired) || group.allowSubstitution) &&
+        !hasAvailableModifiers
+      ) {
+        throw new UnprocessableEntityException({
+          code: 'VALIDATION_FAILED',
+          message: `Nhóm "${group.name}" hiện không còn tuỳ chọn nào khả dụng`,
+        });
+      }
 
       if (
         positiveTotalQty > group.maxSelect ||
@@ -541,18 +559,22 @@ export async function resolveOrderItems(
         throw new UnprocessableEntityException({ code: 'VALIDATION_FAILED', message: `Lựa chọn món bổ sung không hợp lệ: ${group.name}` });
       }
 
-      if (group.allowSubstitution && exceptionSelections.length >= group.modifiers.length && group.modifiers.length > 0) {
-        throw new UnprocessableEntityException({
-          code: 'VALIDATION_FAILED',
-          message: `Phải giữ lại ít nhất 1 thành phần chính trong nhóm ${group.name}`,
-        });
-      }
-
       const remainingGroupModifiers = group.modifiers.filter(
         (candidate) =>
           candidate.isAvailable !== false &&
           !exceptionSelections.some((ex) => ex.modifierId === candidate.id),
       );
+
+      if (
+        group.allowSubstitution &&
+        group.modifiers.length > 0 &&
+        (exceptionSelections.length >= group.modifiers.length || remainingGroupModifiers.length === 0)
+      ) {
+        throw new UnprocessableEntityException({
+          code: 'VALIDATION_FAILED',
+          message: `Phải giữ lại ít nhất 1 thành phần chính trong nhóm ${group.name}`,
+        });
+      }
 
       const isSizeGroup = /^size$/i.test(group.name.trim());
 
@@ -709,15 +731,16 @@ export async function resolveOrderItems(
           });
         }
 
-        modifierTotal = modifierTotal.add(modifier.extraPrice.mul(qty));
-        if (!group.allowQuantity && modifier.isDefaultChecked && modifier.extraPrice.equals(0) && !isSizeGroup && qty === 1) {
+        const effectiveExtraPrice = isCheckboxAutoGroup ? new Prisma.Decimal(0) : modifier.extraPrice;
+        modifierTotal = modifierTotal.add(effectiveExtraPrice.mul(qty));
+        if (!group.allowQuantity && modifier.isDefaultChecked && effectiveExtraPrice.equals(0) && !isSizeGroup && qty === 1) {
           continue;
         }
         snapshots.push({
           groupId: group.id,
           modifierId: modifier.id,
           name: modifier.name,
-          extraPrice: modifier.extraPrice,
+          extraPrice: effectiveExtraPrice,
           ...(qty > 1 ? { quantity: qty } : {}),
         });
       }

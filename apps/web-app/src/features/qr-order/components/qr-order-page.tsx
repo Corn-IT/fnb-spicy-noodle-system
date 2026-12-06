@@ -3,6 +3,7 @@ import {
   PublicMenuRedirectSchema,
   StoreAssetKind,
   analyzeQrTakeawayNote,
+  getProductOrderability,
   normalizeQrToken,
   type Product,
   type PublicMenuActiveOrder,
@@ -434,6 +435,7 @@ function QrOrderSession({ token }: { token: string }) {
   };
 
   const handleProductClick = (product: Product) => {
+    if (!getProductOrderability(product).orderable) return;
     setEditingCartKey(null);
     setReopenCartAfterEdit(false);
     setSelectingProduct(product);
@@ -525,7 +527,7 @@ function QrOrderSession({ token }: { token: string }) {
 
   const handleQuickAddStandaloneProduct = (productId: number, addQuantity: number) => {
     const targetProd = productById.get(productId);
-    if (!targetProd || targetProd.isAvailable === false) return;
+    if (!targetProd || !getProductOrderability(targetProd).orderable) return;
     const qtyToAdd = Math.max(1, addQuantity);
     setCart((prev) => {
       const key = `${targetProd.id}-plain`;

@@ -150,9 +150,11 @@ model ModifierGroup {
   isAutoSelect      Boolean    @default(false) @map("is_auto_select")
   allowSubstitution Boolean    @default(false) @map("allow_substitution")
   allowQuantity     Boolean    @default(false) @map("allow_quantity")
+  sortOrder         Int        @default(0) @map("sort_order")
   product           Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
   modifiers         Modifier[]
 
+  @@index([productId, sortOrder, id], map: "idx_modifier_groups_product_sort")
   @@map("modifier_groups")
 }
 
@@ -165,8 +167,10 @@ model Modifier {
   isAvailable            Boolean       @default(true) @map("is_available")
   defaultSubstituteName  String?       @map("default_substitute_name") @db.VarChar(128)
   allowedSubstituteNames Json?         @map("allowed_substitute_names")
+  sortOrder              Int           @default(0) @map("sort_order")
   group                  ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
+  @@index([groupId, sortOrder, id], map: "idx_modifiers_group_sort")
   @@map("modifiers")
 }
 

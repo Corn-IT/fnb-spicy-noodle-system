@@ -24,8 +24,9 @@ export interface PosMenuFilter {
 }
 
 /**
- * Danh mục bán hàng dùng chung cho màn POS chuột và cảm ứng: lọc món đang bán,
- * ẩn khu vực bếp / danh mục bị ẩn, sắp danh mục theo MDM sortOrder và tìm kiếm
+ * Danh mục bán hàng dùng chung cho màn POS chuột và cảm ứng: giữ đầy đủ món đang mở
+ * (kể cả món đang đánh dấu Tạm hết để hiển thị vô hiệu hoá), chỉ ẩn món đã xoá lịch sử
+ * hoặc khu vực bếp / danh mục bị ẩn, sắp danh mục theo MDM sortOrder và tìm kiếm
  * không dấu (khớp i/y theo `normalizeVietnameseText`).
  */
 export function usePosMenuCatalog(products: Product[]) {
@@ -79,7 +80,7 @@ export function usePosMenuCatalog(products: Product[]) {
   const availableProducts = React.useMemo(
     () =>
       products.filter((p) => {
-        if (!p.isAvailable) return false;
+        if (p.sortOrder < 0) return false;
         if (hiddenStationCodes.has(p.station)) return false;
         if (p.categoryId && hiddenCategoryIds.has(p.categoryId)) return false;
         return true;

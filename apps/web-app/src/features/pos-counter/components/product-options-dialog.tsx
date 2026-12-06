@@ -238,6 +238,9 @@ function ProductOptionsForm({
         {product.modifierGroups.map((group) => {
           const chosenIds = selectedByGroup[group.id] ?? [];
           const isAutoGroup = Boolean(group.isAutoSelect || group.allowSubstitution);
+          const hasAvailableModifiers = group.modifiers.some((m) => m.isAvailable !== false);
+          const isMandatoryGroupExhausted =
+            !hasAvailableModifiers && (group.allowSubstitution || (!isAutoGroup && group.isRequired));
           const groupTotalQty = getGroupSelectedQuantityTotal(
             group,
             chosenIds,
@@ -283,12 +286,33 @@ function ProductOptionsForm({
                           : `Tối đa ${group.maxSelect} phần`}
                     </Badge>
                   ) : (
-                    <Badge variant="secondary" className="text-[10px] font-semibold touch-ui:text-xs">
-                      {group.isRequired ? 'Bắt buộc chọn 1' : `Tối đa ${group.maxSelect}`}
+                    <Badge
+                      variant={group.isRequired || chosenIds.length > 0 ? 'default' : 'secondary'}
+                      className="text-[10px] font-semibold tabular-nums touch-ui:text-xs"
+                    >
+                      {group.maxSelect === 1
+                        ? group.isRequired
+                          ? 'Bắt buộc chọn 1'
+                          : 'Chọn tối đa 1'
+                        : chosenIds.length > 0
+                          ? `Đã chọn ${chosenIds.length}/${group.maxSelect}`
+                          : group.isRequired
+                            ? `Bắt buộc · Tối đa ${group.maxSelect}`
+                            : `Tối đa ${group.maxSelect}`}
                     </Badge>
                   )}
                 </div>
               </div>
+
+              {isMandatoryGroupExhausted ? (
+                <div
+                  role="alert"
+                  data-testid={`pos-mod-group-exhausted-${group.id}`}
+                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                >
+                  Nhóm "{group.name}" hiện không còn tuỳ chọn nào khả dụng — không thể đặt món.
+                </div>
+              ) : null}
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {group.modifiers.map((mod) => {

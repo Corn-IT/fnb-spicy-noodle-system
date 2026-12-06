@@ -1,4 +1,4 @@
-import type { Product } from '@fnb/shared';
+import { getProductOrderability, type Product } from '@fnb/shared';
 import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ export interface QrProductCardProps {
   onProductClick: (product: Product) => void;
 }
 
-/** Minimalist QR menu product card supporting standard ('Chọn') and compact sidebar ('+') modes. */
+/** Minimalist QR menu product card supporting standard ('Chọn'), compact sidebar ('+'), and disabled out-of-stock states. */
 export function QrProductCard({
   product,
   inCartQty,
@@ -21,17 +21,28 @@ export function QrProductCard({
   onProductClick,
 }: QrProductCardProps) {
   const isCompact = variant === 'compact';
+  const orderability = getProductOrderability(product);
+  const isOrderable = orderability.orderable;
 
   return (
     <div
       data-testid={`qr-product-card-${product.id}`}
-      onClick={() => onProductClick(product)}
+      data-available={String(product.isAvailable)}
+      data-orderable={String(isOrderable)}
+      aria-disabled={!isOrderable}
+      onClick={() => {
+        if (isOrderable) {
+          onProductClick(product);
+        }
+      }}
       className={cn(
-        'relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border bg-card/95 shadow-xs transition hover:border-primary/60 active:scale-[0.98] touch-manipulation',
+        'relative flex min-w-0 flex-col justify-between rounded-xl border shadow-xs transition touch-manipulation',
         isCompact ? 'p-2.5 sm:p-3' : 'p-2.5 sm:p-3.5',
-        inCartQty > 0
-          ? 'border-primary/60 bg-card ring-1 ring-primary/30'
-          : 'border-border/70',
+        !isOrderable
+          ? 'cursor-not-allowed border-dashed border-border/75 bg-muted/45 opacity-80'
+          : inCartQty > 0
+            ? 'cursor-pointer border-primary/60 bg-card/95 ring-1 ring-primary/30 hover:border-primary/60 active:scale-[0.98]'
+            : 'cursor-pointer border-border/70 bg-card/95 hover:border-primary/60 active:scale-[0.98]',
       )}
     >
       {inCartQty > 0 ? (
@@ -58,6 +69,7 @@ export function QrProductCard({
           className={cn(
             'font-bold text-foreground leading-snug line-clamp-2 break-words',
             isCompact ? 'text-[13px] sm:text-sm' : 'text-sm sm:text-[15px]',
+            !isOrderable && 'line-through opacity-75',
           )}
         >
           {product.name}
@@ -69,11 +81,24 @@ export function QrProductCard({
           className={cn(
             'font-extrabold text-price tabular-nums whitespace-nowrap',
             isCompact ? 'text-[13px] sm:text-sm' : 'text-sm sm:text-[15px]',
+            !isOrderable && 'line-through opacity-65',
           )}
         >
           {product.price.toLocaleString('vi-VN')} đ
         </p>
-        {isCompact ? (
+        {!isOrderable ? (
+          <span
+            data-testid={`qr-product-out-of-stock-${product.id}`}
+            className={cn(
+              'ml-auto inline-flex shrink-0 items-center rounded-full border border-rose-500/40 bg-rose-500/10 font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap',
+              isCompact
+                ? 'min-h-7 px-2 py-0.5 text-[11px]'
+                : 'min-h-9 sm:min-h-10 px-2.5 py-1 text-xs',
+            )}
+          >
+            Tạm hết
+          </span>
+        ) : isCompact ? (
           <Button
             type="button"
             size="icon"

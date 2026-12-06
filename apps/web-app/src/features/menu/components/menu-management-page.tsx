@@ -209,10 +209,17 @@ export function MenuManagementPage() {
           void handleToggleAvailability(item);
         }}
         className="inline-flex min-h-10 lg:min-h-7 items-center py-1"
-        title="Bấm để Ẩn / Hiện món ăn trên POS & QR"
+        title="Bấm để chuyển Đang bán / Tạm hết trên POS & QR"
       >
-        <Badge variant={item.isAvailable ? 'success' : 'secondary'}>
-          {item.isAvailable ? 'Đang bán' : 'Đang ẩn'}
+        <Badge
+          variant={item.isAvailable ? 'success' : 'outline'}
+          className={
+            item.isAvailable
+              ? undefined
+              : 'border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+          }
+        >
+          {item.isAvailable ? 'Đang bán' : 'Tạm hết'}
         </Badge>
       </button>
     ),
@@ -422,7 +429,7 @@ export function MenuManagementPage() {
         },
         {
           header: 'Trạng thái',
-          value: (r) => (r.isAvailable ? 'Đang bán' : 'Đang ẩn'),
+          value: (r) => (r.isAvailable ? 'Đang bán' : 'Tạm hết'),
           width: 14,
         },
       ],

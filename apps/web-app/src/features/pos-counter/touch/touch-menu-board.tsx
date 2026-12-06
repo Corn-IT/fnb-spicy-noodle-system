@@ -1,4 +1,4 @@
-import type { Product } from '@fnb/shared';
+import { getProductOrderability, type Product } from '@fnb/shared';
 import { Search, X } from 'lucide-react';
 import * as React from 'react';
 
@@ -59,7 +59,7 @@ export function TouchMenuBoard({
   );
 
   const handleProductTap = (product: Product) => {
-    if (!canAddItems) return;
+    if (!canAddItems || !getProductOrderability(product).orderable) return;
     if (product.modifierGroups.length > 0) {
       setModalProduct(product);
       return;
@@ -148,23 +148,38 @@ export function TouchMenuBoard({
             >
               {visibleProducts.map((product) => {
                 const inCart = quantityByProductId.get(product.id) ?? 0;
+                const orderability = getProductOrderability(product);
+                const isOrderable = orderability.orderable;
+                const isDisabled = !canAddItems || !isOrderable;
                 const hint =
                   product.subtitle ?? (product.modifierGroups.length > 0 ? 'Có tuỳ chọn' : null);
                 return (
                   <button
                     key={product.id}
                     type="button"
-                    disabled={!canAddItems}
+                    disabled={isDisabled}
+                    aria-disabled={isDisabled}
+                    data-available={String(product.isAvailable)}
+                    data-orderable={String(isOrderable)}
                     data-testid={`touch-product-${product.id}`}
                     onClick={() => handleProductTap(product)}
                     className={cn(
-                      'relative flex min-h-28 flex-col justify-between gap-2 rounded-2xl border-2 bg-card p-3 text-left shadow-xs transition-transform active:scale-[0.96]',
-                      inCart > 0 ? 'border-primary bg-primary/5' : 'border-border/70',
-                      !canAddItems && 'opacity-70',
+                      'relative flex min-h-28 flex-col justify-between gap-2 rounded-2xl border-2 p-3 text-left shadow-xs transition-transform',
+                      !isOrderable
+                        ? 'cursor-not-allowed border-dashed border-border/75 bg-muted/45 opacity-80'
+                        : inCart > 0
+                          ? 'border-primary bg-primary/5 active:scale-[0.96]'
+                          : 'border-border/70 bg-card active:scale-[0.96]',
+                      !canAddItems && isOrderable && 'opacity-70',
                     )}
                   >
                     <span className="block min-w-0">
-                      <span className="block text-base font-bold leading-snug line-clamp-3">
+                      <span
+                        className={cn(
+                          'block text-base font-bold leading-snug line-clamp-3',
+                          !isOrderable && 'line-through opacity-75',
+                        )}
+                      >
                         {product.name}
                       </span>
                       {hint ? (
@@ -173,11 +188,25 @@ export function TouchMenuBoard({
                         </span>
                       ) : null}
                     </span>
-                    <span className="flex items-center justify-between gap-1.5">
-                      <span className="rounded-lg bg-primary px-2 py-0.5 text-sm font-extrabold text-primary-foreground tabular-nums">
+                    <span className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span
+                        className={cn(
+                          'rounded-lg px-2 py-0.5 text-sm font-extrabold tabular-nums',
+                          !isOrderable
+                            ? 'bg-muted text-muted-foreground line-through'
+                            : 'bg-primary text-primary-foreground',
+                        )}
+                      >
                         {formatCompactPrice(product.price)}
                       </span>
-                      {inCart > 0 ? (
+                      {!isOrderable ? (
+                        <span
+                          data-testid={`touch-product-out-of-stock-${product.id}`}
+                          className="inline-flex min-h-7 items-center rounded-full border border-rose-500/40 bg-rose-500/10 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300"
+                        >
+                          Tạm hết
+                        </span>
+                      ) : inCart > 0 ? (
                         <span
                           data-testid={`touch-product-qty-${product.id}`}
                           className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 px-2 text-sm font-extrabold text-white tabular-nums"

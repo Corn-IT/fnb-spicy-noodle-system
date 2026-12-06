@@ -262,7 +262,7 @@ export async function seedDatabase(prisma: SeedClient, options?: SeedOptions): P
       const productId = productIds.get(product.name);
       if (!productId) throw new Error(`Missing seeded product ${product.name}`);
 
-      for (const group of groups) {
+      for (const [groupIndex, group] of groups.entries()) {
         await upsertModifierGroup(
           tx,
           productId,
@@ -274,6 +274,7 @@ export async function seedDatabase(prisma: SeedClient, options?: SeedOptions): P
             isAutoSelect: group.isAutoSelect,
             allowSubstitution: group.allowSubstitution,
             allowQuantity: group.allowQuantity,
+            sortOrder: groupIndex,
           },
         );
       }
@@ -289,22 +290,28 @@ async function upsertModifierGroup(
   isRequired: boolean,
   maxSelect: number,
   modifiers: readonly SeedModifierDef[],
-  options?: { isAutoSelect?: boolean; allowSubstitution?: boolean; allowQuantity?: boolean },
+  options?: {
+    isAutoSelect?: boolean;
+    allowSubstitution?: boolean;
+    allowQuantity?: boolean;
+    sortOrder?: number;
+  },
 ): Promise<void> {
   const isAutoSelect = options?.isAutoSelect ?? false;
   const allowSubstitution = options?.allowSubstitution ?? false;
   const allowQuantity = options?.allowQuantity ?? false;
+  const sortOrder = options?.sortOrder ?? 0;
   const existingGroup = await tx.modifierGroup.findFirst({ where: { productId, name } });
   const group = existingGroup
     ? await tx.modifierGroup.update({
         where: { id: existingGroup.id },
-        data: { isRequired, maxSelect, isAutoSelect, allowSubstitution, allowQuantity },
+        data: { isRequired, maxSelect, isAutoSelect, allowSubstitution, allowQuantity, sortOrder },
       })
     : await tx.modifierGroup.create({
-        data: { productId, name, isRequired, maxSelect, isAutoSelect, allowSubstitution, allowQuantity },
+        data: { productId, name, isRequired, maxSelect, isAutoSelect, allowSubstitution, allowQuantity, sortOrder },
       });
 
-  for (const modifier of modifiers) {
+  for (const [modifierIndex, modifier] of modifiers.entries()) {
     const isDefaultChecked = modifier.isDefaultChecked ?? false;
     const defaultSubstituteName = modifier.defaultSubstituteName ?? null;
     const allowedSubstituteNames = Array.isArray(modifier.allowedSubstituteNames)
@@ -314,7 +321,13 @@ async function upsertModifierGroup(
     if (existingModifier) {
       await tx.modifier.update({
         where: { id: existingModifier.id },
-        data: { extraPrice: modifier.extraPrice, isDefaultChecked, defaultSubstituteName, allowedSubstituteNames },
+        data: {
+          extraPrice: modifier.extraPrice,
+          isDefaultChecked,
+          defaultSubstituteName,
+          allowedSubstituteNames,
+          sortOrder: modifierIndex,
+        },
       });
     } else {
       await tx.modifier.create({
@@ -325,6 +338,7 @@ async function upsertModifierGroup(
           isDefaultChecked,
           defaultSubstituteName,
           allowedSubstituteNames,
+          sortOrder: modifierIndex,
         },
       });
     }

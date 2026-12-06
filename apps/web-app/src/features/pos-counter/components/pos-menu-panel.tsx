@@ -1,10 +1,14 @@
-import { type Product } from '@fnb/shared';
+import { getProductOrderability, type Product } from '@fnb/shared';
 import { Search, Settings2, X } from 'lucide-react';
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Input } from '@/components/ui/input';
-import { buildInitialSelectedByGroup, computeOrderModifiersPayload } from '@/lib/modifier-selection';
+import {
+  buildInitialSelectedByGroup,
+  computeOrderModifiersPayload,
+  isProductModifierSelectionValid,
+} from '@/lib/modifier-selection';
 import { useCommitSearch } from '@/lib/use-commit-search';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
@@ -62,7 +66,7 @@ export function PosMenuPanel({
 
   const handleQuickAddItem = (product: Product, event?: React.MouseEvent) => {
     event?.stopPropagation();
-    if (!canAddItems) return;
+    if (!canAddItems || !getProductOrderability(product).orderable) return;
     if (product.modifierGroups.length === 0) {
       onAddItem({
         productId: product.id,
@@ -76,12 +80,7 @@ export function PosMenuPanel({
     }
 
     const initialSelected = buildInitialSelectedByGroup(product);
-    const hasAllRequiredDefaults = product.modifierGroups.every((group) => {
-      if (!group.isRequired) return true;
-      return (initialSelected[group.id]?.length ?? 0) > 0;
-    });
-
-    if (hasAllRequiredDefaults) {
+    if (isProductModifierSelectionValid(product, initialSelected)) {
       const computed = computeOrderModifiersPayload(product, initialSelected);
       onAddItem({
         productId: product.id,
@@ -98,7 +97,7 @@ export function PosMenuPanel({
   };
 
   const handleProductClick = (product: Product) => {
-    if (!canAddItems) return;
+    if (!canAddItems || !getProductOrderability(product).orderable) return;
     if (product.modifierGroups.length > 0) {
       setModalProduct(product);
       return;
@@ -276,56 +275,83 @@ export function PosMenuPanel({
         </div>
       ) : (
       <div className="grid grid-cols-[repeat(auto-fill,minmax(145px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-2 sm:gap-2.5">
-        {filteredProducts.map((product) => (
-          <button
-            key={product.id}
-            type="button"
-            disabled={!canAddItems}
-            data-testid={`pos-menu-product-${product.id}`}
-            onClick={() => handleProductClick(product)}
-            className={cn(
-              'group relative flex flex-col justify-between rounded-xl border border-border/60 bg-card p-2.5 sm:p-3 text-left shadow-xs transition-all',
-              canAddItems
-                ? 'hover:border-primary/60 hover:shadow-sm active:scale-[0.98]'
-                : 'cursor-default opacity-90',
-            )}
-          >
-            <div className="space-y-1">
-              {product.categoryName ? (
-                <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                  {product.categoryName}
-                </span>
-              ) : null}
-              <span className="block font-bold text-foreground text-xs sm:text-sm leading-snug">
-                {product.name}
-              </span>
-              {product.subtitle ? (
-                <p className="text-[11px] font-medium text-muted-foreground leading-tight line-clamp-2">
-                  ({product.subtitle})
-                </p>
-              ) : null}
-              {product.modifierGroups.length > 0 ? (
-                <p className="text-[10px] text-muted-foreground/80 line-clamp-1 pt-0.5">
-                  {product.modifierGroups.map((g) => g.name).join(' • ')}
-                </p>
-              ) : null}
-            </div>
-            <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-border/40 pt-2">
-              <span className="text-xs sm:text-sm font-bold text-price tabular-nums whitespace-nowrap">
-                {product.price.toLocaleString('vi-VN')} đ
-              </span>
-              {canAddItems ? (
+        {filteredProducts.map((product) => {
+          const orderability = getProductOrderability(product);
+          const isOrderable = orderability.orderable;
+          const isDisabled = !canAddItems || !isOrderable;
+          return (
+            <button
+              key={product.id}
+              type="button"
+              disabled={isDisabled}
+              aria-disabled={isDisabled}
+              data-available={String(product.isAvailable)}
+              data-orderable={String(isOrderable)}
+              data-testid={`pos-menu-product-${product.id}`}
+              onClick={() => handleProductClick(product)}
+              className={cn(
+                'group relative flex flex-col justify-between rounded-xl border p-2.5 sm:p-3 text-left shadow-xs transition-all',
+                !isOrderable
+                  ? 'cursor-not-allowed border-dashed border-border/75 bg-muted/45 opacity-80'
+                  : canAddItems
+                    ? 'border-border/60 bg-card hover:border-primary/60 hover:shadow-sm active:scale-[0.98]'
+                    : 'cursor-default border-border/60 bg-card opacity-90',
+              )}
+            >
+              <div className="space-y-1">
+                {product.categoryName ? (
+                  <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                    {product.categoryName}
+                  </span>
+                ) : null}
                 <span
-                  data-testid={`pos-quick-add-product-${product.id}`}
-                  onClick={(e) => handleQuickAddItem(product, e)}
-                  className="inline-flex h-7 shrink-0 items-center justify-center rounded-full bg-primary px-3 text-xs font-semibold leading-normal text-primary-foreground shadow-xs transition-transform active:scale-95 whitespace-nowrap select-none"
+                  className={cn(
+                    'block font-bold text-foreground text-xs sm:text-sm leading-snug',
+                    !isOrderable && 'line-through opacity-75',
+                  )}
                 >
-                  <span>Thêm</span>
+                  {product.name}
                 </span>
-              ) : null}
-            </div>
-          </button>
-        ))}
+                {product.subtitle ? (
+                  <p className="text-[11px] font-medium text-muted-foreground leading-tight line-clamp-2">
+                    ({product.subtitle})
+                  </p>
+                ) : null}
+                {product.modifierGroups.length > 0 ? (
+                  <p className="text-[10px] text-muted-foreground/80 line-clamp-1 pt-0.5">
+                    {product.modifierGroups.map((g) => g.name).join(' • ')}
+                  </p>
+                ) : null}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/40 pt-2">
+                <span
+                  className={cn(
+                    'text-xs sm:text-sm font-bold text-price tabular-nums whitespace-nowrap',
+                    !isOrderable && 'line-through opacity-65',
+                  )}
+                >
+                  {product.price.toLocaleString('vi-VN')} đ
+                </span>
+                {!isOrderable ? (
+                  <span
+                    data-testid={`pos-product-out-of-stock-${product.id}`}
+                    className="inline-flex min-h-7 shrink-0 items-center rounded-full border border-rose-500/40 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap"
+                  >
+                    Tạm hết
+                  </span>
+                ) : canAddItems ? (
+                  <span
+                    data-testid={`pos-quick-add-product-${product.id}`}
+                    onClick={(e) => handleQuickAddItem(product, e)}
+                    className="inline-flex h-7 shrink-0 items-center justify-center rounded-full bg-primary px-3 text-xs font-semibold leading-normal text-primary-foreground shadow-xs transition-transform active:scale-95 whitespace-nowrap select-none"
+                  >
+                    <span>Thêm</span>
+                  </span>
+                ) : null}
+              </div>
+            </button>
+          );
+        })}
       </div>
       )}
 

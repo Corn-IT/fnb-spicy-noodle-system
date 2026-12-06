@@ -6,6 +6,10 @@ import {
   MAX_MODIFIER_QUANTITY,
   validateGroupQuantityRules,
 } from '../utils/modifier-quantity.util';
+import {
+  validateModifierGroupRules,
+  validateProductModifierGroups,
+} from '../utils/modifier-group-rules.util';
 import { validateGroupSubstitutionRules } from '../utils/modifier-substitution.util';
 
 export const AllowedSubstituteNamesSchema = z
@@ -22,6 +26,7 @@ export const ModifierSchema = z.object({
   isAvailable: z.boolean().optional(),
   defaultSubstituteName: z.string().trim().max(120).nullable().optional(),
   allowedSubstituteNames: AllowedSubstituteNamesSchema,
+  sortOrder: z.number().int().nonnegative().optional(),
 }).strict();
 export type Modifier = z.infer<typeof ModifierSchema>;
 
@@ -33,11 +38,13 @@ export const ModifierGroupSchema = z.object({
   isAutoSelect: z.boolean().optional(),
   allowSubstitution: z.boolean().optional(),
   allowQuantity: z.boolean().optional(),
+  sortOrder: z.number().int().nonnegative().optional(),
   modifiers: z.array(ModifierSchema).min(1),
 }).strict();
 export type ModifierGroup = z.infer<typeof ModifierGroupSchema>;
 
 const ModifierInputSchema = z.object({
+  id: IdSchema.optional(),
   name: z.string().trim().min(1).max(120),
   extraPrice: MoneyAmountSchema.default(0),
   isDefaultChecked: z.boolean().default(false),
@@ -47,6 +54,7 @@ const ModifierInputSchema = z.object({
 }).strict();
 
 const ModifierGroupInputSchema = z.object({
+  id: IdSchema.optional(),
   name: z.string().trim().min(1).max(120),
   isRequired: z.boolean().default(false),
   maxSelect: z.number().int().positive().default(1),
@@ -55,11 +63,11 @@ const ModifierGroupInputSchema = z.object({
   allowQuantity: z.boolean().default(false),
   modifiers: z.array(ModifierInputSchema).min(1),
 }).strict().superRefine((group, ctx) => {
-  const errorMessage = validateGroupSubstitutionRules(group);
-  if (errorMessage) {
+  const substitutionError = validateGroupSubstitutionRules(group);
+  if (substitutionError) {
     ctx.addIssue({
       code: 'custom',
-      message: errorMessage,
+      message: substitutionError,
       path: ['modifiers'],
     });
   }
@@ -71,7 +79,19 @@ const ModifierGroupInputSchema = z.object({
       path: ['allowQuantity'],
     });
   }
-});
+  const ruleError = validateModifierGroupRules(group);
+  if (ruleError) {
+    ctx.addIssue({
+      code: 'custom',
+      message: ruleError,
+      path: ['modifiers'],
+    });
+  }
+}).transform((group) =>
+  group.allowSubstitution && !group.isAutoSelect
+    ? { ...group, isAutoSelect: true }
+    : group,
+);
 
 export const ComboItemSchema = z.object({
   productId: IdSchema,
@@ -102,11 +122,22 @@ const comboCompositionIsValid = (value: {
 };
 
 export const CreateProductSchema = ProductBaseSchema.extend({
-  modifierGroups: z.array(ModifierGroupInputSchema).default([]),
+  modifierGroups: z.array(ModifierGroupInputSchema).optional(),
   comboItems: z.array(ComboItemSchema).default([]),
 }).strict().refine(comboCompositionIsValid, {
   message: 'Sản phẩm COMBO phải có ít nhất một món thành phần; món thường không được có món thành phần',
   path: ['comboItems'],
+}).superRefine((value, ctx) => {
+  if (value.modifierGroups) {
+    const err = validateProductModifierGroups(value.modifierGroups);
+    if (err) {
+      ctx.addIssue({
+        code: 'custom',
+        message: err,
+        path: ['modifierGroups'],
+      });
+    }
+  }
 });
 export type CreateProductInput = z.infer<typeof CreateProductSchema>;
 
@@ -119,6 +150,17 @@ export const UpdateProductSchema = ProductBaseSchema.partial().extend({
 }, {
   message: 'Khi cập nhật sản phẩm COMBO, phải gửi ít nhất một món thành phần',
   path: ['comboItems'],
+}).superRefine((value, ctx) => {
+  if (value.modifierGroups) {
+    const err = validateProductModifierGroups(value.modifierGroups);
+    if (err) {
+      ctx.addIssue({
+        code: 'custom',
+        message: err,
+        path: ['modifierGroups'],
+      });
+    }
+  }
 });
 export type UpdateProductInput = z.infer<typeof UpdateProductSchema>;
 

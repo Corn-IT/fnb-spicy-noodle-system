@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import {
   CreateProductSchema,
   DEFAULT_DRINK_SIZE_MODIFIER_GROUP,
+  ErrorCodes,
   ImportMenuExcelRequestSchema,
   ImportMenuExcelResponseSchema,
   MdmCategory,
@@ -20,8 +21,7 @@ import {
   normalizeQrToken,
   normalizeSubstituteNameList,
   parseAllowedSubstituteNamesFromJson,
-  validateGroupQuantityRules,
-  validateGroupSubstitutionRules,
+  validateProductModifierGroups,
   type AuthPrincipal,
   type CreateProductInput,
   type ImportMenuExcelRequest,
@@ -43,8 +43,8 @@ import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 const productInclude = {
   category: { select: { id: true, name: true, isActive: true, metadata: true } },
   modifierGroups: {
-    orderBy: { id: 'asc' as const },
-    include: { modifiers: { orderBy: { id: 'asc' as const } } },
+    orderBy: [{ sortOrder: 'asc' as const }, { id: 'asc' as const }],
+    include: { modifiers: { orderBy: [{ sortOrder: 'asc' as const }, { id: 'asc' as const }] } },
   },
   comboParents: { orderBy: { childProductId: 'asc' as const } },
 };
@@ -68,6 +68,7 @@ type ProductRecord = {
     isAutoSelect?: boolean;
     allowSubstitution?: boolean;
     allowQuantity?: boolean;
+    sortOrder?: number;
     modifiers: Array<{
       id: number;
       name: string;
@@ -76,6 +77,7 @@ type ProductRecord = {
       isAvailable?: boolean;
       defaultSubstituteName?: string | null;
       allowedSubstituteNames?: Prisma.JsonValue | null;
+      sortOrder?: number;
     }>;
   }>;
   comboParents: Array<{ childProductId: number; quantity: number }>;
@@ -116,8 +118,10 @@ export class MenuService {
       return this.publicMenuCatalogCache;
     }
 
+    // Giữ cả món Tạm hết (isAvailable = false) nhưng loại trừ món đã xoá lịch sử (sortOrder < 0)
+    // để khách QR và thu ngân vẫn thấy đầy đủ thực đơn ở trạng thái vô hiệu hoá.
     const products = await this.prisma.product.findMany({
-      where: { isAvailable: true },
+      where: { sortOrder: { gte: 0 } },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       include: productInclude,
     });
@@ -524,12 +528,16 @@ export class MenuService {
         details: { fieldErrors: parsed.error.flatten().fieldErrors },
       });
     }
-    this.assertValidModifierGroups(parsed.data.modifierGroups);
+    if (parsed.data.modifierGroups !== undefined) {
+      this.assertValidModifierGroups(parsed.data.modifierGroups);
+    }
 
     const product = await this.prisma.$transaction(async (tx) => {
       await this.assertPhysicalComboChildren(tx, parsed.data.station, parsed.data.comboItems);
       let effectiveModifierGroups = parsed.data.modifierGroups;
-      if (effectiveModifierGroups.length === 0 && parsed.data.station !== 'COMBO') {
+      // Chỉ tự gắn Size đồ uống mặc định khi caller không truyền trường modifierGroups (omitted);
+      // nếu caller (như Drawer thực đơn) gửi tường minh `modifierGroups: []` thì tôn trọng lựa chọn rỗng.
+      if (effectiveModifierGroups === undefined && parsed.data.station !== 'COMBO') {
         let resolvedCategoryName = parsed.data.categoryName ?? null;
         if (!resolvedCategoryName && parsed.data.categoryId && typeof tx.masterData?.findUnique === 'function') {
           const catRow = await tx.masterData.findUnique({
@@ -559,6 +567,7 @@ export class MenuService {
           ];
         }
       }
+      const groupsToCreate = effectiveModifierGroups ?? [];
       return tx.product.create({
         data: {
           name: parsed.data.name,
@@ -575,7 +584,7 @@ export class MenuService {
             })),
           },
           modifierGroups: {
-            create: this.toModifierGroupsCreateInput(effectiveModifierGroups),
+            create: this.toModifierGroupsCreateInput(groupsToCreate),
           },
         },
         include: productInclude,
@@ -649,10 +658,13 @@ export class MenuService {
         };
       }
       if (parsed.data.modifierGroups !== undefined) {
-        data.modifierGroups = {
-          deleteMany: {},
-          create: this.toModifierGroupsCreateInput(parsed.data.modifierGroups),
-        };
+        const nestedModifierGroups = this.buildModifierGroupsUpdateInput(
+          existing.modifierGroups ?? [],
+          parsed.data.modifierGroups,
+        );
+        if (Object.keys(nestedModifierGroups).length > 0) {
+          data.modifierGroups = nestedModifierGroups;
+        }
       }
 
       const updated = await tx.product.update({ where: { id }, data, include: productInclude }) as ProductRecord;
@@ -688,14 +700,26 @@ export class MenuService {
     if (parsed.data.isAvailable !== undefined && prevProduct.isAvailable !== product.isAvailable) {
       changes.push({
         field: 'Trạng thái',
-        from: prevProduct.isAvailable ? 'Đang bán' : 'Đang ẩn',
-        to: product.isAvailable ? 'Đang bán' : 'Đang ẩn',
+        from: prevProduct.isAvailable ? 'Đang bán' : 'Tạm hết',
+        to: product.isAvailable ? 'Đang bán' : 'Tạm hết',
       });
     }
     if (parsed.data.modifierGroups !== undefined && Array.isArray(prevProduct.modifierGroups)) {
+      const describeGroups = (groups: ProductRecord['modifierGroups']) =>
+        groups
+          .map(
+            (g) =>
+              `${g.name}[${g.isRequired ? 'R' : 'O'}:${g.maxSelect}:${g.isAutoSelect ? 'A' : ''}:${g.allowSubstitution ? 'S' : ''}:${g.allowQuantity ? 'Q' : ''}:${g.modifiers
+                .map((m) => `${m.name}:${m.extraPrice?.toString?.() ?? m.extraPrice}:${m.isAvailable === false ? '0' : '1'}:${m.isDefaultChecked ? 'D' : ''}`)
+                .join('|')}]`,
+          )
+          .join(', ');
       const oldGroups = prevProduct.modifierGroups.map((g) => `${g.name} (${g.modifiers.length})`).join(', ');
       const newGroups = product.modifierGroups.map((g) => `${g.name} (${g.modifiers.length})`).join(', ');
-      if (oldGroups !== newGroups) {
+      if (
+        oldGroups !== newGroups ||
+        describeGroups(prevProduct.modifierGroups) !== describeGroups(product.modifierGroups)
+      ) {
         changes.push({ field: 'Nhóm tuỳ chọn', from: oldGroups || 'Không có', to: newGroups || 'Không có' });
       }
       const oldOut = prevProduct.modifierGroups.flatMap((g) => g.modifiers).filter((m) => m.isAvailable === false).map((m) => m.name);
@@ -968,10 +992,13 @@ export class MenuService {
                   maxSelect: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.maxSelect,
                   isAutoSelect: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.isAutoSelect,
                   allowSubstitution: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.allowSubstitution,
+                  allowQuantity: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.allowQuantity,
+                  sortOrder: 0,
                   modifiers: {
-                    create: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.modifiers.map((m) => ({
+                    create: DEFAULT_DRINK_SIZE_MODIFIER_GROUP.modifiers.map((m, mIdx) => ({
                       name: m.name,
                       extraPrice: new Prisma.Decimal(m.extraPrice),
+                      sortOrder: mIdx,
                       ...(m.isDefaultChecked ? { isDefaultChecked: true } : {}),
                     })),
                   },
@@ -1098,62 +1125,37 @@ export class MenuService {
   private assertValidModifierGroups(
     groups: CreateProductInput['modifierGroups'],
   ): void {
-    for (const group of groups) {
-      const seen = new Set<string>();
-      for (const modifier of group.modifiers) {
-        const normalizedName = normalizeVietnameseString(modifier.name);
-        if (seen.has(normalizedName)) {
-          throw new UnprocessableEntityException({
-            code: 'VALIDATION_FAILED',
-            message: 'Dữ liệu tuỳ chọn món không hợp lệ',
-            details: {
-              fieldErrors: {
-                modifierGroups: ['Tên topping bị trùng sau khi chuẩn hoá không dấu'],
-              },
-            },
-          });
-        }
-        seen.add(normalizedName);
-      }
+    if (!groups || groups.length === 0) return;
 
-      const substitutionError = validateGroupSubstitutionRules(group);
-      if (substitutionError) {
-        throw new UnprocessableEntityException({
-          code: 'VALIDATION_FAILED',
-          message: substitutionError,
-          details: {
-            fieldErrors: {
-              modifierGroups: [substitutionError],
-            },
+    const ruleError = validateProductModifierGroups(groups);
+    if (ruleError) {
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: ruleError,
+        details: {
+          fieldErrors: {
+            modifierGroups: [ruleError],
           },
-        });
-      }
-
-      const quantityError = validateGroupQuantityRules(group);
-      if (quantityError) {
-        throw new UnprocessableEntityException({
-          code: 'VALIDATION_FAILED',
-          message: quantityError,
-          details: {
-            fieldErrors: {
-              modifierGroups: [quantityError],
-            },
-          },
-        });
-      }
+        },
+      });
     }
   }
 
-  private toModifierGroupsCreateInput(groups: CreateProductInput['modifierGroups']) {
-    return groups.map((group) => ({
+  private toSingleModifierGroupCreateInput(
+    group: NonNullable<CreateProductInput['modifierGroups']>[number],
+    sortOrder: number,
+  ): Prisma.ModifierGroupCreateWithoutProductInput {
+    const effectiveIsAutoSelect = Boolean(group.isAutoSelect || group.allowSubstitution);
+    return {
       name: group.name,
       isRequired: group.isRequired,
       maxSelect: group.maxSelect,
-      ...(group.isAutoSelect ? { isAutoSelect: true } : {}),
+      ...(effectiveIsAutoSelect ? { isAutoSelect: true } : {}),
       ...(group.allowSubstitution ? { allowSubstitution: true } : {}),
       ...(group.allowQuantity ? { allowQuantity: true } : {}),
+      sortOrder,
       modifiers: {
-        create: group.modifiers.map((modifier) => {
+        create: group.modifiers.map((modifier, mIdx) => {
           const normalizedAllowed = group.allowSubstitution
             ? normalizeSubstituteNameList(modifier.allowedSubstituteNames, modifier.name)
             : null;
@@ -1161,10 +1163,13 @@ export class MenuService {
             group.allowSubstitution && modifier.defaultSubstituteName?.trim()
               ? modifier.defaultSubstituteName.trim()
               : null;
+          const effectiveExtraPrice =
+            effectiveIsAutoSelect || group.allowSubstitution ? 0 : modifier.extraPrice;
 
           return {
             name: modifier.name,
-            extraPrice: new Prisma.Decimal(modifier.extraPrice),
+            extraPrice: new Prisma.Decimal(effectiveExtraPrice),
+            sortOrder: mIdx,
             ...(modifier.isDefaultChecked ? { isDefaultChecked: true } : {}),
             ...(modifier.isAvailable === false ? { isAvailable: false } : {}),
             ...(resolvedDefaultSub ? { defaultSubstituteName: resolvedDefaultSub } : {}),
@@ -1172,7 +1177,233 @@ export class MenuService {
           };
         }),
       },
-    }));
+    };
+  }
+
+  private toModifierUpdateFields(
+    group: NonNullable<UpdateProductInput['modifierGroups']>[number],
+    modifier: NonNullable<UpdateProductInput['modifierGroups']>[number]['modifiers'][number],
+    sortOrder: number,
+  ) {
+    const effectiveIsAutoSelect = Boolean(group.isAutoSelect || group.allowSubstitution);
+    const normalizedAllowed = group.allowSubstitution
+      ? normalizeSubstituteNameList(modifier.allowedSubstituteNames, modifier.name)
+      : null;
+    const resolvedDefaultSub =
+      group.allowSubstitution && modifier.defaultSubstituteName?.trim()
+        ? modifier.defaultSubstituteName.trim()
+        : null;
+    const effectiveExtraPrice =
+      effectiveIsAutoSelect || group.allowSubstitution ? 0 : modifier.extraPrice;
+
+    return {
+      name: modifier.name,
+      extraPrice: new Prisma.Decimal(effectiveExtraPrice),
+      isDefaultChecked: Boolean(modifier.isDefaultChecked),
+      isAvailable: modifier.isAvailable !== false,
+      defaultSubstituteName: resolvedDefaultSub,
+      allowedSubstituteNames: normalizedAllowed !== null ? normalizedAllowed : Prisma.DbNull,
+      sortOrder,
+    };
+  }
+
+  private toModifierGroupsCreateInput(groups: NonNullable<CreateProductInput['modifierGroups']>) {
+    return groups.map((group, gIdx) => this.toSingleModifierGroupCreateInput(group, gIdx));
+  }
+
+  private buildModifierGroupsUpdateInput(
+    existingGroups: ProductRecord['modifierGroups'],
+    incomingGroups: NonNullable<UpdateProductInput['modifierGroups']>,
+  ): Prisma.ModifierGroupUpdateManyWithoutProductNestedInput {
+    const existingGroupById = new Map(existingGroups.map((g) => [g.id, g]));
+    const seenIncomingGroupIds = new Set<number>();
+    const hasExplicitGroupIds = incomingGroups.some((g) => g.id !== undefined);
+
+    for (const group of incomingGroups) {
+      if (group.id !== undefined) {
+        if (seenIncomingGroupIds.has(group.id)) {
+          throw new UnprocessableEntityException({
+            code: ErrorCodes.VALIDATION_FAILED,
+            message: 'Mã nhóm tuỳ chọn bị trùng trong yêu cầu cập nhật',
+          });
+        }
+        if (!existingGroupById.has(group.id)) {
+          throw new UnprocessableEntityException({
+            code: ErrorCodes.VALIDATION_FAILED,
+            message: 'Nhóm tuỳ chọn không thuộc sản phẩm này',
+          });
+        }
+        seenIncomingGroupIds.add(group.id);
+      }
+    }
+
+    const usedExistingGroupIds = new Set<number>(seenIncomingGroupIds);
+    const existingGroupByUniqueKey = new Map<string, ProductRecord['modifierGroups'][number] | null>();
+    if (!hasExplicitGroupIds) {
+      for (const existingGroup of existingGroups) {
+        const key = normalizeVietnameseString(existingGroup.name);
+        if (!key) continue;
+        if (existingGroupByUniqueKey.has(key)) {
+          existingGroupByUniqueKey.set(key, null);
+        } else {
+          existingGroupByUniqueKey.set(key, existingGroup);
+        }
+      }
+    }
+
+    const resolvedGroups = incomingGroups.map((group, gIdx) => {
+      let matchedExisting: ProductRecord['modifierGroups'][number] | undefined;
+      if (group.id !== undefined) {
+        matchedExisting = existingGroupById.get(group.id);
+      } else if (!hasExplicitGroupIds) {
+        const key = normalizeVietnameseString(group.name);
+        const candidate = key ? existingGroupByUniqueKey.get(key) : null;
+        if (candidate && !usedExistingGroupIds.has(candidate.id)) {
+          matchedExisting = candidate;
+          usedExistingGroupIds.add(candidate.id);
+        }
+      }
+      return { group, sortOrder: gIdx, matchedExisting };
+    });
+
+    for (const { group, matchedExisting } of resolvedGroups) {
+      const existingModById = new Map((matchedExisting?.modifiers ?? []).map((m) => [m.id, m]));
+      const seenModIds = new Set<number>();
+      for (const mod of group.modifiers) {
+        if (mod.id !== undefined) {
+          if (seenModIds.has(mod.id)) {
+            throw new UnprocessableEntityException({
+              code: ErrorCodes.VALIDATION_FAILED,
+              message: `Mã tuỳ chọn bị trùng trong nhóm "${group.name}"`,
+            });
+          }
+          if (!matchedExisting || !existingModById.has(mod.id)) {
+            throw new UnprocessableEntityException({
+              code: ErrorCodes.VALIDATION_FAILED,
+              message: `Tuỳ chọn không thuộc nhóm "${group.name}" hoặc sản phẩm này`,
+            });
+          }
+          seenModIds.add(mod.id);
+        }
+      }
+    }
+
+    const keptGroupIds = new Set(
+      resolvedGroups.flatMap((entry) => (entry.matchedExisting ? [entry.matchedExisting.id] : [])),
+    );
+    const deletedGroupIds = existingGroups
+      .filter((existingGroup) => !keptGroupIds.has(existingGroup.id))
+      .map((existingGroup) => existingGroup.id);
+
+    const updates: Prisma.ModifierGroupUpdateWithWhereUniqueWithoutProductInput[] = [];
+    const creates: Prisma.ModifierGroupCreateWithoutProductInput[] = [];
+
+    for (const { group, sortOrder, matchedExisting } of resolvedGroups) {
+      if (!matchedExisting) {
+        creates.push(this.toSingleModifierGroupCreateInput(group, sortOrder));
+        continue;
+      }
+
+      const existingMods = matchedExisting.modifiers ?? [];
+      const existingModById = new Map(existingMods.map((m) => [m.id, m]));
+      const hasExplicitModIds = group.modifiers.some((m) => m.id !== undefined);
+      const usedExistingModIds = new Set(
+        group.modifiers.flatMap((m) => (m.id !== undefined ? [m.id] : [])),
+      );
+      const existingModByUniqueKey = new Map<
+        string,
+        ProductRecord['modifierGroups'][number]['modifiers'][number] | null
+      >();
+      if (!hasExplicitModIds) {
+        for (const existingMod of existingMods) {
+          const key = normalizeVietnameseString(existingMod.name);
+          if (!key) continue;
+          if (existingModByUniqueKey.has(key)) {
+            existingModByUniqueKey.set(key, null);
+          } else {
+            existingModByUniqueKey.set(key, existingMod);
+          }
+        }
+      }
+
+      const resolvedModifiers = group.modifiers.map((mod, mIdx) => {
+        let matchedMod: ProductRecord['modifierGroups'][number]['modifiers'][number] | undefined;
+        if (mod.id !== undefined) {
+          matchedMod = existingModById.get(mod.id);
+        } else if (!hasExplicitModIds) {
+          const key = normalizeVietnameseString(mod.name);
+          const candidate = key ? existingModByUniqueKey.get(key) : null;
+          if (candidate && !usedExistingModIds.has(candidate.id)) {
+            matchedMod = candidate;
+            usedExistingModIds.add(candidate.id);
+          }
+        }
+        return { mod, sortOrder: mIdx, matchedMod };
+      });
+
+      const keptModIds = new Set(
+        resolvedModifiers.flatMap((entry) => (entry.matchedMod ? [entry.matchedMod.id] : [])),
+      );
+      const deletedModIds = existingMods
+        .filter((m) => !keptModIds.has(m.id))
+        .map((m) => m.id);
+
+      const modUpdates: Prisma.ModifierUpdateWithWhereUniqueWithoutGroupInput[] = [];
+      const modCreates: Prisma.ModifierCreateWithoutGroupInput[] = [];
+
+      for (const { mod, sortOrder: modSortOrder, matchedMod } of resolvedModifiers) {
+        if (matchedMod) {
+          modUpdates.push({
+            where: { id: matchedMod.id },
+            data: this.toModifierUpdateFields(group, mod, modSortOrder),
+          });
+        } else {
+          const effectiveIsAutoSelect = Boolean(group.isAutoSelect || group.allowSubstitution);
+          const normalizedAllowed = group.allowSubstitution
+            ? normalizeSubstituteNameList(mod.allowedSubstituteNames, mod.name)
+            : null;
+          const resolvedDefaultSub =
+            group.allowSubstitution && mod.defaultSubstituteName?.trim()
+              ? mod.defaultSubstituteName.trim()
+              : null;
+          const effectiveExtraPrice =
+            effectiveIsAutoSelect || group.allowSubstitution ? 0 : mod.extraPrice;
+          modCreates.push({
+            name: mod.name,
+            extraPrice: new Prisma.Decimal(effectiveExtraPrice),
+            sortOrder: modSortOrder,
+            ...(mod.isDefaultChecked ? { isDefaultChecked: true } : {}),
+            ...(mod.isAvailable === false ? { isAvailable: false } : {}),
+            ...(resolvedDefaultSub ? { defaultSubstituteName: resolvedDefaultSub } : {}),
+            ...(normalizedAllowed !== null ? { allowedSubstituteNames: normalizedAllowed } : {}),
+          });
+        }
+      }
+
+      updates.push({
+        where: { id: matchedExisting.id },
+        data: {
+          name: group.name,
+          isRequired: group.isRequired,
+          maxSelect: group.maxSelect,
+          isAutoSelect: Boolean(group.isAutoSelect || group.allowSubstitution),
+          allowSubstitution: group.allowSubstitution,
+          allowQuantity: group.allowQuantity,
+          sortOrder,
+          modifiers: {
+            ...(deletedModIds.length > 0 ? { deleteMany: { id: { in: deletedModIds } } } : {}),
+            ...(modUpdates.length > 0 ? { update: modUpdates } : {}),
+            ...(modCreates.length > 0 ? { create: modCreates } : {}),
+          },
+        },
+      });
+    }
+
+    return {
+      ...(deletedGroupIds.length > 0 ? { deleteMany: { id: { in: deletedGroupIds } } } : {}),
+      ...(updates.length > 0 ? { update: updates } : {}),
+      ...(creates.length > 0 ? { create: creates } : {}),
+    };
   }
 
   private toProduct(record: ProductRecord) {
@@ -1188,7 +1419,7 @@ export class MenuService {
       isAvailable: record.isAvailable,
       imageUrl: record.imageUrl,
       sortOrder: record.sortOrder,
-      modifierGroups: record.modifierGroups.map((group) => ({
+      modifierGroups: record.modifierGroups.map((group, gIdx) => ({
         id: group.id,
         name: group.name,
         isRequired: group.isRequired,
@@ -1196,7 +1427,8 @@ export class MenuService {
         isAutoSelect: group.isAutoSelect ?? false,
         allowSubstitution: group.allowSubstitution ?? false,
         allowQuantity: group.allowQuantity ?? false,
-        modifiers: group.modifiers.map((modifier) => ({
+        sortOrder: group.sortOrder ?? gIdx,
+        modifiers: group.modifiers.map((modifier, mIdx) => ({
           id: modifier.id,
           name: modifier.name,
           extraPrice: modifier.extraPrice.toNumber(),
@@ -1206,6 +1438,7 @@ export class MenuService {
           allowedSubstituteNames: parseAllowedSubstituteNamesFromJson(
             modifier.allowedSubstituteNames,
           ),
+          sortOrder: modifier.sortOrder ?? mIdx,
         })),
       })),
       comboItems: record.comboParents.map(({ childProductId, quantity }) => ({ productId: childProductId, quantity })),

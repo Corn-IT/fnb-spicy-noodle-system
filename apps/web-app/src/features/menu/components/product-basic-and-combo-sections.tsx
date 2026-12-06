@@ -86,21 +86,23 @@ export function ProductBasicInfoSection({
             </button>
           ) : null}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-2">
           {stations.map((opt) => (
             <button
               key={opt.code}
               type="button"
               data-testid={`product-station-${opt.code}`}
               onClick={() => onStationChange(opt.code)}
-              className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+              className={`flex min-w-0 flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
                 station === opt.code
                   ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
                   : 'border-border bg-background text-muted-foreground hover:bg-accent/50'
               }`}
             >
-              <span className="text-xs font-bold text-foreground">{opt.name}</span>
-              <span className="text-[11px] leading-tight mt-0.5 line-clamp-1">
+              <span className="w-full break-words text-xs font-bold leading-snug text-foreground">
+                {opt.name}
+              </span>
+              <span className="mt-0.5 w-full break-words text-[11px] leading-snug">
                 {opt.desc}
               </span>
             </button>

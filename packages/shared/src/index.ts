@@ -27,6 +27,7 @@ export * from './schemas/profile.schema';
 export * from './schemas/password.schema';
 export * from './schemas/audit-log.schema';
 export * from './utils/discount-calculator';
+export * from './utils/modifier-group-rules.util';
 export * from './utils/modifier-quantity.util';
 export * from './utils/modifier-substitution.util';
 export * from './utils/qr-note-guard.util';

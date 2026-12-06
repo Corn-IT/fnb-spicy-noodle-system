@@ -14,18 +14,23 @@ import {
 export function buildInitialSelectedByGroup(product: Product): Record<number, number[]> {
   const initial: Record<number, number[]> = {};
   for (const group of product.modifierGroups) {
+    if (group.allowQuantity) continue;
+    const isCheckboxAutoGroup = Boolean(group.isAutoSelect || group.allowSubstitution);
     const defaultIds = group.modifiers
       .filter(
         (m) =>
           m.isAvailable !== false &&
-          Boolean(m.isDefaultChecked || group.isAutoSelect || group.allowSubstitution),
+          Boolean(m.isDefaultChecked || isCheckboxAutoGroup),
       )
       .map((m) => m.id);
     if (defaultIds.length > 0) {
-      initial[group.id] =
-        group.maxSelect === 1 && !group.isAutoSelect && !group.allowSubstitution
-          ? [defaultIds[0]!]
-          : defaultIds;
+      if (isCheckboxAutoGroup) {
+        initial[group.id] = defaultIds;
+      } else if (group.maxSelect === 1) {
+        initial[group.id] = [defaultIds[0]!];
+      } else {
+        initial[group.id] = defaultIds.slice(0, Math.max(1, group.maxSelect));
+      }
     }
   }
   return initial;
@@ -168,6 +173,13 @@ export function toggleModifierOptionSelection(params: {
 
   const current = selectedByGroup[group.id] ?? [];
   if (group.maxSelect === 1 && !group.isAutoSelect && !group.allowSubstitution) {
+    if (!group.isRequired && current.includes(modifierId)) {
+      return {
+        selectedByGroup: { ...selectedByGroup, [group.id]: [] },
+        modifierQuantityById,
+        blockedByMinSubstitute: false,
+      };
+    }
     return {
       selectedByGroup: { ...selectedByGroup, [group.id]: [modifierId] },
       modifierQuantityById,
@@ -268,8 +280,8 @@ export function isProductModifierSelectionValid(
   return product.modifierGroups.every((group) => {
     const chosenIds = selectedByGroup[group.id] ?? [];
     const hasAvailableModifiers = group.modifiers.some((m) => m.isAvailable !== false);
-    if (group.allowSubstitution && hasAvailableModifiers) {
-      return chosenIds.length >= 1;
+    if (group.allowSubstitution) {
+      return hasAvailableModifiers && chosenIds.length >= 1;
     }
     const isCheckboxAutoGroup = Boolean(
       group.isAutoSelect || group.allowSubstitution,
@@ -278,8 +290,8 @@ export function isProductModifierSelectionValid(
     if (group.allowQuantity && totalQty > group.maxSelect) {
       return false;
     }
-    if (!isCheckboxAutoGroup && group.isRequired && hasAvailableModifiers) {
-      return totalQty > 0;
+    if (!isCheckboxAutoGroup && group.isRequired) {
+      return hasAvailableModifiers && totalQty > 0;
     }
     return true;
   });
@@ -337,8 +349,6 @@ export function computeOrderModifiersPayload(
             });
             modifierLabels.push(`Không ${mod.name}`);
           }
-        } else if (mod.extraPrice > 0) {
-          extraPrice += mod.extraPrice;
         }
       }
       continue;
@@ -356,11 +366,8 @@ export function computeOrderModifiersPayload(
           });
           modifierLabels.push(`Không ${mod.name}`);
         } else if (!isDefault && isChecked) {
-          extraPrice += mod.extraPrice;
           modifiers.push({ groupId: group.id, modifierId: mod.id });
           modifierLabels.push(mod.name);
-        } else if (isDefault && isChecked && mod.extraPrice > 0) {
-          extraPrice += mod.extraPrice;
         }
       }
       continue;
