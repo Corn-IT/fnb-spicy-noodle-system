@@ -29,6 +29,10 @@ const allowQuantityMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261205221000_add_modifier_group_allow_quantity/migration.sql'),
   'utf8',
 );
+const modifierSortOrderMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261206124500_add_modifier_sort_order_and_group_guards/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -47,6 +51,10 @@ describe('Prisma schema and initial migration', () => {
     expect(allowedSubstitutesMigration).toContain('allowed_substitute_names');
     expect(allowQuantityMigration).toContain('allow_quantity');
     expect(allowQuantityMigration).toContain('chk_modifier_group_allow_quantity');
+    expect(modifierSortOrderMigration).toContain('sort_order');
+    expect(modifierSortOrderMigration).toContain('chk_modifier_group_substitution_requires_auto');
+    expect(modifierSortOrderMigration).toContain('idx_modifier_groups_product_sort');
+    expect(modifierSortOrderMigration).toContain('idx_modifiers_group_sort');
   });
 
   it('should keep every monetary column as Decimal(12, 2)', () => {

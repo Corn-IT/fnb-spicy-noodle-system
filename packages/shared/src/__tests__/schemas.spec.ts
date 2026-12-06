@@ -285,6 +285,43 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.CreateProductSchema.safeParse({
       name: 'Mì', price: 45000, station: 'BEP_NAU', comboItems: [{ productId: 2, quantity: 1 }],
     }).success).toBe(false);
+    // Rejects duplicate normalized group names, >0đ extraPrice on Auto/Substitution, and defaults > maxSelect
+    expect(contracts.CreateProductSchema.safeParse({
+      name: 'Mì', price: 45000, station: 'BEP_NAU',
+      modifierGroups: [
+        { name: 'Độ cay', isRequired: true, maxSelect: 1, modifiers: [{ name: 'Cấp 1', extraPrice: 0 }] },
+        { name: 'do cay', isRequired: false, maxSelect: 1, modifiers: [{ name: 'Cấp 2', extraPrice: 0 }] },
+      ],
+    }).success).toBe(false);
+    expect(contracts.CreateProductSchema.safeParse({
+      name: 'Mì', price: 45000, station: 'BEP_NAU',
+      modifierGroups: [
+        { name: 'Mặc định', isAutoSelect: true, maxSelect: 1, modifiers: [{ name: 'Rau', extraPrice: 5000, isDefaultChecked: true }] },
+      ],
+    }).success).toBe(false);
+    expect(contracts.CreateProductSchema.safeParse({
+      name: 'Mì', price: 45000, station: 'BEP_NAU',
+      modifierGroups: [
+        {
+          name: 'Size', isRequired: true, maxSelect: 1,
+          modifiers: [
+            { name: 'Size M', extraPrice: 0, isDefaultChecked: true },
+            { name: 'Size L', extraPrice: 5000, isDefaultChecked: true },
+          ],
+        },
+      ],
+    }).success).toBe(false);
+    const parsedSub = contracts.CreateProductSchema.parse({
+      name: 'Mì Hải Sản', price: 69000, station: 'BEP_NAU',
+      modifierGroups: [{
+        name: 'Đồ ăn chính', allowSubstitution: true,
+        modifiers: [
+          { name: 'Tôm', extraPrice: 0, isDefaultChecked: true, allowedSubstituteNames: ['Mực'], defaultSubstituteName: 'Mực' },
+          { name: 'Mực', extraPrice: 0, isDefaultChecked: true, allowedSubstituteNames: ['Tôm'], defaultSubstituteName: 'Tôm' },
+        ],
+      }],
+    });
+    expect(parsedSub.modifierGroups?.[0]?.isAutoSelect).toBe(true);
     expect(contracts.ProductSchema.safeParse({
       id: 1, name: 'Mì cay', price: 45000, station: 'BEP_NAU', isAvailable: true, sortOrder: 0,
       modifierGroups: [], comboItems: [],

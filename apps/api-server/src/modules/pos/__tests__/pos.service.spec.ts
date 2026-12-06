@@ -2855,4 +2855,90 @@ describe('PosService', () => {
       ],
     });
   });
+
+  it('rejects ordering when a required or substitution modifier group has zero available options or default option is out of stock', async () => {
+    const harness = createHarness();
+    const service = createPosService(harness);
+
+    // 1. Required group with ALL modifiers unavailable -> 422
+    harness.tx.product.findMany.mockResolvedValueOnce([
+      {
+        id: 101,
+        name: 'Lẩu Hải Sản',
+        price: new Prisma.Decimal('199000.00'),
+        station: 'BEP_NAU',
+        isAvailable: true,
+        modifierGroups: [
+          {
+            id: 1,
+            name: 'Chọn Cỡ Nồi',
+            isRequired: true,
+            maxSelect: 1,
+            modifiers: [
+              { id: 10, name: 'Nồi nhỏ', extraPrice: new Prisma.Decimal('0'), isDefaultChecked: true, isAvailable: false },
+              { id: 11, name: 'Nồi lớn', extraPrice: new Prisma.Decimal('50000'), isDefaultChecked: false, isAvailable: false },
+            ],
+          },
+        ],
+      },
+    ]);
+    await expect(
+      service.createOrder({ orderType: 'TAKEAWAY', items: [{ productId: 101, quantity: 1, modifiers: [] }] }, 1),
+    ).rejects.toThrow(/không còn tuỳ chọn nào khả dụng/);
+
+    // 2. Required group whose default modifier is out of stock while sibling is available -> empty modifiers rejected (no implicit unavailable default!)
+    harness.tx.product.findMany.mockResolvedValueOnce([
+      {
+        id: 102,
+        name: 'Lẩu Kim Chi',
+        price: new Prisma.Decimal('189000.00'),
+        station: 'BEP_NAU',
+        isAvailable: true,
+        modifierGroups: [
+          {
+            id: 2,
+            name: 'Chọn Cỡ Nồi',
+            isRequired: true,
+            maxSelect: 1,
+            modifiers: [
+              { id: 20, name: 'Nồi nhỏ', extraPrice: new Prisma.Decimal('0'), isDefaultChecked: true, isAvailable: false },
+              { id: 21, name: 'Nồi lớn', extraPrice: new Prisma.Decimal('50000'), isDefaultChecked: false, isAvailable: true },
+            ],
+          },
+        ],
+      },
+    ]);
+    await expect(
+      service.createOrder({ orderType: 'TAKEAWAY', items: [{ productId: 102, quantity: 1, modifiers: [] }] }, 1),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    // 3. Substitution group with ALL modifiers out of stock -> 422
+    harness.tx.product.findMany.mockResolvedValueOnce([
+      {
+        id: 103,
+        name: 'Mì Cay Hải Sản',
+        price: new Prisma.Decimal('69000.00'),
+        station: 'BEP_NAU',
+        isAvailable: true,
+        modifierGroups: [
+          {
+            id: 3,
+            name: 'Đồ ăn chính',
+            isRequired: false,
+            maxSelect: 2,
+            isAutoSelect: true,
+            allowSubstitution: true,
+            modifiers: [
+              { id: 30, name: 'Tôm', extraPrice: new Prisma.Decimal('0'), isDefaultChecked: true, isAvailable: false },
+              { id: 31, name: 'Mực', extraPrice: new Prisma.Decimal('0'), isDefaultChecked: true, isAvailable: false },
+            ],
+          },
+        ],
+      },
+    ]);
+    await expect(
+      service.createOrder({ orderType: 'TAKEAWAY', items: [{ productId: 103, quantity: 1, modifiers: [] }] }, 1),
+    ).rejects.toThrow(/không còn tuỳ chọn nào khả dụng/);
+    expect(harness.tx.order.create).not.toHaveBeenCalled();
+  });
 });

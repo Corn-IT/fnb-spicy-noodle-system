@@ -88,11 +88,8 @@ test.describe('Wave 4 — M7 Menu, M8 Discounts & M9 Payment QR Real-Stack E2E',
     await page.getByTestId('add-blank-modifier-group-btn').click();
     const g0 = page.getByTestId('modifier-group-card-0');
     await g0.locator('input').first().fill('Topping Mặc Định E2E');
-    // Enable isRequired, isAutoSelect, allowSubstitution (all 3 checkboxes in the top strip)
-    const stripCheckboxes = g0.locator('input[type="checkbox"]');
-    await stripCheckboxes.nth(0).check();
-    await stripCheckboxes.nth(1).check();
-    await stripCheckboxes.nth(2).check();
+    // Switch mode to SUBSTITUTION (Thành phần chính - auto bật 0đ + đổi món)
+    await g0.getByTestId('modifier-group-mode-0-SUBSTITUTION').click();
 
     // Fill initial modifier option 0 ("Bò Mỹ") and add 2 more via button
     await g0.locator('button:has-text("Thêm dòng tuỳ chọn")').click();

@@ -191,7 +191,7 @@ describe('MenuManagementPage regressions', () => {
 
     // Reset ALL and toggle product availability
     fireEvent.click(screen.getByTestId('menu-filter-station-ALL'));
-    const statusButtons = screen.getAllByTitle('Bấm để Ẩn / Hiện món ăn trên POS & QR');
+    const statusButtons = screen.getAllByTitle('Bấm để chuyển Đang bán / Tạm hết trên POS & QR');
     await act(async () => {
       fireEvent.click(statusButtons[0]!);
     });

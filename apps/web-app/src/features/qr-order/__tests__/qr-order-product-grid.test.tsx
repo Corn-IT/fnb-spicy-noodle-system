@@ -219,4 +219,88 @@ describe('QrOrderPage 2-column product grid layout & cart feedback', () => {
     expect(skeletonGrid).toHaveClass('grid', 'grid-cols-2');
     expect(skeletonGrid.children).toHaveLength(6);
   });
+
+  it('keeps out-of-stock and mandatory-exhausted products visible with disabled Tạm hết state across QR layouts', async () => {
+    const sample = makeSampleMenuResponse();
+    sample.products.push(
+      {
+        id: 104,
+        name: 'Mì Cay Hết Hàng',
+        price: 62000,
+        station: 'BEP_NAU',
+        categoryId: 10,
+        categoryName: 'Mỳ Cay Kim Chi Hàn Quốc',
+        subtitle: null,
+        imageUrl: null,
+        isAvailable: false,
+        sortOrder: 4,
+        modifierGroups: [],
+        comboItems: [],
+      },
+      {
+        id: 105,
+        name: 'Mì Hết Nhóm Bắt Buộc',
+        price: 59000,
+        station: 'BEP_NAU',
+        categoryId: 10,
+        categoryName: 'Mỳ Cay Kim Chi Hàn Quốc',
+        subtitle: null,
+        imageUrl: null,
+        isAvailable: true,
+        sortOrder: 5,
+        modifierGroups: [
+          {
+            id: 50,
+            name: 'Cấp cay bắt buộc',
+            isRequired: true,
+            maxSelect: 1,
+            modifiers: [{ id: 501, name: 'Cấp 1', extraPrice: 0, isAvailable: false }],
+          },
+        ],
+        comboItems: [],
+      },
+    );
+
+    vi.spyOn(apiClient, 'get').mockResolvedValue(sample);
+
+    const view = renderQrPage();
+    const outOfStockCard = await screen.findByTestId('qr-product-card-104');
+    const exhaustedGroupCard = screen.getByTestId('qr-product-card-105');
+
+    expect(outOfStockCard).toHaveAttribute('data-available', 'false');
+    expect(outOfStockCard).toHaveAttribute('data-orderable', 'false');
+    expect(screen.getByTestId('qr-product-out-of-stock-104')).toHaveTextContent('Tạm hết');
+    expect(exhaustedGroupCard).toHaveAttribute('data-orderable', 'false');
+    expect(screen.getByTestId('qr-product-out-of-stock-105')).toHaveTextContent('Tạm hết');
+
+    // Clicking disabled cards does NOT open ModifierSelectorSheet
+    fireEvent.click(outOfStockCard);
+    fireEvent.click(exhaustedGroupCard);
+    expect(screen.queryByTestId('modifier-selector-sheet')).not.toBeInTheDocument();
+    view.unmount();
+
+    // Verify horizontal layout renders disabled state too
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const baseSettings = makePublicSettings();
+    const horizSettings: PublicStoreSettingsResponse = {
+      ...baseSettings,
+      qr: { ...baseSettings.qr, menuLayout: 'horizontal' },
+    };
+    const horizView = render(
+      <QueryClientProvider client={client}>
+        <StoreSettingsContext.Provider
+          value={{ settings: horizSettings, messages: undefined, query: {} as never }}
+        >
+          <MemoryRouter initialEntries={['/q/tok']}>
+            <Routes>
+              <Route path="/q/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId('qr-product-out-of-stock-104')).toHaveTextContent('Tạm hết');
+    expect(screen.getByTestId('qr-product-card-104')).toHaveAttribute('data-orderable', 'false');
+    horizView.unmount();
+  });
 });

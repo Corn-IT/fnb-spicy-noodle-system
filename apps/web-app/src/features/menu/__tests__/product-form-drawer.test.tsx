@@ -282,22 +282,22 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
     fireEvent.change(comboSelect, { target: { value: '102' } });
 
     // Exercise all 5 quick-insert presets & add/remove modifier row
-    fireEvent.click(screen.getByRole('button', { name: /Size Pha chế/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Cấp độ cay/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Đồ ăn mặc định/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Đồ ăn chính \(Đổi món thông minh\)/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Đồ ăn thêm/i }));
+    fireEvent.click(screen.getByTestId('preset-btn-SIZE'));
+    fireEvent.click(screen.getByTestId('preset-btn-SPICE'));
+    fireEvent.click(screen.getByTestId('preset-btn-INCLUDED_DEFAULT'));
+    fireEvent.click(screen.getByTestId('preset-btn-SUBSTITUTION'));
+    fireEvent.click(screen.getByTestId('preset-btn-EXTRA_TOPPING'));
 
     expect(screen.getByTestId('modifier-group-card-4')).toBeInTheDocument();
     // Add one extra modifier line inside group 0, fill its name, then remove group 4
-    fireEvent.click(screen.getAllByRole('button', { name: /Thêm dòng tuỳ chọn/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /Thêm dòng tuỳ chọn/i })[0]!);
     const blankNameInput = screen
       .getAllByPlaceholderText('Tên món (VD: Tôm, Xúc xích, Cấp 1)...')
       .find((input) => (input as HTMLInputElement).value === '');
     expect(blankNameInput).toBeTruthy();
     fireEvent.change(blankNameInput!, { target: { value: 'XL' } });
     const removeGroupBtns = screen.getAllByTitle('Xoá nhóm tuỳ chọn này');
-    fireEvent.click(removeGroupBtns[4]);
+    fireEvent.click(removeGroupBtns[4]!);
 
     fireEvent.click(screen.getByTestId('save-product-submit-btn'));
     await waitFor(() => expect(mockCreateMutateAsync).toHaveBeenCalledTimes(1));
@@ -310,7 +310,7 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
     );
   });
 
-  it('enables allowQuantity via Đồ ăn thêm preset, enforces mutual exclusion, and submits allowQuantity', async () => {
+  it('enables allowQuantity via Đồ ăn thêm preset, enforces 4-mode switching & non-destructive restore, and submits allowQuantity', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -340,20 +340,20 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
     fireEvent.change(screen.getByTestId('product-name-input'), { target: { value: 'Mì Topping Qty' } });
     fireEvent.change(screen.getByTestId('product-price-input'), { target: { value: '45000' } });
 
-    // Preset "Đồ ăn thêm" sets allowQuantity=true and maxSelect=10
-    fireEvent.click(screen.getByRole('button', { name: /Đồ ăn thêm/i }));
+    // Preset "Đồ ăn thêm" sets MULTI mode with allowQuantity=true and maxSelect=10
+    fireEvent.click(screen.getByTestId('preset-btn-EXTRA_TOPPING'));
     const allowQtyCheckbox = screen.getByTestId('modifier-group-allow-quantity-0') as HTMLInputElement;
     expect(allowQtyCheckbox.checked).toBe(true);
-    expect(screen.getByText('Tối đa 10 phần')).toBeInTheDocument();
+    expect(screen.getByTestId('modifier-group-max-select-0')).toHaveValue('10');
 
-    // Toggling Logic đổi món chính disables allowQuantity; toggling allowQuantity back re-enables
-    fireEvent.click(screen.getByLabelText(/Logic đổi món chính/i));
-    expect(allowQtyCheckbox.checked).toBe(false);
+    // Switching to SUBSTITUTION hides allowQuantity/maxSelect and enforces 0đ; switching back to MULTI restores cached config
+    fireEvent.click(screen.getByTestId('modifier-group-mode-0-SUBSTITUTION'));
+    expect(screen.queryByTestId('modifier-group-allow-quantity-0')).not.toBeInTheDocument();
 
-    fireEvent.click(allowQtyCheckbox);
-    expect(allowQtyCheckbox.checked).toBe(true);
-    expect((screen.getByLabelText(/Logic đổi món chính/i) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByLabelText(/Auto bật/i) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByTestId('modifier-group-mode-0-MULTI'));
+    const restoredQtyCheckbox = screen.getByTestId('modifier-group-allow-quantity-0') as HTMLInputElement;
+    expect(restoredQtyCheckbox.checked).toBe(true);
+    expect(screen.getByTestId('modifier-group-max-select-0')).toHaveValue('10');
 
     fireEvent.click(screen.getByTestId('save-product-submit-btn'));
     await waitFor(() => expect(mockCreateMutateAsync).toHaveBeenCalledTimes(1));
@@ -369,5 +369,183 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
         ]),
       }),
     );
+  });
+
+  it('validates duplicate group/option names, auto-expands collapsed groups (>= 3) on error, and preserves IDs + order on update', async () => {
+    const productWithThreeGroups: Product = {
+      ...legacySeafoodProduct,
+      id: 88,
+      name: 'Mì Ba Nhóm',
+      modifierGroups: [
+        {
+          id: 30,
+          name: 'Cấp độ cay',
+          sortOrder: 0,
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 301, name: 'Cấp 1', sortOrder: 0, extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          ],
+        },
+        {
+          id: 31,
+          name: 'Đồ ăn thêm',
+          sortOrder: 1,
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 311, name: 'Bò Mỹ', sortOrder: 0, extraPrice: 20000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 32,
+          name: 'Gia vị',
+          sortOrder: 2,
+          isRequired: false,
+          maxSelect: 1,
+          isAutoSelect: true,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 321, name: 'Kim chi', sortOrder: 0, extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    renderDrawer(productWithThreeGroups);
+
+    // >= 3 groups on edit -> auto-collapsed initially
+    expect(screen.getByTestId('modifier-group-collapse-btn-0')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('modifier-group-collapse-btn-2')).toHaveAttribute('aria-expanded', 'false');
+
+    // Expand group 2 and give it the same accent-insensitive name as group 0
+    fireEvent.click(screen.getByTestId('modifier-group-collapse-btn-2'));
+    fireEvent.change(screen.getByDisplayValue('Gia vị'), { target: { value: 'Cap Do Cay' } });
+
+    // Collapse all, then click Save -> should reject and keep inline error visible
+    fireEvent.click(screen.getByTestId('toggle-all-groups-collapse-btn'));
+    fireEvent.click(screen.getByTestId('save-product-submit-btn'));
+    expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByTestId('modifier-group-name-error-0')).toBeInTheDocument();
+
+    // Fix group 2 name, duplicate group 0 and move group 0 down, verify IDs preserved on original groups
+    fireEvent.click(screen.getByTestId('modifier-group-collapse-btn-2'));
+    fireEvent.change(screen.getByDisplayValue('Cap Do Cay'), { target: { value: 'Gia vị kèm' } });
+    fireEvent.click(screen.getByTestId('modifier-group-move-down-0'));
+
+    fireEvent.click(screen.getByTestId('save-product-submit-btn'));
+    await waitFor(() => expect(mockUpdateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(mockUpdateMutateAsync).toHaveBeenCalledWith({
+      id: 88,
+      body: expect.objectContaining({
+        modifierGroups: [
+          expect.objectContaining({
+            id: 31,
+            name: 'Đồ ăn thêm',
+            modifiers: [expect.objectContaining({ id: 311, name: 'Bò Mỹ', extraPrice: 20000 })],
+          }),
+          expect.objectContaining({
+            id: 30,
+            name: 'Cấp độ cay',
+            modifiers: [expect.objectContaining({ id: 301, name: 'Cấp 1' })],
+          }),
+          expect.objectContaining({
+            id: 32,
+            name: 'Gia vị kèm',
+            modifiers: [expect.objectContaining({ id: 321, name: 'Kim chi', extraPrice: 0 })],
+          }),
+        ],
+      }),
+    });
+  });
+
+  it('supports contextual drink preset ordering, prevents duplicate preset insertion, copies groups, previews, and guards unsaved close', async () => {
+    const onOpenChange = vi.fn();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const sourceProduct: Product = {
+      ...legacySeafoodProduct,
+      id: 200,
+      name: 'Trà Sữa Truyền Thống',
+      station: 'PHA_CHE',
+      categoryName: 'Trà Sữa',
+    };
+
+    render(
+      <QueryClientProvider client={client}>
+        <ProductFormDrawer
+          open
+          onOpenChange={onOpenChange}
+          editingProduct={null}
+          allProducts={[sourceProduct]}
+          categories={[
+            {
+              id: 10,
+              category: 'MENU_CATEGORY',
+              name: 'Mì Cay',
+              normalizedName: 'mi cay',
+              isActive: true,
+              metadata: { defaultStation: 'BEP_NAU' },
+              createdAt: '2026-12-06T00:00:00.000Z',
+            },
+            {
+              id: 20,
+              category: 'MENU_CATEGORY',
+              name: 'Trà Sữa',
+              normalizedName: 'tra sua',
+              isActive: true,
+              metadata: { defaultStation: 'PHA_CHE' },
+              createdAt: '2026-12-06T00:00:00.000Z',
+            },
+          ]}
+          onOpenCategoryManager={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    // Clean drawer closes immediately without confirmation dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ bỏ' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    onOpenChange.mockClear();
+
+    // Selecting Trà Sữa switches station to PHA_CHE, orders SIZE first, and auto-inserts Size
+    const categorySelect = document.querySelector('select') as HTMLSelectElement;
+    fireEvent.change(categorySelect, { target: { value: '20' } });
+    expect(screen.getByTestId('modifier-group-card-0')).toBeInTheDocument();
+    expect(screen.getByTestId('preset-btn-SIZE')).toHaveAttribute('data-added', 'true');
+
+    // Clicking Size preset again does NOT create a duplicate group
+    fireEvent.click(screen.getByTestId('preset-btn-SIZE'));
+    expect(screen.queryByTestId('modifier-group-card-1')).not.toBeInTheDocument();
+
+    // Delete Size -> copy from source product -> open POS/QR preview
+    fireEvent.click(screen.getByTestId('modifier-group-remove-btn-0'));
+    expect(screen.queryByTestId('modifier-group-card-0')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('copy-modifier-groups-btn'));
+    expect(screen.getByTestId('copy-modifier-groups-dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('copy-source-product-200'));
+    fireEvent.click(screen.getByTestId('copy-modifier-confirm-btn'));
+    expect(screen.getByTestId('modifier-group-card-0')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('preview-modifier-groups-btn'));
+    expect(screen.getByTestId('product-modifier-preview-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('preview-total-price')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng xem thử' }));
+
+    // Attempting to close dirty drawer opens unsaved confirmation dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ bỏ' }));
+    expect(screen.getByTestId('product-drawer-unsaved-dialog')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('unsaved-discard-close-btn'));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

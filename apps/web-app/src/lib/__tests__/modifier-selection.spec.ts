@@ -396,4 +396,82 @@ describe('modifier-selection hydration & round-trip', () => {
     expect(afterDec.selectedByGroup[40]).toEqual([402]);
     expect(afterDec.modifierQuantityById[401]).toBeUndefined();
   });
+
+  it('allows unchecking optional SINGLE groups, blocks exhausted mandatory groups, and forces 0đ extraPrice on auto/substitution', () => {
+    const product: Product = {
+      id: 99,
+      name: 'Mì Test Edge Cases',
+      price: 55000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 1,
+          name: 'Mức ớt (Tuỳ chọn)',
+          isRequired: false,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 11, name: 'Ít ớt', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+            { id: 12, name: 'Nhiều ớt', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 2,
+          name: 'Cấp cay (Bắt buộc hết)',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 21, name: 'Cấp 1', extraPrice: 0, isDefaultChecked: true, isAvailable: false },
+          ],
+        },
+        {
+          id: 3,
+          name: 'Mặc định 0đ (Corrupt legacy price)',
+          isRequired: false,
+          maxSelect: 1,
+          isAutoSelect: true,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 31, name: 'Kim chi', extraPrice: 5000, isDefaultChecked: true, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    // Optional SINGLE toggles on and back off to empty array
+    const selectOpt = toggleModifierOptionSelection({
+      group: product.modifierGroups[0]!,
+      modifierId: 11,
+      selectedByGroup: {},
+      modifierQuantityById: {},
+    });
+    expect(selectOpt.selectedByGroup[1]).toEqual([11]);
+    const deselectOpt = toggleModifierOptionSelection({
+      group: product.modifierGroups[0]!,
+      modifierId: 11,
+      selectedByGroup: selectOpt.selectedByGroup,
+      modifierQuantityById: {},
+    });
+    expect(deselectOpt.selectedByGroup[1]).toEqual([]);
+
+    // Exhausted required group fails validation even though modifier count > 0
+    expect(isProductModifierSelectionValid(product, { 2: [21], 3: [31] })).toBe(false);
+
+    // Auto-select group ignores corrupted non-zero extraPrice in computed payload
+    const payload = computeOrderModifiersPayload(product, { 3: [] });
+    expect(payload.extraPrice).toBe(0);
+    expect(payload.modifiers).toEqual([
+      { groupId: 3, modifierId: 31, action: 'REMOVED_DEFAULT' },
+    ]);
+  });
 });

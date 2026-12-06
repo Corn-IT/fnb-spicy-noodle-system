@@ -743,4 +743,63 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
       /thêm đá, để đá riêng, ướp lạnh/i,
     );
   });
+
+  it('allows unchecking optional SINGLE groups, shows Bắt buộc · Tối đa N, and blocks confirm when a required group is exhausted', () => {
+    const onConfirm = vi.fn();
+    const edgeProduct: Product = {
+      id: 95,
+      name: 'Mì Cạnh Tranh Edge',
+      price: 58000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 1,
+          name: 'Mức ớt',
+          isRequired: false,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 11, name: 'Ít ớt', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          ],
+        },
+        {
+          id: 2,
+          name: 'Combo Topping Bắt Buộc',
+          isRequired: true,
+          maxSelect: 2,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 21, name: 'Bò Mỹ', extraPrice: 15000, isAvailable: false },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ModifierSelectorSheet
+        open
+        product={edgeProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByText('Bắt buộc · Tối đa 2')).toBeInTheDocument();
+    expect(screen.getByTestId('modifier-group-exhausted-2')).toBeInTheDocument();
+
+    // Optional SINGLE default is checked and can be clicked again to uncheck
+    const spiceOption = screen.getByTestId('modifier-option-11');
+    expect(spiceOption).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(spiceOption);
+    expect(spiceOption).toHaveAttribute('aria-checked', 'false');
+
+    // Confirm remains disabled because required group 2 has zero available items
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+  });
 });

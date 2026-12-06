@@ -20,6 +20,7 @@ import { QueryProvider } from '@/providers/query-provider';
 import { SocketProvider } from '@/providers/socket-provider';
 import { useAuthStore } from '@/stores/auth.store';
 import { PosTouchPage } from '../pos-touch-page';
+import { TouchMenuBoard } from '../touch-menu-board';
 
 type EventHandler = (payload: unknown) => void;
 
@@ -1268,5 +1269,40 @@ describe('POS cảm ứng (/pos/touch)', () => {
     fireEvent.click(await screen.findByText('Đăng xuất'));
     expect(await screen.findByTestId('login-route')).toBeInTheDocument();
     view2.unmount();
+  });
+
+  it('keeps out-of-stock products visible in TouchMenuBoard with disabled Tạm hết pill and blocks tapping', () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    const onAddItem = vi.fn();
+    const outProduct: PublicMenuResponse['products'][number] = {
+      id: 109,
+      name: 'Mì Hết Touch',
+      price: 58000,
+      station: 'BEP_NAU',
+      isAvailable: false,
+      imageUrl: null,
+      sortOrder: 3,
+      comboItems: [],
+      modifierGroups: [],
+    };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryProvider client={qc}>
+        <TouchMenuBoard
+          products={[...products, outProduct]}
+          canAddItems
+          quantityByProductId={new Map()}
+          onAddItem={onAddItem}
+        />
+      </QueryProvider>,
+    );
+
+    const card = screen.getByTestId('touch-product-109');
+    expect(card).toBeDisabled();
+    expect(card).toHaveAttribute('data-available', 'false');
+    expect(card).toHaveAttribute('data-orderable', 'false');
+    expect(screen.getByTestId('touch-product-out-of-stock-109')).toHaveTextContent('Tạm hết');
+    fireEvent.click(card);
+    expect(onAddItem).not.toHaveBeenCalled();
   });
 });

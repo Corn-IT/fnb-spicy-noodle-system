@@ -24,10 +24,24 @@ const productRow = {
 };
 
 describe('MenuService', () => {
-  it('should return only available products with the scanned table session', async () => {
+  it('should include out-of-stock products (sortOrder >= 0) while excluding archived (-9999) products in getPublicMenu', async () => {
+    const outOfStockRow = {
+      ...productRow,
+      id: 2,
+      name: 'Mì tạm hết',
+      isAvailable: false,
+      sortOrder: 5,
+    };
+    const archivedRow = {
+      ...productRow,
+      id: 3,
+      name: 'Mì đã xoá lịch sử',
+      isAvailable: false,
+      sortOrder: -9999,
+    };
     const prisma = {
       diningTable: { findUnique: vi.fn().mockResolvedValue({ id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 42 }) },
-      product: { findMany: vi.fn().mockResolvedValue([productRow]) },
+      product: { findMany: vi.fn().mockResolvedValue([productRow, outOfStockRow, archivedRow]) },
     };
     const service = new MenuService(prisma as never);
 
@@ -35,9 +49,12 @@ describe('MenuService', () => {
 
     expect(result).toMatchObject({
       table: { tableId: 7, tableName: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 42 },
-      products: [{ id: 1, price: 45000, modifierGroups: [{ modifiers: [{ extraPrice: 0 }] }], comboItems: [] }],
+      products: [
+        { id: 1, price: 45000, isAvailable: true, modifierGroups: [{ modifiers: [{ extraPrice: 0 }] }], comboItems: [] },
+        { id: 2, name: 'Mì tạm hết', isAvailable: false },
+      ],
     });
-    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isAvailable: true } }));
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { sortOrder: { gte: 0 } } }));
   });
 
   it('should reject an unknown QR token without loading the menu', async () => {
@@ -95,8 +112,8 @@ describe('MenuService', () => {
         name: 'Combo đôi',
         comboParents: { create: [{ childProduct: { connect: { id: 2 } }, quantity: 2 }] },
         modifierGroups: { create: [{
-          name: 'Cấp độ cay', isRequired: true, maxSelect: 1,
-          modifiers: { create: [{ name: 'Cấp độ 3', extraPrice: new Prisma.Decimal('0.00') }] },
+          name: 'Cấp độ cay', isRequired: true, maxSelect: 1, sortOrder: 0,
+          modifiers: { create: [{ name: 'Cấp độ 3', extraPrice: new Prisma.Decimal('0.00'), sortOrder: 0 }] },
         }] },
       }),
       include: expect.any(Object),
@@ -580,33 +597,43 @@ describe('MenuService', () => {
     });
   });
 
-  it('automatically attaches the default Size (M +0đ / L +7.000đ) modifier group when creating a product in one of the 10 drink categories with empty modifierGroups', async () => {
+  it('automatically attaches default Size when modifierGroups is omitted for drink categories, but respects explicit empty []', async () => {
     const tx = {
       masterData: {
         findUnique: vi.fn().mockResolvedValue({ name: 'Trà Sữa' }),
       },
       product: {
         findMany: vi.fn().mockResolvedValue([]),
-        create: vi.fn().mockResolvedValue({
-          ...productRow,
-          id: 50,
-          name: 'Trà Sữa Mới',
-          station: 'PHA_CHE',
-          price: new Prisma.Decimal('30000.00'),
-          modifierGroups: [
-            {
-              id: 500,
-              name: 'Size',
-              isRequired: true,
-              maxSelect: 1,
-              modifiers: [
-                { id: 501, name: 'Size M', extraPrice: new Prisma.Decimal('0.00'), isDefaultChecked: true },
-                { id: 502, name: 'Size L', extraPrice: new Prisma.Decimal('5000.00'), isDefaultChecked: false },
-              ],
-            },
-          ],
-          comboParents: [],
-        }),
+        create: vi.fn()
+          .mockResolvedValueOnce({
+            ...productRow,
+            id: 50,
+            name: 'Trà Sữa Mới',
+            station: 'PHA_CHE',
+            price: new Prisma.Decimal('30000.00'),
+            modifierGroups: [
+              {
+                id: 500,
+                name: 'Size',
+                isRequired: true,
+                maxSelect: 1,
+                modifiers: [
+                  { id: 501, name: 'Size M', extraPrice: new Prisma.Decimal('0.00'), isDefaultChecked: true },
+                  { id: 502, name: 'Size L', extraPrice: new Prisma.Decimal('5000.00'), isDefaultChecked: false },
+                ],
+              },
+            ],
+            comboParents: [],
+          })
+          .mockResolvedValueOnce({
+            ...productRow,
+            id: 51,
+            name: 'Trà Sữa Không Đổi Size',
+            station: 'PHA_CHE',
+            price: new Prisma.Decimal('30000.00'),
+            modifierGroups: [],
+            comboParents: [],
+          }),
       },
     };
     const prisma = {
@@ -619,10 +646,9 @@ describe('MenuService', () => {
       categoryId: 15,
       price: 30000,
       station: 'PHA_CHE',
-      modifierGroups: [],
     });
 
-    expect(tx.product.create).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.product.create).toHaveBeenNthCalledWith(1, expect.objectContaining({
       data: expect.objectContaining({
         modifierGroups: {
           create: [
@@ -630,15 +656,30 @@ describe('MenuService', () => {
               name: 'Size',
               isRequired: true,
               maxSelect: 1,
+              sortOrder: 0,
               modifiers: {
                 create: [
-                  expect.objectContaining({ name: 'Size M', extraPrice: new Prisma.Decimal(0), isDefaultChecked: true }),
-                  expect.objectContaining({ name: 'Size L', extraPrice: new Prisma.Decimal(5000) }),
+                  expect.objectContaining({ name: 'Size M', extraPrice: new Prisma.Decimal(0), isDefaultChecked: true, sortOrder: 0 }),
+                  expect.objectContaining({ name: 'Size L', extraPrice: new Prisma.Decimal(5000), sortOrder: 1 }),
                 ],
               },
             }),
           ],
         },
+      }),
+    }));
+
+    const explicitEmptyRes = await service.createProduct({
+      name: 'Trà Sữa Không Đổi Size',
+      categoryId: 15,
+      price: 30000,
+      station: 'PHA_CHE',
+      modifierGroups: [],
+    });
+    expect(explicitEmptyRes.modifierGroups).toEqual([]);
+    expect(tx.product.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      data: expect.objectContaining({
+        modifierGroups: { create: [] },
       }),
     }));
   });
@@ -1234,5 +1275,191 @@ describe('MenuService', () => {
       { groupId: 40, modifierId: 402, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },
     ]);
     expect('quantity' in (pub.activeOrder?.items[0]?.modifiers[0] ?? {})).toBe(false);
+  });
+
+  it('preserves existing group/modifier IDs on updateProduct (reorder, toggle stock, add/delete) and blocks cross-product IDOR IDs', async () => {
+    const existingProduct = {
+      ...productRow,
+      id: 77,
+      modifierGroups: [
+        {
+          id: 10,
+          name: 'Độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          sortOrder: 0,
+          modifiers: [
+            { id: 101, name: 'Cấp 0', extraPrice: new Prisma.Decimal('0'), isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null, sortOrder: 0 },
+            { id: 102, name: 'Cấp 1', extraPrice: new Prisma.Decimal('0'), isDefaultChecked: false, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null, sortOrder: 1 },
+          ],
+        },
+        {
+          id: 20,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          sortOrder: 1,
+          modifiers: [
+            { id: 201, name: 'Xúc xích', extraPrice: new Prisma.Decimal('5000'), isDefaultChecked: false, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null, sortOrder: 0 },
+            { id: 202, name: 'Bò Mỹ', extraPrice: new Prisma.Decimal('10000'), isDefaultChecked: false, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null, sortOrder: 1 },
+          ],
+        },
+      ],
+    };
+
+    const productUpdate = vi.fn().mockResolvedValue(existingProduct);
+    const tx = {
+      product: {
+        findUnique: vi.fn().mockResolvedValue(existingProduct),
+        update: productUpdate,
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn(async (op: (client: typeof tx) => Promise<unknown>) => op(tx)),
+    };
+    const svc = new MenuService(prisma as never);
+
+    // 1. Reorder groups (20 first, 10 second), reorder/edit modifiers in 20, remove 102, add new mod in 10
+    await svc.updateProduct(77, {
+      modifierGroups: [
+        {
+          id: 20,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 6,
+          allowQuantity: true,
+          modifiers: [
+            { id: 202, name: 'Bò Mỹ', extraPrice: 12000, isAvailable: false },
+            { id: 201, name: 'Xúc xích', extraPrice: 5000, isAvailable: true },
+          ],
+        },
+        {
+          id: 10,
+          name: 'Độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [
+            { id: 101, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { name: 'Cấp 3 mới', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    });
+
+    expect(productUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 77 },
+        data: expect.objectContaining({
+          modifierGroups: {
+            update: [
+              {
+                where: { id: 20 },
+                data: expect.objectContaining({
+                  sortOrder: 0,
+                  maxSelect: 6,
+                  modifiers: {
+                    update: [
+                      {
+                        where: { id: 202 },
+                        data: expect.objectContaining({ name: 'Bò Mỹ', isAvailable: false, sortOrder: 0 }),
+                      },
+                      {
+                        where: { id: 201 },
+                        data: expect.objectContaining({ name: 'Xúc xích', isAvailable: true, sortOrder: 1 }),
+                      },
+                    ],
+                  },
+                }),
+              },
+              {
+                where: { id: 10 },
+                data: expect.objectContaining({
+                  sortOrder: 1,
+                  modifiers: {
+                    deleteMany: { id: { in: [102] } },
+                    update: [
+                      {
+                        where: { id: 101 },
+                        data: expect.objectContaining({ name: 'Cấp 0', isDefaultChecked: true, sortOrder: 0 }),
+                      },
+                    ],
+                    create: [
+                      expect.objectContaining({ name: 'Cấp 3 mới', sortOrder: 1 }),
+                    ],
+                  },
+                }),
+              },
+            ],
+          },
+        }),
+      }),
+    );
+
+    // 2. Legacy caller omitting IDs still matches existing IDs 1-1 by normalized name
+    productUpdate.mockClear();
+    await svc.updateProduct(77, {
+      modifierGroups: [
+        {
+          name: 'do cay',
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [{ name: 'cap 0', extraPrice: 0, isDefaultChecked: true }],
+        },
+      ],
+    });
+    expect(productUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          modifierGroups: {
+            deleteMany: { id: { in: [20] } },
+            update: [
+              expect.objectContaining({
+                where: { id: 10 },
+                data: expect.objectContaining({
+                  modifiers: expect.objectContaining({
+                    deleteMany: { id: { in: [102] } },
+                    update: [expect.objectContaining({ where: { id: 101 } })],
+                  }),
+                }),
+              }),
+            ],
+          },
+        }),
+      }),
+    );
+
+    // 3. Anti-IDOR: foreign group.id or foreign modifier.id -> 422 before write
+    productUpdate.mockClear();
+    await expect(
+      svc.updateProduct(77, {
+        modifierGroups: [
+          {
+            id: 9999,
+            name: 'Nhóm của món khác',
+            modifiers: [{ name: 'Hack', extraPrice: 0 }],
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(productUpdate).not.toHaveBeenCalled();
+
+    await expect(
+      svc.updateProduct(77, {
+        modifierGroups: [
+          {
+            id: 10,
+            name: 'Độ cay',
+            modifiers: [{ id: 201, name: 'Xúc xích thuộc nhóm 20', extraPrice: 5000 }],
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(productUpdate).not.toHaveBeenCalled();
   });
 });

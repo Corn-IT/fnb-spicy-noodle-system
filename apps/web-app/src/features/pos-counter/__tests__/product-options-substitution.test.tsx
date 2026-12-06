@@ -302,4 +302,53 @@ describe('ProductOptionsDialog — allowedSubstituteNames matrix enforcement', (
       }),
     );
   });
+
+  it('supports unchecking optional SINGLE groups, shows Bắt buộc · Tối đa N, and blocks confirm when required group is exhausted', () => {
+    const edgeProduct: Product = {
+      id: 88,
+      name: 'Mì POS Edge',
+      price: 60000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 1,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 1,
+          name: 'Hành phi',
+          isRequired: false,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 11, name: 'Nhiều hành', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          ],
+        },
+        {
+          id: 2,
+          name: 'Topping Bắt Buộc',
+          isRequired: true,
+          maxSelect: 3,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          modifiers: [
+            { id: 21, name: 'Bò Mỹ', extraPrice: 20000, isAvailable: false },
+          ],
+        },
+      ],
+    };
+
+    render(<ProductOptionsDialog product={edgeProduct} onClose={vi.fn()} onConfirm={vi.fn()} />);
+
+    expect(screen.getByText('Bắt buộc · Tối đa 3')).toBeInTheDocument();
+    expect(screen.getByTestId('pos-mod-group-exhausted-2')).toBeInTheDocument();
+
+    const opt = screen.getByTestId('pos-mod-option-11');
+    expect(opt).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(opt);
+    expect(opt).toHaveAttribute('aria-pressed', 'false');
+
+    expect(screen.getByTestId('pos-confirm-modifier-btn')).toBeDisabled();
+  });
 });

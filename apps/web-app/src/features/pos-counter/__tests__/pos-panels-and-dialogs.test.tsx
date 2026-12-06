@@ -603,4 +603,43 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
     await user.click(screen.getByTestId('print-takeaway-qr-btn'));
     expect(await screen.findByTestId('table-print-qr-dialog')).toBeInTheDocument();
   });
+
+  it('displays out-of-stock and mandatory-exhausted products in PosMenuPanel as disabled Tạm hết cards', () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    const onAddItem = vi.fn();
+    const outOfStockProduct: Product = {
+      ...sampleProducts[1]!,
+      id: 13,
+      name: 'Trà Sữa Trân Châu (Hết)',
+      isAvailable: false,
+      sortOrder: 3,
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryProvider client={client}>
+        <MemoryRouter initialEntries={['/pos']}>
+          <Routes>
+            <Route
+              path="/pos"
+              element={
+                <PosMenuPanel
+                  products={[...sampleProducts, outOfStockProduct]}
+                  onAddItem={onAddItem}
+                />
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    const card13 = screen.getByTestId('pos-menu-product-13');
+    expect(card13).toHaveAttribute('data-available', 'false');
+    expect(card13).toHaveAttribute('data-orderable', 'false');
+    expect(screen.getByTestId('pos-product-out-of-stock-13')).toHaveTextContent('Tạm hết');
+    expect(screen.queryByTestId('pos-quick-add-product-13')).not.toBeInTheDocument();
+
+    fireEvent.click(card13);
+    expect(onAddItem).not.toHaveBeenCalled();
+  });
 });
