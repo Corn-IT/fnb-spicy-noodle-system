@@ -939,4 +939,89 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
       await expect(page.getByTestId('touch-draft-item-0')).toContainText('Ghi chú: Ướp lạnh');
     }
   });
+
+  test('Option B soft-keyboard UX: keeps header pinned, hides footer CTA to avoid button clipping, auto-selects paid items, and restores full sheet on Xong / Takeaway', async ({
+    page,
+  }) => {
+    const mock = setupNoteGuardE2ERoutes(page);
+    await mock.install();
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-1').waitFor({ state: 'visible', timeout: 25_000 });
+    await page.getByTestId('qr-product-card-1').click();
+
+    const sheet = page.getByTestId('modifier-selector-sheet');
+    await expect(sheet).toBeVisible();
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+
+    const noteInput = page.getByTestId('modifier-note-input');
+    await noteInput.click();
+    // Simulate Android Chrome/Brave interactive-widget=resizes-content soft keyboard shrink (800 -> 390)
+    await page.setViewportSize({ width: 360, height: 390 });
+
+    await expect(sheet).toHaveAttribute('data-keyboard-open', 'true');
+    await expect(page.getByTestId('qr-note-keyboard-done-btn')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toHaveCount(0);
+
+    await noteInput.fill('Lấy thêm tôm, trứng, nấm');
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toBeVisible();
+    await expect(page.getByTestId('modifier-keyboard-header-price')).toContainText('80.000');
+
+    // Sheet remains strictly bounded within the 360x390 area above soft keyboard (header top >= 0, sheet bottom <= 390)
+    const sheetBox = await sheet.boundingBox();
+    expect(sheetBox).not.toBeNull();
+    expect(sheetBox!.y).toBeGreaterThanOrEqual(0);
+    expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(391);
+
+    const kbViolations = await auditPageLayout(page, { includeExtendedRules: true });
+    expect(
+      kbViolations.filter(
+        (v) =>
+          v.rule === 'HORIZONTAL_OVERFLOW' ||
+          v.rule === 'DIALOG_OUT_OF_VIEWPORT' ||
+          v.rule === 'CHILD_OVERFLOWS_CONTAINER' ||
+          v.rule === 'SIBLING_ELEMENT_OVERLAP',
+      ),
+    ).toEqual([]);
+
+    // Tap Xong + restore keyboard height -> confirm footer returns with updated 80.000 đ
+    await page.getByTestId('qr-note-keyboard-done-btn').click();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('80.000');
+    await expect(noteInput).toHaveValue('Lấy thêm tôm, trứng, nấm');
+
+    // Takeaway QrCartSheet Option B soft-keyboard check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/q/${TAKEAWAY_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-1').waitFor({ state: 'visible', timeout: 25_000 });
+    await page.getByTestId('qr-product-card-1').click();
+    await page.getByTestId('confirm-modifier-btn').click();
+
+    await page.getByRole('button', { name: /Giỏ hàng/i }).click();
+    const cartSheet = page.getByTestId('qr-cart-sheet');
+    await expect(cartSheet).toBeVisible();
+    await cartSheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+
+    const takeawayNote = page.getByTestId('qr-takeaway-note');
+    await takeawayNote.click();
+    await page.setViewportSize({ width: 390, height: 400 });
+
+    await expect(cartSheet).toHaveAttribute('data-keyboard-open', 'true');
+    await expect(page.getByTestId('qr-takeaway-keyboard-done-btn')).toBeVisible();
+    await expect(page.getByTestId('qr-cart-submit-btn')).toHaveCount(0);
+
+    await takeawayNote.fill('thêm 2 nấm kim châm');
+    await expect(page.getByTestId('qr-takeaway-note-guard-card')).toBeVisible();
+
+    const cartBox = await cartSheet.boundingBox();
+    expect(cartBox).not.toBeNull();
+    expect(cartBox!.y).toBeGreaterThanOrEqual(0);
+    expect(cartBox!.y + cartBox!.height).toBeLessThanOrEqual(401);
+
+    await page.getByTestId('qr-takeaway-keyboard-done-btn').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('qr-cart-submit-btn')).toBeVisible();
+  });
 });

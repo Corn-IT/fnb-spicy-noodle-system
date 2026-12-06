@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   Sheet,
@@ -8,6 +8,9 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
+  SheetKeyboardDoneButton,
+  SheetKeyboardHidden,
+  SheetKeyboardVisible,
   SheetTitle,
 } from '@/components/ui/sheet';
 
@@ -81,5 +84,81 @@ describe('SheetContent layout modes', () => {
       'gap-2',
     );
     expect(footer).not.toHaveClass('sm:space-x-2');
+  });
+});
+
+describe('Bottom Sheet mobile keyboard Option B primitives', () => {
+  afterEach(() => {
+    delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+  });
+
+  it('anchors above iOS visualViewport keyboard, keeps description in sr-only, hides footer, and dismisses via Xong', () => {
+    const listeners = new Set<EventListener>();
+    const vv = {
+      width: 390,
+      height: 844,
+      offsetTop: 0,
+      addEventListener: (_: string, fn: EventListener) => listeners.add(fn),
+      removeEventListener: (_: string, fn: EventListener) => listeners.delete(fn),
+    };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 844 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, writable: true, value: vv });
+
+    render(
+      <Sheet open>
+        <SheetContent side="bottom" flush data-testid="kb-sheet">
+          <SheetHeader>
+            <SheetTitle>
+              Mì Hải Sản
+              <SheetKeyboardVisible>
+                <span data-testid="kb-badge">45.000 đ</span>
+              </SheetKeyboardVisible>
+            </SheetTitle>
+            <SheetDescription hideOnKeyboard data-testid="kb-desc">
+              Mô tả chi tiết
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            <SheetKeyboardDoneButton testId="kb-done" />
+            <textarea data-testid="kb-input" />
+          </SheetBody>
+          <SheetKeyboardHidden>
+            <SheetFooter data-testid="kb-footer">
+              <button type="button">Thêm vào giỏ</button>
+            </SheetFooter>
+          </SheetKeyboardHidden>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    expect(screen.getByTestId('kb-footer')).toBeInTheDocument();
+    expect(screen.queryByTestId('kb-done')).not.toBeInTheDocument();
+
+    const input = screen.getByTestId('kb-input');
+    act(() => {
+      input.focus();
+      vv.height = 420;
+      for (const fn of listeners) fn(new Event('resize'));
+    });
+
+    const content = screen.getByTestId('kb-sheet');
+    expect(content).toHaveAttribute('data-keyboard-open', 'true');
+    expect(content.style.bottom).toBe('424px');
+    expect(content.style.maxHeight).toBe('408px');
+    expect(screen.getByTestId('kb-desc')).toHaveClass('sr-only');
+    expect(screen.getByTestId('kb-badge')).toHaveTextContent('45.000 đ');
+    expect(screen.queryByTestId('kb-footer')).not.toBeInTheDocument();
+
+    const doneBtn = screen.getByTestId('kb-done');
+    fireEvent.click(doneBtn);
+    expect(document.activeElement).not.toBe(input);
+
+    act(() => {
+      vv.height = 844;
+      for (const fn of listeners) fn(new Event('resize'));
+    });
+    expect(content).not.toHaveAttribute('data-keyboard-open');
+    expect(screen.getByTestId('kb-footer')).toBeInTheDocument();
   });
 });

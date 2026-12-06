@@ -925,4 +925,58 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
       }),
     );
   });
+
+  it('Option B: hides confirm footer, shows compact price badge + Xong button, and restores footer on dismiss when mobile keyboard shrinks viewport', () => {
+    const listeners = new Set<EventListener>();
+    const vv = {
+      width: 360,
+      height: 800,
+      offsetTop: 0,
+      addEventListener: (_: string, fn: EventListener) => listeners.add(fn),
+      removeEventListener: (_: string, fn: EventListener) => listeners.delete(fn),
+    };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 360 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 800 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, writable: true, value: vv });
+
+    render(
+      <ModifierSelectorSheet
+        open
+        product={qrSeafoodProduct}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const noteInput = screen.getByTestId('modifier-note-input');
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('qr-note-keyboard-done-btn')).not.toBeInTheDocument();
+
+    act(() => {
+      noteInput.focus();
+      document.dispatchEvent(new Event('focusin'));
+      window.innerHeight = 390;
+      vv.height = 390;
+      for (const fn of listeners) fn(new Event('resize'));
+    });
+
+    // Option B compact mode: description hidden visually (sr-only), footer hidden, header price badge & Xong shown
+    expect(screen.queryByTestId('confirm-modifier-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('modifier-sheet-description')).toHaveClass('sr-only');
+    expect(screen.getByTestId('modifier-keyboard-header-price')).toHaveTextContent('69.000 đ');
+    const doneBtn = screen.getByTestId('qr-note-keyboard-done-btn');
+    expect(doneBtn).toBeInTheDocument();
+
+    // Tapping Xong blurs note input and restoring viewport brings back Thêm vào giỏ button
+    fireEvent.click(doneBtn);
+    act(() => {
+      window.innerHeight = 800;
+      vv.height = 800;
+      for (const fn of listeners) fn(new Event('resize'));
+    });
+
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('modifier-sheet-description')).not.toHaveClass('sr-only');
+    delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+  });
 });
