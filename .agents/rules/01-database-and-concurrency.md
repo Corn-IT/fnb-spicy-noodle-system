@@ -5,7 +5,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 # Quy tắc 01 — Cơ sở dữ liệu và xử lý đồng thời
 
-> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 28 migrations) và `docs/data/entity-relationships.mmd`.
+> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 31 migrations) và `docs/data/entity-relationships.mmd`.
 
 ---
 
@@ -72,8 +72,8 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 ### 2.5. `products`, `combo_items`, `modifier_groups`, `modifiers`
 - `products`: `id`, `name`, `subtitle` (`VARCHAR(255)`), `category_id` (FK → `master_data` `ON DELETE SET NULL`), `price` (`DECIMAL(12,2)`), `station` (`BEP_NAU | BEP_CHIEN | PHA_CHE | COMBO | BEP_*`), `is_available`, `image_url`, `sort_order`, `created_at`.
 - `combo_items`: composite PK `(parent_product_id, child_product_id)`, `quantity > 0`, CHECK `parent_product_id <> child_product_id`.
-- `modifier_groups`: `id`, `product_id` (`ON DELETE CASCADE`), `name`, `is_required`, `max_select`, `is_auto_select`, `allow_substitution`, `allow_quantity` (`BOOLEAN NOT NULL DEFAULT FALSE`, kèm `chk_modifier_group_allow_quantity`: không đồng thời `is_auto_select`, `allow_substitution` hoặc `max_select < 2`).
-- `modifiers`: `id`, `group_id` (`ON DELETE CASCADE`), `name`, `extra_price` (`DECIMAL(12,2)`), `is_default_checked`, `is_available`, `default_substitute_name`, `allowed_substitute_names` (`JSONB` nullable: `null` = mọi món anh em hợp lệ, `[]` = cấm đổi).
+- `modifier_groups`: `id`, `product_id` (`ON DELETE CASCADE`), `name`, `sort_order` (`INT NOT NULL DEFAULT 0`, index `(product_id, sort_order, id)`), `is_required`, `max_select`, `is_auto_select`, `allow_substitution`, `allow_quantity` (`BOOLEAN NOT NULL DEFAULT FALSE`, kèm `chk_modifier_group_allow_quantity` và `chk_modifier_group_substitution_requires_auto`: không cho phép `allow_substitution = TRUE` khi `is_auto_select = FALSE`; hai chế độ `is_auto_select` / `allow_substitution` ép `extra_price = 0` và `max_select >= 1`).
+- `modifiers`: `id`, `group_id` (`ON DELETE CASCADE`), `name`, `sort_order` (`INT NOT NULL DEFAULT 0`, index `(group_id, sort_order, id)`), `extra_price` (`DECIMAL(12,2)`), `is_default_checked`, `is_available`, `default_substitute_name`, `allowed_substitute_names` (`JSONB` nullable: `null` = mọi món anh em hợp lệ, `[]` = cấm đổi).
   *(Lưu ý `order_items.modifiers_snapshot`: mỗi phần tử có trường tuỳ chọn `quantity`, chỉ lưu khi `>= 2`; mặc định khi thiếu field là `1`.)*
 
 ### 2.6. `payment_accounts`
@@ -110,7 +110,7 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 
 ## 3. Database Constraints, Indexes & Vietnamese Search Extension
 
-- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`.
+- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`.
 - **Unique & Partial Unique Indexes:** `uq_mdm_category_normalized`, `uq_schedule_cell`, `uq_settlement_date_shift`, `uq_payment_accounts_bank_account`, `uq_discount_target_category`, `uq_discount_target_product`, `uq_push_subscriptions_endpoint`, `idx_one_active_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL`).
 - **Search Extension (`20261123000000_add_unaccent_search_norm`):** `CREATE EXTENSION IF NOT EXISTS unaccent;` và hàm `f_search_norm(text)` (bỏ dấu, `đ->d`, lowercase, `y->i`) **chỉ dùng cho truy vấn tìm kiếm**, không dùng thay `master_data.normalized_name`.
 

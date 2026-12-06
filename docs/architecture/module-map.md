@@ -16,11 +16,11 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 
 **Thực đơn.** Quản lý sản phẩm, trạm, danh mục, combo, nhóm chọn và trạng thái còn món. Màn báo hết món dùng lại dữ liệu thực đơn.
 
-- Màn hình: [menu-management-page](../../apps/web-app/src/features/menu/components/menu-management-page.tsx) · [touch-stock-status-page](../../apps/web-app/src/features/menu/components/touch-stock-status-page.tsx)
+- Màn hình: [menu-management-page](../../apps/web-app/src/features/menu/components/menu-management-page.tsx) · [product-form-drawer](../../apps/web-app/src/features/menu/components/product-form-drawer.tsx) · [modifier-group-card](../../apps/web-app/src/features/menu/components/modifier-group-card.tsx) · [touch-stock-status-page](../../apps/web-app/src/features/menu/components/touch-stock-status-page.tsx)
 - API: [MenuController](../api/http-api.md#menucontroller)
 - Dữ liệu liên quan: `products`, `combo_items`, `modifier_groups`, `modifiers`, `master_data`.
-- Khi đối chiếu: Combo cần gửi tới từng trạm vật lý. Trạng thái bán của món và tuỳ chọn ảnh hưởng cả quầy lẫn trang QR.
-- Kiểm thử giao diện trong repo: [dialogs-and-api.test](../../apps/web-app/src/features/menu/__tests__/dialogs-and-api.test.tsx) · [menu-management-page.test](../../apps/web-app/src/features/menu/__tests__/menu-management-page.test.tsx).
+- Khi đối chiếu: Combo cần gửi tới từng trạm vật lý. Nhóm tuỳ chọn có `sort_order`, bảo toàn ID khi cập nhật sản phẩm (`PUT`) và ép `0đ` ở nhóm mặc định/đổi món; món `isAvailable = false` (và món hết toàn bộ tuỳ chọn bắt buộc) giữ hiển thị ở trạng thái vô hiệu hoá `Tạm hết` trên cả POS lẫn QR.
+- Kiểm thử giao diện trong repo: [dialogs-and-api.test](../../apps/web-app/src/features/menu/__tests__/dialogs-and-api.test.tsx) · [menu-management-page.test](../../apps/web-app/src/features/menu/__tests__/menu-management-page.test.tsx) · [product-form-drawer.test](../../apps/web-app/src/features/menu/__tests__/product-form-drawer.test.tsx).
 
 ## pos-counter
 
@@ -40,7 +40,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - API: [PosController](../api/http-api.md#poscontroller)
 - Dữ liệu liên quan: `dining_tables`, `orders`, `order_items`, `products`.
 - Khi đối chiếu: Khi QR đổi hoặc phiên chuyển bàn, đối chiếu token, phiên khách và sự kiện đúng bàn/đơn. Ghi chú món và ghi chú Mang về đi qua `QrNoteGuard` (`@fnb/shared`) để gợi ý chọn tuỳ chọn trả phí theo cấu hình `qr.noteGuard`.
-- Kiểm thử giao diện trong repo: [modifier-selector-sheet.test](../../apps/web-app/src/features/qr-order/__tests__/modifier-selector-sheet.test.tsx) · [qr-note-guard.test](../../apps/web-app/src/features/qr-order/__tests__/qr-note-guard.test.tsx) · [qr-order-categories.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-categories.test.tsx).
+- Kiểm thử giao diện trong repo: [modifier-selector-sheet.test](../../apps/web-app/src/features/qr-order/__tests__/modifier-selector-sheet.test.tsx) · [qr-order-product-grid.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-product-grid.test.tsx) · [qr-note-guard.test](../../apps/web-app/src/features/qr-order/__tests__/qr-note-guard.test.tsx) · [qr-order-categories.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-categories.test.tsx).
 
 ## discounts
 

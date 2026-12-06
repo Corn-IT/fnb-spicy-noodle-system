@@ -33,6 +33,11 @@ description: Core business logic for POS order creation, takeaway numbering, del
   - **Cấu hình & Khoá dòng:** Cấu hình `StoreSettings.qr.noteGuard` (`enabled`, `quickNoteChips`, `customSynonyms`) **MUST** được đọc qua `resolveStoreQrNoteGuardConfig()` **trước** khi vào `$transaction` / `SELECT ... FOR UPDATE` (Hard Invariant 5).
   - **Ngoại lệ bắt buộc:** Ghi chú chế biến hợp lệ cho topping **đã chọn sẵn** (VD: `"Để riêng phần Nấm Kim Châm ra không bỏ chung tô mì"`), yêu cầu phủ định (`"Không hành"`, `"Ít cay"`, `"Không bỏ nấm"`), khử đồng âm (`EXCLUDED_ACCENTED_HOMONYMS_BY_NORM`: `"Ít dầu mỡ"`, `"đau bụng"`, `"năm bát"`), đổi vị (`"Đổi tôm sang mực"`), và món không có nhóm `0đ` mặc định (chuyển sang cờ POS mềm) phải cho qua không chặn; vẫn bắt các mẫu lách `"bỏ <món> vào tô"`, viết liền không khoảng trắng và hậu tố tiền tách rời (`10 k`). **KHÔNG** áp dụng chặn cứng đối với đơn nhân viên tự tạo/sửa trên `/pos` và `/pos/touch` (`POS_COUNTER`).
 
+- **Quy tắc Hiển thị món Tạm hết & Nhóm tuỳ chọn (`MenuModule` + `PosService`):**
+  - `GET /api/v1/public/menu` trả về toàn bộ món thuộc thực đơn đang bán (`where: { sortOrder: { gte: 0 } }`), **bao gồm** các món `isAvailable = false` (chỉ loại trừ món đã xoá mềm/lưu trữ `sortOrder = -9999`). Trên POS Desktop, Touch POS và 3 giao diện QR khách, món `isAvailable = false` hoặc món có nhóm bắt buộc (`isRequired = true` hoặc `allowSubstitution = true`) mà mọi lựa chọn đều `isAvailable = false` (`getProductOrderability`) **MUST** vẫn hiển thị ở trạng thái vô hiệu hoá kèm huy hiệu **`Tạm hết`** (cấm ẩn biến mất) và bị API từ chối `422` nếu cố gửi đơn.
+  - `POST /api/v1/menu/products` chỉ tự động gắn nhóm `Size` đồ uống khi field `modifierGroups` bị bỏ qua (`undefined`); nếu client gửi mảng rỗng `modifierGroups: []` (chủ quán chủ động xoá Size), server tôn trọng không chèn lại.
+  - `PUT /api/v1/menu/products/:id` bảo toàn `modifier_groups.id` và `modifiers.id` theo cặp `(id, sort_order)` khi cập nhật (kiểm tra chống IDOR sở hữu `422`), đồng thời ép `extraPrice = 0` đối với chế độ `isAutoSelect` / `allowSubstitution` và từ chối nhóm/tuỳ chọn trùng tên (chuẩn hoá bỏ dấu tiếng Việt).
+
 ---
 
 ## 2. Delta Split Đa Trạm Bếp & Huỷ/Sửa Món (Hard Invariant 3)

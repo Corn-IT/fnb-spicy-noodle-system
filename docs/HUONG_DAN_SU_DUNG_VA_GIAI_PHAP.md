@@ -124,18 +124,17 @@ Khi nạp rõ chế độ demo và giữ mật khẩu mẫu, bốn tài khoản 
 #### 2.1. Cấu trúc Phân cấp Thực đơn 3 Tầng
 - **Tầng 1 — Khu vực Bếp (`Station`):** `Bếp nấu` (`BEP_NAU`), `Bếp chiên` (`BEP_CHIEN`), `Pha chế` (`PHA_CHE`), `Combo` (`COMBO`), hoặc các trạm vật lý mở rộng (`BEP_*`) cấu hình tại nút **`Khu vực bếp`**.
 - **Tầng 2 — Danh mục con (`MENU_CATEGORY`):** Tạo tại nút **`Danh mục con`** (VD: `Mì Cay`, `Bánh Mì Chảo`, `Trà Sữa`, `Trà Trái Cây`, `Món Chiên Ăn Vặt`...) gắn với khu vực bếp mặc định.
-- **Tầng 3 — Sản phẩm & Mô tả phụ (`Subtitle`):** Tên món, mô tả phụ hiển thị trong ngoặc (VD: `Ngao, tôm, mực`), đơn giá gốc, trạng thái `Đang bán / Tạm hết` và danh sách nhóm tuỳ chọn.
+- **Tầng 3 — Sản phẩm & Mô tả phụ (`Subtitle`):** Tên món, mô tả phụ hiển thị trong ngoặc (VD: `Ngao, tôm, mực`), đơn giá gốc, trạng thái **`Đang bán / Tạm hết`** và danh sách nhóm tuỳ chọn (hiển thị đầy đủ cả món `Tạm hết` trên POS & QR ở trạng thái vô hiệu hoá không bấm đặt được thay vì ẩn mất).
 
-#### 2.2. Các Nhóm Tuỳ Chọn Thông Minh
-| Loại Nhóm Tuỳ Chọn | Cơ chế cấu hình | Hành vi trên POS & QR |
+#### 2.2. Các Nhóm Tuỳ Chọn Thông Minh (4 Chế độ Rõ ràng)
+| Loại Nhóm / Chế độ | Cơ chế cấu hình | Hành vi trên POS & QR |
 | :--- | :--- | :--- |
-| **1. Cấp độ cay (0–7)** | `maxSelect = 1`, `Bắt buộc chọn` | Bắt buộc chọn 1 cấp độ cay trước khi thêm vào đơn. |
-| **2. Size Đồ uống (M / L)** | Tự động áp cho các nhóm đồ uống (`Size M: +0đ`, `Size L: +5.000đ`) | Hiển thị gọn `Tên món (M)` / `Tên món (L)` trên giỏ hàng và phiếu in. |
-| **3. Đồ ăn mặc định (0đ)** | Bật **`Auto bật`** (`is_auto_select`) | Tự tích sẵn tất cả; khi khách không ăn món nào chỉ cần bỏ tích → phiếu bếp in `Không Rau, Không Kim chi`. |
-| **4. Đồ ăn chính (Đổi món)** | Bật **`Auto bật`** + **`Logic đổi món chính`** (`allow_substitution`) | Bỏ tích 1 món (VD: Tôm) tự đổi sang món thay thế mặc định (Mực); bỏ 2/3 món tự khoá sang món duy nhất còn lại; chặn bỏ hết cả 3. |
-| **5. Topping thêm (+Giá)** | Không bật Auto bật, đặt `extraPrice > 0` | Tích chọn cộng thẳng vào đơn giá; có công tắc **Tạm hết** riêng cho từng topping. |
+| **1. Chọn 1 (`SINGLE`)** — VD: *Cấp độ cay (0–7)*, *Size M/L (+5k)* | Chọn 1 lựa chọn duy nhất; bật/tắt `Bắt buộc chọn` (nếu không bắt buộc, khách bấm lại có thể bỏ chọn). | Hiển thị radio/pill 1 lựa chọn; Size đồ uống in gọn `Tên món (M)` / `Tên món (L)`. |
+| **2. Chọn nhiều (`MULTI`)** — VD: *Topping thêm (+Giá)* | Đặt giới hạn tối đa (`maxSelect >= 2`), bật/tắt `Bắt buộc` và `Cho phép tăng giảm số lượng (+/-)` cho từng topping. | Cộng thẳng tiền theo số lượng (`+10.000đ x2`), đồng bộ đếm `Đã chọn X/N` và hỗ trợ `Bắt buộc · Tối đa N`. |
+| **3. Có sẵn mặc định (`INCLUDED_DEFAULT`)** | Tự động bật sẵn với giá **cố định `0đ`** (VD: Kim chi, Súp lơ); ẩn ô nhập giá. | Tự tích sẵn tất cả; khi khách không ăn món nào chỉ cần bỏ tích → phiếu bếp in `Không Kim chi`. |
+| **4. Thành phần chính — Đổi món (`SUBSTITUTION`)** | Tự bật sẵn (`0đ`), cấu hình danh sách được phép đổi và món ưu tiên thay thế theo giao diện 2 tầng. | Bỏ tích 1 món (VD: Tôm) tự đổi sang món thay thế khả dụng (Mực); chặn đặt nếu nhóm bắt buộc hoặc đổi món hết sạch lựa chọn. |
 
-- Hỗ trợ **Nhập thực đơn hàng loạt từ Excel** (`Import Excel`) và **Xuất Excel** danh sách món.
+- Hỗ trợ **Nhập thực đơn hàng loạt từ Excel** (`Import Excel`), **Xuất Excel**, **Kéo/đẩy thứ tự `↑/↓`** (bảo toàn ID nhóm/tuỳ chọn khi sửa), **Nhân bản / Chép từ món khác**, **Xem thử trực tiếp trên POS & QR**, **Tự thu gọn khi >= 3 nhóm**, **Mở rộng Drawer linh hoạt theo kích thước màn hình** và **Cảnh báo mất thay đổi chưa lưu**.
 
 ---
 

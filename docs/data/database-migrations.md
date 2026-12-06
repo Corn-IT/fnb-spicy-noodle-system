@@ -34,6 +34,7 @@ Prisma schema mô tả trạng thái đích. Lịch sử SQL còn chứa chuyể
 | [20261204000000_add_mfa_self_service](../../apps/api-server/prisma/migrations/20261204000000_add_mfa_self_service/migration.sql) | Thêm dữ liệu xác nhận MFA đang thiết lập, theo dõi mã TOTP và lần thử. |
 | [20261205130000_migrate_default_terracotta_theme](../../apps/api-server/prisma/migrations/20261205130000_migrate_default_terracotta_theme/migration.sql) | Nâng cấp màu thương hiệu mặc định từ `#E11D48` sang `#C86428` (Cam Đất) và `defaultTheme` sang `system` nếu cửa hàng chưa tuỳ chỉnh màu riêng. |
 | [20261205221000_add_modifier_group_allow_quantity](../../apps/api-server/prisma/migrations/20261205221000_add_modifier_group_allow_quantity/migration.sql) | Bổ sung cột `allow_quantity BOOLEAN NOT NULL DEFAULT FALSE` cho `modifier_groups`, backfill bật sẵn cho các nhóm topping mở (`is_auto_select = FALSE`, `allow_substitution = FALSE`, `max_select > 1`, có tuỳ chọn trả phí) và ràng buộc `chk_modifier_group_allow_quantity`. |
+| [20261206124500_add_modifier_sort_order_and_group_guards](../../apps/api-server/prisma/migrations/20261206124500_add_modifier_sort_order_and_group_guards/migration.sql) | Bổ sung `sort_order INT NOT NULL DEFAULT 0` + index sắp xếp cho `modifier_groups` và `modifiers`, chuẩn hoá `is_auto_select = TRUE` + `extra_price = 0` cho dữ liệu auto/đổi món cũ và thêm ràng buộc `chk_modifier_group_substitution_requires_auto`. |
 
 ## Cài mới, nâng cấp và seed
 
