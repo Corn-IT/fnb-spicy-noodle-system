@@ -58,16 +58,6 @@ export function resolveSubstituteForUncheckedModifier(
     };
   }
 
-  // Khi bỏ tích chọn sao cho chỉ còn 1 món thay thế hợp lệ, tự động khoá thay thế bằng món còn lại duy nhất
-  if (allowedSubstitutes.length === 1) {
-    const sole = allowedSubstitutes[0]!;
-    return {
-      substituteModifier: sole,
-      substituteName: sole.name,
-      availableSubstitutes: allowedSubstitutes,
-    };
-  }
-
   const manualSubId = manualSubstituteByModifierId[mod.id];
   if (manualSubId !== undefined) {
     const manualMatch = allowedSubstitutes.find((m) => m.id === manualSubId);
@@ -78,6 +68,25 @@ export function resolveSubstituteForUncheckedModifier(
         availableSubstitutes: allowedSubstitutes,
       };
     }
+  }
+
+  // Khi admin cấu hình "-- Không đổi tự động (Chỉ trừ bỏ) --", giữ nguyên trừ bỏ (REMOVED_DEFAULT) nếu chưa có lựa chọn tay.
+  if (Array.isArray(mod.allowedSubstituteNames) && !mod.defaultSubstituteName?.trim()) {
+    return {
+      substituteModifier: null,
+      substituteName: '',
+      availableSubstitutes: allowedSubstitutes,
+    };
+  }
+
+  // Khi bỏ tích chọn sao cho chỉ còn 1 món thay thế hợp lệ (và đang bật tự động đổi), tự động khoá thay thế bằng món còn lại duy nhất
+  if (allowedSubstitutes.length === 1) {
+    const sole = allowedSubstitutes[0]!;
+    return {
+      substituteModifier: sole,
+      substituteName: sole.name,
+      availableSubstitutes: allowedSubstitutes,
+    };
   }
 
   if (mod.defaultSubstituteName) {
@@ -121,6 +130,10 @@ export function getSubstitutionHintText(
     }
     if (allowedCandidates.length === 0) {
       return `(Bỏ tích → Không ${mod.name}, món đổi tạm hết)`;
+    }
+    if (!mod.defaultSubstituteName?.trim()) {
+      const candidateNames = allowedCandidates.map((candidate) => candidate.name).join(', ');
+      return `(Bỏ tích → Không ${mod.name}; có thể đổi sang ${candidateNames})`;
     }
   }
 

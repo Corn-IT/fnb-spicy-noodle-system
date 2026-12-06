@@ -191,7 +191,7 @@ export function ModifierGroupCard({
     >
       {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/35 px-3 py-2.5 sm:px-3.5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-[210px] flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
           <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-background p-0.5">
             <Button
               type="button"
@@ -226,19 +226,19 @@ export function ModifierGroupCard({
             onClick={() => onToggleCollapse(group.clientKey)}
             data-testid={`modifier-group-collapse-btn-${groupIndex}`}
             aria-expanded={!isCollapsed}
-            className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/60"
+            className="flex min-h-8 min-w-[135px] flex-1 basis-[140px] items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/60 sm:basis-auto"
           >
             {isCollapsed ? (
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             ) : (
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
             )}
-            <span className="text-sm font-semibold text-foreground break-words">
+            <span className="min-w-0 flex-1 text-sm font-semibold text-foreground break-words">
               {group.name.trim() || `Nhóm tuỳ chọn #${groupIndex + 1}`}
             </span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1">
             <Badge variant="outline" className="text-[11px] font-medium">
               {modeBadgeText}
             </Badge>

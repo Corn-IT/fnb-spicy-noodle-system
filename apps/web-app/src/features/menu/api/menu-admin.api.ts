@@ -46,7 +46,14 @@ export function useCreateProductMutation() {
   return useMutation({
     mutationFn: (body: CreateProductInput) =>
       apiClient.post<Product>('/api/v1/menu/products', body),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      queryClient.setQueryData<Product[]>(['menu-products'], (prev) => {
+        if (!Array.isArray(prev)) return prev;
+        if (prev.some((item) => item.id === created.id)) {
+          return prev.map((item) => (item.id === created.id ? created : item));
+        }
+        return [...prev, created];
+      });
       invalidateAllMenuCaches(queryClient);
     },
   });
@@ -58,7 +65,12 @@ export function useUpdateProductMutation() {
   return useMutation({
     mutationFn: ({ id, body }: { id: number; body: UpdateProductInput }) =>
       apiClient.put<Product>(`/api/v1/menu/products/${id}`, body),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Product[]>(['menu-products'], (prev) =>
+        Array.isArray(prev)
+          ? prev.map((item) => (item.id === updated.id ? updated : item))
+          : prev,
+      );
       invalidateAllMenuCaches(queryClient);
     },
   });

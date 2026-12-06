@@ -467,8 +467,26 @@ function ProductOptionsForm({
                             <RefreshCw className="h-3 w-3 shrink-0" />
                             <span>Thay thế bằng {subInfo.substituteName}</span>
                           </div>
-                          {subInfo.availableSubstitutes.length > 1 ? (
+                          {subInfo.availableSubstitutes.length > 1 ||
+                          (!mod.defaultSubstituteName?.trim() &&
+                            Array.isArray(mod.allowedSubstituteNames)) ? (
                             <div className="flex flex-wrap gap-1 touch-ui:gap-1.5">
+                              {!mod.defaultSubstituteName?.trim() &&
+                              Array.isArray(mod.allowedSubstituteNames) ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setManualSubstituteByModifierId((prev) => {
+                                      const next = { ...prev };
+                                      delete next[mod.id];
+                                      return next;
+                                    })
+                                  }
+                                  className="min-h-10 2xl:min-h-0 rounded px-2 2xl:px-1.5 py-1 2xl:py-0.5 text-[10px] font-semibold border border-rose-500/40 bg-background text-rose-700 hover:bg-rose-50 dark:text-rose-300 transition-colors touch-ui:min-h-10 touch-ui:rounded-lg touch-ui:px-3 touch-ui:text-xs"
+                                >
+                                  Chỉ bỏ, không đổi
+                                </button>
+                              ) : null}
                               {subInfo.availableSubstitutes.map((candidate) => (
                                 <button
                                   key={candidate.id}
@@ -512,6 +530,34 @@ function ProductOptionsForm({
                         >
                           Không {mod.name}
                         </span>
+                      ) : null}
+
+                      {/* Tuỳ chọn đổi thủ công khi đang ở chế độ Không đổi tự động (Chỉ trừ bỏ) */}
+                      {group.allowSubstitution &&
+                      !isSelected &&
+                      subInfo &&
+                      !canSubstitute &&
+                      subInfo.availableSubstitutes.length > 0 ? (
+                        <div
+                          data-testid={`pos-mod-manual-swap-${mod.id}`}
+                          className="mt-1.5 border-t border-border/60 pt-1.5 flex flex-wrap gap-1 touch-ui:gap-1.5"
+                        >
+                          {subInfo.availableSubstitutes.map((candidate) => (
+                            <button
+                              key={candidate.id}
+                              type="button"
+                              onClick={() =>
+                                setManualSubstituteByModifierId((prev) => ({
+                                  ...prev,
+                                  [mod.id]: candidate.id,
+                                }))
+                              }
+                              className="min-h-10 2xl:min-h-0 rounded px-2 2xl:px-1.5 py-1 2xl:py-0.5 text-[10px] font-semibold border border-border bg-background text-muted-foreground hover:text-foreground transition-colors touch-ui:min-h-10 touch-ui:rounded-lg touch-ui:px-3 touch-ui:text-xs"
+                            >
+                              Đổi sang {candidate.name}
+                            </button>
+                          ))}
+                        </div>
                       ) : null}
                     </div>
                   );

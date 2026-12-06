@@ -1,9 +1,18 @@
 import type { Product } from '@fnb/shared';
+import { ModifierGroupMode } from '@fnb/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductFormDrawer } from '../components/product-form-drawer';
+import {
+  applyModifierPatch,
+  applySetAllAllowedSubstitutes,
+  applyToggleAllowedSubstitute,
+  hydrateEditableModifierGroups,
+  applyRemoveModifier,
+  switchGroupMode,
+} from '../utils/product-modifier-presets';
 
 const mockCreateMutateAsync = vi.fn();
 const mockUpdateMutateAsync = vi.fn();
@@ -547,5 +556,221 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
 
     fireEvent.click(screen.getByTestId('unsaved-discard-close-btn'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('preserves defaultSubstituteName: "" (-- Không đổi tự động --) across hydration, checkboxes, mode switch, and transient clear-to-empty rename', () => {
+    const seafoodNoAutoProductGroups: Product['modifierGroups'] = [
+      {
+        id: 417,
+        name: 'Đồ ăn món chính',
+        sortOrder: 0,
+        isRequired: false,
+        maxSelect: 3,
+        isAutoSelect: true,
+        allowSubstitution: true,
+        modifiers: [
+          { id: 1384, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: [] },
+          { id: 1385, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: ['Ngao', 'Mực'] },
+          { id: 1386, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: 'Tôm', allowedSubstituteNames: ['Ngao', 'Tôm'] },
+        ],
+      },
+    ];
+
+    // 1. Hydrate keeps Tôm defaultSubstituteName === "" instead of overwriting with "Ngao"
+    const hydrated = hydrateEditableModifierGroups(seafoodNoAutoProductGroups);
+    const group0 = hydrated[0]!;
+    expect(group0.modifiers[1]?.defaultSubstituteName).toBe('');
+    expect(group0.modifiers[1]?.allowedSubstituteNames).toEqual(['Ngao', 'Mực']);
+    expect(group0.modifiers[2]?.defaultSubstituteName).toBe('Tôm');
+
+    // 2. Legacy product (allowedSubstituteNames === null && defaultSubstituteName === null) falls back to first allowed sibling
+    const legacyHydrated = hydrateEditableModifierGroups([
+      {
+        id: 50,
+        name: 'Legacy Sub',
+        isRequired: false,
+        maxSelect: 2,
+        isAutoSelect: true,
+        allowSubstitution: true,
+        modifiers: [
+          { id: 501, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null },
+          { id: 502, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: null },
+        ],
+      },
+    ]);
+    expect(legacyHydrated[0]!.modifiers[0]?.defaultSubstituteName).toBe('Mực');
+
+    // 3. Toggling checkbox & Chọn hết / Bỏ hết keeps Tôm at "" when "" is active
+    const uncheckedNgao = applyToggleAllowedSubstitute(group0, 1, 'Ngao', false);
+    expect(uncheckedNgao.modifiers[1]?.defaultSubstituteName).toBe('');
+    expect(uncheckedNgao.modifiers[1]?.allowedSubstituteNames).toEqual(['Mực']);
+
+    const selectedAll = applySetAllAllowedSubstitutes(uncheckedNgao, 1, true);
+    expect(selectedAll.modifiers[1]?.defaultSubstituteName).toBe('');
+    expect(selectedAll.modifiers[1]?.allowedSubstituteNames).toEqual(['Ngao', 'Mực']);
+
+    // 4. Mode switch SUBSTITUTION -> INCLUDED_DEFAULT -> SUBSTITUTION preserves both "" and 'Tôm'
+    const includedMode = switchGroupMode(selectedAll, ModifierGroupMode.INCLUDED_DEFAULT);
+    const backToSubMode = switchGroupMode(includedMode, ModifierGroupMode.SUBSTITUTION);
+    expect(backToSubMode.modifiers[1]?.defaultSubstituteName).toBe('');
+    expect(backToSubMode.modifiers[2]?.defaultSubstituteName).toBe('Tôm');
+
+    // 5. Transient empty-string edit ("Mực" -> "" -> "Bạch Tuộc") preserves and updates sibling links!
+    const clearedName = applyModifierPatch(backToSubMode, 2, { name: '' });
+    expect(clearedName.modifiers[1]?.allowedSubstituteNames).toEqual(['Ngao', 'Mực']);
+    expect(clearedName.modifiers[2]?.pendingRenameFrom).toBe('Mực');
+
+    const typedNewName = applyModifierPatch(clearedName, 2, { name: 'Bạch Tuộc' });
+    expect(typedNewName.modifiers[1]?.allowedSubstituteNames).toEqual(['Ngao', 'Bạch Tuộc']);
+    expect(typedNewName.modifiers[1]?.defaultSubstituteName).toBe('');
+    expect(typedNewName.modifiers[2]?.pendingRenameFrom).toBeUndefined();
+
+    // Clearing a modifier name to "" then deleting it still cleans sibling allowedSubstituteNames & defaultSubstituteName
+    const clearedTom = applyModifierPatch(typedNewName, 1, { name: '' });
+    const removedTom = applyRemoveModifier(clearedTom, 1);
+    expect(removedTom.modifiers[1]?.allowedSubstituteNames).toEqual(['Ngao']);
+    expect(removedTom.modifiers[1]?.defaultSubstituteName).toBe('Ngao');
+  });
+
+  it('edits Ưu tiên đổi tự động thành between target <-> "" (-- Không đổi tự động --), previews manual swaps, saves exact payload, and reopens with saved value', async () => {
+    const productV1: Product = {
+      id: 4,
+      categoryId: 10,
+      categoryName: 'Mì Cay',
+      station: 'BEP_NAU',
+      name: 'Mì Hải Sản',
+      subtitle: 'Ngao, tôm, mực',
+      price: 69000,
+      isAvailable: true,
+      sortOrder: 4,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 417,
+          name: 'Đồ ăn món chính',
+          sortOrder: 0,
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          modifiers: [
+            { id: 1384, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: [] },
+            { id: 1385, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: ['Ngao', 'Mực'] },
+            { id: 1386, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: 'Tôm', allowedSubstituteNames: ['Ngao', 'Tôm'] },
+          ],
+        },
+      ],
+    };
+
+    mockUpdateMutateAsync.mockResolvedValue({ ...productV1 });
+    const { rerender } = renderDrawer(productV1);
+
+    // Initially Tôm renders "-- Không đổi tự động (Chỉ trừ bỏ) --" ("") even though allowedSubstituteNames is ['Ngao', 'Mực']!
+    const tomDefaultSelect = screen.getByTestId('modifier-default-sub-select-0-1') as HTMLSelectElement;
+    expect(tomDefaultSelect.value).toBe('');
+
+    // Verify Preview Dialog honors "" ("Không Tôm") + manual swap buttons + revert
+    fireEvent.click(screen.getByTestId('preview-modifier-groups-btn'));
+    const previewDialog = screen.getByTestId('product-modifier-preview-dialog');
+    fireEvent.click(within(previewDialog).getByRole('button', { name: /Tôm/ }));
+    expect(within(previewDialog).getByText('Không Tôm (Chỉ trừ bỏ, không đổi món)')).toBeInTheDocument();
+    fireEvent.click(within(previewDialog).getByRole('button', { name: 'Đổi sang Mực' }));
+    expect(within(previewDialog).getByText('Bỏ Tôm → Đổi sang Mực')).toBeInTheDocument();
+    fireEvent.click(within(previewDialog).getByRole('button', { name: 'Chỉ bỏ, không đổi' }));
+    expect(within(previewDialog).getByText('Không Tôm (Chỉ trừ bỏ, không đổi món)')).toBeInTheDocument();
+    fireEvent.click(within(previewDialog).getByRole('button', { name: 'Đóng xem thử' }));
+
+    // Edit Tôm: "" -> "Mực", then edit Mực: "Tôm" -> "" (-- Không đổi tự động --), save
+    fireEvent.change(tomDefaultSelect, { target: { value: 'Mực' } });
+    expect(tomDefaultSelect.value).toBe('Mực');
+
+    const mukDefaultSelect = screen.getByTestId('modifier-default-sub-select-0-2') as HTMLSelectElement;
+    expect(mukDefaultSelect.value).toBe('Tôm');
+    fireEvent.change(mukDefaultSelect, { target: { value: '' } });
+    expect(mukDefaultSelect.value).toBe('');
+
+    fireEvent.click(screen.getByTestId('save-product-submit-btn'));
+
+    await waitFor(() => expect(mockUpdateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(mockUpdateMutateAsync).toHaveBeenLastCalledWith({
+      id: 4,
+      body: expect.objectContaining({
+        modifierGroups: [
+          expect.objectContaining({
+            id: 417,
+            modifiers: [
+              expect.objectContaining({ id: 1384, name: 'Ngao', defaultSubstituteName: null, allowedSubstituteNames: [] }),
+              expect.objectContaining({ id: 1385, name: 'Tôm', defaultSubstituteName: 'Mực', allowedSubstituteNames: ['Ngao', 'Mực'] }),
+              expect.objectContaining({ id: 1386, name: 'Mực', defaultSubstituteName: null, allowedSubstituteNames: ['Ngao', 'Tôm'] }),
+            ],
+          }),
+        ],
+      }),
+    });
+
+    // Reopen drawer with saved product -> selects accurately display saved 'Mực' and ''
+    const savedProduct: Product = {
+      ...productV1,
+      modifierGroups: [
+        {
+          ...productV1.modifierGroups[0]!,
+          modifiers: [
+            productV1.modifierGroups[0]!.modifiers[0]!,
+            { ...productV1.modifierGroups[0]!.modifiers[1]!, defaultSubstituteName: 'Mực' },
+            { ...productV1.modifierGroups[0]!.modifiers[2]!, defaultSubstituteName: null },
+          ],
+        },
+      ],
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProductFormDrawer
+          open={false}
+          onOpenChange={vi.fn()}
+          editingProduct={savedProduct}
+          allProducts={[savedProduct]}
+          categories={[
+            {
+              id: 10,
+              category: 'MENU_CATEGORY',
+              name: 'Mì Cay',
+              normalizedName: 'mi cay',
+              isActive: true,
+              metadata: { defaultStation: 'BEP_NAU' },
+              createdAt: '2026-12-06T00:00:00.000Z',
+            },
+          ]}
+          onOpenCategoryManager={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProductFormDrawer
+          open
+          onOpenChange={vi.fn()}
+          editingProduct={savedProduct}
+          allProducts={[savedProduct]}
+          categories={[
+            {
+              id: 10,
+              category: 'MENU_CATEGORY',
+              name: 'Mì Cay',
+              normalizedName: 'mi cay',
+              isActive: true,
+              metadata: { defaultStation: 'BEP_NAU' },
+              createdAt: '2026-12-06T00:00:00.000Z',
+            },
+          ]}
+          onOpenCategoryManager={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect((screen.getByTestId('modifier-default-sub-select-0-1') as HTMLSelectElement).value).toBe('Mực');
+    expect((screen.getByTestId('modifier-default-sub-select-0-2') as HTMLSelectElement).value).toBe('');
   });
 });

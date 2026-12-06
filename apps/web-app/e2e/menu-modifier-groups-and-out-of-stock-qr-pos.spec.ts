@@ -245,10 +245,22 @@ async function installStatefulMenuRoutes(page: Page) {
       savedPayloads.push({ method: 'PUT', body });
       const idx = catalog.findIndex((p) => p.id === id);
       if (idx >= 0) {
+        const nextGroups = Array.isArray(body.modifierGroups)
+          ? (body.modifierGroups as Product['modifierGroups']).map((g, gIdx) => ({
+              ...g,
+              id: g.id ?? 500 + gIdx,
+              sortOrder: gIdx,
+              modifiers: g.modifiers.map((m, mIdx) => ({
+                ...m,
+                id: m.id ?? 5000 + gIdx * 100 + mIdx,
+                sortOrder: mIdx,
+              })),
+            }))
+          : catalog[idx]!.modifierGroups;
         catalog[idx] = {
           ...catalog[idx]!,
           ...(body as Partial<Product>),
-          modifierGroups: (body.modifierGroups as Product['modifierGroups']) ?? catalog[idx]!.modifierGroups,
+          modifierGroups: nextGroups,
         };
       }
       return route.fulfill({ status: 200, json: catalog[idx] ?? {} });
@@ -417,5 +429,166 @@ test.describe('Menu Mục 2 UX Overhaul & Out-of-Stock Disabled Display (E2E)', 
     await expect(page.getByTestId('touch-product-out-of-stock-2')).toHaveText('Tạm hết');
     await expect(page.getByTestId('touch-product-3')).toBeDisabled();
     await expect(page.getByTestId('touch-product-out-of-stock-3')).toHaveText('Tạm hết');
+  });
+
+  test('edits Ưu tiên đổi tự động thành between target <-> "" (-- Không đổi tự động --), survives reopen/reload, and drives Preview/POS/QR substitution vs REMOVED_DEFAULT', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, '/menu Admin substitution test runs on desktop');
+
+    const { catalog, savedPayloads } = await installStatefulMenuRoutes(page);
+    catalog.push({
+      id: 4,
+      categoryId: 1,
+      categoryName: 'Mì Cay 7 Cấp Độ',
+      name: 'Mì Hải Sản Tuỳ Chọn Đổi',
+      subtitle: 'Ngao, tôm, mực',
+      price: 69000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      sortOrder: 4,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 40,
+          name: 'Đồ ăn món chính',
+          sortOrder: 0,
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          allowQuantity: false,
+          modifiers: [
+            {
+              id: 4001,
+              name: 'Ngao',
+              sortOrder: 0,
+              extraPrice: 0,
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: null,
+              allowedSubstituteNames: [],
+            },
+            {
+              id: 4002,
+              name: 'Tôm',
+              sortOrder: 1,
+              extraPrice: 0,
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: 'Mực',
+              allowedSubstituteNames: ['Ngao', 'Mực'],
+            },
+            {
+              id: 4003,
+              name: 'Mực',
+              sortOrder: 2,
+              extraPrice: 0,
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: 'Tôm',
+              allowedSubstituteNames: ['Ngao', 'Tôm'],
+            },
+          ],
+        },
+      ],
+    });
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/menu', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('edit-product-btn-4').click();
+    const drawer = page.getByTestId('product-form-drawer');
+    await expect(drawer).toBeVisible();
+
+    // 1. Change Tôm default from "Mực" -> "" (-- Không đổi tự động (Chỉ trừ bỏ) --)
+    const tomDefaultSelect = page.getByTestId('modifier-default-sub-select-0-1');
+    await expect(tomDefaultSelect).toHaveValue('Mực');
+    await tomDefaultSelect.selectOption('');
+    await expect(tomDefaultSelect).toHaveValue('');
+
+    // Unchecking & rechecking a sibling checkbox MUST NOT reset "" back to "Ngao"
+    await page.getByTestId('modifier-sub-checkbox-0-1-0').click();
+    await expect(tomDefaultSelect).toHaveValue('');
+    await page.getByTestId('modifier-sub-checkbox-0-1-0').click();
+    await expect(tomDefaultSelect).toHaveValue('');
+
+    // 2. Non-happy: transiently clearing Mực to "" before retyping preserves Tôm at "" & sibling links
+    const mukNameInput = page.getByTestId('modifier-row-0-2').locator('input').first();
+    await mukNameInput.fill('');
+    await mukNameInput.fill('Mực Tươi');
+    await expect(tomDefaultSelect).toHaveValue('');
+    await mukNameInput.fill('Mực');
+
+    // 3. Preview dialog shows "Không Tôm (Chỉ trừ bỏ, không đổi món)", allows manual swap & revert
+    await page.getByTestId('preview-modifier-groups-btn').click();
+    const preview = page.getByTestId('product-modifier-preview-dialog');
+    await preview.getByRole('button', { name: /Tôm/ }).click();
+    await expect(preview).toContainText('Không Tôm (Chỉ trừ bỏ, không đổi món)');
+    await preview.getByRole('button', { name: 'Đổi sang Mực' }).click();
+    await expect(preview).toContainText('Bỏ Tôm → Đổi sang Mực');
+    await preview.getByRole('button', { name: 'Chỉ bỏ, không đổi' }).click();
+    await expect(preview).toContainText('Không Tôm (Chỉ trừ bỏ, không đổi món)');
+    await preview.getByRole('button', { name: 'Đóng xem thử' }).click();
+
+    // 4. Save -> PUT must contain defaultSubstituteName: null -> reopen drawer & reload STILL preserves ""
+    await page.getByTestId('save-product-submit-btn').click();
+    await expect(drawer).toBeHidden();
+    const put1 = savedPayloads.find((p) => p.method === 'PUT');
+    expect(put1).toBeTruthy();
+    const put1Groups = put1!.body.modifierGroups as Array<{ modifiers: Array<{ name: string; defaultSubstituteName: string | null }> }>;
+    expect(put1Groups[0]?.modifiers.find((m) => m.name === 'Tôm')?.defaultSubstituteName).toBeNull();
+
+    await page.getByTestId('edit-product-btn-4').click();
+    await expect(page.getByTestId('modifier-default-sub-select-0-1')).toHaveValue('');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByTestId('edit-product-btn-4').click();
+    await expect(page.getByTestId('modifier-default-sub-select-0-1')).toHaveValue('');
+    await drawer.getByRole('button', { name: 'Huỷ bỏ' }).click();
+
+    // 5. POS Desktop runtime check: unchecking Tôm defaults to "Không Tôm" with manual swap & revert
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('table-card-3').click();
+    await page.getByRole('tab', { name: 'Thực đơn' }).click();
+    await page.getByTestId('pos-menu-product-4').click();
+    await page.getByTestId('pos-mod-option-4002').click();
+    await expect(page.getByTestId('pos-mod-removed-4002')).toHaveText('Không Tôm');
+    await expect(page.getByTestId('pos-mod-substitute-4002')).toHaveCount(0);
+    await page.getByTestId('pos-mod-manual-swap-4002').getByRole('button', { name: 'Đổi sang Mực' }).click();
+    await expect(page.getByTestId('pos-mod-substitute-4002')).toContainText('Thay thế bằng Mực');
+    await page.getByRole('button', { name: 'Chỉ bỏ, không đổi' }).click();
+    await expect(page.getByTestId('pos-mod-removed-4002')).toHaveText('Không Tôm');
+    await page.getByTestId('pos-confirm-modifier-btn').click();
+    await expect(page.getByTestId('draft-item-0')).toContainText('Không Tôm');
+
+    // 6. QR Mobile runtime check: unchecking Tôm defaults to "Không Tôm", allows swap to Ngao & revert
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('qr-product-card-4').click();
+    await expect(page.getByTestId('modifier-selector-sheet')).toBeVisible();
+    await page.getByTestId('modifier-option-4002').click();
+    await expect(page.getByText('Không Tôm')).toBeVisible();
+    await page.getByRole('button', { name: 'Đổi sang Ngao' }).click();
+    await expect(page.getByText('Thay thế bằng Ngao')).toBeVisible();
+    await page.getByRole('button', { name: 'Chỉ bỏ, không đổi' }).click();
+    await expect(page.getByText('Không Tôm')).toBeVisible();
+
+    // 7. Return to /menu and edit "" -> "Ngao", save, verify reopen & POS auto-sub to "Thay thế bằng Ngao"
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/menu', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('edit-product-btn-4').click();
+    await page.getByTestId('modifier-default-sub-select-0-1').selectOption('Ngao');
+    await page.getByTestId('save-product-submit-btn').click();
+    await expect(drawer).toBeHidden();
+    await page.getByTestId('edit-product-btn-4').click();
+    await expect(page.getByTestId('modifier-default-sub-select-0-1')).toHaveValue('Ngao');
+
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('table-card-3').click();
+    await page.getByRole('tab', { name: 'Thực đơn' }).click();
+    await page.getByTestId('pos-menu-product-4').click();
+    await page.getByTestId('pos-mod-option-4002').click();
+    await expect(page.getByTestId('pos-mod-substitute-4002')).toContainText('Thay thế bằng Ngao');
   });
 });

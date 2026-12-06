@@ -351,4 +351,59 @@ describe('ProductOptionsDialog — allowedSubstituteNames matrix enforcement', (
 
     expect(screen.getByTestId('pos-confirm-modifier-btn')).toBeDisabled();
   });
+
+  it('supports defaultSubstituteName: null (-- Không đổi tự động --) with optional manual swap and revert, plus fallback when active default is Tạm hết', () => {
+    const noAutoSubProduct: Product = {
+      ...matrixProduct,
+      modifierGroups: [
+        {
+          id: 30,
+          name: 'Đồ ăn món chính',
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          modifiers: [
+            { id: 301, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: [] },
+            { id: 302, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: ['Ngao', 'Mực'] },
+            { id: 303, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: false, defaultSubstituteName: 'Tôm', allowedSubstituteNames: ['Ngao', 'Tôm'] },
+          ],
+        },
+      ],
+    };
+
+    const onConfirm = vi.fn();
+    render(<ProductOptionsDialog product={noAutoSubProduct} onClose={vi.fn()} onConfirm={onConfirm} />);
+
+    // Tôm is unchecked -> defaults to REMOVED_DEFAULT ("Không Tôm") with manual swap buttons instead of auto-swapping to Ngao
+    fireEvent.click(screen.getByTestId('pos-mod-option-302'));
+    expect(screen.getByTestId('pos-mod-removed-302')).toHaveTextContent('Không Tôm');
+    expect(screen.queryByTestId('pos-mod-substitute-302')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pos-mod-manual-swap-302')).toBeInTheDocument();
+
+    // Manually pick Ngao (the only remaining available substitute, since Mực is Tạm hết!)
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi sang Ngao' }));
+    expect(screen.getByTestId('pos-mod-substitute-302')).toHaveTextContent('Thay thế bằng Ngao');
+
+    // Revert back to "Chỉ bỏ, không đổi"
+    fireEvent.click(screen.getByRole('button', { name: 'Chỉ bỏ, không đổi' }));
+    expect(screen.getByTestId('pos-mod-removed-302')).toHaveTextContent('Không Tôm');
+
+    fireEvent.click(screen.getByTestId('pos-confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: expect.arrayContaining([
+          { groupId: 30, modifierId: 302, action: 'REMOVED_DEFAULT' },
+          // Mực is Tạm hết, its default Tôm was unchecked -> auto falls back to available Ngao
+          {
+            groupId: 30,
+            modifierId: 303,
+            action: 'SUBSTITUTED',
+            substituteModifierId: 301,
+            substituteName: 'Ngao',
+          },
+        ]),
+      }),
+    );
+  });
 });

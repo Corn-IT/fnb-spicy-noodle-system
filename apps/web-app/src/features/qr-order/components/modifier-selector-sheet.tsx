@@ -593,8 +593,26 @@ export function ModifierSelectorSheet({
                               <RefreshCw className="h-3 w-3 shrink-0" />
                               <span>Thay thế bằng {subInfo.substituteName}</span>
                             </div>
-                            {subInfo.availableSubstitutes.length > 1 ? (
+                            {subInfo.availableSubstitutes.length > 1 ||
+                            (!mod.defaultSubstituteName?.trim() &&
+                              Array.isArray(mod.allowedSubstituteNames)) ? (
                               <div className="flex flex-wrap gap-1">
+                                {!mod.defaultSubstituteName?.trim() &&
+                                Array.isArray(mod.allowedSubstituteNames) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setManualSubstituteByModifierId((prev) => {
+                                        const next = { ...prev };
+                                        delete next[mod.id];
+                                        return next;
+                                      })
+                                    }
+                                    className="min-h-10 2xl:min-h-0 rounded px-2.5 2xl:px-1.5 py-1.5 2xl:py-0.5 text-[11px] 2xl:text-[10px] font-semibold border border-rose-500/40 bg-background text-rose-700 hover:bg-rose-50 dark:text-rose-300 transition-colors"
+                                  >
+                                    Chỉ bỏ, không đổi
+                                  </button>
+                                ) : null}
                                 {subInfo.availableSubstitutes.map((candidate) => (
                                   <button
                                     key={candidate.id}
@@ -633,6 +651,30 @@ export function ModifierSelectorSheet({
                           <span className="px-2.5 pb-2 pl-8 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                             Không {mod.name}
                           </span>
+                        ) : null}
+
+                        {group.allowSubstitution &&
+                        !isSelected &&
+                        subInfo &&
+                        !canSubstitute &&
+                        subInfo.availableSubstitutes.length > 0 ? (
+                          <div className="mx-2.5 mb-2 flex flex-wrap gap-1 border-t border-border/60 pt-1.5">
+                            {subInfo.availableSubstitutes.map((candidate) => (
+                              <button
+                                key={candidate.id}
+                                type="button"
+                                onClick={() =>
+                                  setManualSubstituteByModifierId((prev) => ({
+                                    ...prev,
+                                    [mod.id]: candidate.id,
+                                  }))
+                                }
+                                className="min-h-10 2xl:min-h-0 rounded px-2.5 2xl:px-1.5 py-1.5 2xl:py-0.5 text-[11px] 2xl:text-[10px] font-semibold border border-border bg-background text-muted-foreground hover:text-foreground transition-colors"
+                              >
+                                Đổi sang {candidate.name}
+                              </button>
+                            ))}
+                          </div>
                         ) : null}
                       </div>
                     );

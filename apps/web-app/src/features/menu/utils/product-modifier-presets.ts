@@ -35,6 +35,7 @@ export interface EditableModifier {
   isAvailable: boolean;
   defaultSubstituteName: string;
   allowedSubstituteNames: string[] | null;
+  pendingRenameFrom?: string;
 }
 
 export interface GroupModeDraftCache {
@@ -136,12 +137,17 @@ export function hydrateEditableModifierGroups(
             ? (normalizeSubstituteNameList(m.allowedSubstituteNames, modName) ?? [])
             : fallbackLegacyAllowed
           : null;
+        const hasExplicitMatrix = Array.isArray(m.allowedSubstituteNames);
         const rawDefault = m.defaultSubstituteName?.trim() ?? '';
         const defaultSubstituteName =
           allowSubstitution && allowedSubstituteNames
-            ? allowedSubstituteNames.includes(rawDefault)
-              ? rawDefault
-              : (allowedSubstituteNames[0] ?? '')
+            ? rawDefault === ''
+              ? hasExplicitMatrix
+                ? ''
+                : (allowedSubstituteNames[0] ?? '')
+              : allowedSubstituteNames.includes(rawDefault)
+                ? rawDefault
+                : (allowedSubstituteNames[0] ?? '')
             : '';
 
         return {
@@ -564,8 +570,12 @@ export function switchGroupMode(
         : validSiblings
       : validSiblings;
     const desiredDefault = (cachedSub?.defaultSubstituteName ?? '').trim();
-    const defaultSubstituteName = allowedSubstituteNames.includes(desiredDefault)
-      ? desiredDefault
+    const defaultSubstituteName = cachedSub
+      ? desiredDefault === ''
+        ? ''
+        : allowedSubstituteNames.includes(desiredDefault)
+          ? desiredDefault
+          : (allowedSubstituteNames[0] ?? '')
       : (allowedSubstituteNames[0] ?? '');
 
     return {
@@ -697,7 +707,17 @@ export function applyModifierPatch(
     }
     if (mIdx !== modIdx) return m;
 
+    const prevTrimmed = m.name.trim();
+    const nextTrimmed = patch.name !== undefined ? patch.name.trim() : prevTrimmed;
     const nextRow: EditableModifier = { ...m, ...patch };
+    if (patch.name !== undefined) {
+      if (nextTrimmed === '') {
+        // Giữ lại tên cũ tạm thời khi người dùng xoá trắng để gõ tên mới, tránh làm mất liên kết đổi món ở các lựa chọn khác.
+        nextRow.pendingRenameFrom = m.pendingRenameFrom || prevTrimmed || undefined;
+      } else {
+        nextRow.pendingRenameFrom = undefined;
+      }
+    }
     if (isAuto) {
       nextRow.extraPrice = 0;
       nextRow.isDefaultChecked = true;
@@ -718,11 +738,13 @@ export function applyModifierPatch(
     return nextRow;
   });
 
+  const renameSource = prevMod ? (prevMod.pendingRenameFrom || prevMod.name).trim() : '';
+  const patchedNameTrimmed = patch.name !== undefined ? patch.name.trim() : '';
   const syncedModifiers =
-    group.allowSubstitution && patch.name !== undefined && prevMod
+    group.allowSubstitution && patch.name !== undefined && prevMod && patchedNameTrimmed !== ''
       ? syncSubstitutionRulesOnModifierChange(nextModifiers, {
           type: 'rename',
-          oldName: prevMod.name,
+          oldName: renameSource,
           newName: patch.name,
         }).map((m) => ({
           ...m,
@@ -759,9 +781,12 @@ export function applyToggleAllowedSubstitute(
         : currentAllowed.filter((entry) => entry.trim() !== targetName);
       const nextAllowed = normalizeSubstituteNameList(rawNext, modName) ?? [];
       const currentDefault = m.defaultSubstituteName.trim();
-      const nextDefault = nextAllowed.includes(currentDefault)
-        ? currentDefault
-        : (nextAllowed[0] ?? '');
+      const nextDefault =
+        currentDefault === ''
+          ? ''
+          : nextAllowed.includes(currentDefault)
+            ? currentDefault
+            : (nextAllowed[0] ?? '');
 
       return {
         ...m,
@@ -787,9 +812,12 @@ export function applySetAllAllowedSubstitutes(
         .filter((nameVal) => nameVal && nameVal !== modName);
       const nextAllowed = selectAll ? normalizeSubstituteNameList(siblingNames, modName) ?? [] : [];
       const currentDefault = m.defaultSubstituteName.trim();
-      const nextDefault = nextAllowed.includes(currentDefault)
-        ? currentDefault
-        : (nextAllowed[0] ?? '');
+      const nextDefault =
+        currentDefault === ''
+          ? ''
+          : nextAllowed.includes(currentDefault)
+            ? currentDefault
+            : (nextAllowed[0] ?? '');
       return {
         ...m,
         allowedSubstituteNames: nextAllowed,
@@ -809,7 +837,7 @@ export function applyRemoveModifier(
     group.allowSubstitution && removedMod
       ? syncSubstitutionRulesOnModifierChange(filtered, {
           type: 'remove',
-          removedName: removedMod.name,
+          removedName: removedMod.pendingRenameFrom || removedMod.name,
         }).map((m) => ({
           ...m,
           defaultSubstituteName: m.defaultSubstituteName ?? '',

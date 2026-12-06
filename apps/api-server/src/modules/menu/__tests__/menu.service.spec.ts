@@ -1462,4 +1462,231 @@ describe('MenuService', () => {
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(productUpdate).not.toHaveBeenCalled();
   });
+
+  it('persists defaultSubstituteName transitions (target <-> null) and records modifier default changes in audit log', async () => {
+    const gateway = { emitMenuUpdated: vi.fn() };
+    const auditLog = { record: vi.fn().mockResolvedValue(undefined) };
+
+    const makeRecord = (tomDefault: string | null) => ({
+      id: 4,
+      name: 'Mì Hải Sản',
+      subtitle: 'Ngao, tôm, mực',
+      price: new Prisma.Decimal('69000.00'),
+      station: 'BEP_NAU',
+      categoryId: 10,
+      category: { name: 'Mì Cay' },
+      isAvailable: true,
+      sortOrder: 4,
+      imageUrl: null,
+      modifierGroups: [
+        {
+          id: 417,
+          name: 'Đồ ăn món chính',
+          sortOrder: 0,
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          allowQuantity: false,
+          modifiers: [
+            {
+              id: 1384,
+              name: 'Ngao',
+              sortOrder: 0,
+              extraPrice: new Prisma.Decimal('0'),
+              isDefaultChecked: true,
+              isAvailable: true,
+              isHidden: false,
+              defaultSubstituteName: null,
+              allowedSubstituteNames: [],
+            },
+            {
+              id: 1385,
+              name: 'Tôm',
+              sortOrder: 1,
+              extraPrice: new Prisma.Decimal('0'),
+              isDefaultChecked: true,
+              isAvailable: true,
+              isHidden: false,
+              defaultSubstituteName: tomDefault,
+              allowedSubstituteNames: ['Ngao', 'Mực'],
+            },
+            {
+              id: 1386,
+              name: 'Mực',
+              sortOrder: 2,
+              extraPrice: new Prisma.Decimal('0'),
+              isDefaultChecked: true,
+              isAvailable: true,
+              isHidden: false,
+              defaultSubstituteName: 'Tôm',
+              allowedSubstituteNames: ['Ngao', 'Tôm'],
+            },
+          ],
+        },
+      ],
+      comboParents: [],
+    });
+
+    const initialProduct = makeRecord(null);
+    const updatedToNgao = makeRecord('Ngao');
+    const updatedToNull = makeRecord(null);
+
+    const tx = {
+      product: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce(initialProduct)
+          .mockResolvedValueOnce(updatedToNgao),
+        update: vi
+          .fn()
+          .mockResolvedValueOnce(updatedToNgao)
+          .mockResolvedValueOnce(updatedToNull),
+      },
+      comboItem: { deleteMany: vi.fn() },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: vi.fn(async (op: (client: typeof tx) => Promise<unknown>) => op(tx)),
+    };
+
+    const svc = new MenuService(prisma as never, gateway as never, auditLog as never);
+
+    // 1. null -> "Ngao"
+    const res1 = await svc.updateProduct(
+      4,
+      {
+        modifierGroups: [
+          {
+            id: 417,
+            name: 'Đồ ăn món chính',
+            isRequired: false,
+            maxSelect: 3,
+            isAutoSelect: true,
+            allowSubstitution: true,
+            allowQuantity: false,
+            modifiers: [
+              { id: 1384, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, allowedSubstituteNames: [], defaultSubstituteName: null },
+              { id: 1385, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, allowedSubstituteNames: ['Ngao', 'Mực'], defaultSubstituteName: 'Ngao' },
+              { id: 1386, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: true, allowedSubstituteNames: ['Ngao', 'Tôm'], defaultSubstituteName: 'Tôm' },
+            ],
+          },
+        ],
+      },
+      { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never,
+    );
+
+    expect(res1.modifierGroups[0]?.modifiers[1]?.defaultSubstituteName).toBe('Ngao');
+    expect(tx.product.update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          modifierGroups: expect.objectContaining({
+            update: [
+              expect.objectContaining({
+                where: { id: 417 },
+                data: expect.objectContaining({
+                  modifiers: expect.objectContaining({
+                    update: expect.arrayContaining([
+                      expect.objectContaining({
+                        where: { id: 1385 },
+                        data: expect.objectContaining({
+                          defaultSubstituteName: 'Ngao',
+                          allowedSubstituteNames: ['Ngao', 'Mực'],
+                        }),
+                      }),
+                    ]),
+                  }),
+                }),
+              }),
+            ],
+          }),
+        }),
+      }),
+    );
+    expect(auditLog.record).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        module: 'MENU',
+        action: 'Cập nhật món ăn',
+        metadata: expect.objectContaining({
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Nhóm tuỳ chọn' }),
+            expect.objectContaining({
+              field: 'Quy tắc đổi món',
+              from: expect.stringContaining('Tôm: [Ngao/Mực] (Ưu tiên: Không đổi tự động)'),
+              to: expect.stringContaining('Tôm: [Ngao/Mực] (Ưu tiên: Ngao)'),
+            }),
+          ]),
+        }),
+      }),
+    );
+
+    // 2. "Ngao" -> null (back to "-- Không đổi tự động (Chỉ trừ bỏ) --")
+    const res2 = await svc.updateProduct(
+      4,
+      {
+        modifierGroups: [
+          {
+            id: 417,
+            name: 'Đồ ăn món chính',
+            isRequired: false,
+            maxSelect: 3,
+            isAutoSelect: true,
+            allowSubstitution: true,
+            allowQuantity: false,
+            modifiers: [
+              { id: 1384, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, allowedSubstituteNames: [], defaultSubstituteName: null },
+              { id: 1385, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, allowedSubstituteNames: ['Ngao', 'Mực'], defaultSubstituteName: null },
+              { id: 1386, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: true, allowedSubstituteNames: ['Ngao', 'Tôm'], defaultSubstituteName: 'Tôm' },
+            ],
+          },
+        ],
+      },
+      { id: 1, employeeId: 1, username: 'admin', isSuperAdmin: true } as never,
+    );
+
+    expect(res2.modifierGroups[0]?.modifiers[1]?.defaultSubstituteName).toBeNull();
+    expect(tx.product.update).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          modifierGroups: expect.objectContaining({
+            update: [
+              expect.objectContaining({
+                data: expect.objectContaining({
+                  modifiers: expect.objectContaining({
+                    update: expect.arrayContaining([
+                      expect.objectContaining({
+                        where: { id: 1385 },
+                        data: expect.objectContaining({
+                          defaultSubstituteName: null,
+                          allowedSubstituteNames: ['Ngao', 'Mực'],
+                        }),
+                      }),
+                    ]),
+                  }),
+                }),
+              }),
+            ],
+          }),
+        }),
+      }),
+    );
+    expect(auditLog.record).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          changes: expect.arrayContaining([
+            expect.objectContaining({ field: 'Nhóm tuỳ chọn' }),
+            expect.objectContaining({
+              field: 'Quy tắc đổi món',
+              from: expect.stringContaining('Tôm: [Ngao/Mực] (Ưu tiên: Ngao)'),
+              to: expect.stringContaining('Tôm: [Ngao/Mực] (Ưu tiên: Không đổi tự động)'),
+            }),
+          ]),
+        }),
+      }),
+    );
+  });
 });

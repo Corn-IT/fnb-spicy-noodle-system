@@ -1,11 +1,13 @@
-import { type MdmItem } from '@fnb/shared';
+import { type MdmItem, type Product } from '@fnb/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useToastStore } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 import { type KitchenStationOption } from '@/lib/menu-sync';
+
+import { useCreateProductMutation, useUpdateProductMutation } from '../api/menu-admin.api';
 
 import { CategoryManageDialog } from '../components/category-manage-dialog';
 import { StationManageDialog } from '../components/station-manage-dialog';
@@ -228,5 +230,81 @@ describe('Menu CategoryManageDialog, StationManageDialog & menu-admin.api (Wave 
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalledWith('/api/v1/menu/stations/5');
     });
+  });
+
+  it('updates ["menu-products"] cache immediately via setQueryData on create/update mutation so reopen never sees stale defaultSubstituteName', async () => {
+    const initialProduct: Product = {
+      id: 4,
+      categoryId: 10,
+      categoryName: 'Mì Cay Kim Chi',
+      station: 'BEP_NAU',
+      name: 'Mì Hải Sản',
+      subtitle: 'Ngao, tôm, mực',
+      price: 69000,
+      isAvailable: true,
+      sortOrder: 4,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 417,
+          name: 'Đồ ăn món chính',
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          modifiers: [
+            { id: 1384, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: [] },
+            { id: 1385, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: ['Ngao', 'Mực'] },
+            { id: 1386, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: 'Tôm', allowedSubstituteNames: ['Ngao', 'Tôm'] },
+          ],
+        },
+      ],
+    };
+
+    const updatedProduct: Product = {
+      ...initialProduct,
+      modifierGroups: [
+        {
+          ...initialProduct.modifierGroups[0]!,
+          modifiers: initialProduct.modifierGroups[0]!.modifiers.map((m) =>
+            m.id === 1385 ? { ...m, defaultSubstituteName: 'Ngao' } : m,
+          ),
+        },
+      ],
+    };
+    const createdProduct: Product = { ...initialProduct, id: 99, name: 'Mì Mới' };
+
+    vi.spyOn(apiClient, 'put').mockResolvedValue(updatedProduct);
+    vi.spyOn(apiClient, 'post').mockResolvedValue(createdProduct);
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    client.setQueryData<Product[]>(['menu-products'], [initialProduct]);
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const { result: updateHook } = renderHook(() => useUpdateProductMutation(), { wrapper });
+    await act(async () => {
+      await updateHook.current.mutateAsync({ id: 4, body: { name: 'Mì Hải Sản' } });
+    });
+
+    // Synchronous read immediately after mutateAsync resolves reflects updated defaultSubstituteName
+    const cachedAfterUpdate = client.getQueryData<Product[]>(['menu-products']);
+    expect(cachedAfterUpdate?.find((p) => p.id === 4)?.modifierGroups[0]?.modifiers[1]?.defaultSubstituteName).toBe('Ngao');
+
+    const { result: createHook } = renderHook(() => useCreateProductMutation(), { wrapper });
+    await act(async () => {
+      await createHook.current.mutateAsync({
+        name: 'Mì Mới',
+        price: 69000,
+        station: 'BEP_NAU',
+        isAvailable: true,
+        sortOrder: 1,
+        comboItems: [],
+      });
+    });
+    expect(client.getQueryData<Product[]>(['menu-products'])?.some((p) => p.id === 99)).toBe(true);
   });
 });

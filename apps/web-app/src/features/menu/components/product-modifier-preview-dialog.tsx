@@ -375,10 +375,67 @@ export function ProductModifierPreviewDialog({
                             {subHint ? (
                               <p className="pl-1 text-[11px] text-muted-foreground">{subHint}</p>
                             ) : null}
-                            {subResolution?.substituteName ? (
-                              <p className="pl-1 text-[11px] font-medium text-blue-700 dark:text-blue-300">
-                                Bỏ {mod.name} → Tự đổi sang {subResolution.substituteName}
-                              </p>
+                            {group.allowSubstitution && !isSelected && subResolution ? (
+                              <div className="pl-1 space-y-1">
+                                {subResolution.substituteName ? (
+                                  <p className="text-[11px] font-medium text-blue-700 dark:text-blue-300">
+                                    Bỏ {mod.name} → Đổi sang {subResolution.substituteName}
+                                  </p>
+                                ) : isAvail ? (
+                                  <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                    Không {mod.name} (Chỉ trừ bỏ, không đổi món)
+                                  </p>
+                                ) : null}
+                                {subResolution.availableSubstitutes.length > 0 &&
+                                (subResolution.availableSubstitutes.length > 1 ||
+                                  !subResolution.substituteModifier ||
+                                  (!mod.defaultSubstituteName?.trim() &&
+                                    Array.isArray(mod.allowedSubstituteNames))) ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    {!mod.defaultSubstituteName?.trim() &&
+                                    Array.isArray(mod.allowedSubstituteNames) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setManualSubstituteByModifierId((prev) => {
+                                            const next = { ...prev };
+                                            delete next[mod.id];
+                                            return next;
+                                          })
+                                        }
+                                        className={cn(
+                                          'rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors',
+                                          !subResolution.substituteModifier
+                                            ? 'border-rose-600 bg-rose-600 text-white'
+                                            : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                                        )}
+                                      >
+                                        Chỉ bỏ, không đổi
+                                      </button>
+                                    ) : null}
+                                    {subResolution.availableSubstitutes.map((candidate) => (
+                                      <button
+                                        key={candidate.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setManualSubstituteByModifierId((prev) => ({
+                                            ...prev,
+                                            [mod.id]: candidate.id,
+                                          }))
+                                        }
+                                        className={cn(
+                                          'rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors',
+                                          subResolution.substituteModifier?.id === candidate.id
+                                            ? 'border-blue-700 bg-blue-700 text-white'
+                                            : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                                        )}
+                                      >
+                                        Đổi sang {candidate.name}
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : null}
+                              </div>
                             ) : null}
                           </div>
                         );

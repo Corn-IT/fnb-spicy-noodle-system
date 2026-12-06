@@ -709,8 +709,11 @@ export class MenuService {
         groups
           .map(
             (g) =>
-              `${g.name}[${g.isRequired ? 'R' : 'O'}:${g.maxSelect}:${g.isAutoSelect ? 'A' : ''}:${g.allowSubstitution ? 'S' : ''}:${g.allowQuantity ? 'Q' : ''}:${g.modifiers
-                .map((m) => `${m.name}:${m.extraPrice?.toString?.() ?? m.extraPrice}:${m.isAvailable === false ? '0' : '1'}:${m.isDefaultChecked ? 'D' : ''}`)
+              `${g.sortOrder ?? ''}:${g.name}[${g.isRequired ? 'R' : 'O'}:${g.maxSelect}:${g.isAutoSelect ? 'A' : ''}:${g.allowSubstitution ? 'S' : ''}:${g.allowQuantity ? 'Q' : ''}:${g.modifiers
+                .map(
+                  (m) =>
+                    `${m.sortOrder ?? ''}:${m.name}:${m.extraPrice?.toString?.() ?? m.extraPrice}:${m.isAvailable === false ? '0' : '1'}:${m.isDefaultChecked ? 'D' : ''}:${m.defaultSubstituteName ?? ''}:${Array.isArray(m.allowedSubstituteNames) ? m.allowedSubstituteNames.join(',') : '*'}`,
+                )
                 .join('|')}]`,
           )
           .join(', ');
@@ -721,6 +724,28 @@ export class MenuService {
         describeGroups(prevProduct.modifierGroups) !== describeGroups(product.modifierGroups)
       ) {
         changes.push({ field: 'Nhóm tuỳ chọn', from: oldGroups || 'Không có', to: newGroups || 'Không có' });
+      }
+      const describeSubRules = (groups: ProductRecord['modifierGroups']) =>
+        groups
+          .filter((g) => g.allowSubstitution)
+          .flatMap((g) =>
+            g.modifiers.map((m) => {
+              const allowed = Array.isArray(m.allowedSubstituteNames)
+                ? m.allowedSubstituteNames.join('/') || 'Không đổi'
+                : 'Tất cả';
+              const defLabel = m.defaultSubstituteName?.trim() || 'Không đổi tự động';
+              return `${m.name}: [${allowed}] (Ưu tiên: ${defLabel})`;
+            }),
+          )
+          .join('; ');
+      const oldSubRules = describeSubRules(prevProduct.modifierGroups);
+      const newSubRules = describeSubRules(product.modifierGroups);
+      if (oldSubRules !== newSubRules) {
+        changes.push({
+          field: 'Quy tắc đổi món',
+          from: oldSubRules || 'Không có',
+          to: newSubRules || 'Không có',
+        });
       }
       const oldOut = prevProduct.modifierGroups.flatMap((g) => g.modifiers).filter((m) => m.isAvailable === false).map((m) => m.name);
       const newOut = product.modifierGroups.flatMap((g) => g.modifiers).filter((m) => m.isAvailable === false).map((m) => m.name);

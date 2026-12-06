@@ -987,5 +987,62 @@ describe('@fnb/shared contracts', () => {
       remainingModifiers: [],
       remainingPricedModifiers: [],
     });
+
+    // Substitution matrix: null defaultSubstituteName with non-empty allowedSubstituteNames (-- Không đổi tự động --) is valid in Create & Update
+    expect(
+      contracts.CreateProductSchema.safeParse({
+        name: 'Mì Hải Sản No Auto Sub',
+        price: 69000,
+        station: 'BEP_NAU',
+        modifierGroups: [
+          {
+            name: 'Đồ ăn món chính',
+            allowSubstitution: true,
+            isAutoSelect: true,
+            modifiers: [
+              { name: 'Ngao', isDefaultChecked: true, allowedSubstituteNames: [], defaultSubstituteName: null },
+              { name: 'Tôm', isDefaultChecked: true, allowedSubstituteNames: ['Ngao', 'Mực'], defaultSubstituteName: null },
+              { name: 'Mực', isDefaultChecked: true, allowedSubstituteNames: ['Ngao', 'Tôm'], defaultSubstituteName: 'Tôm' },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.UpdateProductSchema.safeParse({
+        modifierGroups: [
+          {
+            id: 417,
+            name: 'Đồ ăn món chính',
+            allowSubstitution: true,
+            isAutoSelect: true,
+            modifiers: [
+              { id: 1384, name: 'Ngao', isDefaultChecked: true, allowedSubstituteNames: [], defaultSubstituteName: null },
+              { id: 1385, name: 'Tôm', isDefaultChecked: true, allowedSubstituteNames: ['Ngao', 'Mực'], defaultSubstituteName: 'Ngao' },
+              { id: 1386, name: 'Mực', isDefaultChecked: true, allowedSubstituteNames: ['Ngao', 'Tôm'], defaultSubstituteName: null },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    // Non-happy: defaultSubstituteName outside allowedSubstituteNames fails schema validation
+    expect(
+      contracts.UpdateProductSchema.safeParse({
+        modifierGroups: [
+          {
+            id: 417,
+            name: 'Đồ ăn món chính',
+            allowSubstitution: true,
+            isAutoSelect: true,
+            modifiers: [
+              { id: 1385, name: 'Tôm', isDefaultChecked: true, allowedSubstituteNames: ['Mực'], defaultSubstituteName: 'Ngao' },
+              { id: 1386, name: 'Mực', isDefaultChecked: true, allowedSubstituteNames: ['Tôm'], defaultSubstituteName: 'Tôm' },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 });

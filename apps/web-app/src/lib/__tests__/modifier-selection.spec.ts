@@ -474,4 +474,136 @@ describe('modifier-selection hydration & round-trip', () => {
       { groupId: 3, modifierId: 31, action: 'REMOVED_DEFAULT' },
     ]);
   });
+
+  it('honors defaultSubstituteName: null (-- Không đổi tự động --) without forcing auto-swap while supporting manual swap & revert and falling back when active default is out of stock', () => {
+    const product: Product = {
+      id: 4,
+      name: 'Mì Hải Sản No Auto Sub',
+      price: 69000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 4,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 417,
+          name: 'Đồ ăn món chính',
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          modifiers: [
+            {
+              id: 1384,
+              name: 'Ngao',
+              extraPrice: 0,
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: null,
+              allowedSubstituteNames: [],
+            },
+            {
+              id: 1385,
+              name: 'Tôm',
+              extraPrice: 0,
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: null,
+              allowedSubstituteNames: ['Ngao', 'Mực'],
+            },
+            {
+              id: 1386,
+              name: 'Mực',
+              extraPrice: 0,
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: 'Tôm',
+              allowedSubstituteNames: ['Ngao', 'Tôm'],
+            },
+          ],
+        },
+      ],
+    };
+
+    const group = product.modifierGroups[0]!;
+    const tom = group.modifiers[1]!;
+
+    // Hint communicates no automatic swap + optional manual swaps
+    expect(getSubstitutionHintText(group, tom)).toBe(
+      '(Bỏ tích → Không Tôm; có thể đổi sang Ngao, Mực)',
+    );
+
+    // Uncheck Tôm while Ngao & Mực checked -> stays REMOVED_DEFAULT (no auto swap!)
+    expect(resolveSubstituteForUncheckedModifier(group, tom, [1384, 1386], {})).toEqual({
+      substituteModifier: null,
+      substituteName: '',
+      availableSubstitutes: [group.modifiers[0]!, group.modifiers[2]!],
+    });
+    // Even if only 1 allowed substitute (Mực) remains checked, do NOT silently auto-swap
+    expect(resolveSubstituteForUncheckedModifier(group, tom, [1386], {})).toEqual({
+      substituteModifier: null,
+      substituteName: '',
+      availableSubstitutes: [group.modifiers[2]!],
+    });
+    expect(computeOrderModifiersPayload(product, { 417: [1384, 1386] }, {})).toEqual({
+      extraPrice: 0,
+      modifiers: [{ groupId: 417, modifierId: 1385, action: 'REMOVED_DEFAULT' }],
+      modifierLabels: ['Không Tôm'],
+    });
+
+    // Manual pick -> SUBSTITUTED to Mực
+    expect(
+      computeOrderModifiersPayload(product, { 417: [1384, 1386] }, { 1385: 1386 }),
+    ).toEqual({
+      extraPrice: 0,
+      modifiers: [
+        {
+          groupId: 417,
+          modifierId: 1385,
+          action: 'SUBSTITUTED',
+          substituteModifierId: 1386,
+          substituteName: 'Mực',
+        },
+      ],
+      modifierLabels: ['Không Tôm (Thay bằng Mực)'],
+    });
+
+    // Rehydrating saved REMOVED_DEFAULT stays unswapped; SUBSTITUTED preserves manual sub
+    const hydratedRemoved = hydrateModifierSelectionFromExisting(product, [
+      { groupId: 417, modifierId: 1385, action: 'REMOVED_DEFAULT' },
+    ]);
+    expect(hydratedRemoved.manualSubstituteByModifierId).toEqual({});
+    expect(
+      computeOrderModifiersPayload(
+        product,
+        hydratedRemoved.selectedByGroup,
+        hydratedRemoved.manualSubstituteByModifierId,
+      ).modifiers,
+    ).toEqual([{ groupId: 417, modifierId: 1385, action: 'REMOVED_DEFAULT' }]);
+
+    const hydratedManualSub = hydrateModifierSelectionFromExisting(product, [
+      {
+        groupId: 417,
+        modifierId: 1385,
+        action: 'SUBSTITUTED',
+        substituteModifierId: 1386,
+      },
+    ]);
+    expect(hydratedManualSub.manualSubstituteByModifierId).toEqual({ 1385: 1386 });
+
+    // Non-happy: active defaultSubstituteName ('Tôm') on Mực is out of stock -> falls back to Ngao
+    const outOfStockGroup = {
+      ...group,
+      modifiers: group.modifiers.map((m) =>
+        m.id === 1385 ? { ...m, isAvailable: false } : m,
+      ),
+    };
+    const muk = outOfStockGroup.modifiers[2]!;
+    expect(resolveSubstituteForUncheckedModifier(outOfStockGroup, muk, [1384], {})).toEqual({
+      substituteModifier: outOfStockGroup.modifiers[0]!,
+      substituteName: 'Ngao',
+      availableSubstitutes: [outOfStockGroup.modifiers[0]!],
+    });
+  });
 });

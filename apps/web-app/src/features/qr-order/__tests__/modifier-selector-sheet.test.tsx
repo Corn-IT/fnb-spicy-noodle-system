@@ -802,4 +802,59 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     // Confirm remains disabled because required group 2 has zero available items
     expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
   });
+
+  it('honors defaultSubstituteName: null on QR sheet with manual swap & revert to Không ..., and falls back when active default is Tạm hết', () => {
+    const onConfirm = vi.fn();
+    const product: Product = {
+      ...qrSeafoodProduct,
+      modifierGroups: [
+        {
+          id: 30,
+          name: 'Đồ ăn món chính',
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          modifiers: [
+            { id: 301, name: 'Ngao', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: [] },
+            { id: 302, name: 'Tôm', extraPrice: 0, isDefaultChecked: true, isAvailable: true, defaultSubstituteName: null, allowedSubstituteNames: ['Ngao', 'Mực'] },
+            { id: 303, name: 'Mực', extraPrice: 0, isDefaultChecked: true, isAvailable: false, defaultSubstituteName: 'Tôm', allowedSubstituteNames: ['Ngao', 'Tôm'] },
+          ],
+        },
+      ],
+    };
+
+    render(<ModifierSelectorSheet open product={product} onOpenChange={vi.fn()} onConfirm={onConfirm} />);
+
+    // Hint communicates no auto swap + optional manual swap to Ngao (since Mực is out of stock)
+    expect(screen.getByText('(Bỏ tích → Không Tôm; có thể đổi sang Ngao)')).toBeInTheDocument();
+
+    // Uncheck Tôm -> shows "Không Tôm" + "Đổi sang Ngao" button without auto-substituting
+    fireEvent.click(screen.getByTestId('modifier-option-302'));
+    expect(screen.getByText('Không Tôm')).toBeInTheDocument();
+
+    const tomContainer = screen.getByTestId('modifier-option-302').parentElement as HTMLElement;
+    fireEvent.click(within(tomContainer).getByRole('button', { name: 'Đổi sang Ngao' }));
+    expect(within(tomContainer).getByText('Thay thế bằng Ngao')).toBeInTheDocument();
+
+    // Revert back to Chỉ bỏ, không đổi
+    fireEvent.click(within(tomContainer).getByRole('button', { name: 'Chỉ bỏ, không đổi' }));
+    expect(screen.getByText('Không Tôm')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modifiers: expect.arrayContaining([
+          { groupId: 30, modifierId: 302, action: 'REMOVED_DEFAULT' },
+          {
+            groupId: 30,
+            modifierId: 303,
+            action: 'SUBSTITUTED',
+            substituteModifierId: 301,
+            substituteName: 'Ngao',
+          },
+        ]),
+      }),
+    );
+  });
 });

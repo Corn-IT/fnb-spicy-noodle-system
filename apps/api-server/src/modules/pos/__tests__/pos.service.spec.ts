@@ -2941,4 +2941,149 @@ describe('PosService', () => {
     ).rejects.toThrow(/không còn tuỳ chọn nào khả dụng/);
     expect(harness.tx.order.create).not.toHaveBeenCalled();
   });
+
+  it('allows both REMOVED_DEFAULT and explicit allowed SUBSTITUTED on a substitution option configured with defaultSubstituteName: null', async () => {
+    const harness = createHarness();
+    const service = createPosService(harness);
+    const product = {
+      id: 4,
+      name: 'Mì Hải Sản',
+      price: new Prisma.Decimal('69000.00'),
+      station: 'BEP_NAU',
+      isAvailable: true,
+      modifierGroups: [
+        {
+          id: 417,
+          name: 'Đồ ăn món chính',
+          isRequired: false,
+          maxSelect: 3,
+          isAutoSelect: true,
+          allowSubstitution: true,
+          modifiers: [
+            {
+              id: 1384,
+              name: 'Ngao',
+              extraPrice: new Prisma.Decimal('0.00'),
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: null,
+              allowedSubstituteNames: [],
+            },
+            {
+              id: 1385,
+              name: 'Tôm',
+              extraPrice: new Prisma.Decimal('0.00'),
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: null,
+              allowedSubstituteNames: ['Ngao', 'Mực'],
+            },
+            {
+              id: 1386,
+              name: 'Mực',
+              extraPrice: new Prisma.Decimal('0.00'),
+              isDefaultChecked: true,
+              isAvailable: true,
+              defaultSubstituteName: 'Tôm',
+              allowedSubstituteNames: ['Ngao', 'Tôm'],
+            },
+          ],
+        },
+      ],
+    };
+
+    harness.tx.product.findMany.mockResolvedValue([product]);
+    harness.tx.order.create.mockResolvedValue({
+      id: 201,
+      orderCode: 'TA-201',
+      orderType: 'TAKEAWAY',
+      tableId: null,
+      takeawayNumber: 201,
+      status: 'SERVING',
+      totalAmount: new Prisma.Decimal('69000.00'),
+    });
+
+    // 1. Unchecking Tôm with REMOVED_DEFAULT (when defaultSubstituteName === null) succeeds
+    await service.createOrder(
+      {
+        orderType: 'TAKEAWAY',
+        items: [
+          {
+            productId: 4,
+            quantity: 1,
+            modifiers: [{ groupId: 417, modifierId: 1385, action: 'REMOVED_DEFAULT' }],
+          },
+        ],
+      },
+      1,
+    );
+
+    expect(harness.tx.order.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          items: {
+            create: [
+              expect.objectContaining({
+                modifiersSnapshot: [
+                  {
+                    groupId: 417,
+                    modifierId: 1385,
+                    name: 'Không Tôm',
+                    extraPrice: '0.00',
+                    action: 'REMOVED_DEFAULT',
+                  },
+                ],
+              }),
+            ],
+          },
+        }),
+      }),
+    );
+
+    // 2. Unchecking Tôm with explicit allowed manual SUBSTITUTED -> Mực succeeds
+    await service.createOrder(
+      {
+        orderType: 'TAKEAWAY',
+        items: [
+          {
+            productId: 4,
+            quantity: 1,
+            modifiers: [
+              {
+                groupId: 417,
+                modifierId: 1385,
+                action: 'SUBSTITUTED',
+                substituteModifierId: 1386,
+              },
+            ],
+          },
+        ],
+      },
+      1,
+    );
+
+    expect(harness.tx.order.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          items: {
+            create: [
+              expect.objectContaining({
+                modifiersSnapshot: [
+                  {
+                    groupId: 417,
+                    modifierId: 1385,
+                    name: 'Không Tôm (Thay bằng Mực)',
+                    extraPrice: '0.00',
+                    action: 'SUBSTITUTED',
+                    substituteModifierId: 1386,
+                    substituteName: 'Mực',
+                  },
+                ],
+              }),
+            ],
+          },
+        }),
+      }),
+    );
+  });
 });

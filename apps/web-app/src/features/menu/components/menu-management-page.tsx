@@ -889,7 +889,11 @@ export function MenuManagementPage() {
       <ProductFormDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        editingProduct={editingProduct}
+        editingProduct={
+          editingProduct
+            ? (products.find((item) => item.id === editingProduct.id) ?? editingProduct)
+            : null
+        }
         allProducts={products}
         categories={categories}
         stations={stations}
