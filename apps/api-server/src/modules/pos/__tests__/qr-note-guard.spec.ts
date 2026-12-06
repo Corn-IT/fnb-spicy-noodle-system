@@ -466,4 +466,135 @@ describe('QR Note Guard backend enforcement & StoreSettings config', () => {
       },
     });
   });
+
+  it('allows verbatim note when all auto-selected modifiers are included, and enforces BLOCK_AMBIGUOUS until resolved', async () => {
+    const drinkWithTwoPearls = {
+      id: 202,
+      name: 'Hồng Trà Sữa',
+      category: { name: 'Trà Sữa' },
+      price: new Prisma.Decimal('30000.00'),
+      station: 'PHA_CHE',
+      isAvailable: true,
+      modifierGroups: [
+        {
+          id: 20,
+          name: 'Cỡ ly',
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 2001, name: 'Ly M', extraPrice: new Prisma.Decimal('0.00'), isDefaultChecked: true, isAvailable: true },
+          ],
+        },
+        {
+          id: 21,
+          name: 'Topping',
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 2101, name: 'Trân châu trắng (5k)', extraPrice: new Prisma.Decimal('5000.00'), isDefaultChecked: false, isAvailable: true },
+            { id: 2102, name: 'Trân châu đường đen (8k)', extraPrice: new Prisma.Decimal('8000.00'), isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    const { service, tx } = createNoteGuardHarness();
+    tx.diningTable.findUnique.mockResolvedValue({
+      id: 7,
+      name: 'Bàn 07',
+      qrToken: 'a'.repeat(64),
+      qrRevision: 1,
+      status: 'AVAILABLE',
+      activeOrderId: null,
+    });
+
+    // 1. Comma-list verbatim auto-selected order (Lấy thêm nấm, xúc xích) with 401 & 402 chosen -> allowed!
+    tx.product.findMany.mockResolvedValueOnce([noodleProduct]);
+    tx.order.create.mockResolvedValueOnce({
+      id: 120,
+      orderCode: 'HD-20261206-0120',
+      orderType: 'DINE_IN',
+      orderSource: 'QR_CODE',
+      tableId: 7,
+      takeawayNumber: null,
+      status: 'PENDING',
+      totalAmount: new Prisma.Decimal('55000.00'),
+    });
+    const verbatimOk = await service.createQrOrder({
+      qrToken: 'a'.repeat(64),
+      items: [
+        {
+          productId: 11,
+          quantity: 1,
+          modifiers: [
+            { groupId: 1, modifierId: 101 },
+            { groupId: 4, modifierId: 401, quantity: 1 },
+            { groupId: 4, modifierId: 402, quantity: 1 },
+          ],
+          itemNote: 'Lấy thêm nấm, xúc xích',
+        },
+      ],
+    });
+    expect(verbatimOk).toMatchObject({ orderId: 120, totalAmount: 55000 });
+
+    // 2. Unresolved BLOCK_AMBIGUOUS -> rejected with 422 and modifierId: null
+    tx.product.findMany.mockResolvedValueOnce([drinkWithTwoPearls]);
+    await expect(
+      service.createQrOrder({
+        qrToken: 'a'.repeat(64),
+        items: [
+          {
+            productId: 202,
+            quantity: 1,
+            modifiers: [{ groupId: 20, modifierId: 2001 }],
+            itemNote: 'Thêm trân châu',
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      response: {
+        code: ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER,
+        details: {
+          items: expect.arrayContaining([
+            expect.objectContaining({ modifierId: null }),
+          ]),
+        },
+      },
+    });
+
+    // 3. Picking 1 candidate resolves BLOCK_AMBIGUOUS even while keeping verbatim "Thêm trân châu"
+    tx.product.findMany.mockResolvedValueOnce([drinkWithTwoPearls]);
+    tx.order.create.mockResolvedValueOnce({
+      id: 121,
+      orderCode: 'HD-20261206-0121',
+      orderType: 'DINE_IN',
+      orderSource: 'QR_CODE',
+      tableId: 7,
+      takeawayNumber: null,
+      status: 'PENDING',
+      totalAmount: new Prisma.Decimal('35000.00'),
+    });
+    const resolvedPearl = await service.createQrOrder({
+      qrToken: 'a'.repeat(64),
+      items: [
+        {
+          productId: 202,
+          quantity: 1,
+          modifiers: [
+            { groupId: 20, modifierId: 2001 },
+            { groupId: 21, modifierId: 2101, quantity: 1 },
+          ],
+          itemNote: 'Thêm trân châu',
+        },
+      ],
+    });
+    expect(resolvedPearl).toMatchObject({ orderId: 121, totalAmount: 35000 });
+  });
 });

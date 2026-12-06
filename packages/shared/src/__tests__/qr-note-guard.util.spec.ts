@@ -13,6 +13,7 @@ import {
   extractModifierSearchPhrases,
   isStandaloneAddonMenuProduct,
   normalizeNoteText,
+  reconcileQrAutoSelectedModifiers,
   resolveQrNoteProductContext,
   resolveQrQuickNoteChipsForProduct,
   type QrNoteGuardProductLike,
@@ -1250,5 +1251,367 @@ describe('qr-note-guard.util', () => {
       selectedByGroup: { 8801: [88011] },
     });
     expect(accentedNonCollision.hasBlockingIssue).toBe(false);
+  });
+
+  it('v3: propagates comma-list additive intent, supports safe unique partial keywords, raises BLOCK_AMBIGUOUS, and reconciles auto-selection cleanly', () => {
+    const miHaiSanFull: QrNoteGuardProductLike = {
+      ...NOODLE_SEAFOOD,
+      modifierGroups: [
+        ...NOODLE_SEAFOOD.modifierGroups.slice(0, 3),
+        {
+          id: 4,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 10,
+          allowQuantity: true,
+          modifiers: [
+            { id: 401, name: 'Xúc xích (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 402, name: 'Nấm kim châm (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 403, name: 'Bò Mỹ (10k)', extraPrice: 10000, isAvailable: true },
+            { id: 404, name: 'Đậu hũ (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 405, name: 'Trứng (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 406, name: 'Tôm (10k)', extraPrice: 10000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    // 1. Comma-list inheritance + partial head-word matching ("Lấy thêm tôm, trứng, nấm" -> ALL 3 caught!)
+    const commaFull = analyzeQrItemNote({
+      product: miHaiSanFull,
+      itemNote: 'Lấy thêm tôm, trứng, nấm kim châm',
+      selectedByGroup: { 1: [101], 2: [201, 204], 3: [301, 302, 303] },
+    });
+    expect(commaFull.blockingIssues.map((i) => i.modifierId)).toEqual([406, 405, 402]);
+
+    const commaPartial = analyzeQrItemNote({
+      product: miHaiSanFull,
+      itemNote: 'Lấy thêm tôm, trứng, nấm',
+      selectedByGroup: { 1: [101], 2: [201, 204], 3: [301, 302, 303] },
+    });
+    expect(commaPartial.blockingIssues.map((i) => i.modifierId)).toEqual([406, 405, 402]);
+
+    // 2. Comma inheritance MUST stop on negation, reduction, prep cue, or period break
+    for (const safeNote of [
+      'Lấy thêm tôm, không nấm kim châm',
+      'Lấy thêm tôm, ít cay, để riêng nấm kim châm',
+      'Lấy thêm tôm. Nấm kim châm để riêng',
+      'Cho năm bát con, ăn kèm trụng kỹ, thêm nước, thêm thịt, không nấm',
+      'Thịt bò nướng chín kỹ, nấm chín kỹ',
+    ]) {
+      const res = analyzeQrItemNote({
+        product: miHaiSanFull,
+        itemNote: safeNote,
+        selectedByGroup: { 1: [101], 2: [201, 204], 3: [301, 302, 303], 4: [406] },
+        modifierQuantityById: { 406: 1 },
+      });
+      expect(res.hasBlockingIssue, `Unexpected block for "${safeNote}"`).toBe(false);
+    }
+
+    // 3. Reconcile auto-selection: ticks all 3, bumps qty on edit, reverts ONLY auto-added delta when cleared, keeps manual choice
+    const index = buildProductNoteGuardIndex(miHaiSanFull);
+    const step1 = reconcileQrAutoSelectedModifiers({
+      product: miHaiSanFull,
+      index,
+      itemNote: 'Lấy thêm tôm, trứng, nấm',
+      selectedByGroup: { 1: [101], 2: [201, 204], 3: [301, 302, 303], 4: [404] },
+      modifierQuantityById: { 404: 1 }, // Manual pre-selection of Đậu hũ
+    });
+    expect(step1.selectionChanged).toBe(true);
+    expect(step1.selectedByGroup[4]).toEqual([404, 406, 405, 402]);
+    expect(step1.modifierQuantityById).toEqual({ 404: 1, 406: 1, 405: 1, 402: 1 });
+    expect(step1.analysis.hasBlockingIssue).toBe(false);
+    expect(step1.analysis.softSuggestions).toHaveLength(0);
+
+    // Editing "Lấy thêm 2 tôm, trứng, nấm" bumps Tôm -> x2 without touching manual 404
+    const step2 = reconcileQrAutoSelectedModifiers({
+      product: miHaiSanFull,
+      index,
+      itemNote: 'Lấy thêm 2 tôm, trứng, nấm',
+      selectedByGroup: step1.selectedByGroup,
+      modifierQuantityById: step1.modifierQuantityById,
+      prevAutoAppliedByModifierId: step1.autoAppliedByModifierId,
+    });
+    expect(step2.modifierQuantityById).toEqual({ 404: 1, 406: 2, 405: 1, 402: 1 });
+    expect(step2.analysis.hasBlockingIssue).toBe(false);
+
+    // Manually rejecting Tôm while leaving "tôm" in note keeps it blocked and does NOT re-tick over user's hand
+    const rejectedSelected = {
+      ...step2.selectedByGroup,
+      4: (step2.selectedByGroup[4] ?? []).filter((id) => id !== 406),
+    };
+    const rejectedQty = { ...step2.modifierQuantityById };
+    delete rejectedQty[406];
+    const remainingAuto = { ...step2.autoAppliedByModifierId };
+    delete remainingAuto[406];
+
+    const step3 = reconcileQrAutoSelectedModifiers({
+      product: miHaiSanFull,
+      index,
+      itemNote: 'Lấy thêm 2 tôm, trứng, nấm',
+      selectedByGroup: rejectedSelected,
+      modifierQuantityById: rejectedQty,
+      prevAutoAppliedByModifierId: remainingAuto,
+      manuallyRejectedModifierIds: [406],
+    });
+    expect(step3.selectedByGroup[4]).not.toContain(406);
+    expect(step3.analysis.hasBlockingIssue).toBe(true);
+    expect(step3.analysis.blockingIssues.map((i) => i.modifierId)).toEqual([406]);
+
+    // Clearing the note completely reverts ALL auto-added items while keeping manual 404
+    const step4 = reconcileQrAutoSelectedModifiers({
+      product: miHaiSanFull,
+      index,
+      itemNote: '',
+      selectedByGroup: step2.selectedByGroup,
+      modifierQuantityById: step2.modifierQuantityById,
+      prevAutoAppliedByModifierId: step2.autoAppliedByModifierId,
+    });
+    expect(step4.selectedByGroup[4]).toEqual([404]);
+    expect(step4.modifierQuantityById).toEqual({ 404: 1 });
+    expect(step4.autoSelectedItems).toHaveLength(0);
+
+    // POS review flags stay silent when auto-selected modifiers satisfy verbatim note
+    const posFlagsClean = analyzePosOrderNoteFlags({
+      order: {
+        orderSource: 'QR_CODE',
+        orderType: 'DINE_IN',
+        status: 'SERVING',
+        items: [
+          {
+            id: 1,
+            productId: miHaiSanFull.id,
+            name: miHaiSanFull.name,
+            kitchenStatus: 'NEW',
+            itemNote: 'Lấy thêm tôm, trứng, nấm',
+            modifierSelections: [
+              { groupId: 1, modifierId: 101 },
+              { groupId: 4, modifierId: 406, quantity: 1 },
+              { groupId: 4, modifierId: 405, quantity: 1 },
+              { groupId: 4, modifierId: 402, quantity: 1 },
+            ],
+          },
+        ],
+      },
+      productsById: new Map([[miHaiSanFull.id, miHaiSanFull]]),
+    });
+    expect(posFlagsClean.hasAnyFlag).toBe(false);
+
+    // 4. Radio single-select auto-switch & clean rollback to previous default option
+    const drinkBase: QrNoteGuardProductLike = {
+      id: 99,
+      name: 'Hồng Trà Sữa',
+      station: 'PHA_CHE',
+      price: 30000,
+      modifierGroups: [
+        {
+          id: 901,
+          name: 'Cỡ ly',
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [
+            { id: 9011, name: 'Ly M', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 9012, name: 'Ly XL', extraPrice: 8000, isAvailable: true },
+          ],
+        },
+        {
+          id: 902,
+          name: 'Topping',
+          isRequired: false,
+          maxSelect: 5,
+          allowQuantity: true,
+          modifiers: [
+            { id: 9021, name: 'Trân châu trắng (5k)', extraPrice: 5000, isAvailable: true },
+            { id: 9022, name: 'Trân châu đường đen (8k)', extraPrice: 8000, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    const drinkSwitch = reconcileQrAutoSelectedModifiers({
+      product: drinkBase,
+      itemNote: 'đổi cốc xl',
+      selectedByGroup: { 901: [9011] },
+    });
+    expect(drinkSwitch.selectedByGroup[901]).toEqual([9012]);
+    expect(drinkSwitch.autoAppliedByModifierId[9012]?.previousSingleSelectId).toBe(9011);
+
+    const drinkRevert = reconcileQrAutoSelectedModifiers({
+      product: drinkBase,
+      itemNote: 'ít đá',
+      selectedByGroup: drinkSwitch.selectedByGroup,
+      modifierQuantityById: drinkSwitch.modifierQuantityById,
+      prevAutoAppliedByModifierId: drinkSwitch.autoAppliedByModifierId,
+    });
+    expect(drinkRevert.selectedByGroup[901]).toEqual([9011]);
+
+    // 5. Ambiguous partial keyword ("thêm trân châu" with 2 pearl options) raises BLOCK_AMBIGUOUS and clears once 1 is picked
+    const ambDrink = reconcileQrAutoSelectedModifiers({
+      product: drinkBase,
+      itemNote: 'Thêm trân châu',
+      selectedByGroup: { 901: [9011] },
+    });
+    expect(ambDrink.selectedByGroup[902] ?? []).toHaveLength(0);
+    expect(ambDrink.analysis.blockingIssues[0]).toMatchObject({
+      kind: 'BLOCK_AMBIGUOUS',
+      modifierName: 'Trân châu',
+    });
+    expect(ambDrink.analysis.blockingIssues[0]?.ambiguousCandidates?.map((c) => c.modifierId)).toEqual([
+      9021,
+      9022,
+    ]);
+
+    const resolvedAmbDrink = analyzeQrItemNote({
+      product: drinkBase,
+      itemNote: 'Thêm trân châu',
+      selectedByGroup: { 901: [9011], 902: [9021] },
+      modifierQuantityById: { 9021: 1 },
+    });
+    expect(resolvedAmbDrink.hasBlockingIssue).toBe(false);
+
+    // Choosing "thêm 2 trân châu" with only 1 selected triggers SOFT_INCREASE_QTY
+    const ambSoft = analyzeQrItemNote({
+      product: drinkBase,
+      itemNote: 'Thêm 2 trân châu',
+      selectedByGroup: { 901: [9011], 902: [9021] },
+      modifierQuantityById: { 9021: 1 },
+    });
+    expect(ambSoft.hasBlockingIssue).toBe(false);
+    expect(ambSoft.softSuggestions[0]).toMatchObject({
+      kind: 'SOFT_INCREASE_QTY',
+      modifierId: 9021,
+      detectedQuantity: 2,
+    });
+
+    // All ambiguous candidates out of stock -> BLOCK_OUT_OF_STOCK
+    const oosDrink: QrNoteGuardProductLike = {
+      ...drinkBase,
+      modifierGroups: [
+        drinkBase.modifierGroups[0]!,
+        {
+          ...drinkBase.modifierGroups[1]!,
+          allowQuantity: false,
+          modifiers: drinkBase.modifierGroups[1]!.modifiers.map((m) => ({
+            ...m,
+            isAvailable: false,
+          })),
+        },
+      ],
+    };
+    const ambOos = analyzeQrItemNote({
+      product: oosDrink,
+      itemNote: 'Thêm trân châu',
+      selectedByGroup: { 901: [9011] },
+    });
+    expect(ambOos.blockingIssues[0]?.kind).toBe('BLOCK_OUT_OF_STOCK');
+
+    // Conflicting single-select radio ("đổi size vừa hoặc size lớn") is never auto-selected
+    const radioConflictReconcile = reconcileQrAutoSelectedModifiers({
+      product: {
+        id: 77,
+        name: 'Lẩu',
+        price: 200000,
+        modifierGroups: [
+          {
+            id: 701,
+            name: 'Cỡ nồi',
+            isRequired: true,
+            maxSelect: 1,
+            modifiers: [
+              { id: 7011, name: 'Cỡ Nhỏ', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+              { id: 7012, name: 'Cỡ Vừa', extraPrice: 50000, isAvailable: true },
+              { id: 7013, name: 'Cỡ Lớn', extraPrice: 100000, isAvailable: true },
+            ],
+          },
+          {
+            id: 702,
+            name: 'Topping thêm',
+            isRequired: false,
+            maxSelect: 1,
+            allowQuantity: false,
+            modifiers: [
+              { id: 7021, name: 'Nấm kim châm', extraPrice: 10000, isAvailable: true },
+            ],
+          },
+        ],
+      },
+      itemNote: 'đổi cỡ vừa hoặc cỡ lớn, thêm nấm',
+      selectedByGroup: { 701: [7011] },
+    });
+    expect(radioConflictReconcile.selectedByGroup[701]).toEqual([7011]);
+    expect(radioConflictReconcile.selectedByGroup[702]).toEqual([7021]);
+    expect(radioConflictReconcile.analysis.hasConflictingSingleSelect).toBe(true);
+
+    // Edge cases for reconcileQrAutoSelectedModifiers & ambiguous branches:
+    // - Negated / reduced ambiguous item ("không trân châu", "ít trân châu") does not block
+    expect(
+      analyzeQrItemNote({
+        product: drinkBase,
+        itemNote: 'không trân châu, ít trân châu, bỏ ngọt',
+        selectedByGroup: { 901: [9011] },
+      }).hasBlockingIssue,
+    ).toBe(false);
+
+    // - Disabled guard in reconcile restores manual baseline
+    const disabledReconcile = reconcileQrAutoSelectedModifiers({
+      product: drinkBase,
+      itemNote: 'đổi cốc xl',
+      selectedByGroup: drinkSwitch.selectedByGroup,
+      prevAutoAppliedByModifierId: drinkSwitch.autoAppliedByModifierId,
+      config: { enabled: false },
+    });
+    expect(disabledReconcile.selectedByGroup[901]).toEqual([9011]);
+
+    // - Already manually chosen non-qty checkbox modifier stays selected cleanly
+    const nonQtyMaxReached = reconcileQrAutoSelectedModifiers({
+      product: {
+        id: 78,
+        name: 'Bánh',
+        price: 30000,
+        modifierGroups: [
+          {
+            id: 703,
+            name: 'Topping',
+            isRequired: false,
+            maxSelect: 2,
+            allowQuantity: false,
+            modifiers: [
+              { id: 7030, name: 'Thêm Trứng (5k)', extraPrice: 5000, isAvailable: true },
+              { id: 7031, name: 'Thêm Pate (10k)', extraPrice: 10000, isAvailable: true },
+              { id: 7032, name: 'Thêm Xúc xích (10k)', extraPrice: 10000, isAvailable: true },
+            ],
+          },
+        ],
+      },
+      itemNote: 'thêm pate, thêm xúc xích',
+      selectedByGroup: { 703: [7030] },
+    });
+    expect(nonQtyMaxReached.selectedByGroup[703]).toEqual([7030, 7031]);
+    expect(nonQtyMaxReached.analysis.blockingIssues[0]).toMatchObject({
+      kind: 'BLOCK_LIMIT_REACHED',
+      modifierId: 7032,
+    });
+
+    // - Manual x1 pre-selected + typed "thêm 2 xúc xích" auto-bumps to x2, and manual rejection keeps x1
+    const manualBump = reconcileQrAutoSelectedModifiers({
+      product: miHaiSanFull,
+      index,
+      itemNote: 'thêm 2 xúc xích',
+      selectedByGroup: { 1: [101], 4: [401] },
+      modifierQuantityById: { 401: 1 },
+    });
+    expect(manualBump.modifierQuantityById[401]).toBe(2);
+    expect(manualBump.autoAppliedByModifierId[401]?.addedQty).toBe(1);
+
+    const manualBumpRejected = reconcileQrAutoSelectedModifiers({
+      product: miHaiSanFull,
+      index,
+      itemNote: 'thêm 2 xúc xích',
+      selectedByGroup: { 1: [101], 4: [401] },
+      modifierQuantityById: { 401: 1 },
+      manuallyRejectedModifierIds: [401],
+    });
+    expect(manualBumpRejected.modifierQuantityById[401]).toBe(1);
+    expect(manualBumpRejected.analysis.softSuggestions[0]?.kind).toBe('SOFT_INCREASE_QTY');
   });
 });

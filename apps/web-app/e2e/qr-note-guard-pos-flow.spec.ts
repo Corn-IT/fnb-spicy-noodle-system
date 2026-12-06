@@ -46,6 +46,8 @@ function buildNoodleMenuProducts() {
           modifiers: [
             { id: 401, name: 'Nấm kim châm', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
             { id: 402, name: 'Xúc xích', extraPrice: 12000, isDefaultChecked: false, isAvailable: true },
+            { id: 404, name: 'Tôm (10k)', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+            { id: 405, name: 'Trứng (5k)', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
             { id: 403, name: 'Thịt bò Mỹ', extraPrice: 25000, isDefaultChecked: false, isAvailable: false },
           ],
         },
@@ -142,6 +144,7 @@ function buildNoodleMenuProducts() {
           allowQuantity: true,
           modifiers: [
             { id: 4101, name: 'Trân châu trắng (5k)', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+            { id: 4103, name: 'Trân châu đường đen (8k)', extraPrice: 8000, isDefaultChecked: false, isAvailable: true },
             { id: 4102, name: 'Kem cheese (10k)', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
           ],
         },
@@ -443,38 +446,68 @@ function setupNoteGuardE2ERoutes(
 }
 
 test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
-  test('blocks sneaky note add-on on QR dine-in, converts in 1 tap preserving prep note, and passes layout audit', async ({
+  test.beforeEach(() => {
+    test.setTimeout(60_000);
+  });
+
+  test('auto-selects paid add-ons live on QR dine-in preserving verbatim note, blocks manual uncheck, and passes layout audit', async ({
     page,
   }) => {
     const mock = setupNoteGuardE2ERoutes(page);
     await mock.install();
 
-    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-1').waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByTestId('qr-product-card-1').click();
     await expect(page.getByTestId('modifier-selector-sheet')).toBeVisible();
 
     const noteInput = page.getByTestId('modifier-note-input');
-    await noteInput.fill('Không hành lá, lấy thêm nấm kim châm, để riêng nước');
+    // Comma-list + short keyword "nấm" auto-selects Tôm (10k), Trứng (5k), and Nấm kim châm (10k) -> 80.000 đ
+    await noteInput.fill('Không hành lá, lấy thêm tôm, trứng, nấm');
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toBeVisible();
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toContainText('Nấm kim châm');
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(noteInput).toHaveValue('Không hành lá, lấy thêm tôm, trứng, nấm');
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('80.000');
+
+    await page
+      .getByTestId('modifier-selector-sheet')
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const autoViolations = await auditPageLayout(page, { includeExtendedRules: true });
+    expect(
+      autoViolations.filter(
+        (v) =>
+          v.rule === 'HORIZONTAL_OVERFLOW' ||
+          v.rule === 'DIALOG_OUT_OF_VIEWPORT' ||
+          v.rule === 'CHILD_OVERFLOWS_CONTAINER' ||
+          v.rule === 'SIBLING_ELEMENT_OVERLAP',
+      ),
+    ).toEqual([]);
+
+    // Unchecking Nấm manually shows amber warning card & disables Confirm until re-selected
+    await page.getByTestId('qr-note-guard-auto-undo-btn').last().click();
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
+    await expect(page.getByTestId('qr-note-guard-convert-btn')).toContainText('Chọn lại');
     await expect(page.getByTestId('confirm-modifier-btn')).toBeDisabled();
 
-    await page
-      .getByTestId('modifier-selector-sheet')
-      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-    await page
-      .getByTestId('modifier-selector-sheet')
-      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-    const sheetViolations = await auditPageLayout(page);
-    const overflowViolations = sheetViolations.filter(
-      (v) => v.rule === 'HORIZONTAL_OVERFLOW' || v.rule === 'DIALOG_OUT_OF_VIEWPORT',
-    );
-    expect(overflowViolations).toEqual([]);
+    const blockViolations = await auditPageLayout(page, { includeExtendedRules: true });
+    expect(
+      blockViolations.filter(
+        (v) =>
+          v.rule === 'HORIZONTAL_OVERFLOW' ||
+          v.rule === 'DIALOG_OUT_OF_VIEWPORT' ||
+          v.rule === 'CHILD_OVERFLOWS_CONTAINER' ||
+          v.rule === 'SIBLING_ELEMENT_OVERLAP',
+      ),
+    ).toEqual([]);
 
+    // Re-selecting restores 80.000 đ while still keeping verbatim note
     await page.getByTestId('qr-note-guard-convert-btn').click();
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
-    await expect(noteInput).toHaveValue('Không hành lá, để riêng nước');
+    await expect(noteInput).toHaveValue('Không hành lá, lấy thêm tôm, trứng, nấm');
     await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
-    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('65.000');
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('80.000');
 
     await page.getByTestId('confirm-modifier-btn').click();
     await page.getByRole('button', { name: /Giỏ hàng/i }).click();
@@ -482,40 +515,40 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
 
     await expect.poll(() => mock.qrSubmittedPayloads.length).toBe(1);
     const submitted = mock.qrSubmittedPayloads[0]!.items as Array<Record<string, unknown>>;
-    expect(submitted[0]!.itemNote).toBe('Không hành lá, để riêng nước');
+    expect(submitted[0]!.itemNote).toBe('Không hành lá, lấy thêm tôm, trứng, nấm');
     expect(submitted[0]!.modifiers).toEqual(
       expect.arrayContaining([
         { groupId: 10, modifierId: 101 },
         { groupId: 40, modifierId: 401 },
+        { groupId: 40, modifierId: 404 },
+        { groupId: 40, modifierId: 405 },
       ]),
     );
   });
 
-  test('allows legitimate prep note on pre-selected topping and handles non-blocking Tier 2 qty upgrade', async ({
+  test('allows legitimate prep note on pre-selected topping and keeps note clear of false POS increase prompts', async ({
     page,
   }) => {
     const mock = setupNoteGuardE2ERoutes(page);
     await mock.install();
 
-    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-1').waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByTestId('qr-product-card-1').click();
     await page.getByTestId('modifier-option-401').click();
 
     const noteInput = page.getByTestId('modifier-note-input');
     await noteInput.fill('Để riêng phần Nấm Kim Châm ra không bỏ vào chung tô mì');
-    await page.waitForTimeout(320);
+    await page.waitForTimeout(350);
 
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
     await expect(page.getByTestId('qr-note-guard-soft-card')).toHaveCount(0);
     await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
 
-    // Now test Tier 2 soft qty hint when Xúc xích is x1 and guest asks for 2
+    // Auto-select bumps manual Xúc xích x1 -> x2 cleanly when guest types "thêm 2 xúc xích"
     await page.getByTestId('modifier-option-402').click();
     await noteInput.fill('thêm 2 xúc xích');
-    await expect(page.getByTestId('qr-note-guard-soft-card')).toBeVisible();
-    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
-
-    await page.getByTestId('qr-note-guard-soft-increase-btn').click();
+    await noteInput.blur();
     await expect(page.getByTestId('confirm-modifier-btn')).toContainText('89.000');
   });
 
@@ -525,7 +558,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     const mock = setupNoteGuardE2ERoutes(page);
     await mock.install();
 
-    await page.goto(`/q/${TAKEAWAY_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/q/${TAKEAWAY_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-1').waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByTestId('qr-product-card-1').click();
     await page.getByTestId('confirm-modifier-btn').click();
 
@@ -566,7 +600,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     });
     await mock.install();
 
-    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-1').waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByTestId('qr-product-card-1').click();
     await page.getByTestId('modifier-note-input').fill('lấy thêm nấm kim châm');
     await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
@@ -625,14 +660,16 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     const mock = setupNoteGuardE2ERoutes(page, { initialActivePosOrder: activePosOrder });
     await mock.install();
 
-    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.goto('/pos', { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('table-card-1').waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByTestId('table-card-1').click();
 
     await expect(page.getByTestId('pos-note-review-banner')).toBeVisible();
     await expect(page.getByTestId('pos-item-note-flag-1002')).toBeVisible();
 
     if (!testInfo.project.name.includes('mobile')) {
-      await page.goto('/pos/touch', { waitUntil: 'domcontentloaded' });
+      await page.goto('/pos/touch', { waitUntil: 'load', timeout: 30_000 });
+      await page.getByText('Bàn 01').first().waitFor({ state: 'visible', timeout: 25_000 });
       await page.getByText('Bàn 01').first().click();
       await expect(page.getByTestId('touch-note-review-banner')).toBeVisible();
       await expect(page.getByTestId('touch-item-note-flag-1002')).toBeVisible();
@@ -645,7 +682,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     const mock = setupNoteGuardE2ERoutes(page);
     await mock.install();
 
-    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+    await page.goto('/settings', { waitUntil: 'load', timeout: 30_000 });
+    await page.getByRole('tab', { name: 'Trang khách QR' }).waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByRole('tab', { name: 'Trang khách QR' }).click();
 
     await expect(page.getByTestId('qr-note-guard-settings-card')).toBeVisible();
@@ -691,7 +729,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     const mock = setupNoteGuardE2ERoutes(page, { forceQrSubmit422Once: true });
     await mock.install();
 
-    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-2').waitFor({ state: 'visible', timeout: 25_000 });
 
     // FP-01: Hotpot "Ít dầu mỡ, đau bụng không cay" with Rau/Đậu paid modifier passes silently
     await page.getByTestId('qr-product-card-2').click();
@@ -707,15 +746,24 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
     await page.keyboard.press('Escape');
 
-    // Drink station awareness & smart auto-recognition ("Ghi chú pha chế", Ít đá chips, auto tct + size xl)
+    // Drink station awareness, smart auto-select ("Ghi chú pha chế", tct + Ly XL), & BLOCK_AMBIGUOUS ("Thêm trân châu")
     await page.getByTestId('qr-product-card-4').click();
     await expect(page.getByTestId('modifier-note-label')).toHaveText('Ghi chú pha chế');
     await expect(page.getByTestId('qr-note-helper-hint')).toContainText('cách pha chế');
     await expect(page.getByTestId('qr-quick-note-chips')).toContainText('Ít đá');
+
     await page.getByTestId('modifier-note-input').fill('ít đá, them 2 tct, đổi cốc xl');
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toBeVisible();
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toContainText('Trân châu trắng');
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toContainText('Ly XL');
+
+    // Ambiguous "Thêm trân châu" prompts 2 choices & keeps note verbatim once picked
+    await page.getByTestId('modifier-note-input').fill('Thêm trân châu');
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
-    await expect(page.getByTestId('qr-note-guard-blocking-card')).toContainText('Trân châu trắng');
-    await expect(page.getByTestId('qr-note-guard-blocking-card')).toContainText('Ly XL');
+    await expect(page.getByTestId('qr-note-guard-disambiguate-btn')).toHaveCount(2);
+    await page.getByTestId('qr-note-guard-disambiguate-btn').first().click();
+    await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
+    await expect(page.getByTestId('modifier-note-input')).toHaveValue('Thêm trân châu');
     await page.keyboard.press('Escape');
 
     // FN-01/02 + UX-01..03 on Mì Cay Hải Sản
@@ -727,8 +775,15 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await expect(page.getByTestId('qr-note-guard-conflict-hint')).toBeVisible();
     await expect(page.getByTestId('qr-note-guard-convert-all-btn')).toHaveCount(0);
 
-    // FN-01/02 + UX-01: "bỏ 2 xúc xích vào tô, lấy thêm nấm kim châm" -> convert 1-by-1 keeps additive cue
+    // FN-01/02: "bỏ 2 xúc xích vào tô, lấy thêm nấm kim châm" auto-selects BOTH while keeping note
     await noteInput.fill('bỏ 2 xúc xích vào tô, lấy thêm nấm kim châm');
+    await expect(page.getByTestId('qr-note-guard-auto-selected-card')).toBeVisible();
+    await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
+    await expect(page.getByTestId('confirm-modifier-btn')).toContainText('89.000');
+
+    // Undo both -> amber card -> re-select 1-by-1 keeps button disabled until all restored
+    await page.getByTestId('qr-note-guard-auto-undo-btn').first().click();
+    await page.getByTestId('qr-note-guard-auto-undo-btn').first().click();
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toBeVisible();
     await expect(page.getByTestId('confirm-modifier-btn')).toBeDisabled();
 
@@ -740,8 +795,11 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await expect(page.getByTestId('qr-note-guard-blocking-card')).toHaveCount(0);
     await expect(page.getByTestId('confirm-modifier-btn')).toBeEnabled();
 
-    // UX-02: Fill remaining capacity to 5/5 -> Tier 2 hides dead increase button and explains limit
-    for (let i = 0; i < 2; i++) {
+    // UX-02: Fill remaining capacity to 5/5 manually -> asks for 5 more -> Tier 2 hides dead increase button
+    await page.getByTestId('modifier-note-input').fill('');
+    await page.getByTestId('modifier-option-401').click();
+    await page.getByTestId('modifier-option-402').click();
+    for (let i = 0; i < 3; i++) {
       await page.getByTestId('modifier-qty-inc-402').click(); // Xúc xích x4 + Nấm x1 = 5/5
     }
     await noteInput.fill('thêm 5 xúc xích');
@@ -781,7 +839,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     const mock = setupNoteGuardE2ERoutes(page);
     await mock.install();
 
-    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/q/${MOCK_QR_TOKEN}`, { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('qr-product-card-5').waitFor({ state: 'visible', timeout: 25_000 });
 
     // 1. Fried snack without modifiers (Khoai Tây Chiên) opens ModifierSelectorSheet with kitchen chips
     await page.getByTestId('qr-product-card-5').click();
@@ -846,7 +905,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     const mock = setupNoteGuardE2ERoutes(page);
     await mock.install();
 
-    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.goto('/pos', { waitUntil: 'load', timeout: 30_000 });
+    await page.getByTestId('table-card-1').waitFor({ state: 'visible', timeout: 25_000 });
     await page.getByTestId('table-card-1').click();
 
     if (testInfo.project.name.includes('mobile')) {
@@ -866,7 +926,8 @@ test.describe('QR Note Guard & POS Cashier Review Flags (Mock E2E)', () => {
     await expect(page.getByTestId('draft-item-0')).toContainText('Ghi chú: Để đá riêng');
 
     if (!testInfo.project.name.includes('mobile')) {
-      await page.goto('/pos/touch', { waitUntil: 'domcontentloaded' });
+      await page.goto('/pos/touch', { waitUntil: 'load', timeout: 30_000 });
+      await page.getByText('Bàn 01').first().waitFor({ state: 'visible', timeout: 25_000 });
       await page.getByText('Bàn 01').first().click();
       await page.getByRole('button', { name: /Coca Cola/i }).first().click();
       await expect(page.getByTestId('pos-modifier-modal')).toHaveCount(0);

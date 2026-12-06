@@ -1,5 +1,5 @@
 import type { Product } from '@fnb/shared';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ModifierSelectorSheet } from '../components/modifier-selector-sheet';
@@ -360,7 +360,7 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     );
   });
 
-  it('blocks unselected paid modifier in note, converts 1-tap while keeping surrounding prep note intact, and supports Size L switch', () => {
+  it('auto-selects paid modifiers live on blur/300ms while preserving verbatim note, supports undo-blocking and Size L rollback', () => {
     const onConfirm = vi.fn();
     render(
       <ModifierSelectorSheet
@@ -373,33 +373,39 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
 
     const noteInput = screen.getByTestId('modifier-note-input');
     fireEvent.change(noteInput, {
-      target: { value: 'Không hành lá, lấy thêm nấm kim châm, để riêng nước' },
+      target: { value: 'Không hành lá, lấy thêm nấm, để riêng nước' },
     });
     fireEvent.blur(noteInput);
 
-    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
-    const blockingCard = screen.getByTestId('qr-note-guard-blocking-card');
-    expect(blockingCard).toBeInTheDocument();
-    expect(blockingCard).toHaveTextContent(/Nấm kim châm/);
-
-    // 1-tap convert selects Nấm kim châm, strips only additive part, keeps prep phrases & updates total
-    fireEvent.click(screen.getByTestId('qr-note-guard-convert-btn'));
+    // Auto-select picks Nấm kim châm (5k/10k in fixture) while preserving note verbatim & updating price
     expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
-    expect(noteInput).toHaveValue('Không hành lá, để riêng nước');
+    expect(screen.getByTestId('qr-note-guard-auto-selected-card')).toHaveTextContent(/Nấm kim châm/);
+    expect(noteInput).toHaveValue('Không hành lá, lấy thêm nấm, để riêng nước');
     expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/65\.000/);
     expect(screen.getByTestId('confirm-modifier-btn')).not.toBeDisabled();
 
-    // Size L switch in note -> single-select radio conversion
-    fireEvent.change(noteInput, { target: { value: 'đổi ly lớn' } });
-    fireEvent.blur(noteInput);
+    // Manually unchecking auto-selected Nấm shows amber warning card & blocks submit until re-selected or removed
+    fireEvent.click(screen.getByTestId('modifier-option-5003'));
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toHaveTextContent(/bỏ chọn/i);
+    expect(screen.getByTestId('qr-note-guard-convert-btn')).toHaveTextContent(/Chọn lại/);
     expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    // Clicking Chọn lại re-selects Nấm while still preserving verbatim note
     fireEvent.click(screen.getByTestId('qr-note-guard-convert-btn'));
+    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+    expect(noteInput).toHaveValue('Không hành lá, lấy thêm nấm, để riêng nước');
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/65\.000/);
+
+    // Size L switch in note -> auto-switches radio option and rolls back when deleted
+    fireEvent.change(noteInput, { target: { value: 'đổi ly lớn, lấy thêm nấm' } });
+    fireEvent.blur(noteInput);
     expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/75\.000/);
 
     fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({
         unitPriceWithModifiers: 75000,
+        itemNote: 'đổi ly lớn, lấy thêm nấm',
         modifiers: [
           { groupId: 501, modifierId: 5002 },
           { groupId: 502, modifierId: 5003 },
@@ -408,25 +414,46 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     );
   });
 
-  it('supports multi-convert all, out-of-stock removal, and non-blocking Tier 2 quantity suggestion', () => {
+  it('handles comma-list auto-select, out-of-stock removal, submit within 300ms safeguard, and disambiguation', () => {
+    vi.useFakeTimers();
+    const onConfirm = vi.fn();
     render(
       <ModifierSelectorSheet
         open
         product={guardProduct}
         onOpenChange={vi.fn()}
-        onConfirm={vi.fn()}
+        onConfirm={onConfirm}
       />,
     );
 
     const noteInput = screen.getByTestId('modifier-note-input');
-    // Multiple unselected paid items -> Convert All
-    fireEvent.change(noteInput, { target: { value: 'thêm nấm kim châm và 2 xúc xích' } });
-    fireEvent.blur(noteInput);
-    fireEvent.click(screen.getByTestId('qr-note-guard-convert-all-btn'));
+    // Fast submit before 300ms debounce fires -> reconciles immediately, updates price, and keeps sheet 1 beat
+    fireEvent.change(noteInput, { target: { value: 'thêm nấm kim châm, 2 xúc xích' } });
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/89\.000/); // 55k + 10k + 24k
-    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('qr-note-guard-auto-selected-card')).toBeInTheDocument();
 
-    // Out-of-stock modifier shows only Remove button (no Convert button)
+    // Second click after seeing updated price submits cleanly with verbatim note
+    fireEvent.click(screen.getByTestId('confirm-modifier-btn'));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unitPriceWithModifiers: 89000,
+        itemNote: 'thêm nấm kim châm, 2 xúc xích',
+      }),
+    );
+
+    // Clicking Bỏ chọn in green card triggers manual-uncheck warning; removing from note clears warning
+    fireEvent.change(noteInput, { target: { value: 'thêm nấm kim châm' } });
+    act(() => {
+      vi.advanceTimersByTime(320);
+    });
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/65\.000/);
+    fireEvent.click(screen.getByTestId('qr-note-guard-auto-undo-btn'));
+    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/55\.000/);
+
+    // Out-of-stock modifier shows only Remove button
     fireEvent.change(noteInput, { target: { value: 'thêm thịt bò mỹ' } });
     fireEvent.blur(noteInput);
     expect(screen.getByTestId('qr-note-guard-blocking-card')).toHaveTextContent(/tạm hết/);
@@ -434,16 +461,17 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     fireEvent.click(screen.getByTestId('qr-note-guard-remove-btn'));
     expect(noteInput).toHaveValue('');
 
-    // Tier 2 soft increase qty when Xúc xích (currently x2) asks for 3
+    // Re-add then clear note reverts auto-selection cleanly while preserving manual selection
+    fireEvent.click(screen.getByTestId('modifier-option-5003')); // manual Nấm x1
     fireEvent.change(noteInput, { target: { value: 'thêm 3 xúc xích' } });
     fireEvent.blur(noteInput);
-    expect(screen.getByTestId('qr-note-guard-soft-card')).toBeInTheDocument();
-    expect(screen.getByTestId('confirm-modifier-btn')).not.toBeDisabled();
-    fireEvent.click(screen.getByTestId('qr-note-guard-soft-increase-btn'));
     expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/101\.000/); // 55k + 10k + 36k
+    fireEvent.change(noteInput, { target: { value: '' } });
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/65\.000/); // keeps manual Nấm x1
+    vi.useRealTimers();
   });
 
-  it('hardening UX-01..04 & Cart Edit hydration: 0ms blocking card, 1-by-1 convert keeps additive cue, Tier 2 cap hides dead button, radio conflict hides Convert All', () => {
+  it('hardening v3 & Cart Edit hydration: BLOCK_LIMIT_REACHED, radio conflict, and BLOCK_AMBIGUOUS 1-tap resolution', () => {
     const onConfirm = vi.fn();
     const { rerender } = render(
       <ModifierSelectorSheet
@@ -456,30 +484,13 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
 
     const noteInput = screen.getByTestId('modifier-note-input');
 
-    // UX-04: Immediate 0ms blocking card on change BEFORE blur/debounce
-    fireEvent.change(noteInput, { target: { value: 'lấy thêm nấm kim châm và xúc xích' } });
-    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
-    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
-
-    // UX-01: Converting 1st item keeps "Lấy thêm" prefix for the remaining item ("Lấy thêm xúc xích")
-    const firstConvertBtn = screen.getAllByTestId('qr-note-guard-convert-btn')[0];
-    expect(firstConvertBtn).toBeDefined();
-    fireEvent.click(firstConvertBtn!);
-    expect(noteInput).toHaveValue('Lấy thêm xúc xích');
-    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
-    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
-
-    // Converting remaining item clears note & enables submit with both paid modifiers (55k + 10k + 12k = 77k)
-    fireEvent.click(screen.getByTestId('qr-note-guard-convert-btn'));
-    expect(noteInput).toHaveValue('');
-    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
-    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/77\.000/);
-
-    // UX-02: Fill group 502 capacity to maxSelect (5/5) -> Tier 2 hides dead increase button & shows cap reason
+    // Fill group 502 capacity to maxSelect (5/5) manually, then ask for more Xúc xích in note
+    fireEvent.click(screen.getByTestId('modifier-option-5003'));
+    fireEvent.click(screen.getByTestId('modifier-option-5004'));
     for (let i = 0; i < 3; i++) {
-      fireEvent.click(screen.getByTestId('modifier-qty-inc-5004')); // Xúc xích -> 4, + Nấm x1 = 5/5
+      fireEvent.click(screen.getByTestId('modifier-qty-inc-5004')); // Xúc xích x4 + Nấm x1 = 5/5
     }
-    fireEvent.change(noteInput, { target: { value: 'thêm 3 xúc xích' } });
+    fireEvent.change(noteInput, { target: { value: 'thêm 5 xúc xích' } });
     fireEvent.blur(noteInput);
     expect(screen.getByTestId('qr-note-guard-soft-card')).toBeInTheDocument();
     expect(screen.getByTestId('qr-note-guard-soft-card')).toHaveTextContent(/tối đa/i);
@@ -535,14 +546,71 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/Cập nhật món/);
     expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/170\.000/); // (55+10+20)*2
 
-    // Switch back to Size M (0d) so BOTH paid Size Vừa & Size L are unselected in single-select group -> triggers conflict hint
+    // Switch back to Size M (0d) -> conflict hint prevents auto-select & shows both choices
     fireEvent.click(screen.getByTestId('modifier-option-5001'));
     fireEvent.change(screen.getByTestId('modifier-note-input'), {
       target: { value: 'đổi cỡ vừa hoặc cỡ lớn' },
     });
+    fireEvent.blur(screen.getByTestId('modifier-note-input'));
     expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
     expect(screen.getByTestId('qr-note-guard-conflict-hint')).toBeInTheDocument();
     expect(screen.queryByTestId('qr-note-guard-convert-all-btn')).not.toBeInTheDocument();
+
+    // Ambiguous partial match ("Thêm trân châu" with 2 pearl options) -> shows disambiguate buttons & keeps verbatim note
+    const twoPearlDrink: Product = {
+      id: 70,
+      name: 'Trà Sữa Truyền Thống',
+      categoryName: 'Trà Sữa',
+      price: 30000,
+      station: 'PHA_CHE',
+      isAvailable: true,
+      imageUrl: null,
+      sortOrder: 4,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 701,
+          name: 'Topping',
+          isRequired: false,
+          maxSelect: 5,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 7001, name: 'Trân châu trắng (5k)', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+            { id: 7002, name: 'Trân châu đường đen (8k)', extraPrice: 8000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    };
+    rerender(
+      <ModifierSelectorSheet
+        open={false}
+        product={twoPearlDrink}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+    rerender(
+      <ModifierSelectorSheet
+        open
+        product={twoPearlDrink}
+        onOpenChange={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+    const pearlNote = screen.getByTestId('modifier-note-input');
+    fireEvent.change(pearlNote, { target: { value: 'Thêm trân châu' } });
+    fireEvent.blur(pearlNote);
+    const ambButtons = screen.getAllByTestId('qr-note-guard-disambiguate-btn');
+    expect(ambButtons).toHaveLength(2);
+    expect(screen.getByTestId('confirm-modifier-btn')).toBeDisabled();
+
+    fireEvent.click(ambButtons[0]!);
+    expect(screen.queryByTestId('qr-note-guard-blocking-card')).not.toBeInTheDocument();
+    expect(pearlNote).toHaveValue('Thêm trân châu');
+    expect(screen.getByTestId('confirm-modifier-btn')).toHaveTextContent(/35\.000/);
+    expect(screen.getByTestId('confirm-modifier-btn')).not.toBeDisabled();
   });
 
   it('adapts label, placeholder, helper hint, and Level-1 chips by Drink / Drink-Bar Snack / Combo and hides AI Sparkles icon', () => {
@@ -600,12 +668,12 @@ describe('ModifierSelectorSheet (QR) — QrNoteGuard anti-bypass & quick prep ch
     expect(screen.getByTestId('qr-quick-note-chips')).toHaveTextContent('Ít đá');
     expect(screen.getByTestId('qr-quick-note-chips')).not.toHaveTextContent('Không hành lá');
 
-    // Auto-recognition catches fresh acronym "them 2 tct" -> renders convert button with non-AI icon
+    // Auto-recognition auto-selects 2x Trân châu trắng from "them 2 tct" with non-AI CheckCircle2 icon
     fireEvent.change(screen.getByTestId('modifier-note-input'), {
       target: { value: 'ít đá, them 2 tct' },
     });
-    expect(screen.getByTestId('qr-note-guard-blocking-card')).toBeInTheDocument();
-    expect(screen.getByTestId('qr-note-guard-convert-btn')).toHaveTextContent(/Trân châu trắng.*x2/);
+    fireEvent.blur(screen.getByTestId('modifier-note-input'));
+    expect(screen.getByTestId('qr-note-guard-auto-selected-card')).toHaveTextContent(/Trân châu trắng.*x2/);
     expect(document.querySelector('.lucide-sparkles')).toBeNull();
 
     // Exception: Snack item assigned to PHA_CHE ("Đồ Ăn Vặt (Quầy Nước)") must use food prep labels/chips

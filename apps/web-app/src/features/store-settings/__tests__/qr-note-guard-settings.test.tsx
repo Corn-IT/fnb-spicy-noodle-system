@@ -40,7 +40,7 @@ describe('QrNoteGuardSettingsCard (/settings QR tab)', () => {
     expect(screen.queryByTestId('qr-note-guard-advanced-panel')).not.toBeInTheDocument();
 
     const simResult = screen.getByTestId('qr-note-guard-simulator-result');
-    expect(simResult).toHaveTextContent(/Chặn & gợi ý 1 chạm: Nấm kim châm/);
+    expect(simResult).toHaveTextContent(/Tự động tích chọn.*Nấm kim châm/);
 
     // Check preselected paid topping ("Nấm kim châm") -> legitimate prep note passes as Hợp lệ
     fireEvent.click(screen.getByTestId('qr-note-guard-simulator-preselected'));
@@ -60,12 +60,16 @@ describe('QrNoteGuardSettingsCard (/settings QR tab)', () => {
     });
     fireEvent.click(screen.getByTestId('qr-note-guard-synonym-add-btn'));
     expect(screen.getByTestId('qr-note-guard-synonyms-list')).toHaveTextContent('nam tuyet, nam trang');
+    expect(screen.getByTestId('qr-note-guard-synonym-remove-btn')).toHaveAttribute(
+      'aria-label',
+      'Xoá từ đồng nghĩa Nấm kim châm',
+    );
 
     fireEvent.click(screen.getByTestId('qr-note-guard-simulator-preselected'));
     fireEvent.change(screen.getByTestId('qr-note-guard-simulator-input'), {
       target: { value: 'cho thêm nam tuyet nhé' },
     });
-    expect(simResult).toHaveTextContent(/Chặn & gợi ý 1 chạm: Nấm kim châm/);
+    expect(simResult).toHaveTextContent(/Tự động tích chọn.*Nấm kim châm/);
 
     // Station tabs: default BEP_NAU -> switch to PHA_CHE -> add drink chip without affecting BEP_NAU
     expect(screen.getByTestId('qr-note-guard-station-preview')).toHaveTextContent('Ghi chú chế biến');

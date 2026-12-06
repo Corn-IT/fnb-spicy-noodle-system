@@ -100,6 +100,8 @@ describe('QR Note Guard — Live 164-Dish Seed Menu Corpus & Adversarial Verific
         ...safeNotes,
         stationChips.join(', '),
         'Cắt nhỏ ra, một phần chia 2 bát, ít đường',
+        'Ăn kèm trụng kỹ, cho năm bát con, thêm nước, thêm thịt, không nấm',
+        'Lấy thêm nước, ít cay, để riêng nấm kim châm',
       ]) {
         const res = analyzeQrItemNote({ product, index, itemNote: note, selectedByGroup });
         expect(
@@ -125,6 +127,8 @@ describe('QR Note Guard — Live 164-Dish Seed Menu Corpus & Adversarial Verific
       'bỏ 2 xúc xích vào tô',
       'them 2xx, cho namkimcham',
       'Đổi sang bò mỹ, + đậu hũ',
+      'Lấy thêm tôm, xúc xích, nấm',
+      'Lấy thêm tôm, bò mỹ, nấm kim châm',
     ]) {
       const res = analyzeQrItemNote({
         product: miHaiSan,

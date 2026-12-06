@@ -17,7 +17,9 @@ export interface LayoutViolation {
     | 'FLOATING_WIDGET_OCCLUSION'
     | 'CONTRAST_OR_INVISIBLE_TEXT'
     | 'LOW_COLOR_CONTRAST'
-    | 'CHART_SVG_LABEL_OVERLAP';
+    | 'CHART_SVG_LABEL_OVERLAP'
+    | 'CHILD_OVERFLOWS_CONTAINER'
+    | 'SIBLING_ELEMENT_OVERLAP';
   selector: string;
   detail: string;
 }
@@ -530,6 +532,125 @@ export async function auditPageLayout(
               selector: describeEl(el),
               detail: `Text color matches opaque background (${st.color})`,
             });
+          }
+        }
+
+        // Rule 17: Interactive controls must not overflow bounded parent card / alert / sheet containers
+        for (const el of interactives) {
+          if (!isVisible(el)) continue;
+          if (topDialog && !topDialog.contains(el)) continue;
+          if (insideIntendedScroll(el)) continue;
+          const elStyle = window.getComputedStyle(el);
+          if ((elStyle.position === 'absolute' || elStyle.position === 'fixed') && !el.closest('[role="alert"], [data-testid*="note-guard"]')) {
+            continue;
+          }
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom < 0 || rect.top > vh) continue;
+
+          let anc: Element | null = el.parentElement;
+          while (anc && anc !== document.body) {
+            if (!isVisible(anc)) break;
+            const ancSt = window.getComputedStyle(anc);
+            const isExplicitBoundedCard = anc.matches('[role="alert"], [data-testid*="note-guard"], [role="dialog"], [role="alertdialog"]');
+            const hasBorderedCard =
+              (parseFloat(ancSt.borderLeftWidth) > 0 || parseFloat(ancSt.borderRightWidth) > 0) &&
+              parseFloat(ancSt.borderRadius) > 0 &&
+              ancSt.overflowX !== 'auto' &&
+              ancSt.overflowX !== 'scroll' &&
+              anc.tagName !== 'BUTTON' &&
+              anc.tagName !== 'INPUT' &&
+              anc.tagName !== 'SELECT' &&
+              anc.tagName !== 'TEXTAREA';
+            if (isExplicitBoundedCard || hasBorderedCard) {
+              const ancRect = anc.getBoundingClientRect();
+              if (rect.right > ancRect.right + tol + 1 || rect.left < ancRect.left - tol - 1) {
+                violations.push({
+                  rule: 'CHILD_OVERFLOWS_CONTAINER',
+                  selector: describeEl(el),
+                  detail: `left=${Math.round(rect.left)}..right=${Math.round(rect.right)} overflows container ${describeEl(anc)} (${Math.round(ancRect.left)}..${Math.round(ancRect.right)})`,
+                });
+                break;
+              }
+            }
+            if (topDialog && anc === topDialog) break;
+            anc = anc.parentElement;
+          }
+        }
+
+        // Rule 18: Sibling boxes & overflowing inline text inside flex/grid note-guard/alert/sheet rows must not overlap
+        const measureChildFootprint = (node: Element): DOMRect => {
+          const base = node.getBoundingClientRect();
+          const nodeStyle = window.getComputedStyle(node);
+          // Scrollable or explicitly clipped containers paint strictly inside their own box
+          if (
+            nodeStyle.overflowY === 'auto' ||
+            nodeStyle.overflowY === 'scroll' ||
+            nodeStyle.overflowX === 'auto' ||
+            nodeStyle.overflowX === 'scroll' ||
+            nodeStyle.overflowX === 'hidden'
+          ) {
+            return base;
+          }
+          let left = base.left;
+          let top = base.top;
+          let right = base.right;
+          let bottom = base.bottom;
+          const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+          let txt = walker.nextNode();
+          while (txt) {
+            if ((txt.textContent ?? '').trim().length > 0) {
+              const range = document.createRange();
+              range.selectNodeContents(txt);
+              for (const r of Array.from(range.getClientRects())) {
+                if (r.width > 0.5 && r.height > 0.5) {
+                  left = Math.min(left, r.left);
+                  top = Math.min(top, r.top);
+                  right = Math.max(right, r.right);
+                  bottom = Math.max(bottom, r.bottom);
+                }
+              }
+            }
+            txt = walker.nextNode();
+          }
+          return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+        };
+
+        const overlapRoots = Array.from(
+          document.querySelectorAll('[role="alert"], [data-testid*="note-guard"], [data-testid="modifier-selector-sheet"], [data-testid="qr-cart-sheet"]'),
+        ).filter(isVisible);
+        const seenRows = new Set<Element>();
+        for (const root of overlapRoots) {
+          const candidates = [root, ...Array.from(root.querySelectorAll('*'))];
+          for (const row of candidates) {
+            if (seenRows.has(row) || !isVisible(row)) continue;
+            seenRows.add(row);
+            const rowStyle = window.getComputedStyle(row);
+            if (!rowStyle.display.includes('flex') && !rowStyle.display.includes('grid')) continue;
+            const visibleChildren = Array.from(row.children).filter((ch) => {
+              if (!isVisible(ch)) return false;
+              const cst = window.getComputedStyle(ch);
+              return cst.position !== 'absolute' && cst.position !== 'fixed';
+            });
+            if (visibleChildren.length < 2) continue;
+            const boxes = visibleChildren.map((ch) => ({
+              el: ch,
+              rect: measureChildFootprint(ch),
+            }));
+            for (let i = 0; i < boxes.length; i += 1) {
+              for (let j = i + 1; j < boxes.length; j += 1) {
+                const a = boxes[i]!;
+                const b = boxes[j]!;
+                const overlapW = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+                const overlapH = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+                if (overlapW > tol + 2 && overlapH > tol + 2) {
+                  violations.push({
+                    rule: 'SIBLING_ELEMENT_OVERLAP',
+                    selector: `${describeEl(a.el)} vs ${describeEl(b.el)}`,
+                    detail: `Siblings overlap by ${Math.round(overlapW)}x${Math.round(overlapH)}px inside ${describeEl(row)}`,
+                  });
+                }
+              }
+            }
           }
         }
       }
