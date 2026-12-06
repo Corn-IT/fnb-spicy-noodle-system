@@ -64,7 +64,7 @@ export function QrProductCard({
         </p>
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-border/40 pt-2">
+      <div className="mt-2.5 flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5 border-t border-border/40 pt-2">
         <p
           className={cn(
             'font-extrabold text-price tabular-nums whitespace-nowrap',
@@ -83,7 +83,7 @@ export function QrProductCard({
               event.stopPropagation();
               onProductClick(product);
             }}
-            className="h-9 w-9 min-h-9 rounded-full bg-primary p-0 text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
+            className="ml-auto h-9 w-9 min-h-9 rounded-full bg-primary p-0 text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
           >
             <Plus className="h-4 w-4 stroke-[2.75]" />
           </Button>
@@ -95,7 +95,7 @@ export function QrProductCard({
               event.stopPropagation();
               onProductClick(product);
             }}
-            className="h-9 sm:h-10 min-h-9 rounded-full bg-primary px-3 sm:px-3.5 text-[13px] sm:text-sm font-bold text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
+            className="ml-auto h-9 sm:h-10 min-h-9 rounded-full bg-primary px-3 sm:px-3.5 text-[13px] sm:text-sm font-bold text-primary-foreground hover:bg-primary/90 shrink-0 touch-manipulation active:scale-95 shadow-xs"
           >
             <span>Chọn</span>
           </Button>
