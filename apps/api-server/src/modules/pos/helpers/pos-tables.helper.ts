@@ -10,10 +10,20 @@ import {
   UpdateDiningTableSchema,
   requiresQrTokenUpgrade,
   maskQrTokenForAudit,
+  formatAuditMoney,
   type ApproveQrOrderInput,
+  type AuditChangeEntry,
   type CreateDiningTableInput,
   type UpdateDiningTableInput,
 } from '@fnb/shared';
+import {
+  addChange,
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+  formatOrderItemsForAudit,
+  toMoneyNumber,
+} from '../../../common/audit/audit-change.util';
 import { getOrCreateTakeawayQrToken, getTakeawayQrToken, rotateTakeawayQrToken } from '../../../common/security/takeaway-qr.util';
 import { generateUniqueTableQrToken } from '../../../common/utils/qr-token.util';
 import { formatOrderTakeawayLabel } from '../../../common/utils/takeaway-format.util';
@@ -102,9 +112,11 @@ export async function rotateTakeawayQrHelper(deps: PosRuntimeDeps, userId?: numb
       detail: 'Mã QR Đặt món Mang về',
       message: 'đổi mã QR đặt món Mang về',
       actor: userId,
-      metadata: {
-        changes: [{ field: 'Mã QR Mang về', from: oldShort, to: newShort }],
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: 'Mã QR Đặt món Mang về',
+        changes: [{ field: 'Mã QR Mang về', from: oldShort, to: newShort, group: 'Mã QR' }],
+      }),
     });
   }
   return RotateTakeawayQrResponseSchema.parse({ qrToken: result.qrToken });
@@ -154,13 +166,27 @@ export async function shortenLegacyQrTokensHelper(deps: PosRuntimeDeps, userId?:
     deps.gateway.emitTableGridSync({ shortenedLegacyQrTokens: true });
     if (userId) {
       const total = updatedTables + (updatedTakeaway ? 1 : 0);
+      const changes: AuditChangeEntry[] = [];
+      if (updatedTables > 0) {
+        addChange(changes, 'Mã QR bàn vật lý', `${updatedTables} mã cũ`, `${updatedTables} mã bảo mật mới`, {
+          group: 'Nâng cấp mã QR',
+        });
+      }
+      if (updatedTakeaway) {
+        addChange(changes, 'Mã QR Mang về', 'Mã cũ', 'Mã bảo mật mới', { group: 'Nâng cấp mã QR' });
+      }
       await deps.auditLogService?.record({
         module: 'POS',
         action: 'Đổi mã QR cũ',
         detail: `${total} mã QR`,
         message: `thay ${total} mã QR cũ bằng mã mới`,
         actor: userId,
-        metadata: { updatedTables, updatedTakeaway },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: `${total} mã QR cũ`,
+          changes,
+          extra: { updatedTables, updatedTakeaway },
+        }),
       });
     }
   }
@@ -204,13 +230,21 @@ export async function createTableHelper(deps: PosRuntimeDeps, input: CreateDinin
   });
   deps.gateway.emitTableGridSync({ tableId: created.id });
   if (userId) {
+    const changes: AuditChangeEntry[] = [];
+    addCreateField(changes, 'Tên bàn', created.name, { group: 'Thông tin bàn' });
+    addCreateField(changes, 'Trạng thái ban đầu', 'Bàn trống', { group: 'Thông tin bàn', kind: 'status' });
     await deps.auditLogService?.record({
       module: 'POS',
       action: 'Thêm bàn',
       detail: created.name,
       message: `thêm bàn mới "${created.name}" vào sơ đồ bàn`,
       actor: userId,
-      metadata: { tableId: created.id, tableLabel: created.name },
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: created.name,
+        changes,
+        extra: { tableId: created.id, tableLabel: created.name },
+      }),
     });
   }
   return {
@@ -268,11 +302,12 @@ export async function updateTableHelper(deps: PosRuntimeDeps, id: number, input:
       detail: `${existing.name} -> ${updated.name}`,
       message: 'đổi tên bàn',
       actor: userId,
-      metadata: {
-        tableId: updated.id,
-        tableLabel: updated.name,
-        changes: [{ field: 'Tên bàn', from: existing.name, to: updated.name }],
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `${existing.name} → ${updated.name}`,
+        changes: [{ field: 'Tên bàn', from: existing.name, to: updated.name, group: 'Thông tin bàn' }],
+        extra: { tableId: updated.id, tableLabel: updated.name },
+      }),
     });
   }
   return {
@@ -332,13 +367,30 @@ export async function deleteTableHelper(deps: PosRuntimeDeps, id: number, userId
 
   deps.gateway.emitTableGridSync({ tableId: id });
   if (userId) {
+    const changes: AuditChangeEntry[] = [];
+    addDeleteField(changes, 'Tên bàn', result.tableName, {
+      group: 'Thông tin bàn',
+      deletedTo: result.archived ? 'Đã lưu trữ (ẩn khỏi sơ đồ)' : 'Đã xoá khỏi sơ đồ',
+    });
+    addChange(
+      changes,
+      'Trạng thái bàn',
+      'Bàn trống',
+      result.archived ? 'Đã lưu trữ' : 'Đã xoá',
+      { group: 'Thông tin bàn', kind: 'status' },
+    );
     await deps.auditLogService?.record({
       module: 'POS',
       action: 'Xoá bàn',
       detail: result.tableName,
       message: `xoá bàn "${result.tableName}" khỏi sơ đồ bàn`,
       actor: userId,
-      metadata: { tableId: id, tableLabel: result.tableName },
+      metadata: buildAuditMetadata({
+        operationType: 'DELETE',
+        subject: result.tableName,
+        changes,
+        extra: { tableId: id, tableLabel: result.tableName },
+      }),
     });
   }
   return { deleted: result.deleted, id: result.id, archived: result.archived };
@@ -381,11 +433,12 @@ export async function rotateTableQrHelper(deps: PosRuntimeDeps, id: number, user
       detail: result.table.name,
       message: `đổi mã QR cho bàn "${result.table.name}"`,
       actor: userId,
-      metadata: {
-        tableId: result.table.id,
-        tableLabel: result.table.name,
-        changes: [{ field: 'Mã QR bàn', from: oldShort, to: newShort }],
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: result.table.name,
+        changes: [{ field: 'Mã QR bàn', from: oldShort, to: newShort, group: 'Mã QR' }],
+        extra: { tableId: result.table.id, tableLabel: result.table.name },
+      }),
     });
   }
   return result.table;
@@ -398,7 +451,16 @@ export async function approveQrOrderHelper(deps: PosRuntimeDeps, id: number, inp
     const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
     if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng QR' });
     if (snapshot.tableId !== null) await lockTables(tx, [snapshot.tableId]);
-    const current = await tx.order.findUnique({ where: { id }, include: { table: { select: { name: true } } } }) as OrderRow | null;
+    const current = await tx.order.findUnique({
+      where: { id },
+      include: {
+        table: { select: { name: true } },
+        items: {
+          include: { product: { select: { name: true } } },
+          orderBy: { id: 'asc' },
+        },
+      },
+    }) as OrderRow | null;
     if (!current) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng QR' });
     if (current.status !== 'PENDING' || current.orderSource !== 'QR_CODE') {
       throw posConflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể duyệt đơn QR đang chờ xác nhận');
@@ -417,9 +479,17 @@ export async function approveQrOrderHelper(deps: PosRuntimeDeps, id: number, inp
           : { status: 'AVAILABLE', activeOrderId: null },
       });
     }
+    const tableLabel = current.table?.name ?? (current.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(current.takeawayNumber, current.takeawayLabelFormat) : null);
+    const activeItems = (current.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
+    const prevTotal = current.totalAmount !== undefined
+      ? toMoneyNumber(current.totalAmount)
+      : activeItems.reduce((sum, item) => sum + toMoneyNumber(item.unitPrice) * Number(item.quantity ?? 1), 0);
     return {
       order: updated as OrderRow,
-      tableLabel: current.table?.name ?? (current.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(current.takeawayNumber, current.takeawayLabelFormat) : null),
+      tableLabel,
+      tableId: current.tableId,
+      activeItems,
+      prevTotal,
     };
   });
   deps.gateway.emitOrderStatusUpdated(id, {
@@ -430,18 +500,62 @@ export async function approveQrOrderHelper(deps: PosRuntimeDeps, id: number, inp
     ...(!parsed.approved && parsed.reason ? { reason: parsed.reason } : {}),
   });
   deps.gateway.emitTableGridSync({ orderId: id, status: order.order.status });
+  const changes: AuditChangeEntry[] = [];
+  addChange(
+    changes,
+    'Trạng thái đơn QR',
+    'Chờ duyệt QR',
+    parsed.approved ? 'Đang phục vụ' : 'Đã huỷ (Từ chối)',
+    { group: 'Trạng thái', kind: 'status' },
+  );
+  if (order.tableId !== null && order.tableLabel) {
+    addChange(
+      changes,
+      'Trạng thái bàn',
+      `${order.tableLabel} (Chờ duyệt QR)`,
+      `${order.tableLabel} (${parsed.approved ? 'Có khách' : 'Bàn trống'})`,
+      { group: 'Trạng thái', kind: 'status' },
+    );
+  }
+  if (order.activeItems.length > 0) {
+    const itemsText = formatOrderItemsForAudit(order.activeItems);
+    addChange(
+      changes,
+      `Danh sách món (${order.activeItems.length} dòng)`,
+      itemsText,
+      parsed.approved ? `${itemsText}\n(Đã xác nhận, chờ tách bếp)` : 'Đã huỷ toàn bộ đơn QR',
+      { group: 'Danh sách món', kind: 'list', collapsible: order.activeItems.length > 5 },
+    );
+  }
+  if (!parsed.approved && order.prevTotal > 0) {
+    addChange(changes, 'Tổng tiền đơn', formatAuditMoney(order.prevTotal), '0đ', {
+      group: 'Tiền & Thanh toán',
+      kind: 'money',
+    });
+  } else if (parsed.approved && order.prevTotal > 0) {
+    addChange(changes, 'Tổng tạm tính', formatAuditMoney(order.prevTotal), formatAuditMoney(order.prevTotal), {
+      group: 'Tiền & Thanh toán',
+      kind: 'money',
+    });
+  }
   await deps.auditLogService?.record({
     module: 'POS',
     action: parsed.approved ? 'Duyệt đơn QR' : 'Từ chối đơn QR',
     detail: order.order.orderCode,
     message: `${parsed.approved ? 'duyệt đơn gọi món QR' : 'từ chối đơn gọi món QR'}`,
     actor: cashierId,
-    metadata: {
-      orderId: id,
-      orderCode: order.order.orderCode,
-      ...(order.tableLabel ? { tableLabel: order.tableLabel } : {}),
-      ...(!parsed.approved && parsed.reason ? { reason: parsed.reason } : {}),
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'STATE_CHANGE',
+      subject: [order.order.orderCode, order.tableLabel].filter(Boolean).join(' · '),
+      reason: !parsed.approved ? (parsed.reason ?? null) : null,
+      changes,
+      extra: {
+        orderId: id,
+        orderCode: order.order.orderCode,
+        ...(order.tableLabel ? { tableLabel: order.tableLabel } : {}),
+        ...(!parsed.approved && parsed.reason ? { reason: parsed.reason } : {}),
+      },
+    }),
   });
   return { orderId: id, status: order.order.status };
 }

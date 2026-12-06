@@ -18,13 +18,31 @@ import {
   formatOrderTakeawayLabel,
   resolveStoreTakeawayLabelFormat,
 } from '../../common/utils/takeaway-format.util';
+import {
+  toMoneyNumber,
+} from '../../common/audit/audit-change.util';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
-import { recomputeOrderTotals } from './order-totals.helper';
+import { extractDiscountSnapshot, recomputeOrderTotals } from './order-totals.helper';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
 import { releaseDraftsForOccupiedTable } from './helpers/pos-drafts.helper';
 import { mergeTableQrGrants, signTableGuestSessionToken } from '../../common/security/table-qr-session.util';
 
 const activeStatuses = ['PENDING', 'SERVING'];
+
+export interface TableTransferAuditSnapshot {
+  action: TableActionRequest['action'];
+  orderCode: string;
+  fromLabel: string;
+  toLabel: string;
+  sourceOrderStatus: string;
+  sourceTotalAmount: number;
+  sourceItemCount: number;
+  sourceDiscountCode: string | null;
+  targetOrderCode: string | null;
+  targetTotalBefore: number | null;
+  targetTotalAfter: number | null;
+  affectedStations: KitchenStation[];
+}
 
 @Injectable()
 export class TableTransferService {
@@ -35,7 +53,12 @@ export class TableTransferService {
     @Inject(PosSocketGateway) private readonly gateway: PosSocketGateway,
   ) {}
 
-  async executeTableAction(orderId: number, input: TableActionRequest, _userId?: number): Promise<TableActionResponse> {
+  async executeTableAction(
+    orderId: number,
+    input: TableActionRequest,
+    _userId?: number,
+    auditCollector?: (snapshot: TableTransferAuditSnapshot) => void,
+  ): Promise<TableActionResponse> {
     const parsedInput = TableActionRequestSchema.safeParse(input);
     if (!parsedInput.success) {
       throw new UnprocessableEntityException({
@@ -100,6 +123,10 @@ export class TableTransferService {
       }
 
       const sourceStations = this.printedStations(source.items);
+      const sourceDiscountSnapshot = extractDiscountSnapshot((source as { discountSnapshot?: unknown }).discountSnapshot);
+      const sourceDiscountCode = sourceDiscountSnapshot?.code ?? (sourceDiscountSnapshot ? sourceDiscountSnapshot.name : null);
+      const sourceTotalAmount = toMoneyNumber((source as { totalAmount?: unknown }).totalAmount);
+      const sourceItemCount = (source.items ?? []).reduce((sum, item) => sum + Number((item as { quantity?: number }).quantity ?? 1), 0);
       const sourceLabel = source.orderType === 'TAKEAWAY'
         ? formatOrderTakeawayLabel(source.takeawayNumber, (source as { takeawayLabelFormat?: unknown }).takeawayLabelFormat)
         : (sourceTable?.name ?? `Bàn #${source.tableId}`);
@@ -182,6 +209,20 @@ export class TableTransferService {
           guestSessionToken,
           tableIds: [sourceTable.id],
           secondRedirect: undefined,
+          auditSnapshot: {
+            action: parsed.action,
+            orderCode: source.orderCode,
+            fromLabel: sourceLabel,
+            toLabel,
+            sourceOrderStatus: source.status,
+            sourceTotalAmount,
+            sourceItemCount,
+            sourceDiscountCode,
+            targetOrderCode: null,
+            targetTotalBefore: null,
+            targetTotalAfter: null,
+            affectedStations: sourceStations,
+          } satisfies TableTransferAuditSnapshot,
         };
       }
 
@@ -208,6 +249,9 @@ export class TableTransferService {
         reason: parsed.reason,
       };
       let redirectedOrderId = source.id;
+      let targetOrderCodeForAudit: string | null = null;
+      let targetTotalBeforeAudit: number | null = null;
+      let targetTotalAfterAudit: number | null = null;
       let secondRedirect: {
         orderId: number;
         fromTable: string;
@@ -266,6 +310,8 @@ export class TableTransferService {
         if (!targetOrder || !activeStatuses.includes(targetOrder.status) || targetOrder.tableId !== targetTable.id) {
           throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn đích không còn mở');
         }
+        targetOrderCodeForAudit = targetOrder.orderCode;
+        targetTotalBeforeAudit = toMoneyNumber((targetOrder as { totalAmount?: unknown }).totalAmount);
         const targetQrGrants = mergeTableQrGrants(targetOrder.qrTransferGrants, sourceQrGrants);
         await tx.orderItem.updateMany({
           where: { orderId: source.id },
@@ -276,12 +322,13 @@ export class TableTransferService {
         });
         const canRecomputeItems = typeof (tx.orderItem as { findMany?: unknown })?.findMany === 'function';
         if (canRecomputeItems) {
-          await recomputeOrderTotals(
+          const recomputedTarget = await recomputeOrderTotals(
             tx,
             targetOrder.id,
             (targetOrder as { discountSnapshot?: unknown }).discountSnapshot ?? null,
             { tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry), qrTransferGrants: targetQrGrants },
           );
+          targetTotalAfterAudit = recomputedTarget.totalAmount;
           await tx.order.update({
             where: { id: source.id },
             data: {
@@ -297,10 +344,14 @@ export class TableTransferService {
             },
           });
         } else {
+          const addedTotal = targetOrder.totalAmount && typeof targetOrder.totalAmount.add === 'function'
+            ? targetOrder.totalAmount.add(source.totalAmount ?? new Prisma.Decimal(0))
+            : new Prisma.Decimal(targetTotalBeforeAudit + sourceTotalAmount);
+          targetTotalAfterAudit = toMoneyNumber(addedTotal);
           await tx.order.update({
             where: { id: targetOrder.id },
             data: {
-              totalAmount: targetOrder.totalAmount.add(source.totalAmount),
+              totalAmount: addedTotal,
               tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry),
               qrTransferGrants: targetQrGrants,
             },
@@ -347,6 +398,9 @@ export class TableTransferService {
         if (!targetOrder || targetOrder.status !== 'SERVING' || targetOrder.tableId !== targetTable.id) {
           throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn ở bàn đích không còn mở');
         }
+        targetOrderCodeForAudit = targetOrder.orderCode;
+        targetTotalBeforeAudit = toMoneyNumber((targetOrder as { totalAmount?: unknown }).totalAmount);
+        targetTotalAfterAudit = targetTotalBeforeAudit;
         const targetLogEntry = {
           ...logEntry, fromTable: targetTable.name, toTable: sourceTable.name,
           fromTableId: targetTable.id, toTableId: sourceTable.id,
@@ -431,8 +485,24 @@ export class TableTransferService {
         guestSessionToken,
         tableIds: [sourceTable?.id ?? null, targetTable.id].filter((id): id is number => id !== null),
         secondRedirect,
+        auditSnapshot: {
+          action: parsed.action,
+          orderCode: source.orderCode,
+          fromLabel: sourceLabel,
+          toLabel: targetTable.name,
+          sourceOrderStatus: source.status,
+          sourceTotalAmount,
+          sourceItemCount,
+          sourceDiscountCode,
+          targetOrderCode: targetOrderCodeForAudit,
+          targetTotalBefore: targetTotalBeforeAudit,
+          targetTotalAfter: targetTotalAfterAudit,
+          affectedStations,
+        } satisfies TableTransferAuditSnapshot,
       };
     });
+
+    auditCollector?.(result.auditSnapshot);
 
     this.emitRedirect(
       result.previousOrderId,

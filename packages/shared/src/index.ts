@@ -26,6 +26,7 @@ export * from './schemas/hr-schedule.schema';
 export * from './schemas/profile.schema';
 export * from './schemas/password.schema';
 export * from './schemas/audit-log.schema';
+export * from './utils/audit-diff.util';
 export * from './utils/discount-calculator';
 export * from './utils/modifier-group-rules.util';
 export * from './utils/modifier-quantity.util';

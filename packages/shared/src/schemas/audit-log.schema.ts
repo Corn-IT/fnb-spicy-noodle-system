@@ -32,6 +32,46 @@ export interface AuditModuleConfig {
   actions: readonly AuditModuleActionOption[];
 }
 
+export const AuditOperationTypeValues = [
+  'CREATE',
+  'UPDATE',
+  'STATE_CHANGE',
+  'DELETE',
+  'EVENT',
+] as const;
+
+export const AuditOperationTypeSchema = z.enum(AuditOperationTypeValues);
+export type AuditOperationType = z.infer<typeof AuditOperationTypeSchema>;
+
+export const AuditChangeKindValues = [
+  'text',
+  'list',
+  'money',
+  'status',
+  'boolean',
+] as const;
+
+export const AuditChangeKindSchema = z.enum(AuditChangeKindValues);
+export type AuditChangeKind = z.infer<typeof AuditChangeKindSchema>;
+
+export const AuditChangeEntrySchema = z.object({
+  field: z.string().trim().min(1),
+  from: z.string(),
+  to: z.string(),
+  group: z.string().trim().min(1).optional(),
+  kind: AuditChangeKindSchema.optional(),
+  collapsible: z.boolean().optional(),
+});
+export type AuditChangeEntry = z.infer<typeof AuditChangeEntrySchema>;
+
+export const AuditContextEntrySchema = z.object({
+  label: z.string().trim().min(1),
+  value: z.string(),
+  group: z.string().trim().min(1).optional(),
+  kind: z.enum(['text', 'list', 'money', 'status']).optional(),
+});
+export type AuditContextEntry = z.infer<typeof AuditContextEntrySchema>;
+
 export const AUDIT_MODULE_CONFIG: Record<AuditModule, AuditModuleConfig> = {
   POS: {
     title: 'Lịch sử Sơ đồ bàn & Đặt món',
@@ -41,12 +81,15 @@ export const AUDIT_MODULE_CONFIG: Record<AuditModule, AuditModuleConfig> = {
       { value: 'Tạo đơn tại bàn,Tạo đơn mang về', label: 'Tạo đơn' },
       { value: 'Duyệt đơn QR,Từ chối đơn QR', label: 'Duyệt / Từ chối QR' },
       { value: 'Tách phiếu bếp', label: 'Báo bếp' },
-      { value: 'Chuyển bàn,Gộp bàn,Đổi bàn', label: 'Chuyển / Gộp / Đổi bàn' },
+      { value: 'Chuyển bàn,Gộp bàn,Đổi bàn,Chuyển sang Mang về', label: 'Chuyển / Gộp / Đổi bàn / Mang về' },
       { value: 'Điều chỉnh món', label: 'Điều chỉnh món' },
       { value: 'Áp mã giảm giá,Áp giảm giá tay,Gỡ giảm giá', label: 'Giảm giá trên đơn' },
       { value: 'Huỷ đơn,Tự động huỷ đơn QR,Tự động huỷ món QR', label: 'Huỷ đơn (POS & Tự động QR)' },
       { value: 'Thanh toán đơn,Tách thanh toán', label: 'Thanh toán' },
-      { value: 'Thêm bàn,Đổi tên bàn,Xoá bàn,Đổi mã QR bàn', label: 'Quản lý bàn' },
+      { value: 'Thêm bàn,Đổi tên bàn,Xoá bàn,Đổi mã QR bàn,Đổi mã QR Mang về,Đổi mã QR cũ', label: 'Quản lý bàn & QR' },
+      { value: 'Lưu giỏ nháp,Cập nhật giỏ nháp,Xoá giỏ nháp,Tạo đơn từ giỏ nháp', label: 'Giỏ bán hàng nháp' },
+      { value: 'Cấu hình bảo mật QR', label: 'Bảo mật QR' },
+      { value: 'Mở két tiền', label: 'Mở két tiền' },
     ],
   },
   DISCOUNTS: {
@@ -113,7 +156,7 @@ export const AUDIT_MODULE_CONFIG: Record<AuditModule, AuditModuleConfig> = {
       { value: 'Thêm nhân sự', label: 'Thêm nhân sự' },
       { value: 'Cập nhật hồ sơ', label: 'Cập nhật hồ sơ' },
       { value: 'Ngưng hoạt động,Khôi phục nhân sự', label: 'Đổi trạng thái' },
-      { value: 'Xoá hồ sơ nhân sự', label: 'Xoá hồ sơ' },
+      { value: 'Xoá hồ sơ nhân sự,Xoá vĩnh viễn nhân sự', label: 'Xoá hồ sơ' },
     ],
   },
   SCHEDULES: {
@@ -153,11 +196,15 @@ export const AUDIT_MODULE_CONFIG: Record<AuditModule, AuditModuleConfig> = {
     actions: [
       { value: 'Đăng nhập,Chiếm phiên đăng nhập', label: 'Đăng nhập / Đá phiên' },
       { value: 'Đăng nhập thất bại', label: 'Đăng nhập thất bại' },
-      { value: 'Đăng xuất,Thu hồi phiên', label: 'Đăng xuất / Thu hồi phiên' },
+      { value: 'Đăng xuất,Thu hồi phiên,Yêu cầu đăng xuất,Yêu cầu thu hồi phiên', label: 'Đăng xuất / Thu hồi phiên' },
       { value: 'Tạo tài khoản', label: 'Tạo tài khoản' },
+      { value: 'Cập nhật tài khoản', label: 'Cập nhật tài khoản' },
       { value: 'Cập nhật phân quyền', label: 'Cập nhật quyền' },
       { value: 'Khoá / Mở tài khoản', label: 'Khoá / Mở tài khoản' },
       { value: 'Đặt lại mật khẩu,Đổi mật khẩu', label: 'Mật khẩu' },
+      { value: 'Cập nhật hồ sơ', label: 'Cập nhật hồ sơ' },
+      { value: 'Quản lý xác thực hai bước', label: 'Xác thực hai bước (MFA)' },
+      { value: 'Làm mới phiên,Xác thực lại thất bại', label: 'Sự kiện phiên & xác thực' },
     ],
   },
   PAYMENT_QR: {
@@ -177,9 +224,9 @@ export const AUDIT_MODULE_CONFIG: Record<AuditModule, AuditModuleConfig> = {
     subtitle: 'Theo dõi riêng thao tác thay đổi thông tin quán, logo/favicon, giao diện, phiếu in và tên menu.',
     moduleLabel: 'Cài đặt Cửa hàng',
     actions: [
-      { value: 'Cập nhật cài đặt', label: 'Cập nhật cài đặt' },
-      { value: 'Tải lên tài nguyên ảnh', label: 'Tải lên logo / favicon' },
-      { value: 'Xoá tài nguyên ảnh', label: 'Xoá logo / favicon' },
+      { value: 'Cập nhật cấu hình,Cập nhật cài đặt', label: 'Cập nhật cấu hình' },
+      { value: 'Cập nhật ảnh cửa hàng,Tải lên tài nguyên ảnh', label: 'Cập nhật logo / favicon' },
+      { value: 'Xoá ảnh cửa hàng,Xoá tài nguyên ảnh', label: 'Xoá logo / favicon' },
     ],
   },
 };

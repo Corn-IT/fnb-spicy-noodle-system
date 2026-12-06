@@ -6,6 +6,7 @@ import {
   CopyPreviousWeekRequestSchema,
   ErrorCodes,
   ScheduleWeekQuerySchema,
+  type AuditChangeEntry,
   type AuthPrincipal,
   type BulkSaveScheduleRequest,
   type CopyPreviousWeekRequest,
@@ -13,6 +14,7 @@ import {
   type ScheduleCell,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import { addChange, buildAuditMetadata } from '../../common/audit/audit-change.util';
 import { compareEmployeesForDisplay } from '../../common/utils/display-order.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { dateOnly } from '../../common/utils/business-date.util';
@@ -176,8 +178,10 @@ export class SchedulesService {
           where: { id: { in: Array.from(allIds) } },
           select: { id: true, shortName: true, fullName: true },
         });
-        for (const emp of emps) {
-          empNames.set(emp.id, emp.shortName || emp.fullName || `NV#${emp.id}`);
+        if (Array.isArray(emps)) {
+          for (const emp of emps) {
+            empNames.set(emp.id, emp.shortName || emp.fullName || `NV#${emp.id}`);
+          }
         }
       }
 
@@ -194,7 +198,7 @@ export class SchedulesService {
 
       const dayLabels = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
       const allKeys = Array.from(new Set([...oldByCell.keys(), ...newByCell.keys()])).sort();
-      const changes: Array<{ field: string; from: string; to: string }> = [];
+      const changes: AuditChangeEntry[] = [];
       for (const key of allKeys) {
         const oldEntries = oldByCell.get(key) ?? new Map<number, string>();
         const newEntries = newByCell.get(key) ?? new Map<number, string>();
@@ -203,10 +207,9 @@ export class SchedulesService {
         if (fromText !== toText) {
           const [dayIdxStr, timeSlot] = key.split('::');
           const dayLabel = dayLabels[Number(dayIdxStr)] ?? `Ngày ${Number(dayIdxStr) + 1}`;
-          changes.push({
-            field: `${dayLabel} (${timeSlot})`,
-            from: fromText,
-            to: toText,
+          addChange(changes, `${dayLabel} (${timeSlot})`, fromText, toText, {
+            group: dayLabel,
+            kind: 'list',
           });
         }
       }
@@ -217,11 +220,15 @@ export class SchedulesService {
         detail: `${parsed.data.weekStartDate} (${parsed.data.cells.length} ô ca)`,
         message: 'lưu phân công lịch làm việc tuần',
         actor: actor.id,
-        metadata: {
-          weekStartDate: parsed.data.weekStartDate,
-          savedCells: parsed.data.cells.length,
-          ...(changes.length > 0 ? { changes } : {}),
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: `Tuần ${parsed.data.weekStartDate} (${parsed.data.cells.length} ô ca)`,
+          changes,
+          extra: {
+            weekStartDate: parsed.data.weekStartDate,
+            savedCells: parsed.data.cells.length,
+          },
+        }),
       });
     }
 
@@ -236,6 +243,10 @@ export class SchedulesService {
     const sourceWeekStartDate = dateOnly(parsed.data.sourceWeekStartDate);
     const targetWeekStartDate = dateOnly(parsed.data.targetWeekStartDate);
     let copiedCells = 0;
+    let copyAuditSnapshot: {
+      previousTargetCells: Array<{ dayOfWeek: number; timeSlot: string; employeeIds: Prisma.JsonValue }>;
+      nextCells: ScheduleCell[];
+    } | null = null;
 
     await this.prisma.$transaction(async (tx) => {
       await this.lockScheduleWeek(tx, parsed.data.targetWeekStartDate);
@@ -270,7 +281,59 @@ export class SchedulesService {
       });
       await this.replaceScheduleCells(tx, targetWeekStartDate, cells, actor, targetCells);
       copiedCells = cells.length;
+      copyAuditSnapshot = {
+        previousTargetCells: targetCells,
+        nextCells: cells,
+      };
     });
+
+    const copyChanges: AuditChangeEntry[] = [];
+    if (this.auditLogService && copyAuditSnapshot) {
+      const snap = copyAuditSnapshot as {
+        previousTargetCells: Array<{ dayOfWeek: number; timeSlot: string; employeeIds: Prisma.JsonValue }>;
+        nextCells: ScheduleCell[];
+      };
+      const allIds = new Set<number>();
+      const prevMap = new Map<string, number[]>();
+      for (const cell of snap.previousTargetCells) {
+        const ids = this.readEmployeeIds(cell.employeeIds);
+        for (const id of ids) allIds.add(id);
+        prevMap.set(`${cell.dayOfWeek}::${cell.timeSlot}`, ids);
+      }
+      const nextMap = new Map<string, number[]>();
+      for (const cell of snap.nextCells) {
+        for (const id of cell.employeeIds) allIds.add(id);
+        nextMap.set(`${cell.dayOfWeek}::${cell.timeSlot}`, cell.employeeIds);
+      }
+      const empNames = new Map<number, string>();
+      if (allIds.size > 0 && typeof this.prisma.employee?.findMany === 'function') {
+        const emps = await this.prisma.employee.findMany({
+          where: { id: { in: Array.from(allIds) } },
+          select: { id: true, shortName: true, fullName: true },
+        });
+        if (Array.isArray(emps)) {
+          for (const emp of emps) {
+            empNames.set(emp.id, emp.shortName || emp.fullName || `NV#${emp.id}`);
+          }
+        }
+      }
+      const dayLabels = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+      const fmtIds = (ids: number[] | undefined) =>
+        !ids || ids.length === 0 ? 'Chưa xếp' : ids.map((id) => empNames.get(id) ?? `NV#${id}`).join(', ');
+      const allKeys = Array.from(new Set([...prevMap.keys(), ...nextMap.keys()])).sort();
+      for (const key of allKeys) {
+        const fromText = fmtIds(prevMap.get(key));
+        const toText = fmtIds(nextMap.get(key));
+        if (fromText !== toText) {
+          const [dayIdxStr, timeSlot] = key.split('::');
+          const dayLabel = dayLabels[Number(dayIdxStr)] ?? `Ngày ${Number(dayIdxStr) + 1}`;
+          addChange(copyChanges, `${dayLabel} (${timeSlot})`, fromText, toText, {
+            group: dayLabel,
+            kind: 'list',
+          });
+        }
+      }
+    }
 
     await this.auditLogService?.record({
       module: 'SCHEDULES',
@@ -278,7 +341,16 @@ export class SchedulesService {
       detail: `${parsed.data.sourceWeekStartDate} -> ${parsed.data.targetWeekStartDate} (${copiedCells} ô ca)`,
       message: `sao chép lịch làm việc từ tuần ${parsed.data.sourceWeekStartDate} sang tuần ${parsed.data.targetWeekStartDate} (${copiedCells} ô ca)`,
       actor: actor.id,
-      metadata: { sourceWeekStartDate: parsed.data.sourceWeekStartDate, targetWeekStartDate: parsed.data.targetWeekStartDate, copiedCells },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `${parsed.data.sourceWeekStartDate} → ${parsed.data.targetWeekStartDate}`,
+        changes: copyChanges,
+        extra: {
+          sourceWeekStartDate: parsed.data.sourceWeekStartDate,
+          targetWeekStartDate: parsed.data.targetWeekStartDate,
+          copiedCells,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitScheduleUpdated({ weekStartDate: parsed.data.targetWeekStartDate });

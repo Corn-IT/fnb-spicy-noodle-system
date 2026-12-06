@@ -14,10 +14,12 @@ import {
   DiscountRecordSchema,
   ErrorCodes,
   evaluateDiscountScheduleWindow,
+  formatAuditMoney,
   MdmCategory,
   ToggleDiscountStatusSchema,
   UpdateDiscountSchema,
   type ApplicableDiscountItem,
+  type AuditChangeEntry,
   type CreateDiscountInput,
   type DiscountCalculableItem,
   type DiscountFilterQuery,
@@ -28,6 +30,14 @@ import {
   type ToggleDiscountStatusInput,
   type UpdateDiscountInput,
 } from '@fnb/shared';
+import {
+  addChange,
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+  diffField,
+  toMoneyNumber,
+} from '../../common/audit/audit-change.util';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
@@ -89,6 +99,68 @@ function sameSortedIds(a: readonly number[], b: readonly number[]): boolean {
   const sortedA = [...a].sort((x, y) => x - y);
   const sortedB = [...b].sort((x, y) => x - y);
   return sortedA.every((val, idx) => val === sortedB[idx]);
+}
+
+function formatDiscountValueText(d: Pick<DiscountEntityWithTargets, 'valueType' | 'value' | 'maxDiscountAmount'>): string {
+  const num = toMoneyNumber(d.value);
+  if (d.valueType === 'PERCENT') {
+    const maxCap = d.maxDiscountAmount !== null && d.maxDiscountAmount !== undefined
+      ? ` (tối đa ${formatAuditMoney(toMoneyNumber(d.maxDiscountAmount))})`
+      : '';
+    return `Giảm ${num}%${maxCap}`;
+  }
+  return `Giảm thẳng ${formatAuditMoney(num)}`;
+}
+
+function formatDiscountScopeText(d: Pick<DiscountEntityWithTargets, 'scope' | 'targets'>): string {
+  if (d.scope === 'ORDER') return 'Toàn đơn hàng';
+  const targets = Array.isArray(d.targets) ? d.targets : [];
+  if (d.scope === 'CATEGORY') {
+    const names = targets.map((t) => t.category?.name ?? (t.categoryId ? `Danh mục #${t.categoryId}` : '')).filter(Boolean);
+    return `Theo danh mục: ${names.join(', ') || 'Chưa chọn'}`;
+  }
+  const names = targets.map((t) => t.product?.name ?? (t.productId ? `Món #${t.productId}` : '')).filter(Boolean);
+  return `Theo món: ${names.join(', ') || 'Chưa chọn'}`;
+}
+
+const WEEKDAY_NAMES: Record<number, string> = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
+
+function formatDiscountDateRange(startsAt: Date | null, endsAt: Date | null): string {
+  if (!startsAt && !endsAt) return 'Không giới hạn';
+  const fmt = (d: Date) =>
+    new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+  return `${startsAt ? fmt(startsAt) : 'Từ đầu'} → ${endsAt ? fmt(endsAt) : 'Không hết hạn'}`;
+}
+
+function formatDiscountWeekdays(raw: Prisma.JsonValue): string {
+  const days = parseWeekdaysJson(raw);
+  return days.length === 0 || days.length === 7
+    ? 'Tất cả các ngày'
+    : days.sort((a, b) => a - b).map((d) => WEEKDAY_NAMES[d] ?? String(d)).join(', ');
+}
+
+function formatDiscountTimeWindow(start: string | null, end: string | null): string {
+  return start && end ? `${start} – ${end}` : 'Cả ngày';
+}
+
+function snapshotDiscountRows(d: DiscountEntityWithTargets): Array<{ group: string; field: string; value: string; kind?: 'money' | 'status' }> {
+  return [
+    { group: 'Thông tin chung', field: 'Mã giảm giá', value: d.code },
+    { group: 'Thông tin chung', field: 'Tên chương trình', value: d.name },
+    { group: 'Mức giảm & Phạm vi', field: 'Loại & Mức giảm', value: formatDiscountValueText(d), kind: 'money' },
+    { group: 'Mức giảm & Phạm vi', field: 'Phạm vi áp dụng', value: formatDiscountScopeText(d) },
+    {
+      group: 'Mức giảm & Phạm vi',
+      field: 'Đơn tối thiểu',
+      value: d.minOrderAmount ? formatAuditMoney(toMoneyNumber(d.minOrderAmount)) : 'Không yêu cầu',
+      kind: 'money',
+    },
+    { group: 'Điều kiện & Thời gian', field: 'Khoảng ngày hiệu lực', value: formatDiscountDateRange(d.startsAt, d.endsAt) },
+    { group: 'Điều kiện & Thời gian', field: 'Ngày áp dụng trong tuần', value: formatDiscountWeekdays(d.activeWeekdays) },
+    { group: 'Điều kiện & Thời gian', field: 'Khung giờ áp dụng', value: formatDiscountTimeWindow(d.timeWindowStart, d.timeWindowEnd) },
+    { group: 'Điều kiện & Thời gian', field: 'Giới hạn lượt dùng', value: d.usageLimit !== null ? `${d.usageLimit} lượt` : 'Không giới hạn' },
+    { group: 'Trạng thái', field: 'Trạng thái', value: d.isActive ? 'Đang bật' : 'Tạm ngưng', kind: 'status' },
+  ];
 }
 
 function decimalOrNullEquals(
@@ -190,18 +262,28 @@ export class DiscountsService {
       })) as unknown as DiscountEntityWithTargets;
     });
 
+    const createChanges: AuditChangeEntry[] = [];
+    for (const row of snapshotDiscountRows(created)) {
+      addCreateField(createChanges, row.field, row.value, { group: row.group, kind: row.kind });
+    }
     await this.auditLogService?.record({
       module: 'DISCOUNTS',
       action: 'Tạo mã giảm giá',
       detail: `${created.code} — ${created.name}`,
       actor: actorId,
-      metadata: {
-        discountId: created.id,
-        code: created.code,
-        valueType: created.valueType,
-        value: created.value.toNumber(),
-        scope: created.scope,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: `${created.code} · ${created.name}`,
+        changes: createChanges,
+        extra: {
+          discountId: created.id,
+          code: created.code,
+          name: created.name,
+          valueType: created.valueType,
+          value: created.value.toNumber(),
+          scope: created.scope,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'created', discountId: created.id });
@@ -211,7 +293,7 @@ export class DiscountsService {
   async update(id: number, input: UpdateDiscountInput, actorId: number): Promise<DiscountRecord> {
     const parsed = this.parseInput(UpdateDiscountSchema, input);
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const { existing, updated } = await this.prisma.$transaction(async (tx) => {
       const existing = (await tx.discount.findUnique({
         where: { id },
         include: TARGET_INCLUDE,
@@ -264,7 +346,7 @@ export class DiscountsService {
         await tx.discountTarget.deleteMany({ where: { discountId: id } });
       }
 
-      return (await tx.discount.update({
+      const nextRow = (await tx.discount.update({
         where: { id },
         data: {
           ...(existing.usedCount === 0
@@ -301,18 +383,33 @@ export class DiscountsService {
         },
         include: TARGET_INCLUDE,
       })) as unknown as DiscountEntityWithTargets;
+      return { existing, updated: nextRow };
     });
 
+    const beforeRows = snapshotDiscountRows(existing);
+    const afterRows = snapshotDiscountRows(updated);
+    const updateChanges: AuditChangeEntry[] = [];
+    for (let i = 0; i < beforeRows.length; i++) {
+      const b = beforeRows[i]!;
+      const a = afterRows[i]!;
+      diffField(updateChanges, b.field, b.value, a.value, { group: b.group, kind: b.kind });
+    }
     await this.auditLogService?.record({
       module: 'DISCOUNTS',
       action: 'Cập nhật mã giảm giá',
       detail: `${updated.code} — ${updated.name}`,
       actor: actorId,
-      metadata: {
-        discountId: updated.id,
-        code: updated.code,
-        usedCount: updated.usedCount,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `${updated.code} · ${updated.name}`,
+        changes: updateChanges,
+        extra: {
+          discountId: updated.id,
+          code: updated.code,
+          name: updated.name,
+          usedCount: updated.usedCount,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'updated', discountId: updated.id });
@@ -327,7 +424,7 @@ export class DiscountsService {
   ): Promise<DiscountRecord> {
     const parsed = this.parseInput(ToggleDiscountStatusSchema, input);
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const { wasActive, updated } = await this.prisma.$transaction(async (tx) => {
       const existing = (await tx.discount.findUnique({
         where: { id },
         include: TARGET_INCLUDE,
@@ -346,11 +443,12 @@ export class DiscountsService {
         });
       }
 
-      return (await tx.discount.update({
+      const row = (await tx.discount.update({
         where: { id },
         data: { isActive: parsed.isActive },
         include: TARGET_INCLUDE,
       })) as unknown as DiscountEntityWithTargets;
+      return { wasActive: existing.isActive, updated: row };
     });
 
     await this.auditLogService?.record({
@@ -358,7 +456,20 @@ export class DiscountsService {
       action: parsed.isActive ? 'Bật mã giảm giá' : 'Tắt mã giảm giá',
       detail: `${updated.code} (${parsed.isActive ? 'Đang bật' : 'Tạm ngưng'})`,
       actor: actorId,
-      metadata: { discountId: updated.id, code: updated.code, isActive: updated.isActive },
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: `${updated.code} · ${updated.name}`,
+        changes: [
+          {
+            field: 'Trạng thái mã giảm giá',
+            from: wasActive ? 'Đang bật' : 'Tạm ngưng',
+            to: updated.isActive ? 'Đang bật' : 'Tạm ngưng',
+            group: 'Trạng thái',
+            kind: 'status',
+          },
+        ],
+        extra: { discountId: updated.id, code: updated.code, name: updated.name, isActive: updated.isActive },
+      }),
     });
 
     this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'toggled', discountId: updated.id });
@@ -370,6 +481,7 @@ export class DiscountsService {
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = (await tx.discount.findUnique({
         where: { id },
+        include: TARGET_INCLUDE,
       })) as unknown as DiscountEntityWithTargets | null;
 
       if (!existing) {
@@ -382,22 +494,55 @@ export class DiscountsService {
       const referencingOrderCount = await tx.order.count({ where: { discountId: id } });
       if (existing.usedCount === 0 && referencingOrderCount === 0) {
         await tx.discount.delete({ where: { id } });
-        return { deleted: true, archived: false, code: existing.code };
+        return { deleted: true, archived: false, code: existing.code, existing };
       }
 
       await tx.discount.update({
         where: { id },
         data: { isArchived: true, isActive: false },
       });
-      return { deleted: false, archived: true, code: existing.code };
+      return { deleted: false, archived: true, code: existing.code, existing };
     });
+
+    const deleteChanges: AuditChangeEntry[] = [];
+    if (result.deleted) {
+      for (const row of snapshotDiscountRows(result.existing)) {
+        addDeleteField(deleteChanges, row.field, row.value, { group: row.group, kind: row.kind });
+      }
+    } else {
+      addChange(
+        deleteChanges,
+        'Trạng thái lưu trữ',
+        result.existing.isActive ? 'Đang bật' : 'Tạm ngưng',
+        'Đã lưu trữ & ngưng áp dụng',
+        { group: 'Trạng thái', kind: 'status' },
+      );
+      addChange(
+        deleteChanges,
+        'Lượt đã sử dụng',
+        `${result.existing.usedCount} lượt`,
+        `${result.existing.usedCount} lượt (Giữ nguyên lịch sử đối soát)`,
+        { group: 'Thông tin chung' },
+      );
+    }
 
     await this.auditLogService?.record({
       module: 'DISCOUNTS',
       action: result.deleted ? 'Xoá mã giảm giá' : 'Lưu trữ mã giảm giá',
       detail: result.code,
       actor: actorId,
-      metadata: { discountId: id, deleted: result.deleted, archived: result.archived },
+      metadata: buildAuditMetadata({
+        operationType: result.deleted ? 'DELETE' : 'STATE_CHANGE',
+        subject: `${result.existing.code} · ${result.existing.name}`,
+        changes: deleteChanges,
+        extra: {
+          discountId: id,
+          code: result.code,
+          name: result.existing.name,
+          deleted: result.deleted,
+          archived: result.archived,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitDiscountsUpdated?.({ reason: 'removed', discountId: id });

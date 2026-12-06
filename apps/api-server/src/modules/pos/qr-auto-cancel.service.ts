@@ -1,11 +1,19 @@
 import { Inject, Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import {
+  formatAuditMoney,
   parseQrReminderConfig,
   QrAutoCancelledPayloadSchema,
   STORE_MESSAGES_NORMALIZED_NAME,
+  type AuditChangeEntry,
   type QrAutoCancelledPayload,
   type QrReminderConfig,
 } from '@fnb/shared';
+import {
+  addChange,
+  buildAuditMetadata,
+  formatOrderItemsForAudit,
+  toMoneyNumber,
+} from '../../common/audit/audit-change.util';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { formatOrderTakeawayLabel } from '../../common/utils/takeaway-format.util';
@@ -158,6 +166,7 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           where: { id: candidate.id },
           include: {
             table: { select: { id: true, name: true, activeOrderId: true } },
+            items: { include: { product: { select: { name: true } } }, orderBy: { id: 'asc' } },
             _count: { select: { items: true } },
           },
         });
@@ -193,6 +202,33 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
             ? formatOrderTakeawayLabel(current.takeawayNumber, (current as { takeawayLabelFormat?: unknown }).takeawayLabelFormat)
             : null);
 
+        const activeItems = (current.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
+        const prevTotal = current.totalAmount !== undefined ? toMoneyNumber(current.totalAmount) : 0;
+        const changes: AuditChangeEntry[] = [];
+        addChange(changes, 'Trạng thái đơn QR', 'Chờ duyệt QR', 'Đã tự động huỷ', {
+          group: 'Trạng thái',
+          kind: 'status',
+        });
+        if (current.tableId !== null && tableLabel) {
+          addChange(changes, 'Trạng thái bàn', `${tableLabel} (Chờ duyệt QR)`, `${tableLabel} (Bàn trống)`, {
+            group: 'Trạng thái',
+            kind: 'status',
+          });
+        }
+        if (activeItems.length > 0) {
+          addChange(changes, `Danh sách món QR (${activeItems.length} dòng)`, formatOrderItemsForAudit(activeItems), 'Đã huỷ quá hạn', {
+            group: 'Danh sách món',
+            kind: 'list',
+            collapsible: activeItems.length > 5,
+          });
+        }
+        if (prevTotal > 0) {
+          addChange(changes, 'Tổng tiền đơn', formatAuditMoney(prevTotal), '0đ', {
+            group: 'Tiền & Thanh toán',
+            kind: 'money',
+          });
+        }
+
         await this.auditLogService?.record({
           module: 'POS',
           action: 'Tự động huỷ đơn QR',
@@ -200,14 +236,20 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           message: `tự động huỷ đơn QR ${current.orderCode} quá ${autoCancelMinutes} phút chưa xác nhận tại ${tableLabel ?? 'bàn'}`,
           actor: null,
           tx,
-          metadata: {
-            orderId: current.id,
-            orderCode: current.orderCode,
-            ...(tableLabel ? { tableLabel } : {}),
-            autoCancelMinutes,
-            cancelledItemCount: current._count.items,
+          metadata: buildAuditMetadata({
+            operationType: 'STATE_CHANGE',
+            subject: [current.orderCode, tableLabel].filter(Boolean).join(' · '),
             reason,
-          },
+            changes,
+            extra: {
+              orderId: current.id,
+              orderCode: current.orderCode,
+              ...(tableLabel ? { tableLabel } : {}),
+              autoCancelMinutes,
+              cancelledItemCount: current._count.items,
+              reason,
+            },
+          }),
         });
 
         const payload = QrAutoCancelledPayloadSchema.parse({
@@ -297,6 +339,7 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           where: { id: { in: expiredItems.map((item) => item.id) }, kitchenStatus: 'NEW' },
         });
 
+        const prevTotal = toMoneyNumber(order.totalAmount);
         const totals = await recomputeOrderTotals(tx, orderId, order.discountSnapshot ?? null);
         const cancelledItemCount = expiredItems.reduce((sum, item) => sum + item.quantity, 0);
         const tableLabel =
@@ -305,6 +348,20 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
             ? formatOrderTakeawayLabel(order.takeawayNumber, (order as { takeawayLabelFormat?: unknown }).takeawayLabelFormat)
             : null);
         const reason = `Tự động huỷ ${cancelledItemCount} món gọi thêm QR do quá ${autoCancelMinutes} phút chưa xác nhận`;
+        const addonChanges: AuditChangeEntry[] = [];
+        addChange(
+          addonChanges,
+          `Món gọi thêm QR (${cancelledItemCount} suất)`,
+          formatOrderItemsForAudit(expiredItems),
+          'Đã tự động huỷ quá hạn',
+          { group: 'Danh sách món', kind: 'list', collapsible: expiredItems.length > 5 },
+        );
+        if (prevTotal !== totals.totalAmount) {
+          addChange(addonChanges, 'Tổng tiền đơn', formatAuditMoney(prevTotal), formatAuditMoney(totals.totalAmount), {
+            group: 'Tiền & Thanh toán',
+            kind: 'money',
+          });
+        }
 
         await this.auditLogService?.record({
           module: 'POS',
@@ -313,17 +370,23 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           message: `tự động huỷ ${cancelledItemCount} món gọi thêm QR quá ${autoCancelMinutes} phút chưa xác nhận tại ${tableLabel ?? 'bàn'}`,
           actor: null,
           tx,
-          metadata: {
-            orderId,
-            orderCode: order.orderCode,
-            ...(tableLabel ? { tableLabel } : {}),
-            autoCancelMinutes,
-            cancelledItemCount,
-            cancelledItems: expiredItems.map(
-              (item) => `${item.quantity}x ${item.product?.name ?? `#${item.productId}`}`,
-            ),
+          metadata: buildAuditMetadata({
+            operationType: 'STATE_CHANGE',
+            subject: [order.orderCode, tableLabel].filter(Boolean).join(' · '),
             reason,
-          },
+            changes: addonChanges,
+            extra: {
+              orderId,
+              orderCode: order.orderCode,
+              ...(tableLabel ? { tableLabel } : {}),
+              autoCancelMinutes,
+              cancelledItemCount,
+              cancelledItems: expiredItems.map(
+                (item) => `${item.quantity}x ${item.product?.name ?? `#${item.productId}`}`,
+              ),
+              reason,
+            },
+          }),
         });
 
         const payload = QrAutoCancelledPayloadSchema.parse({

@@ -15,6 +15,10 @@ import {
   PatchOrderItemsSchema,
   VoidInvoiceRequestSchema,
   buildCanonicalModifierKey,
+  extractModifierDisplayLabels,
+  formatAuditMoney,
+  formatAuditOrderLine,
+  type AuditChangeEntry,
   type ApplyPosDiscountRequest,
   type ApproveQrOrderInput,
   type AuthPrincipal,
@@ -39,15 +43,24 @@ import type { EnvConfig } from '../../config/env.config';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import {
+  addChange,
+  addCreateField,
+  buildAuditMetadata,
+  formatOrderItemsForAudit,
+  formatOrderStatusVi,
+  formatStationVi,
+  toMoneyNumber,
+} from '../../common/audit/audit-change.util';
+import {
   formatOrderTakeawayLabel,
   resolveStoreTakeawayLabelFormat,
 } from '../../common/utils/takeaway-format.util';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { DiscountsService } from '../discounts/discounts.service';
 import { PaymentQrService } from '../payment-qr/payment-qr.service';
-import { KitchenSplitService } from './kitchen-split.service';
-import { recomputeOrderTotals } from './order-totals.helper';
-import { TableTransferService } from './table-transfer.service';
+import { KitchenSplitService, type KitchenSplitAuditSnapshot } from './kitchen-split.service';
+import { extractDiscountSnapshot, recomputeOrderTotals } from './order-totals.helper';
+import { TableTransferService, type TableTransferAuditSnapshot } from './table-transfer.service';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
 import { WebPushService } from './web-push.service';
 import {
@@ -137,7 +150,7 @@ export class PosService {
 
   async createOrder(input: CreatePosOrderInput, cashierId: number) {
     const parsed = this.parseRequest(CreatePosOrderSchema, input);
-    const created = await this.prisma.$transaction(async (tx) => {
+    const createdResult = await this.prisma.$transaction(async (tx) => {
       let table: { id: number; name: string; status: string; activeOrderId: number | null } | null = null;
       if (parsed.orderType === 'DINE_IN') {
         const tableId = parsed.tableId;
@@ -159,7 +172,8 @@ export class PosService {
       const takeawayLabelFormat = parsed.orderType === 'TAKEAWAY'
         ? await resolveStoreTakeawayLabelFormat(tx)
         : null;
-      const items = await this.resolveItems(tx, parsed.items);
+      const productNameMap = new Map<number, string>();
+      const items = await this.resolveItems(tx, parsed.items, { productNameMap });
       const totalAmount = this.totalForItems(items);
       const order = await tx.order.create({
         data: {
@@ -183,19 +197,63 @@ export class PosService {
         await tx.diningTable.update({ where: { id: table.id }, data: { status: 'OCCUPIED', activeOrderId: order.id } });
         await releaseDraftsForOccupiedTable(tx, table.id);
       }
-      return this.createdOrderResponse(order as OrderRow, table?.name ?? null);
+      return {
+        created: this.createdOrderResponse(order as OrderRow, table?.name ?? null),
+        itemLines: items.map((item) =>
+          formatAuditOrderLine({
+            name: productNameMap.get(item.productId) ?? `Món #${item.productId}`,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice.toNumber(),
+            modifiers: extractModifierDisplayLabels(item.modifiersSnapshot),
+            note: item.itemNote,
+            isTakeaway: item.isTakeaway,
+          }),
+        ),
+        orderNote: parsed.note?.trim() || null,
+      };
     });
 
+    const { created, itemLines, orderNote } = createdResult;
     this.gateway.emitTableGridSync({ orderId: created.orderId, tableId: created.tableId, status: created.status });
     const isTakeaway = created.orderType === 'TAKEAWAY';
     const targetDesc = created.tableLabel ?? 'Mang về';
+    const changes: AuditChangeEntry[] = [];
+    addCreateField(changes, 'Trạng thái đơn', formatOrderStatusVi(created.status), {
+      group: 'Thông tin đơn',
+      kind: 'status',
+    });
+    if (isTakeaway) {
+      addCreateField(changes, 'Hình thức / Nhãn', targetDesc, { group: 'Thông tin đơn' });
+    } else {
+      addChange(changes, 'Trạng thái bàn', `${targetDesc} (Bàn trống)`, `${targetDesc} (Có khách)`, {
+        group: 'Thông tin đơn',
+        kind: 'status',
+      });
+    }
+    if (orderNote) {
+      addCreateField(changes, 'Ghi chú đơn', orderNote, { group: 'Thông tin đơn' });
+    }
+    addCreateField(changes, `Danh sách món (${itemLines.length} dòng)`, itemLines.join('\n') || 'Không có món', {
+      group: 'Danh sách món',
+      kind: 'list',
+      collapsible: itemLines.length > 5,
+    });
+    addChange(changes, 'Tổng tạm tính', '0đ', formatAuditMoney(created.totalAmount), {
+      group: 'Tiền & Thanh toán',
+      kind: 'money',
+    });
     await this.auditLogService?.record({
       module: 'POS',
       action: isTakeaway ? 'Tạo đơn mang về' : 'Tạo đơn tại bàn',
       detail: `${created.orderCode} (${targetDesc})`,
       message: `${isTakeaway ? 'tạo đơn mang về' : 'tạo đơn ăn tại bàn'} ${created.orderCode} (${targetDesc})`,
       actor: cashierId,
-      metadata: { orderId: created.orderId, orderCode: created.orderCode, tableLabel: targetDesc },
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: `${created.orderCode} · ${targetDesc}`,
+        changes,
+        extra: { orderId: created.orderId, orderCode: created.orderCode, tableLabel: targetDesc },
+      }),
     });
     return created;
   }
@@ -291,7 +349,7 @@ export class PosService {
         include: {
           table: { select: { name: true } },
           items: {
-            where: { kitchenStatus: 'PRINTED' },
+            where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
             include: {
               product: {
                 include: {
@@ -312,8 +370,10 @@ export class PosService {
 
       const tableLabel = current.table?.name ?? (current.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(current.takeawayNumber, current.takeawayLabelFormat) : null);
       const slipLabel = tableLabel ?? `Đơn #${current.orderCode}`;
+      const allActiveItems = (current.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
+      const printedItems = allActiveItems.filter((item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === undefined);
       const kitchenCancellationSlips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }> = [];
-      for (const printedItem of current.items ?? []) {
+      for (const printedItem of printedItems) {
         const itemSlips = await this.cancellationSlips(tx, printedItem, slipLabel);
         kitchenCancellationSlips.push(...itemSlips);
       }
@@ -337,7 +397,29 @@ export class PosService {
       });
 
       if (current.tableId !== null) await releaseActiveOrderTable(tx, current.tableId, current.id);
-      return { order: updated as OrderRow, tableId: current.tableId, tableLabel, kitchenCancellationSlips };
+      const prevItemsTotal = allActiveItems.reduce(
+        (sum, item) => sum + toMoneyNumber(item.unitPrice) * Number(item.quantity ?? 1),
+        0,
+      );
+      const prevSubtotal = current.subtotalAmount !== undefined ? toMoneyNumber(current.subtotalAmount) : prevItemsTotal;
+      const prevDiscount = toMoneyNumber(current.discountAmount);
+      const prevTotal = current.totalAmount !== undefined
+        ? toMoneyNumber(current.totalAmount)
+        : Math.max(0, prevSubtotal - prevDiscount);
+      const discountSnap = extractDiscountSnapshot(current.discountSnapshot);
+
+      return {
+        order: updated as OrderRow,
+        previousStatus: current.status,
+        tableId: current.tableId,
+        tableLabel,
+        allActiveItems,
+        prevSubtotal,
+        prevDiscount,
+        prevTotal,
+        discountLabel: discountSnap ? (discountSnap.code ?? discountSnap.name) : null,
+        kitchenCancellationSlips,
+      };
     });
 
     this.gateway.emitOrderStatusUpdated(id, {
@@ -347,18 +429,70 @@ export class PosService {
     });
     this.gateway.emitTableGridSync({ orderId: id, tableId: result.tableId, status: 'AVAILABLE' });
     if (cashierId) {
+      const changes: AuditChangeEntry[] = [];
+      addChange(changes, 'Trạng thái đơn', formatOrderStatusVi(result.previousStatus), 'Đã huỷ', {
+        group: 'Trạng thái',
+        kind: 'status',
+      });
+      if (result.tableId !== null && result.tableLabel) {
+        const prevTableState = result.previousStatus === 'PENDING' ? 'Chờ duyệt QR' : 'Có khách';
+        addChange(changes, 'Vị trí bàn', `${result.tableLabel} (${prevTableState})`, `${result.tableLabel} (Bàn trống)`, {
+          group: 'Trạng thái',
+          kind: 'status',
+        });
+      } else if (result.tableLabel) {
+        addChange(changes, 'Đơn Mang về', result.tableLabel, 'Đã huỷ', {
+          group: 'Trạng thái',
+          kind: 'status',
+        });
+      }
+      if (result.allActiveItems.length > 0) {
+        const cancelSlipNote = result.kitchenCancellationSlips.length > 0
+          ? `Đã huỷ toàn bộ (${result.allActiveItems.length} dòng; phát ${result.kitchenCancellationSlips.length} phiếu báo huỷ bếp)`
+          : `Đã huỷ toàn bộ (${result.allActiveItems.length} dòng món chưa báo bếp)`;
+        addChange(
+          changes,
+          `Danh sách món (${result.allActiveItems.length} dòng)`,
+          formatOrderItemsForAudit(result.allActiveItems, { includeStatus: true }),
+          cancelSlipNote,
+          { group: 'Danh sách món', kind: 'list', collapsible: result.allActiveItems.length > 5 },
+        );
+      }
+      addChange(changes, 'Tạm tính món', formatAuditMoney(result.prevSubtotal), '0đ', {
+        group: 'Tiền & Giảm giá',
+        kind: 'money',
+      });
+      if (result.prevDiscount > 0 || result.discountLabel) {
+        addChange(
+          changes,
+          'Giảm giá đang áp',
+          `${result.discountLabel ? `${result.discountLabel} ` : ''}(-${formatAuditMoney(result.prevDiscount)})`,
+          'Đã gỡ (0đ)',
+          { group: 'Tiền & Giảm giá', kind: 'money' },
+        );
+      }
+      addChange(changes, 'Tổng tiền đơn', formatAuditMoney(result.prevTotal), '0đ', {
+        group: 'Tiền & Giảm giá',
+        kind: 'money',
+      });
+
       await this.auditLogService?.record({
         module: 'POS',
         action: 'Huỷ đơn',
         detail: `${result.order.orderCode} (${parsed.voidReason})`,
         message: 'huỷ đơn đang phục vụ',
         actor: cashierId,
-        metadata: {
-          orderId: id,
-          orderCode: result.order.orderCode,
-          ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: result.tableLabel ? `${result.order.orderCode} · ${result.tableLabel}` : result.order.orderCode,
           reason: parsed.voidReason,
-        },
+          changes,
+          extra: {
+            orderId: id,
+            orderCode: result.order.orderCode,
+            ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+          },
+        }),
       });
     }
     return CancelOrderResponseSchema.parse({
@@ -522,15 +656,17 @@ export class PosService {
       const totals = await recomputeOrderTotals(tx, id, order.discountSnapshot ?? null);
       const totalAmount = totals.totalDecimal;
 
-      const auditChanges: Array<{ field: string; from: string; to: string }> = [];
+      const auditChanges: AuditChangeEntry[] = [];
       const cancelledItems: Array<{ name: string; quantity: number }> = [];
       for (const itemId of parsed.removeItemIds ?? []) {
         const item = itemsById.get(itemId);
         if (item) {
           const itemName = (item as { product?: { name?: string } }).product?.name ?? `Món #${item.productId}`;
           const mods = this.modifierNames(item.modifiersSnapshot);
-          const desc = `${item.quantity}x ${itemName}${mods.length ? ` (${mods.join(', ')})` : ''}`;
-          auditChanges.push({ field: 'Xoá / huỷ món', from: desc, to: 'Đã bỏ khỏi đơn' });
+          const desc = `${item.quantity}× ${itemName}${mods.length ? ` (${mods.join(', ')})` : ''}`;
+          addChange(auditChanges, 'Xoá / huỷ món', desc, item.kitchenStatus === 'PRINTED' ? 'Đã huỷ (Báo bếp)' : 'Đã bỏ khỏi đơn', {
+            group: 'Danh sách món',
+          });
           cancelledItems.push({ name: itemName, quantity: item.quantity });
         }
       }
@@ -550,7 +686,7 @@ export class PosService {
           const oldDesc = `SL ${item.quantity}${oldMods.length ? ` • ${oldMods.join(', ')}` : ''}${oldNote ? ` • "${oldNote}"` : ''}`;
           const newDesc = `SL ${nextQty}${nextMods.length ? ` • ${nextMods.join(', ')}` : ''}${nextNote ? ` • "${nextNote}"` : ''}`;
           if (oldDesc !== newDesc) {
-            auditChanges.push({ field: `Sửa ${itemName}`, from: oldDesc, to: newDesc });
+            addChange(auditChanges, `Sửa ${itemName}`, oldDesc, newDesc, { group: 'Danh sách món' });
           }
         }
       }
@@ -563,18 +699,41 @@ export class PosService {
         for (const added of resolvedAddedItems) {
           const name = nameById.get(added.productId) ?? `Món #${added.productId}`;
           const mods = this.modifierNames(added.modifiersSnapshot);
-          const desc = `${added.quantity}x ${name}${mods.length ? ` (${mods.join(', ')})` : ''}`;
-          auditChanges.push({ field: 'Thêm món', from: 'Chưa có', to: desc });
+          const desc = `${added.quantity}× ${name}${mods.length ? ` (${mods.join(', ')})` : ''}`;
+          addCreateField(auditChanges, 'Thêm món', desc, { group: 'Danh sách món' });
         }
+      }
+      const prevSubtotalNum = order.subtotalAmount !== undefined ? toMoneyNumber(order.subtotalAmount) : toMoneyNumber(order.totalAmount);
+      const nextSubtotalNum = totals.subtotalAmount;
+      if (prevSubtotalNum !== nextSubtotalNum) {
+        addChange(auditChanges, 'Tạm tính món', formatAuditMoney(prevSubtotalNum), formatAuditMoney(nextSubtotalNum), {
+          group: 'Tiền & Giảm giá',
+          kind: 'money',
+        });
+      }
+      const prevDiscountNum = toMoneyNumber(order.discountAmount);
+      const nextDiscountNum = totals.discountAmount;
+      if (prevDiscountNum !== nextDiscountNum) {
+        addChange(auditChanges, 'Giảm giá', formatAuditMoney(prevDiscountNum), formatAuditMoney(nextDiscountNum), {
+          group: 'Tiền & Giảm giá',
+          kind: 'money',
+        });
       }
       const prevTotalNum = Number(order.totalAmount ?? 0);
       const nextTotalNum = totalAmount.toNumber();
       if (prevTotalNum !== nextTotalNum) {
-        auditChanges.push({
-          field: 'Tổng tạm tính',
-          from: `${prevTotalNum.toLocaleString('vi-VN')}đ`,
-          to: `${nextTotalNum.toLocaleString('vi-VN')}đ`,
+        addChange(auditChanges, 'Tổng tạm tính', formatAuditMoney(prevTotalNum), formatAuditMoney(nextTotalNum), {
+          group: 'Tiền & Giảm giá',
+          kind: 'money',
         });
+      }
+      if (slips.length > 0) {
+        addCreateField(
+          auditChanges,
+          'Phiếu báo huỷ bếp',
+          slips.map((s) => `${s.quantity}× ${s.itemName} (${formatStationVi(s.station)})`).join('\n'),
+          { group: 'Bếp chế biến', kind: 'list', emptyFrom: 'Không có' },
+        );
       }
 
       return {
@@ -616,20 +775,27 @@ export class PosService {
         detail: `${result.orderCode ?? `#${id}`}`,
         message: 'điều chỉnh món trong đơn',
         actor: userId,
-        metadata: {
-          orderId: id,
-          ...(result.orderCode ? { orderCode: result.orderCode } : {}),
-          ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
-          totalAmount: result.response.totalAmount,
-          ...(result.changes.length > 0 ? { changes: result.changes } : {}),
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: [result.orderCode ?? `Đơn #${id}`, result.tableLabel].filter(Boolean).join(' · '),
+          changes: result.changes,
+          extra: {
+            orderId: id,
+            ...(result.orderCode ? { orderCode: result.orderCode } : {}),
+            ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+            totalAmount: result.response.totalAmount,
+          },
+        }),
       });
     }
     return result.response;
   }
 
   async tableAction(id: number, input: TableActionRequest, userId?: number) {
-    const res = await this.tableTransferService.executeTableAction(id, input, userId);
+    let transferSnap: TableTransferAuditSnapshot | undefined;
+    const res = await this.tableTransferService.executeTableAction(id, input, userId, (snap) => {
+      transferSnap = snap;
+    });
     if (userId) {
       const tableActionLabels: Record<TableActionRequest['action'], { title: string; verb: string }> = {
         MOVE: { title: 'Chuyển bàn', verb: 'chuyển bàn' },
@@ -639,22 +805,110 @@ export class PosService {
       };
       const label = tableActionLabels[input.action];
       const slip = res.kitchenTransferSlip;
+      const toLabelFallback = input.action === 'TO_TAKEAWAY'
+        ? formatOrderTakeawayLabel(res.takeawayNumber, res.takeawayLabelFormat)
+        : `Bàn #${input.targetTableId}`;
+      const fromLabel = transferSnap?.fromLabel ?? slip?.fromLabel ?? (res.sourceTableId ? `Bàn #${res.sourceTableId}` : 'Mang về');
+      const toLabel = transferSnap?.toLabel ?? slip?.toLabel ?? toLabelFallback;
+      const orderCode = transferSnap?.orderCode ?? slip?.orderCode;
       const detailText = slip
         ? `từ ${slip.fromLabel} sang ${slip.toLabel} (đơn ${slip.orderCode})`
         : input.action === 'TO_TAKEAWAY'
           ? `cho đơn #${id} sang ${formatOrderTakeawayLabel(res.takeawayNumber, res.takeawayLabelFormat)}`
           : `cho đơn #${id} sang bàn #${input.targetTableId}`;
+
+      const changes: AuditChangeEntry[] = [];
+      if (input.action === 'SWAP') {
+        const otherCode = transferSnap?.targetOrderCode ?? 'Đơn bàn đích';
+        addChange(changes, `Vị trí đơn ${orderCode ?? `#${id}`}`, fromLabel, toLabel, {
+          group: 'Chuyển đổi bàn',
+          kind: 'status',
+        });
+        addChange(changes, `Vị trí đơn ${otherCode}`, toLabel, fromLabel, {
+          group: 'Chuyển đổi bàn',
+          kind: 'status',
+        });
+      } else if (input.action === 'MERGE') {
+        addChange(changes, 'Vị trí phục vụ', fromLabel, toLabel, {
+          group: 'Gộp bàn & Đơn',
+          kind: 'status',
+        });
+        if (fromLabel && res.sourceTableId !== null) {
+          addChange(changes, `Trạng thái ${fromLabel}`, 'Có khách', 'Bàn trống', {
+            group: 'Gộp bàn & Đơn',
+            kind: 'status',
+          });
+        }
+        const sourceSummary = transferSnap
+          ? `${orderCode ?? `#${id}`} (${formatAuditMoney(transferSnap.sourceTotalAmount)}, ${transferSnap.sourceItemCount} món)`
+          : (orderCode ?? `Đơn #${id}`);
+        const targetLabel = transferSnap?.targetOrderCode ?? `Đơn tại ${toLabel}`;
+        addChange(changes, 'Đơn nguồn', sourceSummary, `Đã gộp vào ${targetLabel}`, {
+          group: 'Gộp bàn & Đơn',
+          kind: 'status',
+        });
+        if (transferSnap?.targetTotalBefore !== null && transferSnap?.targetTotalBefore !== undefined && transferSnap?.targetTotalAfter !== null && transferSnap?.targetTotalAfter !== undefined) {
+          addChange(
+            changes,
+            `Tổng đơn đích (${targetLabel})`,
+            formatAuditMoney(transferSnap.targetTotalBefore),
+            formatAuditMoney(transferSnap.targetTotalAfter),
+            { group: 'Gộp bàn & Đơn', kind: 'money' },
+          );
+        }
+        if (transferSnap?.sourceDiscountCode) {
+          addChange(changes, 'Giảm giá đơn nguồn', transferSnap.sourceDiscountCode, 'Đã gỡ khi gộp bàn', {
+            group: 'Gộp bàn & Đơn',
+          });
+        }
+      } else {
+        addChange(changes, 'Vị trí phục vụ', fromLabel, toLabel, {
+          group: 'Chuyển đổi vị trí',
+          kind: 'status',
+        });
+        if (res.sourceTableId !== null) {
+          addChange(changes, `Trạng thái ${fromLabel}`, 'Có khách', 'Bàn trống', {
+            group: 'Chuyển đổi vị trí',
+            kind: 'status',
+          });
+        }
+        if (input.action === 'MOVE') {
+          addChange(changes, `Trạng thái ${toLabel}`, 'Bàn trống', 'Có khách', {
+            group: 'Chuyển đổi vị trí',
+            kind: 'status',
+          });
+        }
+      }
+      const stations = transferSnap?.affectedStations ?? slip?.affectedStations ?? [];
+      if (stations.length > 0) {
+        addCreateField(
+          changes,
+          'Phiếu báo bếp đổi bàn',
+          stations.map((s) => formatStationVi(s)).join(', '),
+          { group: 'Bếp chế biến', emptyFrom: 'Không cần in' },
+        );
+      }
+
       await this.auditLogService?.record({
         module: 'POS',
         action: label.title,
         detail: detailText,
         message: `${label.verb} ${detailText}`,
         actor: userId,
-        metadata: {
-          orderId: id,
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: [orderCode ?? `Đơn #${id}`, `${fromLabel} → ${toLabel}`].join(' · '),
           reason: input.reason,
-          ...(slip ? { orderCode: slip.orderCode, fromLabel: slip.fromLabel, toLabel: slip.toLabel } : { targetTableId: input.targetTableId ?? null }),
-        },
+          changes,
+          extra: {
+            orderId: id,
+            reason: input.reason,
+            fromLabel,
+            toLabel,
+            ...(orderCode ? { orderCode } : {}),
+            ...(slip ? { affectedStations: slip.affectedStations } : { targetTableId: input.targetTableId ?? null }),
+          },
+        }),
       });
     }
     return res;
@@ -693,7 +947,10 @@ export class PosService {
   }
 
   async splitKitchen(id: number, userId?: number) {
-    const res = await this.kitchenSplitService.splitKitchen(id, userId);
+    let splitSnap: KitchenSplitAuditSnapshot | undefined;
+    const res = await this.kitchenSplitService.splitKitchen(id, userId, (snap) => {
+      splitSnap = snap;
+    });
     if (userId && Array.isArray(res.tickets) && res.tickets.length > 0) {
       const orderMeta = typeof this.prisma.order?.findUnique === 'function'
         ? await this.prisma.order.findUnique({
@@ -706,18 +963,68 @@ export class PosService {
         (orderMeta?.orderType === 'TAKEAWAY'
           ? formatOrderTakeawayLabel(orderMeta.takeawayNumber, orderMeta.takeawayLabelFormat)
           : undefined);
+      const batchNo = splitSnap?.batchNo ?? res.batchNo ?? 1;
+      const changes: AuditChangeEntry[] = [];
+      if (splitSnap?.previousStatus === 'PENDING') {
+        addChange(changes, 'Trạng thái đơn', 'Chờ duyệt QR', 'Đang phục vụ', {
+          group: 'Trạng thái & Lượt tách',
+          kind: 'status',
+        });
+      }
+      addChange(
+        changes,
+        'Lượt tách bếp',
+        batchNo > 1 ? `Lượt ${batchNo - 1}` : 'Chưa tách bếp',
+        `Lượt ${batchNo}`,
+        { group: 'Trạng thái & Lượt tách', kind: 'status' },
+      );
+      const tickets = splitSnap?.tickets ?? res.tickets;
+      const totalLines = tickets.reduce((sum, t) => sum + t.items.length, 0);
+      addChange(
+        changes,
+        'Trạng thái món tách đợt này',
+        `Mới (${totalLines} dòng món)`,
+        `Đã báo bếp (${tickets.length} phiếu trạm)`,
+        { group: 'Trạng thái & Lượt tách', kind: 'status' },
+      );
+      for (const ticket of tickets) {
+        const lines = (ticket.items ?? []).map((item) =>
+          formatAuditOrderLine({
+            name: item.name,
+            quantity: item.qty,
+            modifiers: item.modifiers,
+            note: item.note,
+            isTakeaway: item.isTakeaway,
+          }),
+        );
+        if (lines.length > 0) {
+          addCreateField(changes, `Phiếu ${formatStationVi(ticket.station)}`, lines.join('\n'), {
+            group: 'Chi tiết trạm bếp',
+            kind: 'list',
+            emptyFrom: 'Chưa báo bếp',
+            collapsible: lines.length > 5,
+          });
+        }
+      }
+      const orderCode = orderMeta?.orderCode;
       await this.auditLogService?.record({
         module: 'POS',
         action: 'Tách phiếu bếp',
-        detail: `${orderMeta?.orderCode ?? `Đơn #${id}`} (${res.tickets.length} phiếu bếp)`,
+        detail: `${orderCode ?? `Đơn #${id}`} (${res.tickets.length} phiếu bếp)`,
         message: `gửi tách ${res.tickets.length} phiếu chế biến xuống bếp`,
         actor: userId,
-        metadata: {
-          orderId: id,
-          ...(orderMeta?.orderCode ? { orderCode: orderMeta.orderCode } : {}),
-          ...(tableLabel ? { tableLabel } : {}),
-          ticketCount: res.tickets.length,
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: [orderCode ?? `Đơn #${id}`, tableLabel].filter(Boolean).join(' · '),
+          changes,
+          extra: {
+            orderId: id,
+            ...(orderCode ? { orderCode } : {}),
+            ...(tableLabel ? { tableLabel } : {}),
+            ticketCount: res.tickets.length,
+            batchNo,
+          },
+        }),
       });
     }
     return res;

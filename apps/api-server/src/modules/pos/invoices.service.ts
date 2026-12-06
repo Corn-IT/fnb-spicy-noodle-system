@@ -11,7 +11,10 @@ import {
   VoidInvoiceRequestSchema,
   extractModifierDisplayLabels,
   extractPricedModifierLabels,
+  formatAuditMoney,
   parseTakeawayLabelNumber,
+  type AuditChangeEntry,
+  type AuditContextEntry,
   type AuthPrincipal,
   type InvoiceFilterQuery,
   type PendingPaymentEdit,
@@ -20,6 +23,13 @@ import {
   type VoidInvoiceRequest,
 } from '@fnb/shared';
 import { AuditLogService, formatPaymentMethodVi } from '../../common/audit/audit-log.service';
+import {
+  addChange,
+  addContext,
+  buildAuditMetadata,
+  formatOrderItemsForAudit,
+  toMoneyNumber,
+} from '../../common/audit/audit-change.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../common/utils/search-normalize.util';
 import { recalculateSettledCashflowsForTimestamp } from '../../common/utils/cashflow-settlement.util';
@@ -295,13 +305,33 @@ export class InvoicesService {
             : 'Chỉ được phép in lại hoá đơn đã thanh toán',
       });
     }
+    const context: AuditContextEntry[] = [];
+    addContext(context, 'Mã hoá đơn', detail.orderCode, { group: 'Thông tin hoá đơn' });
+    if (detail.tableLabel) {
+      addContext(context, 'Vị trí / Hình thức', detail.tableLabel, { group: 'Thông tin hoá đơn' });
+    }
+    addContext(context, 'Phương thức thanh toán', formatPaymentMethodVi(detail.paymentMethod), {
+      group: 'Thông tin hoá đơn',
+    });
+    addContext(context, 'Tổng thanh toán', formatAuditMoney(detail.totalAmount), {
+      group: 'Thông tin hoá đơn',
+      kind: 'money',
+    });
+    addContext(context, 'Số lượng dòng món', `${detail.items.length} dòng món`, {
+      group: 'Thông tin hoá đơn',
+    });
     await this.auditLogService?.record({
       module: 'INVOICES',
       action: 'In lại hoá đơn',
       detail: detail.orderCode,
       message: `in lại hoá đơn ${detail.orderCode}${detail.tableLabel ? ` (${detail.tableLabel})` : ''}`,
       actor: actor.id,
-      metadata: { orderId: id, orderCode: detail.orderCode, tableLabel: detail.tableLabel },
+      metadata: buildAuditMetadata({
+        operationType: 'EVENT',
+        subject: [detail.orderCode, detail.tableLabel].filter(Boolean).join(' · '),
+        context,
+        extra: { orderId: id, orderCode: detail.orderCode, tableLabel: detail.tableLabel },
+      }),
     });
     return detail;
   }
@@ -320,13 +350,58 @@ export class InvoicesService {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} ORDER BY id ASC FOR UPDATE`;
       const existing = await tx.order.findUnique({
         where: { id },
-        select: { id: true, status: true, paidAt: true, discountId: true, discountAmount: true },
-      }) as { id: number; status: string; paidAt?: Date | null; discountId?: number | null; discountAmount?: Prisma.Decimal | null } | null;
+        select: {
+          id: true,
+          orderCode: true,
+          orderType: true,
+          takeawayNumber: true,
+          takeawayLabelFormat: true,
+          status: true,
+          paidAt: true,
+          paymentMethod: true,
+          cashAmount: true,
+          transferAmount: true,
+          totalAmount: true,
+          discountId: true,
+          discountAmount: true,
+          table: { select: { name: true } },
+          items: {
+            where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
+            include: { product: { select: { name: true } } },
+            orderBy: { id: 'asc' },
+          },
+        },
+      }) as {
+        id: number;
+        orderCode?: string;
+        orderType?: string;
+        takeawayNumber?: number | null;
+        takeawayLabelFormat?: string | null;
+        status: string;
+        paidAt?: Date | null;
+        paymentMethod?: string | null;
+        cashAmount?: Prisma.Decimal | null;
+        transferAmount?: Prisma.Decimal | null;
+        totalAmount?: Prisma.Decimal | null;
+        discountId?: number | null;
+        discountAmount?: Prisma.Decimal | null;
+        table?: { name: string } | null;
+        items?: Array<{
+          productId: number;
+          quantity: number;
+          unitPrice: Prisma.Decimal;
+          modifiersSnapshot: unknown;
+          itemNote: string | null;
+          isTakeaway?: boolean;
+          product: { name: string };
+        }>;
+      } | null;
       if (!existing) throw new NotFoundException({ message: 'Không tìm thấy hoá đơn' });
       if (existing.status !== 'PAID') {
         throw new ConflictException({ code: 'POS_ORDER_NOT_ACTIVE', message: 'Chỉ có thể huỷ hoá đơn đã thanh toán' });
       }
-      if (existing.discountId !== null && existing.discountId !== undefined && Number(existing.discountAmount ?? 0) > 0) {
+      const refundedDiscount = existing.discountId !== null && existing.discountId !== undefined && Number(existing.discountAmount ?? 0) > 0;
+      if (refundedDiscount) {
         await tx.$queryRaw`SELECT id FROM discounts WHERE id = ${existing.discountId} ORDER BY id ASC FOR UPDATE`;
         await tx.$executeRaw`
           UPDATE discounts
@@ -340,8 +415,69 @@ export class InvoicesService {
         select: { id: true, orderCode: true, status: true, voidReason: true },
       });
       const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
-      return { order: voided, syncedSettlementIds };
+      const tableLabel = existing.table?.name ?? (existing.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(existing.takeawayNumber, existing.takeawayLabelFormat) : null);
+      return {
+        order: voided,
+        syncedSettlementIds,
+        tableLabel,
+        paymentMethod: existing.paymentMethod ?? null,
+        totalAmount: existing.totalAmount !== undefined && existing.totalAmount !== null ? toMoneyNumber(existing.totalAmount) : null,
+        cashAmount: existing.cashAmount !== undefined && existing.cashAmount !== null ? toMoneyNumber(existing.cashAmount) : null,
+        transferAmount: existing.transferAmount !== undefined && existing.transferAmount !== null ? toMoneyNumber(existing.transferAmount) : null,
+        refundedDiscount,
+        items: existing.items ?? [],
+      };
     });
+
+    const voidChanges: AuditChangeEntry[] = [];
+    addChange(voidChanges, 'Trạng thái hoá đơn', 'Đã thanh toán', 'Đã huỷ (VOIDED)', {
+      group: 'Trạng thái',
+      kind: 'status',
+    });
+    if (result.totalAmount !== null) {
+      addChange(
+        voidChanges,
+        'Doanh thu ghi nhận',
+        `${formatAuditMoney(result.totalAmount)} (${formatPaymentMethodVi(result.paymentMethod)})`,
+        '0đ (Đã loại khỏi doanh thu)',
+        { group: 'Tiền & Thanh toán', kind: 'money' },
+      );
+    }
+    if (result.cashAmount !== null && result.cashAmount > 0) {
+      addChange(voidChanges, 'Tiền mặt đã thu', formatAuditMoney(result.cashAmount), '0đ', {
+        group: 'Tiền & Thanh toán',
+        kind: 'money',
+      });
+    }
+    if (result.transferAmount !== null && result.transferAmount > 0) {
+      addChange(voidChanges, 'Chuyển khoản đã thu', formatAuditMoney(result.transferAmount), '0đ', {
+        group: 'Tiền & Thanh toán',
+        kind: 'money',
+      });
+    }
+    if (result.refundedDiscount) {
+      addChange(voidChanges, 'Lượt dùng mã giảm giá', 'Đã tính 1 lượt', 'Đã hoàn trả 1 lượt', {
+        group: 'Giảm giá',
+      });
+    }
+    if (result.syncedSettlementIds.length > 0) {
+      addChange(
+        voidChanges,
+        'Đối soát kết ca liên quan',
+        `${result.syncedSettlementIds.length} kỳ kết ca theo số liệu cũ`,
+        `Đã tự động tính lại ${result.syncedSettlementIds.length} kỳ kết ca`,
+        { group: 'Kết ca & Dòng tiền' },
+      );
+    }
+    if (result.items.length > 0) {
+      addChange(
+        voidChanges,
+        `Danh sách món (${result.items.length} dòng)`,
+        formatOrderItemsForAudit(result.items),
+        'Hoá đơn đã huỷ',
+        { group: 'Danh sách món', kind: 'list', collapsible: true },
+      );
+    }
 
     await this.auditLogService?.record({
       module: 'INVOICES',
@@ -349,12 +485,19 @@ export class InvoicesService {
       detail: `${result.order.orderCode} (Lý do: ${parsed.data.voidReason})`,
       message: `huỷ hoá đơn đã thanh toán ${result.order.orderCode} (Lý do: ${parsed.data.voidReason})`,
       actor: actorId,
-      metadata: {
-        orderId: result.order.id,
-        orderCode: result.order.orderCode,
-        voidReason: parsed.data.voidReason,
-        syncedSettlementIds: result.syncedSettlementIds,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: [result.order.orderCode, result.tableLabel].filter(Boolean).join(' · '),
+        reason: parsed.data.voidReason,
+        changes: voidChanges,
+        extra: {
+          orderId: result.order.id,
+          orderCode: result.order.orderCode,
+          ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+          voidReason: parsed.data.voidReason,
+          syncedSettlementIds: result.syncedSettlementIds,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitInvoicesUpdated?.({ reason: 'void', orderId: result.order.id });
@@ -394,6 +537,8 @@ export class InvoicesService {
           status: true,
           paymentMethod: true,
           paymentAccountId: true,
+          cashAmount: true,
+          transferAmount: true,
           totalAmount: true,
           paidAt: true,
         },
@@ -426,6 +571,12 @@ export class InvoicesService {
 
       const cashAmountDec = new Prisma.Decimal(cashCents).div(100).toDecimalPlaces(2);
       const transferAmountDec = new Prisma.Decimal(transferCents).div(100).toDecimalPlaces(2);
+      const oldCashNum = (existing as { cashAmount?: Prisma.Decimal | null }).cashAmount !== undefined && (existing as { cashAmount?: Prisma.Decimal | null }).cashAmount !== null
+        ? toMoneyNumber((existing as { cashAmount?: Prisma.Decimal | null }).cashAmount)
+        : (existing.paymentMethod === 'CASH' ? existing.totalAmount.toNumber() : 0);
+      const oldTransferNum = (existing as { transferAmount?: Prisma.Decimal | null }).transferAmount !== undefined && (existing as { transferAmount?: Prisma.Decimal | null }).transferAmount !== null
+        ? toMoneyNumber((existing as { transferAmount?: Prisma.Decimal | null }).transferAmount)
+        : (existing.paymentMethod === 'TRANSFER' ? existing.totalAmount.toNumber() : 0);
 
       if (canAutoApprove) {
         const nextPaymentAccountId = await this.resolvePaymentAccountIdForEdit(
@@ -448,21 +599,49 @@ export class InvoicesService {
         const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
         const fromLabel = formatPaymentMethodVi(existing.paymentMethod);
         const toLabel = formatPaymentMethodVi(parsed.data.paymentMethod);
+        const changes: AuditChangeEntry[] = [];
+        addChange(changes, 'Phương thức thanh toán', fromLabel, toLabel, { group: 'Thanh toán' });
+        if (oldCashNum !== cashAmountDec.toNumber()) {
+          addChange(changes, 'Tiền mặt', formatAuditMoney(oldCashNum), formatAuditMoney(cashAmountDec.toNumber()), {
+            group: 'Thanh toán',
+            kind: 'money',
+          });
+        }
+        if (oldTransferNum !== transferAmountDec.toNumber()) {
+          addChange(changes, 'Chuyển khoản', formatAuditMoney(oldTransferNum), formatAuditMoney(transferAmountDec.toNumber()), {
+            group: 'Thanh toán',
+            kind: 'money',
+          });
+        }
+        addChange(changes, 'Trạng thái duyệt', 'Chưa đề xuất', 'Sửa & tự động duyệt', {
+          group: 'Phê duyệt',
+          kind: 'status',
+        });
+        if (syncedSettlementIds.length > 0) {
+          addChange(changes, 'Đồng bộ kết ca', 'Số liệu PTTT cũ', `Đã tính lại ${syncedSettlementIds.length} kỳ kết ca`, {
+            group: 'Kết ca & Dòng tiền',
+          });
+        }
         await this.auditLogService?.record({
           module: 'INVOICES',
           action: 'Sửa & duyệt PTTT',
           detail: `${existing.orderCode} (${fromLabel} -> ${toLabel})`,
           message: 'chỉnh sửa và duyệt đổi phương thức thanh toán',
           actor: actor.id,
-          metadata: {
-            orderId: id,
-            orderCode: existing.orderCode,
-            fromPaymentMethodLabel: fromLabel,
-            toPaymentMethodLabel: toLabel,
+          metadata: buildAuditMetadata({
+            operationType: 'UPDATE',
+            subject: existing.orderCode,
             reason: parsed.data.reason,
-            syncedSettlementIds,
-            changes: [{ field: 'Phương thức thanh toán', from: fromLabel, to: toLabel }],
-          },
+            changes,
+            extra: {
+              orderId: id,
+              orderCode: existing.orderCode,
+              fromPaymentMethodLabel: fromLabel,
+              toPaymentMethodLabel: toLabel,
+              reason: parsed.data.reason,
+              syncedSettlementIds,
+            },
+          }),
           tx,
         });
         return {
@@ -503,21 +682,44 @@ export class InvoicesService {
 
       const fromLabel = formatPaymentMethodVi(existing.paymentMethod);
       const toLabel = formatPaymentMethodVi(parsed.data.paymentMethod);
+      const reqChanges: AuditChangeEntry[] = [];
+      addChange(reqChanges, 'Phương thức thanh toán (đề xuất)', fromLabel, toLabel, { group: 'Đề xuất điều chỉnh' });
+      if (oldCashNum !== cashAmountDec.toNumber()) {
+        addChange(reqChanges, 'Tiền mặt (đề xuất)', formatAuditMoney(oldCashNum), formatAuditMoney(cashAmountDec.toNumber()), {
+          group: 'Đề xuất điều chỉnh',
+          kind: 'money',
+        });
+      }
+      if (oldTransferNum !== transferAmountDec.toNumber()) {
+        addChange(reqChanges, 'Chuyển khoản (đề xuất)', formatAuditMoney(oldTransferNum), formatAuditMoney(transferAmountDec.toNumber()), {
+          group: 'Đề xuất điều chỉnh',
+          kind: 'money',
+        });
+      }
+      addChange(reqChanges, 'Trạng thái duyệt', 'Hoá đơn hiện tại', 'Chờ Quản lý duyệt', {
+        group: 'Phê duyệt',
+        kind: 'status',
+      });
       await this.auditLogService?.record({
         module: 'INVOICES',
         action: 'Gửi duyệt sửa PTTT',
         detail: `${existing.orderCode} (${fromLabel} -> ${toLabel})`,
         message: 'gửi yêu cầu sửa phương thức thanh toán',
         actor: actor.id,
-        metadata: {
-          orderId: id,
-          orderCode: existing.orderCode,
-          reviewVersion: pendingEdit.reviewVersion,
-          fromPaymentMethodLabel: fromLabel,
-          toPaymentMethodLabel: toLabel,
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: existing.orderCode,
           reason: parsed.data.reason,
-          changes: [{ field: 'Phương thức thanh toán (đề xuất)', from: fromLabel, to: toLabel }],
-        },
+          changes: reqChanges,
+          extra: {
+            orderId: id,
+            orderCode: existing.orderCode,
+            reviewVersion: pendingEdit.reviewVersion,
+            fromPaymentMethodLabel: fromLabel,
+            toPaymentMethodLabel: toLabel,
+            reason: parsed.data.reason,
+          },
+        }),
         tx,
       });
 
@@ -562,6 +764,8 @@ export class InvoicesService {
           status: true,
           paymentMethod: true,
           paymentAccountId: true,
+          cashAmount: true,
+          transferAmount: true,
           paidAt: true,
           pendingPaymentEdit: true,
         },
@@ -584,24 +788,43 @@ export class InvoicesService {
         });
       }
 
+      const fromLabel = formatPaymentMethodVi(existing.paymentMethod);
+      const toLabel = formatPaymentMethodVi(pending.paymentMethod);
+      const oldCashNum = toMoneyNumber((existing as { cashAmount?: unknown }).cashAmount);
+      const oldTransferNum = toMoneyNumber((existing as { transferAmount?: unknown }).transferAmount);
+
       if (parsed.data.decision === 'REJECT') {
         await tx.order.update({
           where: { id },
           data: { pendingPaymentEdit: Prisma.DbNull },
         });
+        const rejectChanges: AuditChangeEntry[] = [];
+        addChange(
+          rejectChanges,
+          'Trạng thái yêu cầu sửa PTTT',
+          `Chờ duyệt (${toLabel}: TM ${formatAuditMoney(pending.cashAmount)}, CK ${formatAuditMoney(pending.transferAmount)})`,
+          `Đã từ chối (Giữ nguyên ${fromLabel})`,
+          { group: 'Phê duyệt', kind: 'status' },
+        );
         await this.auditLogService?.record({
           module: 'INVOICES',
           action: 'Từ chối sửa PTTT',
           detail: `${existing.orderCode}${parsed.data.reviewNote ? ` (${parsed.data.reviewNote})` : ''}`,
           message: `từ chối yêu cầu sửa phương thức thanh toán hoá đơn ${existing.orderCode}${parsed.data.reviewNote ? ` (Ghi chú: ${parsed.data.reviewNote})` : ''}`,
           actor: actor.id,
-          metadata: {
-            orderId: id,
-            orderCode: existing.orderCode,
-            reviewVersion: pending.reviewVersion,
-            decisionLabel: 'Từ chối',
-            ...(parsed.data.reviewNote ? { reason: parsed.data.reviewNote } : {}),
-          },
+          metadata: buildAuditMetadata({
+            operationType: 'STATE_CHANGE',
+            subject: existing.orderCode,
+            reason: parsed.data.reviewNote ?? pending.reason,
+            changes: rejectChanges,
+            extra: {
+              orderId: id,
+              orderCode: existing.orderCode,
+              reviewVersion: pending.reviewVersion,
+              decisionLabel: 'Từ chối',
+              ...(parsed.data.reviewNote ? { reason: parsed.data.reviewNote } : {}),
+            },
+          }),
           tx,
         });
         return { orderId: id, orderCode: existing.orderCode, status: 'REJECTED' as const };
@@ -627,24 +850,50 @@ export class InvoicesService {
       });
       const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
 
-      const fromLabel = formatPaymentMethodVi(existing.paymentMethod);
-      const toLabel = formatPaymentMethodVi(pending.paymentMethod);
+      const approveChanges: AuditChangeEntry[] = [];
+      addChange(approveChanges, 'Phương thức thanh toán', fromLabel, toLabel, { group: 'Thanh toán' });
+      if ((existing as { cashAmount?: unknown }).cashAmount !== undefined && oldCashNum !== pending.cashAmount) {
+        addChange(approveChanges, 'Tiền mặt', formatAuditMoney(oldCashNum), formatAuditMoney(pending.cashAmount), {
+          group: 'Thanh toán',
+          kind: 'money',
+        });
+      }
+      if ((existing as { transferAmount?: unknown }).transferAmount !== undefined && oldTransferNum !== pending.transferAmount) {
+        addChange(approveChanges, 'Chuyển khoản', formatAuditMoney(oldTransferNum), formatAuditMoney(pending.transferAmount), {
+          group: 'Thanh toán',
+          kind: 'money',
+        });
+      }
+      addChange(approveChanges, 'Trạng thái duyệt', 'Chờ duyệt', 'Đã duyệt áp dụng', {
+        group: 'Phê duyệt',
+        kind: 'status',
+      });
+      if (syncedSettlementIds.length > 0) {
+        addChange(approveChanges, 'Đồng bộ kết ca', 'Số liệu PTTT cũ', `Đã tính lại ${syncedSettlementIds.length} kỳ kết ca`, {
+          group: 'Kết ca & Dòng tiền',
+        });
+      }
       await this.auditLogService?.record({
         module: 'INVOICES',
         action: 'Duyệt sửa PTTT',
         detail: `${existing.orderCode} (${fromLabel} -> ${toLabel})`,
         message: 'duyệt sửa phương thức thanh toán',
         actor: actor.id,
-        metadata: {
-          orderId: id,
-          orderCode: existing.orderCode,
-          reviewVersion: pending.reviewVersion,
-          decisionLabel: 'Đã duyệt',
-          fromPaymentMethodLabel: fromLabel,
-          toPaymentMethodLabel: toLabel,
-          syncedSettlementIds,
-          changes: [{ field: 'Phương thức thanh toán', from: fromLabel, to: toLabel }],
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: existing.orderCode,
+          reason: parsed.data.reviewNote ?? pending.reason,
+          changes: approveChanges,
+          extra: {
+            orderId: id,
+            orderCode: existing.orderCode,
+            reviewVersion: pending.reviewVersion,
+            decisionLabel: 'Đã duyệt',
+            fromPaymentMethodLabel: fromLabel,
+            toPaymentMethodLabel: toLabel,
+            syncedSettlementIds,
+          },
+        }),
         tx,
       });
 

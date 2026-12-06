@@ -15,12 +15,19 @@ import {
   MdmCategorySchema,
   ProductStationSchema,
   type AuditModule,
+  type AuditChangeEntry,
   type AuthPrincipal,
   type MdmListResponse,
   type MdmLookupQuery,
   type UpdateMdmInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import {
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+  formatMoneyForAudit,
+} from '../../common/audit/audit-change.util';
 import { compareMdmRecords, readMetadataSortOrder } from '../../common/utils/display-order.util';
 import { normalizeVietnameseString, toTitleCase } from '../../common/utils/normalized-string.util';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../common/utils/search-normalize.util';
@@ -130,7 +137,29 @@ export class MdmService {
 
     this.notifyMenuIfRelevant(category);
     if (actor) {
-      await this.recordAudit(category, 'create', createdRecord.name, actor, createdRecord.id);
+      const createChanges: AuditChangeEntry[] = [];
+      addCreateField(createChanges, 'Tên hiển thị', createdRecord.name, { group: 'Thông tin danh mục' });
+      addCreateField(createChanges, 'Tên không dấu', createdRecord.normalizedName, { group: 'Thông tin danh mục' });
+      addCreateField(createChanges, 'Trạng thái hoạt động', createdRecord.isActive ? 'Hoạt động' : 'Ngưng', {
+        group: 'Thông tin danh mục',
+        kind: 'status',
+      });
+      const createdMeta = (createdRecord.metadata ?? {}) as Metadata;
+      if (createdMeta.defaultStation) {
+        addCreateField(createChanges, 'Khu vực bếp mặc định', String(createdMeta.defaultStation), {
+          group: 'Cấu hình mở rộng',
+        });
+      }
+      if (typeof createdMeta.default_unit === 'string' && createdMeta.default_unit) {
+        addCreateField(createChanges, 'ĐVT mặc định', createdMeta.default_unit, { group: 'Cấu hình mở rộng' });
+      }
+      if (typeof createdMeta.last_price === 'number') {
+        addCreateField(createChanges, 'Đơn giá gần nhất', formatMoneyForAudit(createdMeta.last_price), {
+          group: 'Cấu hình mở rộng',
+          kind: 'money',
+        });
+      }
+      await this.recordAudit(category, 'create', createdRecord.name, actor, createdRecord.id, createChanges);
     }
     return createdRecord;
   }
@@ -279,19 +308,26 @@ export class MdmService {
 
       this.notifyMenuIfRelevant(existing.category);
       if (actor) {
-        const changes: Array<{ field: string; from: string; to: string }> = [];
+        const changes: AuditChangeEntry[] = [];
         const newMeta = (updated.metadata ?? {}) as Metadata;
         if (input.name !== undefined && existing.name !== updated.name) {
-          changes.push({ field: 'Tên hiển thị', from: existing.name, to: updated.name });
+          changes.push({ field: 'Tên hiển thị', from: existing.name, to: updated.name, group: 'Thông tin danh mục' });
         }
         if (existing.normalizedName !== updated.normalizedName) {
-          changes.push({ field: 'Tên không dấu', from: existing.normalizedName, to: updated.normalizedName });
+          changes.push({
+            field: 'Tên không dấu',
+            from: existing.normalizedName,
+            to: updated.normalizedName,
+            group: 'Thông tin danh mục',
+          });
         }
         if (existing.isActive !== updated.isActive) {
           changes.push({
             field: 'Trạng thái hoạt động',
             from: existing.isActive ? 'Hoạt động' : 'Ngưng',
             to: updated.isActive ? 'Hoạt động' : 'Ngưng',
+            group: 'Trạng thái',
+            kind: 'status',
           });
         }
         if (oldMeta.defaultStation !== newMeta.defaultStation) {
@@ -299,6 +335,7 @@ export class MdmService {
             field: 'Khu vực bếp',
             from: String(oldMeta.defaultStation ?? 'Chưa chọn'),
             to: String(newMeta.defaultStation ?? 'Chưa chọn'),
+            group: 'Cấu hình mở rộng',
           });
         }
         if (Boolean(oldMeta.isHidden) !== Boolean(newMeta.isHidden)) {
@@ -306,6 +343,8 @@ export class MdmService {
             field: 'Hiển thị POS/QR',
             from: oldMeta.isHidden ? 'Đang ẩn' : 'Đang hiện',
             to: newMeta.isHidden ? 'Đang ẩn' : 'Đang hiện',
+            group: 'Trạng thái',
+            kind: 'status',
           });
         }
         if ((oldMeta.description ?? '') !== (newMeta.description ?? '')) {
@@ -313,6 +352,7 @@ export class MdmService {
             field: 'Mô tả',
             from: String(oldMeta.description ?? '') || 'Trống',
             to: String(newMeta.description ?? '') || 'Trống',
+            group: 'Thông tin danh mục',
           });
         }
         const oldSort = readMetadataSortOrder(oldMeta);
@@ -322,6 +362,7 @@ export class MdmService {
             field: 'Thứ tự hiển thị',
             from: oldSort !== null ? String(oldSort) : 'Mặc định',
             to: newSort !== null ? String(newSort) : 'Mặc định',
+            group: 'Thông tin danh mục',
           });
         }
         if (oldMeta.default_unit !== newMeta.default_unit) {
@@ -329,12 +370,19 @@ export class MdmService {
             field: 'ĐVT mặc định',
             from: String(oldMeta.default_unit ?? 'Trống'),
             to: String(newMeta.default_unit ?? 'Trống'),
+            group: 'Cấu hình mở rộng',
           });
         }
         if (oldMeta.last_price !== newMeta.last_price) {
-          const oldPrice = typeof oldMeta.last_price === 'number' ? `${oldMeta.last_price.toLocaleString('vi-VN')}đ` : 'Chưa có';
-          const newPrice = typeof newMeta.last_price === 'number' ? `${newMeta.last_price.toLocaleString('vi-VN')}đ` : 'Chưa có';
-          changes.push({ field: 'Đơn giá gần nhất', from: oldPrice, to: newPrice });
+          const oldPrice = typeof oldMeta.last_price === 'number' ? formatMoneyForAudit(oldMeta.last_price) : 'Chưa có';
+          const newPrice = typeof newMeta.last_price === 'number' ? formatMoneyForAudit(newMeta.last_price) : 'Chưa có';
+          changes.push({
+            field: 'Đơn giá gần nhất',
+            from: oldPrice,
+            to: newPrice,
+            group: 'Cấu hình mở rộng',
+            kind: 'money',
+          });
         }
         await this.recordAudit(existing.category, 'update', updated.name, actor, updated.id, changes);
       }
@@ -373,7 +421,15 @@ export class MdmService {
 
     this.notifyMenuIfRelevant(existing.category);
     if (actor) {
-      await this.recordAudit(existing.category, 'delete', existing.name, actor, id);
+      const deleteChanges: AuditChangeEntry[] = [];
+      addDeleteField(deleteChanges, 'Tên hiển thị', existing.name, { group: 'Thông tin danh mục' });
+      addDeleteField(deleteChanges, 'Tên không dấu', existing.normalizedName, { group: 'Thông tin danh mục' });
+      addDeleteField(deleteChanges, 'Trạng thái hoạt động', 'Hoạt động', {
+        group: 'Trạng thái',
+        kind: 'status',
+        deletedTo: 'Đã xoá / Ngưng',
+      });
+      await this.recordAudit(existing.category, 'delete', existing.name, actor, id, deleteChanges);
     }
     return deletedRecord;
   }
@@ -647,7 +703,7 @@ export class MdmService {
     name: string,
     actor: AuthPrincipal,
     recordId: number,
-    changes: Array<{ field: string; from: string; to: string }> = [],
+    changes: AuditChangeEntry[] = [],
   ): Promise<void> {
     const isMenuCategory = category === MdmCategory.KITCHEN_STATION || category === MdmCategory.MENU_CATEGORY;
     const auditModule: AuditModule = isMenuCategory ? 'MENU' : 'MDM';
@@ -671,6 +727,11 @@ export class MdmService {
       update: 'cập nhật',
       delete: 'xoá / ẩn',
     };
+    const operationTypeMap = {
+      create: 'CREATE',
+      update: 'UPDATE',
+      delete: 'DELETE',
+    } as const;
     const action = `${actionVerbMap[op]} ${label}`;
     await this.auditLogService?.record({
       module: auditModule,
@@ -678,13 +739,17 @@ export class MdmService {
       detail: `${label} "${name}"`,
       message: `${phraseVerbMap[op]} ${label}`,
       actor,
-      metadata: {
-        category,
-        categoryLabel: label,
-        recordId,
-        recordName: name,
-        ...(changes.length > 0 ? { changes } : {}),
-      },
+      metadata: buildAuditMetadata({
+        operationType: operationTypeMap[op],
+        subject: `${name} (${label})`,
+        changes,
+        extra: {
+          category,
+          categoryLabel: label,
+          recordId,
+          recordName: name,
+        },
+      }),
     });
   }
 

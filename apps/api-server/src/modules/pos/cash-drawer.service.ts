@@ -1,6 +1,7 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { ErrorCodes, type AuthPrincipal, type CashDrawerDriver, type CashDrawerReleaseResponse, type CheckoutCashDrawer } from '@fnb/shared';
+import { ErrorCodes, type AuditContextEntry, type AuthPrincipal, type CashDrawerDriver, type CashDrawerReleaseResponse, type CheckoutCashDrawer } from '@fnb/shared';
+import { addContext, buildAuditMetadata } from '../../common/audit/audit-change.util';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { assertActiveSessionMatches, buildRevokedSessionException } from '../../common/security/session-validation.util';
@@ -89,13 +90,31 @@ export class CashDrawerService {
     actor: AuthPrincipal,
     order?: { orderId: number; orderCode: string },
   ): Promise<CashDrawerReleaseResponse> {
-    const audit = (outcome: 'SENT' | 'AUTHORIZED_RAWBT' | 'FAILED') => this.audit.record({
-      module: 'POS',
-      action: 'Mở két tiền',
-      detail: order?.orderCode ?? 'Thao tác thủ công',
-      actor: actor.id,
-      metadata: { ...order, driver, endpoint, outcome, source: order ? 'CHECKOUT' : 'MANUAL' },
-    });
+    const outcomeLabels: Record<'SENT' | 'AUTHORIZED_RAWBT' | 'FAILED', string> = {
+      SENT: 'Đã phát xung mở két thành công',
+      AUTHORIZED_RAWBT: 'Đã cấp quyền mở két qua RawBT USB',
+      FAILED: 'Gửi lệnh mở két thất bại',
+    };
+    const driverLabel = driver === 'RAWBT_USB' ? 'RawBT USB (Android)' : 'LAN ESC/POS (TCP :9100)';
+    const audit = (outcome: 'SENT' | 'AUTHORIZED_RAWBT' | 'FAILED') => {
+      const context: AuditContextEntry[] = [];
+      addContext(context, 'Nguồn kích hoạt', order ? `Thanh toán đơn ${order.orderCode}` : 'Mở két thủ công', { group: 'Chi tiết mở két' });
+      addContext(context, 'Cổng kết nối (Driver)', driverLabel, { group: 'Chi tiết mở két' });
+      if (endpoint) addContext(context, 'Đích máy in LAN', endpoint, { group: 'Chi tiết mở két' });
+      addContext(context, 'Kết quả', outcomeLabels[outcome], { group: 'Chi tiết mở két', kind: 'status' });
+      return this.audit.record({
+        module: 'POS',
+        action: 'Mở két tiền',
+        detail: order?.orderCode ?? 'Thao tác thủ công',
+        actor: actor.id,
+        metadata: buildAuditMetadata({
+          operationType: 'EVENT',
+          subject: order?.orderCode ? `Két tiền · ${order.orderCode}` : 'Mở két tiền thủ công',
+          context,
+          extra: { ...order, driver, endpoint, outcome, source: order ? 'CHECKOUT' : 'MANUAL' },
+        }),
+      });
+    };
     if (driver === 'RAWBT_USB') {
       await audit('AUTHORIZED_RAWBT');
       return { driver };

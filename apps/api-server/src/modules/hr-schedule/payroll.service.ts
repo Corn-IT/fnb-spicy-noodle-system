@@ -7,6 +7,7 @@ import {
   PayrollSummaryResponseSchema,
   UpdateEmployeePayrollSchema,
   UpdatePayrollConfigSchema,
+  type AuditChangeEntry,
   type AuthPrincipal,
   type PayrollConfig,
   type PayrollQuery,
@@ -16,6 +17,12 @@ import {
   type UpdatePayrollConfigInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import {
+  addChange,
+  buildAuditMetadata,
+  diffField,
+  formatMoneyForAudit,
+} from '../../common/audit/audit-change.util';
 import { compareEmployeesForDisplay } from '../../common/utils/display-order.util';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -398,46 +405,56 @@ export class PayrollService {
       },
     });
 
-    const changes: Array<{ field: string; from: string; to: string }> = [];
+    const changes: AuditChangeEntry[] = [];
     if (previous.defaultBaseSalary !== nextConfig.defaultBaseSalary) {
-      changes.push({
-        field: 'Lương cơ bản mặc định',
-        from: `${previous.defaultBaseSalary.toLocaleString('vi-VN')}đ`,
-        to: `${nextConfig.defaultBaseSalary.toLocaleString('vi-VN')}đ`,
-      });
+      addChange(
+        changes,
+        'Lương cơ bản mặc định',
+        formatMoneyForAudit(previous.defaultBaseSalary),
+        formatMoneyForAudit(nextConfig.defaultBaseSalary),
+        { group: 'Mức lương mặc định', kind: 'money' },
+      );
     }
     if (previous.standardFullTimeDays !== nextConfig.standardFullTimeDays) {
-      changes.push({
-        field: 'Số ngày chuẩn Full-time',
-        from: String(previous.standardFullTimeDays),
-        to: String(nextConfig.standardFullTimeDays),
-      });
+      addChange(
+        changes,
+        'Số ngày chuẩn Full-time',
+        String(previous.standardFullTimeDays),
+        String(nextConfig.standardFullTimeDays),
+        { group: 'Định mức thời gian' },
+      );
     }
     if (previous.standardHoursPerDay !== nextConfig.standardHoursPerDay) {
-      changes.push({
-        field: 'Số giờ chuẩn 1 ngày Full ca',
-        from: String(previous.standardHoursPerDay),
-        to: String(nextConfig.standardHoursPerDay),
-      });
+      addChange(
+        changes,
+        'Số giờ chuẩn 1 ngày Full ca',
+        String(previous.standardHoursPerDay),
+        String(nextConfig.standardHoursPerDay),
+        { group: 'Định mức thời gian' },
+      );
     }
     if (previous.defaultPartTimeHourlyRate !== nextConfig.defaultPartTimeHourlyRate) {
-      changes.push({
-        field: 'Lương theo giờ Part-time mặc định',
-        from: `${previous.defaultPartTimeHourlyRate.toLocaleString('vi-VN')}đ`,
-        to: `${nextConfig.defaultPartTimeHourlyRate.toLocaleString('vi-VN')}đ`,
-      });
+      addChange(
+        changes,
+        'Lương theo giờ Part-time mặc định',
+        formatMoneyForAudit(previous.defaultPartTimeHourlyRate),
+        formatMoneyForAudit(nextConfig.defaultPartTimeHourlyRate),
+        { group: 'Mức lương mặc định', kind: 'money' },
+      );
     }
 
     await this.auditLogService?.record({
       module: 'PAYROLL',
       action: 'Cấu hình tính lương',
-      detail: `Lương CB ${nextConfig.defaultBaseSalary.toLocaleString('vi-VN')}đ / ${nextConfig.standardFullTimeDays} ngày (${nextConfig.standardHoursPerDay}h), Part-time ${nextConfig.defaultPartTimeHourlyRate.toLocaleString('vi-VN')}đ/h`,
+      detail: `Lương CB ${formatMoneyForAudit(nextConfig.defaultBaseSalary)} / ${nextConfig.standardFullTimeDays} ngày (${nextConfig.standardHoursPerDay}h), Part-time ${formatMoneyForAudit(nextConfig.defaultPartTimeHourlyRate)}/h`,
       message: 'cập nhật cấu hình công thức Bảng tính lương',
       actor,
-      metadata: {
-        ...nextConfig,
-        ...(changes.length > 0 ? { changes } : {}),
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: 'Cấu hình công thức Bảng tính lương',
+        changes,
+        extra: { ...nextConfig },
+      }),
     });
 
     this.posSocketGateway?.emitPayrollUpdated();
@@ -470,6 +487,26 @@ export class PayrollService {
     const data = parsed.data;
     const empProfileKey = `${PAYROLL_EMP_PREFIX}${employeeId}`;
     const periodKey = `${PAYROLL_PERIOD_PREFIX}${data.fromDate}_${data.toDate}_emp_${employeeId}`;
+
+    let prevProfileRaw: Record<string, unknown> | null = null;
+    let prevPeriodRaw: Record<string, unknown> | null = null;
+    if (typeof this.prisma.masterData?.findMany === 'function' && this.auditLogService) {
+      const existingMetaRows = await this.prisma.masterData.findMany({
+        where: {
+          category: SYSTEM_CONFIG_CATEGORY,
+          normalizedName: { in: [empProfileKey, periodKey] },
+        },
+        select: { normalizedName: true, metadata: true },
+      });
+      for (const row of existingMetaRows) {
+        if (!row?.metadata || typeof row.metadata !== 'object' || Array.isArray(row.metadata)) continue;
+        if (row.normalizedName === empProfileKey) {
+          prevProfileRaw = row.metadata as Record<string, unknown>;
+        } else if (row.normalizedName === periodKey) {
+          prevPeriodRaw = row.metadata as Record<string, unknown>;
+        }
+      }
+    }
 
     const empProfileMeta: Prisma.InputJsonObject = {
       shiftType: data.shiftType,
@@ -526,26 +563,93 @@ export class PayrollService {
       }),
     ]);
 
+    const fmtShift = (s: unknown) => (s === 'PART_TIME' ? 'Part-time' : s === 'FULL_TIME' ? 'Full-time' : 'Mặc định');
+    const fmtOptMoney = (v: unknown) =>
+      typeof v === 'number' && Number.isFinite(v) ? formatMoneyForAudit(v) : 'Theo cấu hình chung';
+    const fmtOptNum = (v: unknown, unit: string) =>
+      typeof v === 'number' && Number.isFinite(v) ? `${v} ${unit}` : 'Theo chấm công';
+
+    const changes: AuditChangeEntry[] = [];
+    const oldShift = prevProfileRaw ? fmtShift(prevProfileRaw.shiftType) : 'Chưa cấu hình';
+    const newShift = fmtShift(data.shiftType);
+    diffField(changes, 'Hình thức ca', oldShift, newShift, { group: 'Cấu hình lương nhân sự' });
+
+    const oldCustomRate = prevProfileRaw ? (prevProfileRaw.useCustomRate ? 'Áp dụng mức riêng' : 'Theo mức chung') : 'Theo mức chung';
+    const newCustomRate = data.useCustomRate ? 'Áp dụng mức riêng' : 'Theo mức chung';
+    diffField(changes, 'Áp dụng mức lương riêng', oldCustomRate, newCustomRate, {
+      group: 'Cấu hình lương nhân sự',
+      kind: 'status',
+    });
+
+    diffField(
+      changes,
+      'Lương cơ bản riêng',
+      fmtOptMoney(prevProfileRaw?.customBaseSalary),
+      fmtOptMoney(data.customBaseSalary),
+      { group: 'Cấu hình lương nhân sự', kind: 'money' },
+    );
+    diffField(
+      changes,
+      'Lương theo giờ riêng',
+      fmtOptMoney(prevProfileRaw?.customHourlyRate),
+      fmtOptMoney(data.customHourlyRate),
+      { group: 'Cấu hình lương nhân sự', kind: 'money' },
+    );
+    diffField(
+      changes,
+      'Ngày công Full-time điều chỉnh',
+      fmtOptNum(prevPeriodRaw?.overrideFullShiftDays, 'ngày'),
+      fmtOptNum(data.overrideFullShiftDays, 'ngày'),
+      { group: `Điều chỉnh kỳ ${data.fromDate} → ${data.toDate}` },
+    );
+    diffField(
+      changes,
+      'Giờ làm tuỳ chỉnh / Part-time',
+      fmtOptNum(prevPeriodRaw?.overrideCustomHours, 'giờ'),
+      fmtOptNum(data.overrideCustomHours, 'giờ'),
+      { group: `Điều chỉnh kỳ ${data.fromDate} → ${data.toDate}` },
+    );
+    diffField(
+      changes,
+      'Thưởng / Điều chỉnh kỳ',
+      formatMoneyForAudit(typeof prevPeriodRaw?.bonusOrAdjustment === 'number' ? prevPeriodRaw.bonusOrAdjustment : 0),
+      formatMoneyForAudit(data.bonusOrAdjustment),
+      { group: `Điều chỉnh kỳ ${data.fromDate} → ${data.toDate}`, kind: 'money' },
+    );
+    diffField(
+      changes,
+      'Ghi chú điều chỉnh',
+      typeof prevPeriodRaw?.note === 'string' && prevPeriodRaw.note ? prevPeriodRaw.note : 'Trống',
+      data.note?.trim() ? data.note.trim() : 'Trống',
+      { group: `Điều chỉnh kỳ ${data.fromDate} → ${data.toDate}` },
+    );
+
     await this.auditLogService?.record({
       module: 'PAYROLL',
       action: 'Chỉnh sửa lương nhân viên',
       detail: `${employee.fullName} (@${employee.shortName}) kỳ ${data.fromDate} → ${data.toDate}`,
       message: `chỉnh sửa bảng lương của nhân viên ${employee.fullName} (ca ${data.shiftType === 'FULL_TIME' ? 'Full-time' : 'Part-time'})`,
       actor,
-      metadata: {
-        employeeId,
-        employeeName: employee.fullName,
-        fromDate: data.fromDate,
-        toDate: data.toDate,
-        shiftType: data.shiftType,
-        useCustomRate: data.useCustomRate,
-        customBaseSalary: data.customBaseSalary ?? null,
-        customHourlyRate: data.customHourlyRate ?? null,
-        overrideFullShiftDays: data.overrideFullShiftDays ?? null,
-        overrideCustomHours: data.overrideCustomHours ?? null,
-        bonusOrAdjustment: data.bonusOrAdjustment,
-        note: data.note ?? null,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `${employee.fullName} (${data.fromDate} → ${data.toDate})`,
+        reason: data.note?.trim() || undefined,
+        changes,
+        extra: {
+          employeeId,
+          employeeName: employee.fullName,
+          fromDate: data.fromDate,
+          toDate: data.toDate,
+          shiftType: data.shiftType,
+          useCustomRate: data.useCustomRate,
+          customBaseSalary: data.customBaseSalary ?? null,
+          customHourlyRate: data.customHourlyRate ?? null,
+          overrideFullShiftDays: data.overrideFullShiftDays ?? null,
+          overrideCustomHours: data.overrideCustomHours ?? null,
+          bonusOrAdjustment: data.bonusOrAdjustment,
+          note: data.note ?? null,
+        },
+      }),
     });
 
     const summary = await this.getPayrollSummary({

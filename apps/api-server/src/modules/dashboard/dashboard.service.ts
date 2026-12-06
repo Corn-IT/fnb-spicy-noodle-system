@@ -13,7 +13,12 @@ import {
   type DashboardQuery,
   type PaymentSource,
 } from '@fnb/shared';
+import {
+  canViewAuditModule,
+  shouldHideAuditMetadata,
+} from '../../common/audit/audit-change.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { sanitizeAuditMetadata } from '../../common/security/redact.util';
 import {
   businessDateString,
   dateOnly,
@@ -41,7 +46,6 @@ import {
   buildTransferKpi,
 } from './helpers/dashboard-builders.helper';
 import {
-  AUDIT_PERMISSION_MAP,
   getDailyItemSalesHelper,
   getVietnamMondayAndWeekday,
   loadPaidOrderItems,
@@ -380,11 +384,7 @@ export class DashboardService {
 
   private async loadRecentAuditLogs(user: Pick<AuthPrincipal, 'isSuperAdmin' | 'permissions'>): Promise<AuditLogItem[]> {
     if (typeof this.prisma.auditLog?.findMany !== 'function') return [];
-    const allowedModules = AuditModuleValues.filter((mod) => {
-      if (mod === 'RBAC') return user.isSuperAdmin;
-      const permKey = AUDIT_PERMISSION_MAP[mod];
-      return Boolean(user.isSuperAdmin || user.permissions[permKey]?.view);
-    });
+    const allowedModules = AuditModuleValues.filter((mod) => canViewAuditModule(mod, user));
     if (allowedModules.length === 0) return [];
 
     const rows = await this.prisma.auditLog.findMany({
@@ -395,18 +395,21 @@ export class DashboardService {
 
     return rows
       .filter((row) => allowedModules.includes(row.module as AuditModule))
-      .map((row) => ({
-        id: row.id,
-        module: row.module as AuditModule,
-        action: row.action,
-        actorId: row.actorId,
-        actorFullName: row.actorFullName,
-        actorUsername: row.actorUsername,
-        summary: row.summary,
-        ipAddress: user.isSuperAdmin ? (row.ipAddress ?? null) : null,
-        deviceLabel: user.isSuperAdmin ? (row.deviceLabel ?? null) : null,
-        metadata: (row.metadata ?? {}) as Record<string, unknown>,
-        createdAt: row.createdAt.toISOString(),
-      }));
+      .map((row) => {
+        const mod = row.module as AuditModule;
+        return {
+          id: row.id,
+          module: mod,
+          action: row.action,
+          actorId: row.actorId,
+          actorFullName: row.actorFullName,
+          actorUsername: row.actorUsername,
+          summary: row.summary,
+          ipAddress: user.isSuperAdmin ? (row.ipAddress ?? null) : null,
+          deviceLabel: user.isSuperAdmin ? (row.deviceLabel ?? null) : null,
+          metadata: shouldHideAuditMetadata(mod, user) ? {} : sanitizeAuditMetadata(row.metadata),
+          createdAt: row.createdAt.toISOString(),
+        };
+      });
   }
 }

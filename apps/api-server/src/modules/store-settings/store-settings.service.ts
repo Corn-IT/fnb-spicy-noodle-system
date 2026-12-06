@@ -9,6 +9,7 @@ import {
 import { Prisma } from '@prisma/client';
 import {
   DEFAULT_STORE_SETTINGS,
+  diffStoreSettings,
   ErrorCodes,
   extractQrMessages,
   mergeStoreSettingsWithDefaults,
@@ -27,6 +28,7 @@ import {
   StoreSettingsSchema,
   UpdateStoreSettingsSchema,
   UploadStoreAssetSchema,
+  type AuditChangeEntry,
   type PublicStoreSettingsResponse,
   type StoreMessagesMap,
   type StoreMessagesResponse,
@@ -36,6 +38,7 @@ import {
   type UploadStoreAssetInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import { addChange, addDeleteField, buildAuditMetadata } from '../../common/audit/audit-change.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   decodeValidatedImageBase64,
@@ -251,6 +254,7 @@ export class StoreSettingsService {
       });
 
       let changedMessageKeys: string[] | undefined;
+      let previousMessagesForDiff: StoreMessagesMap | undefined;
       if (sanitizedMessages !== undefined) {
         const existingMessagesRow = await db.masterData?.findUnique({
           where: {
@@ -264,6 +268,7 @@ export class StoreSettingsService {
           existingMessagesRow?.metadata,
           existingMessagesRow?.isActive ?? true,
         );
+        previousMessagesForDiff = currentMessagesState.messages;
         changedMessageKeys = this.diffMessageKeys(currentMessagesState.messages, sanitizedMessages);
 
         const messagesMetadata: Prisma.InputJsonObject = {
@@ -293,6 +298,13 @@ export class StoreSettingsService {
         });
       }
 
+      const settingsChanges = diffStoreSettings(
+        currentState.settings,
+        sanitizedSettings,
+        previousMessagesForDiff,
+        sanitizedMessages,
+      );
+
       await this.auditLogService?.record({
         module: 'SETTINGS',
         action: 'Cập nhật cấu hình',
@@ -300,12 +312,15 @@ export class StoreSettingsService {
         message: `cập nhật cấu hình cửa hàng "${sanitizedSettings.storeName}"`,
         actor: actorId,
         tx,
-        metadata: {
-          before: currentState.settings,
-          after: sanitizedSettings,
-          ...(changedMessageKeys !== undefined ? { changedMessageKeys } : {}),
-          updatedAt: nextUpdatedAt,
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: sanitizedSettings.storeName,
+          changes: settingsChanges,
+          extra: {
+            ...(changedMessageKeys !== undefined ? { changedMessageKeys } : {}),
+            updatedAt: nextUpdatedAt,
+          },
+        }),
       });
     });
 
@@ -335,6 +350,34 @@ export class StoreSettingsService {
       updatedAt: nextUpdatedAt,
     };
 
+    let previousAssetDesc = 'Ảnh mặc định / Chưa tải lên';
+    if (typeof this.prisma.masterData?.findUnique === 'function') {
+      const existingAsset = await this.prisma.masterData.findUnique({
+        where: {
+          category_normalizedName: {
+            category: SYSTEM_CONFIG_CATEGORY,
+            normalizedName: config.normalizedName,
+          },
+        },
+        select: { isActive: true, metadata: true },
+      });
+      if (
+        existingAsset?.isActive &&
+        existingAsset.metadata &&
+        typeof existingAsset.metadata === 'object' &&
+        !Array.isArray(existingAsset.metadata)
+      ) {
+        const prevMeta = existingAsset.metadata as { mime?: unknown; byteSize?: unknown };
+        const prevKb =
+          typeof prevMeta.byteSize === 'number'
+            ? `${Math.max(1, Math.round(prevMeta.byteSize / 1024))} KB`
+            : null;
+        previousAssetDesc =
+          [typeof prevMeta.mime === 'string' ? prevMeta.mime : null, prevKb].filter(Boolean).join(' · ') ||
+          'Ảnh tuỳ chỉnh trước đó';
+      }
+    }
+
     await this.prisma.masterData.upsert({
       where: {
         category_normalizedName: {
@@ -356,18 +399,29 @@ export class StoreSettingsService {
       },
     });
 
+    const nextKb = `${Math.max(1, Math.round(buffer.byteLength / 1024))} KB`;
+    const assetChanges: AuditChangeEntry[] = [];
+    addChange(assetChanges, config.label, previousAssetDesc, `${detectedMime} · ${nextKb}`, {
+      group: 'Hình ảnh & Tài nguyên',
+    });
+
     await this.auditLogService?.record({
       module: 'SETTINGS',
       action: 'Cập nhật ảnh cửa hàng',
       detail: config.label,
       message: `cập nhật ${config.label} (${detectedMime}, ${buffer.byteLength} bytes)`,
       actor: actorId,
-      metadata: {
-        kind,
-        mime: detectedMime,
-        byteSize: buffer.byteLength,
-        updatedAt: nextUpdatedAt,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: config.label,
+        changes: assetChanges,
+        extra: {
+          kind,
+          mime: detectedMime,
+          byteSize: buffer.byteLength,
+          updatedAt: nextUpdatedAt,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitStoreSettingsUpdated({ version: nextUpdatedAt });
@@ -381,6 +435,33 @@ export class StoreSettingsService {
     const config = ASSET_KIND_CONFIG[kind];
     const deletedAt = new Date().toISOString();
 
+    let prevAssetDesc = 'Ảnh tuỳ chỉnh đang dùng';
+    if (typeof this.prisma.masterData?.findUnique === 'function') {
+      const existingAsset = await this.prisma.masterData.findUnique({
+        where: {
+          category_normalizedName: {
+            category: SYSTEM_CONFIG_CATEGORY,
+            normalizedName: config.normalizedName,
+          },
+        },
+        select: { isActive: true, metadata: true },
+      });
+      if (
+        existingAsset?.metadata &&
+        typeof existingAsset.metadata === 'object' &&
+        !Array.isArray(existingAsset.metadata)
+      ) {
+        const prevMeta = existingAsset.metadata as { mime?: unknown; byteSize?: unknown };
+        const prevKb =
+          typeof prevMeta.byteSize === 'number'
+            ? `${Math.max(1, Math.round(prevMeta.byteSize / 1024))} KB`
+            : null;
+        prevAssetDesc =
+          [typeof prevMeta.mime === 'string' ? prevMeta.mime : null, prevKb].filter(Boolean).join(' · ') ||
+          prevAssetDesc;
+      }
+    }
+
     await this.prisma.masterData.upsert({
       where: {
         category_normalizedName: {
@@ -402,16 +483,27 @@ export class StoreSettingsService {
       },
     });
 
+    const deleteChanges: AuditChangeEntry[] = [];
+    addDeleteField(deleteChanges, config.label, prevAssetDesc, {
+      group: 'Hình ảnh & Tài nguyên',
+      deletedTo: 'Đã xoá (dùng mặc định)',
+    });
+
     await this.auditLogService?.record({
       module: 'SETTINGS',
       action: 'Xoá ảnh cửa hàng',
       detail: config.label,
       message: `xoá ${config.label} về ảnh mặc định`,
       actor: actorId,
-      metadata: {
-        kind,
-        updatedAt: deletedAt,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'DELETE',
+        subject: config.label,
+        changes: deleteChanges,
+        extra: {
+          kind,
+          updatedAt: deletedAt,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitStoreSettingsUpdated({ version: deletedAt });

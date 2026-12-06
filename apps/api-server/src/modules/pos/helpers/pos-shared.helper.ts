@@ -437,6 +437,7 @@ const qrNoteGuardLogger = new Logger('QrNoteGuard');
 export interface ResolveOrderItemsOptions {
   enforceQrNoteGuard?: QrNoteGuardSettings;
   orderLevelNote?: string;
+  productNameMap?: Map<number, string>;
 }
 
 function toQrNoteGuardProduct(product: PricingProduct): QrNoteGuardProductLike {
@@ -498,6 +499,11 @@ export async function resolveOrderItems(
     },
   }) as PricingProduct[];
   const productsById = new Map(products.map((product) => [product.id, product]));
+  if (options?.productNameMap) {
+    for (const product of products) {
+      options.productNameMap.set(product.id, product.name);
+    }
+  }
   if (products.length !== productIds.length) throw new NotFoundException({ message: 'Một hoặc nhiều món không tồn tại hoặc hiện đang tạm hết' });
 
   const resolvedItems = itemInputs.map((input) => {

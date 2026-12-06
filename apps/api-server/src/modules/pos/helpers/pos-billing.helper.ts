@@ -14,8 +14,11 @@ import {
   SplitCheckoutOrderRequestSchema,
   SplitProvisionalBillRequestSchema,
   calculateOrderDiscount,
+  formatAuditMoney,
   getVietQrBankShortName,
   type ApplyPosDiscountRequest,
+  type AuditChangeEntry,
+  type AuditContextEntry,
   type AuthPrincipal,
   type CheckoutOrderRequest,
   type DiscountSnapshot,
@@ -23,6 +26,14 @@ import {
   type SplitProvisionalBillRequest,
 } from '@fnb/shared';
 import { formatPaymentMethodVi } from '../../../common/audit/audit-log.service';
+import {
+  addChange,
+  addContext,
+  addCreateField,
+  buildAuditMetadata,
+  formatOrderItemsForAudit,
+  toMoneyNumber,
+} from '../../../common/audit/audit-change.util';
 import {
   formatOrderTakeawayLabel,
   normalizeTakeawayLabelFormat,
@@ -74,19 +85,34 @@ async function recordQrSelectionAudit(
   if (!selection.rotated && !selection.overLimit) return;
   const bankLabel = `${getVietQrBankShortName(selection.account.bankCode)} - ${selection.account.accountNo}`;
   const action = selection.overLimit ? 'Vượt hạn mức tất cả QR' : 'Tự động xoay vòng QR';
+  const context: AuditContextEntry[] = [];
+  addContext(context, 'Đơn áp dụng', orderCode, { group: 'Thông tin sự kiện' });
+  addContext(context, 'Số tiền chuyển khoản', formatAuditMoney(amount), { group: 'Thông tin sự kiện', kind: 'money' });
+  addContext(context, 'Tài khoản nhận được chọn', `${selection.account.label} (${bankLabel})`, { group: 'Thông tin sự kiện' });
+  addContext(
+    context,
+    'Trạng thái hạn mức',
+    selection.overLimit ? 'Tất cả mã QR đều vượt hạn mức (Fallback mã ưu tiên #1)' : 'Tự động chuyển sang mã QR kế tiếp còn hạn mức',
+    { group: 'Thông tin sự kiện', kind: 'status' },
+  );
   await deps.auditLogService?.record({
     module: 'PAYMENT_QR',
     action,
     detail: `${selection.account.label} (${bankLabel}) cho đơn ${orderCode}`,
     actor: actorId,
-    metadata: {
-      paymentAccountId: selection.account.id,
-      label: selection.account.label,
-      orderCode,
-      amount,
-      rotated: selection.rotated,
-      overLimit: selection.overLimit,
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'EVENT',
+      subject: `${selection.account.label} · ${orderCode}`,
+      context,
+      extra: {
+        paymentAccountId: selection.account.id,
+        label: selection.account.label,
+        orderCode,
+        amount,
+        rotated: selection.rotated,
+        overLimit: selection.overLimit,
+      },
+    }),
   });
 }
 
@@ -226,6 +252,9 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
       }
     }
 
+    const previousSnapshot = extractDiscountSnapshot(order.discountSnapshot);
+    const previousDiscountAmount = toMoneyNumber(order.discountAmount);
+    const previousTotalAmount = order.totalAmount !== undefined ? toMoneyNumber(order.totalAmount) : subtotalOnly;
     const totals = computeTotalsFromRows(activeItems, nextSnapshot);
     const updated = (await tx.order.update({
       where: { id },
@@ -256,11 +285,16 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
       discountAmount: totals.discountDecimal,
       totalAmount: totals.totalDecimal,
     };
+    const detail = orderDetail(hydrated);
     return {
-      detail: orderDetail(hydrated),
+      detail,
       orderCode: order.orderCode,
       tableId: order.tableId,
+      tableLabel: detail.tableLabel,
       snapshot: nextSnapshot,
+      previousSnapshot,
+      previousDiscountAmount,
+      previousTotalAmount,
       discountAmount: totals.discountAmount,
     };
   });
@@ -283,6 +317,30 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
     totalAmount: result.detail.totalAmount,
   });
   deps.gateway.emitDiscountsUpdated?.({ reason: 'order_discount', orderId: id });
+  const prevDiscountLabel = result.previousSnapshot
+    ? (result.previousSnapshot.code ? `${result.previousSnapshot.code} (${result.previousSnapshot.name})` : result.previousSnapshot.name)
+    : 'Không có';
+  const nextDiscountLabel = result.snapshot.code
+    ? `${result.snapshot.code} (${result.snapshot.name})`
+    : result.snapshot.name;
+  const discountChanges: AuditChangeEntry[] = [];
+  addChange(discountChanges, 'Chương trình / Mã giảm giá', prevDiscountLabel, nextDiscountLabel, {
+    group: 'Giảm giá trên đơn',
+  });
+  addChange(
+    discountChanges,
+    'Số tiền giảm',
+    formatAuditMoney(result.previousDiscountAmount),
+    formatAuditMoney(result.discountAmount),
+    { group: 'Giảm giá trên đơn', kind: 'money' },
+  );
+  addChange(
+    discountChanges,
+    'Tổng thanh toán đơn',
+    formatAuditMoney(result.previousTotalAmount),
+    formatAuditMoney(result.detail.totalAmount),
+    { group: 'Tiền & Thanh toán', kind: 'money' },
+  );
   await deps.auditLogService?.record({
     module: 'POS',
     action: isManual ? 'Áp giảm giá tay' : 'Áp mã giảm giá',
@@ -291,15 +349,22 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
       ? `áp giảm giá thủ công ${result.discountAmount.toLocaleString('vi-VN')}đ cho đơn ${result.orderCode}`
       : `áp mã giảm giá ${result.snapshot.code} (-${result.discountAmount.toLocaleString('vi-VN')}đ) cho đơn ${result.orderCode}`,
     actor: user.id,
-    metadata: {
-      orderId: id,
-      orderCode: result.orderCode,
-      discountId: result.snapshot.discountId,
-      discountCode: result.snapshot.code,
-      discountAmount: result.discountAmount,
-      totalAmount: result.detail.totalAmount,
-      ...(result.snapshot.reason ? { reason: result.snapshot.reason } : {}),
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'UPDATE',
+      subject: [result.orderCode, result.tableLabel].filter(Boolean).join(' · '),
+      reason: result.snapshot.reason ?? null,
+      changes: discountChanges,
+      extra: {
+        orderId: id,
+        orderCode: result.orderCode,
+        ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+        discountId: result.snapshot.discountId,
+        discountCode: result.snapshot.code,
+        discountAmount: result.discountAmount,
+        totalAmount: result.detail.totalAmount,
+        ...(result.snapshot.reason ? { reason: result.snapshot.reason } : {}),
+      },
+    }),
   });
   return result.detail;
 }
@@ -327,6 +392,8 @@ export async function removeDiscountHelper(deps: PosRuntimeDeps, id: number, use
     }
 
     const previousSnapshot = extractDiscountSnapshot(order.discountSnapshot);
+    const previousDiscountAmount = toMoneyNumber(order.discountAmount);
+    const previousTotalAmount = toMoneyNumber(order.totalAmount);
     const totals = computeTotalsFromRows(order.items ?? [], null);
     const zeroDecimal = new Prisma.Decimal(0);
     const updated = (await tx.order.update({
@@ -358,12 +425,17 @@ export async function removeDiscountHelper(deps: PosRuntimeDeps, id: number, use
       discountAmount: zeroDecimal,
       totalAmount: totals.totalDecimal,
     };
+    const detail = orderDetail(hydrated);
     return {
-      detail: orderDetail(hydrated),
+      detail,
       orderCode: order.orderCode,
       tableId: order.tableId,
+      tableLabel: detail.tableLabel,
       hadDiscount: previousSnapshot !== null,
       previousCode: previousSnapshot?.code ?? null,
+      previousName: previousSnapshot?.name ?? null,
+      previousDiscountAmount,
+      previousTotalAmount,
     };
   });
 
@@ -389,18 +461,42 @@ export async function removeDiscountHelper(deps: PosRuntimeDeps, id: number, use
     deps.gateway.emitDiscountsUpdated?.({ reason: 'order_discount_removed', orderId: id });
   }
   if (userId && result.hadDiscount) {
+    const prevLabel = result.previousCode
+      ? `${result.previousCode}${result.previousName ? ` (${result.previousName})` : ''}`
+      : (result.previousName ?? 'Giảm giá');
+    const removeChanges: AuditChangeEntry[] = [];
+    addChange(removeChanges, 'Chương trình / Mã giảm giá', prevLabel, 'Không áp dụng', {
+      group: 'Giảm giá trên đơn',
+    });
+    addChange(removeChanges, 'Số tiền giảm', formatAuditMoney(result.previousDiscountAmount), '0đ', {
+      group: 'Giảm giá trên đơn',
+      kind: 'money',
+    });
+    addChange(
+      removeChanges,
+      'Tổng thanh toán đơn',
+      formatAuditMoney(result.previousTotalAmount),
+      formatAuditMoney(result.detail.totalAmount),
+      { group: 'Tiền & Thanh toán', kind: 'money' },
+    );
     await deps.auditLogService?.record({
       module: 'POS',
       action: 'Gỡ giảm giá',
       detail: `${result.orderCode}${result.previousCode ? ` (${result.previousCode})` : ''}`,
       message: `gỡ giảm giá khỏi đơn ${result.orderCode}`,
       actor: userId,
-      metadata: {
-        orderId: id,
-        orderCode: result.orderCode,
-        previousCode: result.previousCode,
-        totalAmount: result.detail.totalAmount,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: [result.orderCode, result.tableLabel].filter(Boolean).join(' · '),
+        changes: removeChanges,
+        extra: {
+          orderId: id,
+          orderCode: result.orderCode,
+          ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+          previousCode: result.previousCode,
+          totalAmount: result.detail.totalAmount,
+        },
+      }),
     });
   }
   return result.detail;
@@ -610,7 +706,18 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
     const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
     if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
     await lockOrders(tx, [id]);
-    const order = await tx.order.findUnique({ where: { id }, include: { table: { select: { name: true } } } }) as OrderRow | null;
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: {
+        table: { select: { name: true } },
+        paymentAccount: { select: { label: true, bankCode: true, accountNo: true } },
+        items: {
+          where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
+          include: { product: { select: { name: true } } },
+          orderBy: { id: 'asc' },
+        },
+      },
+    }) as (OrderRow & { paymentAccount?: { label: string; bankCode: string; accountNo: string } | null }) | null;
     if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
     if (order.status !== 'SERVING') throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để thanh toán');
     if (order.tableId !== null) await lockTables(tx, [order.tableId]);
@@ -653,11 +760,16 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
 
     const paidAt = new Date();
     let resolvedPaymentAccountId: number | null = order.paymentAccountId ?? null;
+    let paymentAccountLabel: string | null = order.paymentAccount
+      ? `${order.paymentAccount.label} (${getVietQrBankShortName(order.paymentAccount.bankCode)} - ${order.paymentAccount.accountNo})`
+      : null;
     if (parsed.paymentMethod === 'CASH') {
       resolvedPaymentAccountId = null;
+      paymentAccountLabel = null;
     } else if (resolvedPaymentAccountId === null) {
       const qrSelection = await qrService.selectForAmount(tx, fromCents(transferCents), paidAt);
       resolvedPaymentAccountId = qrSelection.account.id;
+      paymentAccountLabel = `${qrSelection.account.label} (${getVietQrBankShortName(qrSelection.account.bankCode)} - ${qrSelection.account.accountNo})`;
     }
 
     const updated = await tx.order.update({
@@ -675,7 +787,21 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
     const cashDrawerGranted = await grantCheckoutDrawer(tx, id, parsed.cashDrawer, sessionId, cashCents, paidAt);
     if (order.tableId !== null) await releaseActiveOrderTable(tx, order.tableId, order.id);
     const tableLabel = order.table?.name ?? (order.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat) : null);
-    return { order: updated as OrderRow, paidAt, tableId: order.tableId, tableLabel, cashDrawerGranted };
+    const discountSnap = extractDiscountSnapshot(order.discountSnapshot);
+    return {
+      order: updated as OrderRow,
+      paidAt,
+      tableId: order.tableId,
+      tableLabel,
+      cashDrawerGranted,
+      paymentAccountLabel,
+      cashAmountNum: fromCents(cashCents).toNumber(),
+      transferAmountNum: fromCents(transferCents).toNumber(),
+      subtotalNum: order.subtotalAmount !== undefined ? toMoneyNumber(order.subtotalAmount) : order.totalAmount.toNumber(),
+      discountNum: appliedDiscountAmount,
+      discountLabel: discountSnap ? (discountSnap.code ?? discountSnap.name) : null,
+      items: (order.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED'),
+    };
   });
 
   const payload = { orderId: id, status: 'PAID', paidAt: result.paidAt.toISOString() };
@@ -688,20 +814,80 @@ export async function checkoutHelper(deps: PosRuntimeDeps, id: number, input: Ch
     deps.gateway.emitDiscountsUpdated?.({ reason: 'checkout', orderId: id });
   }
   const methodLabel = formatPaymentMethodVi(parsed.paymentMethod);
-  const totalFormatted = `${result.order.totalAmount.toNumber().toLocaleString('vi-VN')}đ`;
+  const totalNum = result.order.totalAmount.toNumber();
+  const totalFormatted = `${totalNum.toLocaleString('vi-VN')}đ`;
+  const checkoutChanges: AuditChangeEntry[] = [];
+  addChange(checkoutChanges, 'Trạng thái đơn', 'Đang phục vụ', 'Đã thanh toán', {
+    group: 'Trạng thái',
+    kind: 'status',
+  });
+  if (result.tableId !== null && result.tableLabel) {
+    addChange(checkoutChanges, 'Trạng thái bàn', `${result.tableLabel} (Có khách)`, `${result.tableLabel} (Bàn trống)`, {
+      group: 'Trạng thái',
+      kind: 'status',
+    });
+  }
+  addChange(checkoutChanges, 'Phương thức thanh toán', 'Chưa thanh toán', methodLabel, {
+    group: 'Thanh toán',
+  });
+  if (result.cashAmountNum > 0) {
+    addChange(checkoutChanges, 'Tiền mặt thu', '0đ', formatAuditMoney(result.cashAmountNum), {
+      group: 'Thanh toán',
+      kind: 'money',
+    });
+  }
+  if (result.transferAmountNum > 0) {
+    addChange(checkoutChanges, 'Chuyển khoản QR', '0đ', formatAuditMoney(result.transferAmountNum), {
+      group: 'Thanh toán',
+      kind: 'money',
+    });
+  }
+  if (result.paymentAccountLabel) {
+    addCreateField(checkoutChanges, 'Tài khoản nhận QR', result.paymentAccountLabel, {
+      group: 'Thanh toán',
+      emptyFrom: 'Chưa gắn',
+    });
+  }
+  if (result.discountNum > 0) {
+    addChange(
+      checkoutChanges,
+      'Tổng tiền hàng & Giảm giá',
+      `Tạm tính ${formatAuditMoney(result.subtotalNum)} · Giảm ${result.discountLabel ? `${result.discountLabel} ` : ''}-${formatAuditMoney(result.discountNum)}`,
+      `Thực thu ${totalFormatted}`,
+      { group: 'Thanh toán', kind: 'money' },
+    );
+  } else {
+    addChange(checkoutChanges, 'Tổng thanh toán', totalFormatted, `Đã thu đủ ${totalFormatted}`, {
+      group: 'Thanh toán',
+      kind: 'money',
+    });
+  }
+  if (result.items.length > 0) {
+    const itemsText = formatOrderItemsForAudit(result.items);
+    addChange(checkoutChanges, `Danh sách món (${result.items.length} dòng)`, itemsText, itemsText, {
+      group: 'Danh sách món',
+      kind: 'list',
+      collapsible: true,
+    });
+  }
   await deps.auditLogService?.record({
     module: 'POS',
     action: 'Thanh toán đơn',
     detail: `${result.order.orderCode} (${methodLabel} - ${totalFormatted})`,
     message: `thanh toán đơn hàng (tổng tiền ${totalFormatted})`,
     actor: cashierId,
-    metadata: {
-      orderId: id,
-      orderCode: result.order.orderCode,
-      ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
-      paymentMethodLabel: methodLabel,
-      totalAmount: result.order.totalAmount.toNumber(),
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'STATE_CHANGE',
+      subject: [result.order.orderCode, result.tableLabel].filter(Boolean).join(' · '),
+      changes: checkoutChanges,
+      extra: {
+        orderId: id,
+        orderCode: result.order.orderCode,
+        ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+        paymentMethodLabel: methodLabel,
+        totalAmount: totalNum,
+      },
+    }),
   });
   return { ...payload, ...(result.cashDrawerGranted ? { cashDrawerGranted: true } : {}) };
 }
@@ -776,6 +962,20 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
         : (await qrService.selectForAmount(tx, transferAmount, paidAt)).account.id;
     }
 
+    const splitItemsForAudit = split.selections.map(({ item, quantity }) => ({
+      productId: item.productId,
+      name: item.product?.name ?? `Món #${item.productId}`,
+      quantity,
+      unitPrice: item.unitPrice,
+      modifiersSnapshot: item.modifiersSnapshot,
+      itemNote: item.itemNote,
+      isTakeaway: (item as { isTakeaway?: boolean }).isTakeaway,
+    }));
+    const sourceTableLabel = order.table?.name ?? (order.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat) : null);
+    const sourceTotalBefore = toMoneyNumber(order.totalAmount);
+    const cashAmountNum = fromCents(cashCents).toNumber();
+    const transferAmountNum = transferAmount.toNumber();
+
     if (isFullSelection) {
       await tx.order.update({
         where: { id: order.id },
@@ -795,6 +995,12 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
         isFullCheckout: true,
         paidOrderId: order.id,
         paidOrderCode: order.orderCode,
+        sourceOrderCode: order.orderCode,
+        tableLabel: sourceTableLabel,
+        sourceTotalBefore,
+        cashAmountNum,
+        transferAmountNum,
+        splitItemsForAudit,
         remainingOrderId: null,
         remainingTotalAmount: 0,
         paidTotalAmount: splitTotal.toNumber(),
@@ -888,6 +1094,12 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
       isFullCheckout: false,
       paidOrderId: paidOrder.id,
       paidOrderCode: paidOrder.orderCode,
+      sourceOrderCode: order.orderCode,
+      tableLabel: sourceTableLabel,
+      sourceTotalBefore,
+      cashAmountNum,
+      transferAmountNum,
+      splitItemsForAudit,
       remainingOrderId: order.id,
       remainingTotalAmount: remainingTotal.toNumber(),
       paidTotalAmount: splitTotal.toNumber(),
@@ -922,21 +1134,75 @@ export async function splitCheckoutHelper(deps: PosRuntimeDeps, id: number, inpu
   deps.gateway.emitPaymentQrUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
   const splitMethodLabel = formatPaymentMethodVi(parsed.paymentMethod);
   const paidFormatted = `${result.paidTotalAmount.toLocaleString('vi-VN')}đ`;
+  const splitChanges: AuditChangeEntry[] = [];
+  if (result.isFullCheckout) {
+    addChange(splitChanges, `Trạng thái đơn (${result.sourceOrderCode})`, 'Đang phục vụ', 'Đã thanh toán toàn bộ', {
+      group: 'Trạng thái',
+      kind: 'status',
+    });
+    if (result.tableLabel && result.tableId !== null) {
+      addChange(splitChanges, 'Trạng thái bàn', `${result.tableLabel} (Có khách)`, `${result.tableLabel} (Bàn trống)`, {
+        group: 'Trạng thái',
+        kind: 'status',
+      });
+    }
+  } else {
+    addCreateField(
+      splitChanges,
+      'Hoá đơn tách mới',
+      `${result.paidOrderCode} (Đã thanh toán · ${paidFormatted})`,
+      { group: 'Trạng thái', kind: 'status' },
+    );
+    addChange(
+      splitChanges,
+      `Tổng tiền đơn gốc (${result.sourceOrderCode})`,
+      formatAuditMoney(result.sourceTotalBefore),
+      formatAuditMoney(result.remainingTotalAmount),
+      { group: 'Trạng thái', kind: 'money' },
+    );
+  }
+  addChange(splitChanges, 'Phương thức thanh toán', 'Chưa thanh toán', splitMethodLabel, { group: 'Thanh toán' });
+  if (result.cashAmountNum > 0) {
+    addChange(splitChanges, 'Tiền mặt thu', '0đ', formatAuditMoney(result.cashAmountNum), {
+      group: 'Thanh toán',
+      kind: 'money',
+    });
+  }
+  if (result.transferAmountNum > 0) {
+    addChange(splitChanges, 'Chuyển khoản QR', '0đ', formatAuditMoney(result.transferAmountNum), {
+      group: 'Thanh toán',
+      kind: 'money',
+    });
+  }
+  if (result.splitItemsForAudit.length > 0) {
+    const itemsText = formatOrderItemsForAudit(result.splitItemsForAudit);
+    addChange(splitChanges, `Món tách thanh toán (${result.splitItemsForAudit.length} dòng)`, itemsText, `Đã thanh toán (${result.paidOrderCode})`, {
+      group: 'Danh sách món',
+      kind: 'list',
+      collapsible: result.splitItemsForAudit.length > 5,
+    });
+  }
   await deps.auditLogService?.record({
     module: 'POS',
     action: 'Tách thanh toán',
     detail: `${result.paidOrderCode} (${splitMethodLabel} - ${paidFormatted})`,
     message: `tách thanh toán hoá đơn ${result.paidOrderCode} qua ${splitMethodLabel} (số tiền ${paidFormatted})`,
     actor: cashierId,
-    metadata: {
-      orderId: id,
-      paidOrderId: result.paidOrderId,
-      orderCode: result.paidOrderCode,
-      paymentMethodLabel: splitMethodLabel,
-      totalAmount: result.paidTotalAmount,
-      ...(result.splitQuoteId ? { splitQuoteId: result.splitQuoteId } : {}),
-      ...(result.paymentAccountId !== null ? { paymentAccountId: result.paymentAccountId } : {}),
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'STATE_CHANGE',
+      subject: [result.paidOrderCode, result.tableLabel].filter(Boolean).join(' · '),
+      changes: splitChanges,
+      extra: {
+        orderId: id,
+        paidOrderId: result.paidOrderId,
+        orderCode: result.paidOrderCode,
+        ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+        paymentMethodLabel: splitMethodLabel,
+        totalAmount: result.paidTotalAmount,
+        ...(result.splitQuoteId ? { splitQuoteId: result.splitQuoteId } : {}),
+        ...(result.paymentAccountId !== null ? { paymentAccountId: result.paymentAccountId } : {}),
+      },
+    }),
   });
 
   return {

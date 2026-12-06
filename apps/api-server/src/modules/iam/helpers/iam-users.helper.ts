@@ -12,6 +12,8 @@ import {
   UserListQuerySchema,
   UserPermissionsSchema,
   resolveUserRoleDisplay,
+  type AuditChangeEntry,
+  type AuditContextEntry,
   type AuthPrincipal,
   type CreateUserInput,
   type ResetUserPasswordInput,
@@ -22,7 +24,16 @@ import {
   type UserListQuery,
   type UserListResponse,
 } from '@fnb/shared';
-import { sessionAuditFailure } from '../../../common/audit/session-audit.util';
+import {
+  formatSessionReasonVi,
+  sessionAuditFailure,
+} from '../../../common/audit/session-audit.util';
+import {
+  addChange,
+  addContext,
+  addCreateField,
+  buildAuditMetadata,
+} from '../../../common/audit/audit-change.util';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { assertActiveSessionMatches, buildRevokedSessionException } from '../../../common/security/session-validation.util';
 import { hashNewPassword } from '../../../common/security/staff-password-policy';
@@ -75,12 +86,24 @@ async function rejectAdminMfa(
   action: 'CHANGE_IDENTITY' | 'RESET_PASSWORD',
   exception: HttpException,
 ): Promise<never> {
+  const reasonCode = sessionAuditFailure(exception).reason;
+  const ctx: AuditContextEntry[] = [];
+  addContext(ctx, 'Thao tác yêu cầu', action === 'RESET_PASSWORD' ? 'Đặt lại mật khẩu' : 'Đổi thông tin tài khoản', {
+    group: 'Chi tiết bảo mật',
+  });
+  addContext(ctx, 'Kết quả', 'Từ chối xác thực lại 2FA', { group: 'Chi tiết bảo mật', kind: 'status' });
+  addContext(ctx, 'Lý do', formatSessionReasonVi(reasonCode), { group: 'Chi tiết bảo mật' });
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Xác thực lại thất bại',
     detail: 'Từ chối thay đổi tài khoản',
     actor: actor?.id,
-    metadata: { targetUserId, action, reason: sessionAuditFailure(exception).reason },
+    metadata: buildAuditMetadata({
+      operationType: 'EVENT',
+      subject: `Tài khoản #${targetUserId}`,
+      context: ctx,
+      extra: { targetUserId, action, reason: reasonCode },
+    }),
   });
   throw exception;
 }
@@ -168,13 +191,47 @@ export async function createUserHelper(
       include: { employee: { include: { position: true, specialty: true } } },
     });
     if (actor) {
+      const createChanges: AuditChangeEntry[] = [];
+      const roleDisplay = resolveUserRoleDisplay({
+        isSuperAdmin: user.isSuperAdmin,
+        roleLabel: user.roleLabel,
+        positionName: user.employee.position?.name,
+      });
+      addCreateField(createChanges, 'Nhân sự liên kết', user.employee.fullName, { group: 'Thông tin tài khoản' });
+      addCreateField(createChanges, 'Tên đăng nhập', user.username, { group: 'Thông tin tài khoản' });
+      addCreateField(createChanges, 'Vai trò', roleDisplay, { group: 'Thông tin tài khoản' });
+      addCreateField(createChanges, 'Trạng thái', 'Đang hoạt động', {
+        group: 'Thông tin tài khoản',
+        kind: 'status',
+      });
+      const parsedPerms = UserPermissionsSchema.parse(input.permissions);
+      const grantedModules = Object.entries(parsedPerms)
+        .map(([modKey, flags]) => {
+          const enabledFlags = Object.entries(flags ?? {})
+            .filter(([, v]) => v === true)
+            .map(([k]) => k);
+          return enabledFlags.length > 0 ? `${modKey}: ${enabledFlags.join(', ')}` : null;
+        })
+        .filter((v): v is string => v !== null);
+      if (grantedModules.length > 0) {
+        addCreateField(createChanges, `Phân quyền (${grantedModules.length} phân hệ)`, grantedModules.join('\n'), {
+          group: 'Ma trận phân quyền khởi tạo',
+          kind: 'list',
+          collapsible: grantedModules.length > 3,
+        });
+      }
       await deps.auditLogService?.record({
         module: 'RBAC',
         action: 'Tạo tài khoản',
         detail: `${user.employee.fullName} (${user.username})`,
         message: `tạo tài khoản đăng nhập cho ${user.employee.fullName} (${user.username})`,
         actor: actor.id,
-        metadata: { targetUserId: user.id, targetUsername: user.username },
+        metadata: buildAuditMetadata({
+          operationType: 'CREATE',
+          subject: `${user.employee.fullName} (${user.username})`,
+          changes: createChanges,
+          extra: { targetUserId: user.id, targetUsername: user.username },
+        }),
       });
     }
     deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'created', userId: user.id });
@@ -318,19 +375,15 @@ export async function updateUserAccountHelper(
   }
 
   if (actor) {
-    const changes: Array<{ field: string; from: string; to: string }> = [];
+    const changes: AuditChangeEntry[] = [];
     if (existing.employeeId !== updated.employeeId) {
-      changes.push({
-        field: 'Nhân sự liên kết',
-        from: existing.employee.fullName,
-        to: updated.employee.fullName,
+      addChange(changes, 'Nhân sự liên kết', existing.employee.fullName, updated.employee.fullName, {
+        group: 'Thông tin tài khoản',
       });
     }
     if (existing.username !== updated.username) {
-      changes.push({
-        field: 'Tên đăng nhập',
-        from: existing.username,
-        to: updated.username,
+      addChange(changes, 'Tên đăng nhập', existing.username, updated.username, {
+        group: 'Thông tin tài khoản',
       });
     }
     const prevRoleDisplay = resolveUserRoleDisplay({
@@ -344,18 +397,27 @@ export async function updateUserAccountHelper(
       positionName: updated.employee.position?.name,
     });
     if ((existing.roleLabel ?? null) !== (updated.roleLabel ?? null) || prevRoleDisplay !== nextRoleDisplay) {
-      changes.push({
-        field: 'Vai trò',
-        from: prevRoleDisplay,
-        to: nextRoleDisplay,
+      addChange(changes, 'Vai trò', prevRoleDisplay, nextRoleDisplay, {
+        group: 'Thông tin tài khoản',
       });
     }
     if (existing.isActive !== updated.isActive) {
-      changes.push({
-        field: 'Trạng thái tài khoản',
-        from: existing.isActive ? 'Đang hoạt động' : 'Đã khoá',
-        to: updated.isActive ? 'Đang hoạt động' : 'Đã khoá',
-      });
+      addChange(
+        changes,
+        'Trạng thái tài khoản',
+        existing.isActive ? 'Đang hoạt động' : 'Đã khoá',
+        updated.isActive ? 'Đang hoạt động' : 'Đã khoá',
+        { group: 'Trạng thái & Phiên', kind: 'status' },
+      );
+    }
+    if (revokedNotice && existing.activeSessionId) {
+      addChange(
+        changes,
+        'Phiên đang hoạt động',
+        `${existing.activeSessionDevice ?? 'Thiết bị'} (${existing.activeSessionIp ?? 'N/A'})`,
+        'Đã thu hồi bắt buộc',
+        { group: 'Trạng thái & Phiên', kind: 'status' },
+      );
     }
 
     const isStatusOnly =
@@ -374,19 +436,23 @@ export async function updateUserAccountHelper(
           : 'khoá tài khoản đăng nhập'
         : 'cập nhật thông tin tài khoản đăng nhập',
       actor: actor.id,
-      metadata: {
-        targetUserId: id,
-        targetUsername: updated.username,
-        ...(reauthenticated ? { reauthenticated: true } : {}),
-        isActive: updated.isActive,
-        ...(revokedNotice && existing.activeSessionId
-          ? {
-              revokedIp: existing.activeSessionIp ?? null,
-              revokedDevice: existing.activeSessionDevice ?? null,
-            }
-          : {}),
-        ...(changes.length > 0 ? { changes } : {}),
-      },
+      metadata: buildAuditMetadata({
+        operationType: isStatusOnly ? 'STATE_CHANGE' : 'UPDATE',
+        subject: `${updated.employee.fullName} (${updated.username})`,
+        changes,
+        extra: {
+          targetUserId: id,
+          targetUsername: updated.username,
+          ...(reauthenticated ? { reauthenticated: true } : {}),
+          isActive: updated.isActive,
+          ...(revokedNotice && existing.activeSessionId
+            ? {
+                revokedIp: existing.activeSessionIp ?? null,
+                revokedDevice: existing.activeSessionDevice ?? null,
+              }
+            : {}),
+        },
+      }),
     });
   }
 
@@ -500,13 +566,24 @@ export async function updateUserPermissionsHelper(
       config: 'Cấu hình',
       resetPassword: 'Đặt lại mật khẩu',
     };
-    const changes: Array<{ field: string; from: string; to: string }> = [];
+    const changes: AuditChangeEntry[] = [];
     if (typeof existing.isActive === 'boolean' && input.isActive !== undefined && existing.isActive !== user.isActive) {
-      changes.push({
-        field: 'Trạng thái tài khoản',
-        from: existing.isActive ? 'Đang hoạt động' : 'Đã khoá',
-        to: user.isActive ? 'Đang hoạt động' : 'Đã khoá',
-      });
+      addChange(
+        changes,
+        'Trạng thái tài khoản',
+        existing.isActive ? 'Đang hoạt động' : 'Đã khoá',
+        user.isActive ? 'Đang hoạt động' : 'Đã khoá',
+        { group: 'Trạng thái & Phiên', kind: 'status' },
+      );
+    }
+    if (disabledNotice && existing.activeSessionId) {
+      addChange(
+        changes,
+        'Phiên đang hoạt động',
+        `${existing.activeSessionDevice ?? 'Thiết bị'} (${existing.activeSessionIp ?? 'N/A'})`,
+        'Đã thu hồi do khoá tài khoản',
+        { group: 'Trạng thái & Phiên', kind: 'status' },
+      );
     }
     if (parsedPermissions && existing.permissions && typeof existing.permissions === 'object') {
       const prevPerms = existing.permissions as Record<string, Record<string, unknown>>;
@@ -519,10 +596,9 @@ export async function updateUserPermissionsHelper(
           if (oldVal !== newVal) {
             const modLabel = moduleLabels[modKey] ?? modKey;
             const actLabel = actionLabels[flagKey] ?? flagKey;
-            changes.push({
-              field: `${modLabel} · ${actLabel}`,
-              from: oldVal ? 'Bật' : 'Tắt',
-              to: newVal ? 'Bật' : 'Tắt',
+            addChange(changes, `${modLabel} · ${actLabel}`, oldVal ? 'Bật' : 'Tắt', newVal ? 'Bật' : 'Tắt', {
+              group: modLabel,
+              kind: 'status',
             });
           }
         }
@@ -540,18 +616,22 @@ export async function updateUserPermissionsHelper(
           : 'khoá tài khoản đăng nhập'
         : 'cập nhật ma trận phân quyền',
       actor: actor.id,
-      metadata: {
-        targetUserId: id,
-        targetUsername: user.username,
-        isActive: user.isActive,
-        ...(disabledNotice && existing.activeSessionId
-          ? {
-              revokedIp: existing.activeSessionIp ?? null,
-              revokedDevice: existing.activeSessionDevice ?? null,
-            }
-          : {}),
-        ...(changes.length > 0 ? { changes } : {}),
-      },
+      metadata: buildAuditMetadata({
+        operationType: isStatusOnly ? 'STATE_CHANGE' : 'UPDATE',
+        subject: `${user.employee.fullName} (${user.username})`,
+        changes,
+        extra: {
+          targetUserId: id,
+          targetUsername: user.username,
+          isActive: user.isActive,
+          ...(disabledNotice && existing.activeSessionId
+            ? {
+                revokedIp: existing.activeSessionIp ?? null,
+                revokedDevice: existing.activeSessionDevice ?? null,
+              }
+            : {}),
+        },
+      }),
     });
   }
   deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'permissions_updated', userId: user.id });
@@ -616,23 +696,42 @@ export async function resetUserPasswordHelper(
     deps.posSocketGateway?.emitSessionRevoked(existing.activeSessionId, notice);
   }
   if (actor) {
+    const resetChanges: AuditChangeEntry[] = [];
+    addChange(resetChanges, 'Mật khẩu đăng nhập', 'Mật khẩu cũ (đã mã hoá)', 'Đã đặt lại mật khẩu mới', {
+      group: 'Bảo mật tài khoản',
+      kind: 'status',
+    });
+    if (existing.activeSessionId) {
+      addChange(
+        resetChanges,
+        'Phiên đăng nhập đang mở',
+        `${existing.activeSessionDevice ?? 'Thiết bị'} (${existing.activeSessionIp ?? 'N/A'})`,
+        'Đã thu hồi bắt buộc (đăng nhập lại)',
+        { group: 'Trạng thái & Phiên', kind: 'status' },
+      );
+    }
     await deps.auditLogService?.record({
       module: 'RBAC',
       action: 'Đặt lại mật khẩu',
       detail: `${existing.employee.fullName} (${existing.username})`,
       message: `đặt lại mật khẩu đăng nhập cho ${existing.employee.fullName} (${existing.username})`,
       actor: actor.id,
-      metadata: {
-        targetUserId: id,
-        targetUsername: existing.username,
-        ...(reauthenticate ? { reauthenticated: true } : {}),
-        ...(existing.activeSessionId
-          ? {
-              revokedIp: existing.activeSessionIp ?? null,
-              revokedDevice: existing.activeSessionDevice ?? null,
-            }
-          : {}),
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: `${existing.employee.fullName} (${existing.username})`,
+        changes: resetChanges,
+        extra: {
+          targetUserId: id,
+          targetUsername: existing.username,
+          ...(reauthenticate ? { reauthenticated: true } : {}),
+          ...(existing.activeSessionId
+            ? {
+                revokedIp: existing.activeSessionIp ?? null,
+                revokedDevice: existing.activeSessionDevice ?? null,
+              }
+            : {}),
+        },
+      }),
     });
   }
   deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'password_reset', userId: id });

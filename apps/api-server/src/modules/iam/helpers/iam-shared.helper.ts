@@ -17,6 +17,7 @@ import {
   UserThemeCustomizationSchema,
   sanitizeNavGroupOrder,
   sanitizeNavOrder,
+  type AuditContextEntry,
   type AuthResponse,
   type AuthUser,
   type ProfileMfaStatus,
@@ -33,6 +34,7 @@ import { type ClientMeta } from '../../../common/security/client-info.util';
 import { STAFF_ACCESS_AUDIENCE, STAFF_REFRESH_AUDIENCE } from '../../../common/security/token-keys';
 import type { EnvConfig } from '../../../config/env.config';
 import { PosSocketGateway } from '../../../gateways/pos-socket.gateway';
+import { addContext, buildAuditMetadata } from '../../../common/audit/audit-change.util';
 import { sessionAuditMetadata } from '../../../common/audit/session-audit.util';
 
 export const SYSTEM_CONFIG_CATEGORY = 'SYSTEM_CONFIG';
@@ -346,6 +348,15 @@ export async function recordFailedLoginAttempt(
     INVALID_MFA_CODE: 'Mã xác thực không hợp lệ hoặc đã được dùng',
   };
   const reasonText = reasonLabels[failureReason] ?? 'Yêu cầu xác thực bị từ chối';
+  const ctx: AuditContextEntry[] = [];
+  addContext(ctx, 'Tài khoản thử đăng nhập', `${user.employee.fullName} (@${user.username})`, {
+    group: 'Chi tiết thất bại',
+  });
+  addContext(ctx, 'Kết quả', 'Từ chối đăng nhập', { group: 'Chi tiết thất bại', kind: 'status' });
+  addContext(ctx, 'Lý do', reasonText, { group: 'Chi tiết thất bại' });
+  addContext(ctx, 'Thiết bị', meta.deviceLabel, { group: 'Thiết bị & Mạng' });
+  addContext(ctx, 'Địa chỉ IP', meta.ipAddress, { group: 'Thiết bị & Mạng' });
+
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Đăng nhập thất bại',
@@ -354,12 +365,17 @@ export async function recordFailedLoginAttempt(
     actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
     ipAddress: meta.ipAddress,
     deviceLabel: meta.deviceLabel,
-    metadata: {
-      targetUserId: user.id,
-      targetUsername: user.username,
-      failureReason,
-      ...sessionAuditMetadata('LOGIN', 'DENIED', failureReason),
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'EVENT',
+      subject: `${user.employee.fullName} (${user.username})`,
+      context: ctx,
+      extra: {
+        targetUserId: user.id,
+        targetUsername: user.username,
+        failureReason,
+        ...sessionAuditMetadata('LOGIN', 'DENIED', failureReason),
+      },
+    }),
   });
 }
 

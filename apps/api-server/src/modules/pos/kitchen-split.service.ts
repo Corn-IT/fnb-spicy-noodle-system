@@ -29,6 +29,12 @@ function getStationPrintInfo(station: KitchenStation): { stationTitle: string; l
 
 type TicketItem = SplitKitchenResponse['tickets'][number]['items'][number];
 
+export interface KitchenSplitAuditSnapshot {
+  previousStatus: string;
+  batchNo: number;
+  tickets: SplitKitchenResponse['tickets'];
+}
+
 @Injectable()
 export class KitchenSplitService {
   private readonly logger = new Logger(KitchenSplitService.name);
@@ -38,7 +44,11 @@ export class KitchenSplitService {
     @Inject(PosSocketGateway) private readonly gateway: PosSocketGateway,
   ) {}
 
-  async splitKitchen(orderId: number, _userId?: number): Promise<SplitKitchenResponse> {
+  async splitKitchen(
+    orderId: number,
+    _userId?: number,
+    auditCollector?: (snapshot: KitchenSplitAuditSnapshot) => void,
+  ): Promise<SplitKitchenResponse> {
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
       const order = await tx.order.findUnique({
@@ -159,10 +169,22 @@ export class KitchenSplitService {
           items,
         })),
       });
-      return { response, statusUpdated, tableId: order.tableId };
+      return {
+        response,
+        statusUpdated,
+        tableId: order.tableId,
+        auditSnapshot: {
+          previousStatus: order.status,
+          batchNo,
+          tickets: response.tickets,
+        } satisfies KitchenSplitAuditSnapshot,
+      };
     });
 
     if (result.response.tickets.length > 0) {
+      if ('auditSnapshot' in result && result.auditSnapshot) {
+        auditCollector?.(result.auditSnapshot);
+      }
       const stationCounts = result.response.tickets
         .map((ticket) => `${ticket.station}=${ticket.items.length}items`)
         .join(', ');

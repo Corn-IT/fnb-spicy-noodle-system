@@ -7,6 +7,7 @@ import {
   ChangePasswordSchema,
   ErrorCodes,
   UploadAvatarSchema,
+  type AuditChangeEntry,
   type AuthUser,
   type ChangePasswordInput,
   type ProfileResponse,
@@ -27,6 +28,8 @@ import {
   type SupportedImageMime,
 } from '../../../common/utils/image-binary.util';
 import { generateShortName } from '../../../common/utils/short-name.util';
+import { addChange, buildAuditMetadata } from '../../../common/audit/audit-change.util';
+import { maskSensitiveIdentifier } from '../../../common/security/redact.util';
 import { CLEAR_PENDING_MFA } from './iam-mfa-session.helper';
 import {
   MAX_AVATAR_BYTES,
@@ -55,7 +58,21 @@ export async function updateProfileHelper(
 ): Promise<ProfileResponse> {
   const user = await deps.prisma.user.findUnique({
     where: { id: userId },
-    select: { employeeId: true, employee: { select: { fullName: true, shortName: true } } },
+    select: {
+      employeeId: true,
+      username: true,
+      employee: {
+        select: {
+          fullName: true,
+          shortName: true,
+          phone: true,
+          address: true,
+          bankName: true,
+          bankAccountNo: true,
+          bankAccountName: true,
+        },
+      },
+    },
   });
   if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
 
@@ -76,13 +93,50 @@ export async function updateProfileHelper(
   }
 
   await deps.prisma.employee.update({ where: { id: user.employeeId }, data });
+  const prevEmp = (user.employee ?? {}) as Record<string, unknown>;
+  const profileChanges: AuditChangeEntry[] = [];
+  const trackText = (field: string, prevVal: unknown, nextVal: unknown, mask = false) => {
+    if (nextVal === undefined) return;
+    const prevStr = typeof prevVal === 'string' && prevVal.trim() ? prevVal.trim() : 'Trống';
+    const nextStr = typeof nextVal === 'string' && nextVal.trim() ? nextVal.trim() : 'Trống';
+    if (prevStr !== nextStr) {
+      addChange(
+        profileChanges,
+        field,
+        mask ? (prevStr === 'Trống' ? 'Trống' : maskSensitiveIdentifier(prevStr)) : prevStr,
+        mask ? (nextStr === 'Trống' ? 'Trống' : maskSensitiveIdentifier(nextStr)) : nextStr,
+        { group: 'Hồ sơ cá nhân' },
+      );
+    }
+  };
+  trackText('Họ và tên', prevEmp.fullName, input.fullName);
+  if (typeof data.shortName === 'string' && data.shortName !== prevEmp.shortName) {
+    addChange(
+      profileChanges,
+      'Tên viết tắt',
+      typeof prevEmp.shortName === 'string' && prevEmp.shortName ? prevEmp.shortName : 'Trống',
+      data.shortName,
+      { group: 'Hồ sơ cá nhân' },
+    );
+  }
+  trackText('Số điện thoại', prevEmp.phone, (input as Record<string, unknown>).phone);
+  trackText('Địa chỉ', prevEmp.address, (input as Record<string, unknown>).address);
+  trackText('Ngân hàng', prevEmp.bankName, (input as Record<string, unknown>).bankName);
+  trackText('Số tài khoản', prevEmp.bankAccountNo, (input as Record<string, unknown>).bankAccountNo, true);
+  trackText('Chủ tài khoản', prevEmp.bankAccountName, (input as Record<string, unknown>).bankAccountName);
+
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Cập nhật hồ sơ',
     detail: input.fullName?.trim() || user.employee?.fullName || `Tài khoản #${userId}`,
     message: 'cập nhật thông tin hồ sơ cá nhân',
     actor: userId,
-    metadata: { targetUserId: userId, employeeId: user.employeeId },
+    metadata: buildAuditMetadata({
+      operationType: 'UPDATE',
+      subject: input.fullName?.trim() || user.employee?.fullName || `Tài khoản #${userId}`,
+      changes: profileChanges,
+      extra: { targetUserId: userId, employeeId: user.employeeId },
+    }),
   });
   if (fullNameChanged) {
     deps.posSocketGateway?.emitScheduleUpdated();
@@ -108,6 +162,23 @@ export async function uploadMyAvatarHelper(
 
   const updatedAt = new Date().toISOString();
   const key = buildAvatarKey(user.employeeId);
+  let prevAvatarDesc = user.employee.avatarUrl ? 'Ảnh đại diện hiện tại' : 'Chưa có ảnh đại diện';
+  if (typeof deps.prisma.masterData?.findUnique === 'function') {
+    const existingAvatar = await deps.prisma.masterData.findUnique({
+      where: {
+        category_normalizedName: {
+          category: SYSTEM_CONFIG_CATEGORY,
+          normalizedName: key.normalizedName,
+        },
+      },
+      select: { isActive: true, metadata: true },
+    });
+    if (existingAvatar?.isActive && existingAvatar.metadata && typeof existingAvatar.metadata === 'object' && !Array.isArray(existingAvatar.metadata)) {
+      const m = existingAvatar.metadata as { mime?: unknown; byteSize?: unknown };
+      const kb = typeof m.byteSize === 'number' ? `${Math.max(1, Math.round(m.byteSize / 1024))} KB` : null;
+      prevAvatarDesc = [typeof m.mime === 'string' ? m.mime : null, kb].filter(Boolean).join(' · ') || prevAvatarDesc;
+    }
+  }
 
   await deps.prisma.masterData.upsert({
     where: {
@@ -148,18 +219,31 @@ export async function uploadMyAvatarHelper(
     data: { avatarUrl },
   });
 
+  const nextKb = `${Math.max(1, Math.round(buffer.byteLength / 1024))} KB`;
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Cập nhật hồ sơ',
     detail: user.employee.fullName,
     message: `cập nhật ảnh đại diện cá nhân (${detectedMime}, ${buffer.byteLength} bytes)`,
     actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
-    metadata: {
-      targetUserId: user.id,
-      employeeId: user.employeeId,
-      mime: detectedMime,
-      byteSize: buffer.byteLength,
-    },
+    metadata: buildAuditMetadata({
+      operationType: 'UPDATE',
+      subject: user.employee.fullName,
+      changes: [
+        {
+          field: 'Ảnh đại diện',
+          from: prevAvatarDesc,
+          to: `${detectedMime} · ${nextKb}`,
+          group: 'Hồ sơ cá nhân',
+        },
+      ],
+      extra: {
+        targetUserId: user.id,
+        employeeId: user.employeeId,
+        mime: detectedMime,
+        byteSize: buffer.byteLength,
+      },
+    }),
   });
 
   return getProfileHelper(deps, userId);
@@ -191,7 +275,19 @@ export async function deleteMyAvatarHelper(deps: IamRuntimeDeps, userId: number)
     detail: user.employee.fullName,
     message: 'xoá ảnh đại diện cá nhân',
     actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
-    metadata: { targetUserId: user.id, employeeId: user.employeeId },
+    metadata: buildAuditMetadata({
+      operationType: 'DELETE',
+      subject: user.employee.fullName,
+      changes: [
+        {
+          field: 'Ảnh đại diện',
+          from: user.employee.avatarUrl ? 'Ảnh tuỳ chỉnh' : 'Ảnh hiện tại',
+          to: 'Đã xoá (dùng mặc định)',
+          group: 'Hồ sơ cá nhân',
+        },
+      ],
+      extra: { targetUserId: user.id, employeeId: user.employeeId },
+    }),
   });
 
   return getProfileHelper(deps, userId);
@@ -305,15 +401,40 @@ export async function changePasswordHelper(
       deps.posSocketGateway?.disconnectRotatedSession(previousSessionId);
     }
   }
+  const subjectLabel = user.employee?.fullName ? `${user.employee.fullName} (${user.username})` : `Tài khoản #${userId}`;
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Đổi mật khẩu',
-    detail: user.employee?.fullName ? `${user.employee.fullName} (${user.username})` : `Tài khoản #${userId}`,
+    detail: subjectLabel,
     message: 'đổi mật khẩu tài khoản cá nhân',
     actor: userId,
     ipAddress: meta.ipAddress,
     deviceLabel: meta.deviceLabel,
-    metadata: { targetUserId: userId, newSessionId },
+    metadata: buildAuditMetadata({
+      operationType: 'STATE_CHANGE',
+      subject: subjectLabel,
+      changes: [
+        {
+          field: 'Mật khẩu cá nhân',
+          from: 'Mật khẩu cũ (đã mã hoá)',
+          to: 'Đã cập nhật mật khẩu mới',
+          group: 'Bảo mật tài khoản',
+          kind: 'status',
+        },
+        ...(previousSessionId
+          ? [
+              {
+                field: 'Phiên đăng nhập',
+                from: 'Phiên cũ',
+                to: notice ? 'Đã thu hồi & cấp phiên mới' : 'Đã xoay vòng sang phiên mới',
+                group: 'Phiên & Thiết bị',
+                kind: 'status' as const,
+              },
+            ]
+          : []),
+      ],
+      extra: { targetUserId: userId, newSessionId },
+    }),
   });
 
   if (user.employee) {

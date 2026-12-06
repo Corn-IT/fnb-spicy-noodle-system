@@ -22,6 +22,7 @@ import {
   normalizeSubstituteNameList,
   parseAllowedSubstituteNamesFromJson,
   validateProductModifierGroups,
+  type AuditChangeEntry,
   type AuthPrincipal,
   type CreateProductInput,
   type ImportMenuExcelRequest,
@@ -29,6 +30,15 @@ import {
   type UpdateProductInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import {
+  addChange,
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+  diffField,
+  formatMoneyForAudit,
+  formatStationVi,
+} from '../../common/audit/audit-change.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   getOrCreateTakeawayQrToken,
@@ -593,13 +603,55 @@ export class MenuService {
 
     this.invalidatePublicMenuCache();
     this.posSocketGateway?.emitMenuUpdated();
+    const createChanges: AuditChangeEntry[] = [];
+    addCreateField(createChanges, 'Tên món', product.name, { group: 'Thông tin cơ bản' });
+    if (product.subtitle?.trim()) {
+      addCreateField(createChanges, 'Mô tả phụ', product.subtitle.trim(), { group: 'Thông tin cơ bản' });
+    }
+    addCreateField(createChanges, 'Danh mục', product.category?.name ?? 'Chưa phân loại', { group: 'Thông tin cơ bản' });
+    addCreateField(createChanges, 'Đơn giá', formatMoneyForAudit(product.price), {
+      group: 'Giá & Khu vực bếp',
+      kind: 'money',
+    });
+    addCreateField(createChanges, 'Khu vực bếp', formatStationVi(product.station), {
+      group: 'Giá & Khu vực bếp',
+    });
+    addCreateField(createChanges, 'Trạng thái bán', product.isAvailable ? 'Đang bán' : 'Tạm ẩn', {
+      group: 'Trạng thái',
+      kind: 'status',
+    });
+    addCreateField(createChanges, 'Thứ tự hiển thị', String(product.sortOrder), { group: 'Thông tin cơ bản' });
+    if (Array.isArray(product.comboParents) && product.comboParents.length > 0) {
+      const comboText = await this.formatComboChildrenForAudit(product.comboParents);
+      addCreateField(createChanges, `Thành phần Combo (${product.comboParents.length} món)`, comboText, {
+        group: 'Thành phần Combo',
+        kind: 'list',
+        collapsible: product.comboParents.length > 2,
+      });
+    }
+    if (Array.isArray(product.modifierGroups) && product.modifierGroups.length > 0) {
+      addCreateField(
+        createChanges,
+        `Nhóm tuỳ chọn (${product.modifierGroups.length} nhóm)`,
+        product.modifierGroups
+          .map((group) => `${group.name}: ${group.modifiers.map((m) => m.name).join(', ') || 'Trống'}`)
+          .join('\n'),
+        { group: 'Tuỳ chọn & Đổi món', kind: 'list', collapsible: product.modifierGroups.length > 2 },
+      );
+    }
+
     await this.auditLogService?.record({
       module: 'MENU',
       action: 'Thêm món ăn',
-      detail: `"${product.name}" (${product.price.toNumber().toLocaleString('vi-VN')}đ)`,
-      message: `thêm món ăn mới "${product.name}" (giá ${product.price.toNumber().toLocaleString('vi-VN')}đ)`,
+      detail: `"${product.name}" (${formatMoneyForAudit(product.price)})`,
+      message: `thêm món ăn mới "${product.name}" (giá ${formatMoneyForAudit(product.price)})`,
       actor,
-      metadata: { productId: product.id, productName: product.name },
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: product.name,
+        changes: createChanges,
+        extra: { productId: product.id, productName: product.name },
+      }),
     });
 
     return this.toProduct(product as ProductRecord);
@@ -763,19 +815,81 @@ export class MenuService {
     const updateMessage = unavailableToppings.length > 0
       ? `cập nhật món ăn (đánh dấu Tạm hết topping: ${unavailableToppings.join(', ')})`
       : 'cập nhật thông tin món ăn';
+    const enrichedChanges = changes.map((entry) => {
+      if (entry.field === 'Tên món' || entry.field === 'Mô tả phụ' || entry.field === 'Danh mục') {
+        return { ...entry, group: 'Thông tin cơ bản' };
+      }
+      if (entry.field === 'Đơn giá') {
+        return { ...entry, group: 'Giá & Khu vực bếp', kind: 'money' as const };
+      }
+      if (entry.field === 'Khu vực bếp') {
+        return {
+          ...entry,
+          from: formatStationVi(entry.from),
+          to: formatStationVi(entry.to),
+          group: 'Giá & Khu vực bếp',
+        };
+      }
+      if (entry.field === 'Trạng thái') {
+        return { ...entry, group: 'Trạng thái', kind: 'status' as const };
+      }
+      if (entry.field === 'Nhóm tuỳ chọn' || entry.field === 'Quy tắc đổi món' || entry.field === 'Topping tạm hết') {
+        return {
+          ...entry,
+          group: 'Tuỳ chọn & Đổi món',
+          kind: 'list' as const,
+          collapsible: entry.from.length > 90 || entry.to.length > 90,
+        };
+      }
+      return entry;
+    });
+    if (prevProduct.sortOrder !== product.sortOrder) {
+      diffField(enrichedChanges, 'Thứ tự hiển thị', String(prevProduct.sortOrder), String(product.sortOrder), {
+        group: 'Thông tin cơ bản',
+      });
+    }
+    const prevComboItems = Array.isArray(prevProduct.comboParents) ? prevProduct.comboParents : [];
+    const nextComboItems = Array.isArray(product.comboParents) ? product.comboParents : [];
+    const prevComboKey = prevComboItems.map((i) => `${i.childProductId}:${i.quantity}`).join(',');
+    const nextComboKey = nextComboItems.map((i) => `${i.childProductId}:${i.quantity}`).join(',');
+    if (prevComboKey !== nextComboKey) {
+      const [prevComboText, nextComboText] = await Promise.all([
+        this.formatComboChildrenForAudit(prevComboItems),
+        this.formatComboChildrenForAudit(nextComboItems),
+      ]);
+      diffField(enrichedChanges, 'Thành phần Combo', prevComboText || 'Không có', nextComboText || 'Không có', {
+        group: 'Thành phần Combo',
+        kind: 'list',
+        collapsible: prevComboItems.length > 2 || nextComboItems.length > 2,
+      });
+    }
+    if ((prevProduct.imageUrl ?? null) !== (product.imageUrl ?? null)) {
+      diffField(
+        enrichedChanges,
+        'Hình ảnh món',
+        prevProduct.imageUrl ? 'Đã gắn ảnh' : 'Chưa có ảnh',
+        product.imageUrl ? 'Đã gắn ảnh' : 'Chưa có ảnh',
+        { group: 'Thông tin cơ bản' },
+      );
+    }
+
     await this.auditLogService?.record({
       module: 'MENU',
       action: 'Cập nhật món ăn',
       detail: `"${product.name}"`,
       message: updateMessage,
       actor,
-      metadata: {
-        productId: product.id,
-        productName: product.name,
-        ...(product.category?.name ? { categoryLabel: product.category.name } : {}),
-        ...(unavailableToppings.length > 0 ? { unavailableToppings } : {}),
-        ...(changes.length > 0 ? { changes } : {}),
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: product.name,
+        changes: enrichedChanges,
+        extra: {
+          productId: product.id,
+          productName: product.name,
+          ...(product.category?.name ? { categoryLabel: product.category.name } : {}),
+          ...(unavailableToppings.length > 0 ? { unavailableToppings } : {}),
+        },
+      }),
     });
 
     return this.toProduct(product as ProductRecord);
@@ -834,8 +948,11 @@ export class MenuService {
         return {
           deleted: true,
           softDisabled: false,
+          archivedHistorical: true,
           id,
           name: existing.name,
+          price: existing.price !== undefined ? formatMoneyForAudit(existing.price) : undefined,
+          station: existing.station !== undefined ? formatStationVi(existing.station) : undefined,
         };
       }
 
@@ -843,21 +960,40 @@ export class MenuService {
       return {
         deleted: true,
         softDisabled: false,
+        archivedHistorical: false,
         id,
         name: existing.name,
+        price: existing.price !== undefined ? formatMoneyForAudit(existing.price) : undefined,
+        station: existing.station !== undefined ? formatStationVi(existing.station) : undefined,
       };
     });
 
     this.invalidatePublicMenuCache();
     this.posSocketGateway?.emitMenuUpdated();
     const productName = 'name' in result && result.name ? result.name : `#${id}`;
+    const deleteChanges: AuditChangeEntry[] = [];
+    addDeleteField(deleteChanges, 'Tên món', productName, {
+      group: 'Thông tin món bị xoá',
+      deletedTo: result.archivedHistorical ? 'Đã lưu trữ (ẩn lịch sử)' : 'Đã xoá khỏi thực đơn',
+    });
+    if (result.price) {
+      addDeleteField(deleteChanges, 'Đơn giá', result.price, { group: 'Thông tin món bị xoá' });
+    }
+    if (result.station) {
+      addDeleteField(deleteChanges, 'Khu vực bếp', result.station, { group: 'Thông tin món bị xoá' });
+    }
     await this.auditLogService?.record({
       module: 'MENU',
       action: 'Xoá món ăn',
       detail: `"${productName}"`,
       message: `xoá món ăn "${productName}" khỏi thực đơn`,
       actor,
-      metadata: { productId: id, productName },
+      metadata: buildAuditMetadata({
+        operationType: 'DELETE',
+        subject: productName,
+        changes: deleteChanges,
+        extra: { productId: id, productName },
+      }),
     });
 
     return { deleted: result.deleted, softDisabled: result.softDisabled, id: result.id };
@@ -932,6 +1068,9 @@ export class MenuService {
       let updatedCount = 0;
       let deletedCount = 0;
       const skippedActiveOrderProducts: string[] = [];
+      const createdNames: string[] = [];
+      const updatedNames: string[] = [];
+      const deletedNames: string[] = [];
       let nextSortOrder = existingProducts.reduce((max, item) => Math.max(max, item.sortOrder), 0) + 1;
 
       for (const row of parsed.data.items) {
@@ -1007,6 +1146,7 @@ export class MenuService {
             data: updateData,
           });
           updatedCount += 1;
+          updatedNames.push(`${row.name.trim()} (${formatMoneyForAudit(row.price)})`);
         } else {
           const safeCreateStation = mappedStation === 'COMBO' ? 'BEP_NAU' : mappedStation;
           const autoSizeGroups = isDrinkSizeCategoryName(cleanCategoryName)
@@ -1046,6 +1186,7 @@ export class MenuService {
           existingByNormalizedName.set(normalizedProductName, created as ProductRecord);
           matchedProductIds.add(created.id);
           createdCount += 1;
+          createdNames.push(`${created.name} (${formatMoneyForAudit(created.price)})`);
         }
       }
 
@@ -1092,6 +1233,7 @@ export class MenuService {
             await tx.product.delete({ where: { id: existing.id } });
           }
           deletedCount += 1;
+          deletedNames.push(existing.name);
         }
       }
 
@@ -1100,21 +1242,92 @@ export class MenuService {
         updatedCount,
         deletedCount,
         skippedActiveOrderProducts,
+        createdNames,
+        updatedNames,
+        deletedNames,
       };
     });
 
     this.invalidatePublicMenuCache();
     this.posSocketGateway?.emitMenuUpdated();
+    const excelChanges: AuditChangeEntry[] = [];
+    if (summary.createdCount > 0) {
+      addCreateField(
+        excelChanges,
+        `Món thêm mới (${summary.createdCount})`,
+        summary.createdNames.join('\n') || `${summary.createdCount} món`,
+        { group: 'Kết quả đồng bộ', kind: 'list', collapsible: summary.createdCount > 3 },
+      );
+    }
+    if (summary.updatedCount > 0) {
+      addChange(
+        excelChanges,
+        `Món cập nhật (${summary.updatedCount})`,
+        'Dữ liệu thực đơn trước khi nhập',
+        summary.updatedNames.join('\n') || `${summary.updatedCount} món`,
+        { group: 'Kết quả đồng bộ', kind: 'list', collapsible: summary.updatedCount > 3 },
+      );
+    }
+    if (summary.deletedCount > 0) {
+      addDeleteField(
+        excelChanges,
+        `Món xoá / ẩn (${summary.deletedCount})`,
+        summary.deletedNames.join('\n') || `${summary.deletedCount} món`,
+        { group: 'Kết quả đồng bộ', kind: 'list', collapsible: summary.deletedCount > 3 },
+      );
+    }
+    if (summary.skippedActiveOrderProducts.length > 0) {
+      addChange(
+        excelChanges,
+        `Món giữ lại (đang có khách gọi)`,
+        'Đánh dấu ẩn khi không còn trong file',
+        summary.skippedActiveOrderProducts.join(', '),
+        { group: 'Kết quả đồng bộ', kind: 'list' },
+      );
+    }
+
+    const publicSummary = {
+      createdCount: summary.createdCount,
+      updatedCount: summary.updatedCount,
+      deletedCount: summary.deletedCount,
+      skippedActiveOrderProducts: summary.skippedActiveOrderProducts,
+    };
+
     await this.auditLogService?.record({
       module: 'MENU',
       action: 'Nhập file Excel',
       detail: `Tạo mới ${summary.createdCount}, cập nhật ${summary.updatedCount}, xoá ${summary.deletedCount} món`,
       message: `đồng bộ thực đơn từ file Excel (tạo mới ${summary.createdCount} món, cập nhật ${summary.updatedCount} món, xoá ${summary.deletedCount} món)`,
       actor,
-      metadata: summary,
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `Đồng bộ Excel (${summary.createdCount} thêm · ${summary.updatedCount} sửa · ${summary.deletedCount} xoá)`,
+        changes: excelChanges,
+        extra: publicSummary,
+      }),
     });
 
-    return ImportMenuExcelResponseSchema.parse(summary);
+    return ImportMenuExcelResponseSchema.parse(publicSummary);
+  }
+
+  private async formatComboChildrenForAudit(
+    items: Array<{ childProductId: number; quantity: number }>,
+  ): Promise<string> {
+    if (items.length === 0) return '';
+    const childIds = [...new Set(items.map((item) => item.childProductId))];
+    const nameMap = new Map<number, string>();
+    if (childIds.length > 0 && typeof this.prisma?.product?.findMany === 'function') {
+      const children = await this.prisma.product.findMany({
+        where: { id: { in: childIds } },
+        select: { id: true, name: true },
+      });
+      for (const child of children) {
+        nameMap.set(child.id, child.name);
+      }
+    }
+    return items
+      .map((item) => `${item.quantity}× ${nameMap.get(item.childProductId) ?? `Món #${item.childProductId}`}`)
+      .join('\n');
   }
 
   private async assertPhysicalComboChildren(

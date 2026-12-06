@@ -5,10 +5,13 @@ import {
   QrSecurityConfigResponseSchema,
   QrSecurityConfigSchema,
   UpdateQrSecurityConfigSchema,
+  formatAuditBool,
+  type AuditChangeEntry,
   type QrSecurityConfig,
   type QrSecurityConfigResponse,
   type UpdateQrSecurityConfigInput,
 } from '@fnb/shared';
+import { addChange, buildAuditMetadata } from '../audit/audit-change.util';
 import { AuditLogService } from '../audit/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeIpAddress } from './client-info.util';
@@ -131,69 +134,62 @@ export class QrSecurityService {
     };
 
     if (actorId) {
-      const changes: Array<{ field: string; from: string; to: string }> = [];
+      const changes: AuditChangeEntry[] = [];
       if (prevConfig.wifiProtectionEnabled !== nextConfig.wifiProtectionEnabled) {
-        changes.push({
-          field: 'Bảo vệ Wi-Fi',
-          from: prevConfig.wifiProtectionEnabled ? 'Bật' : 'Tắt',
-          to: nextConfig.wifiProtectionEnabled ? 'Bật' : 'Tắt',
+        addChange(changes, 'Bảo vệ Wi-Fi', formatAuditBool(prevConfig.wifiProtectionEnabled), formatAuditBool(nextConfig.wifiProtectionEnabled), {
+          group: 'Giới hạn Wi-Fi',
+          kind: 'boolean',
         });
       }
       if (prevConfig.wifiSsid !== nextConfig.wifiSsid) {
-        changes.push({
-          field: 'Tên Wi-Fi (SSID)',
-          from: prevConfig.wifiSsid || 'Trống',
-          to: nextConfig.wifiSsid || 'Trống',
+        addChange(changes, 'Tên Wi-Fi (SSID)', prevConfig.wifiSsid || 'Trống', nextConfig.wifiSsid || 'Trống', {
+          group: 'Giới hạn Wi-Fi',
         });
       }
       if (prevConfig.autoSyncPosIp !== nextConfig.autoSyncPosIp) {
-        changes.push({
-          field: 'Tự đồng bộ IP POS',
-          from: prevConfig.autoSyncPosIp ? 'Bật' : 'Tắt',
-          to: nextConfig.autoSyncPosIp ? 'Bật' : 'Tắt',
+        addChange(changes, 'Tự đồng bộ IP POS', formatAuditBool(prevConfig.autoSyncPosIp), formatAuditBool(nextConfig.autoSyncPosIp), {
+          group: 'Giới hạn Wi-Fi',
+          kind: 'boolean',
         });
       }
       if (prevConfig.allowedWifiIps.join(', ') !== nextConfig.allowedWifiIps.join(', ')) {
-        changes.push({
-          field: 'Danh sách IP Wi-Fi',
-          from: prevConfig.allowedWifiIps.join(', ') || 'Trống',
-          to: nextConfig.allowedWifiIps.join(', ') || 'Trống',
+        addChange(changes, 'Danh sách IP Wi-Fi', prevConfig.allowedWifiIps.join('\n') || 'Trống', nextConfig.allowedWifiIps.join('\n') || 'Trống', {
+          group: 'Giới hạn Wi-Fi',
+          kind: 'list',
         });
       }
       if (prevConfig.geoProtectionEnabled !== nextConfig.geoProtectionEnabled) {
-        changes.push({
-          field: 'Giới hạn GPS',
-          from: prevConfig.geoProtectionEnabled ? 'Bật' : 'Tắt',
-          to: nextConfig.geoProtectionEnabled ? 'Bật' : 'Tắt',
+        addChange(changes, 'Giới hạn GPS', formatAuditBool(prevConfig.geoProtectionEnabled), formatAuditBool(nextConfig.geoProtectionEnabled), {
+          group: 'Giới hạn GPS',
+          kind: 'boolean',
         });
       }
       if (prevConfig.geoRadiusMeters !== nextConfig.geoRadiusMeters) {
-        changes.push({
-          field: 'Bán kính GPS',
-          from: `${prevConfig.geoRadiusMeters}m`,
-          to: `${nextConfig.geoRadiusMeters}m`,
+        addChange(changes, 'Bán kính GPS', `${prevConfig.geoRadiusMeters}m`, `${nextConfig.geoRadiusMeters}m`, {
+          group: 'Giới hạn GPS',
         });
       }
       if (prevConfig.applySecurityToTakeaway !== nextConfig.applySecurityToTakeaway) {
-        changes.push({
-          field: 'Bảo mật QR Mang về',
-          from: prevConfig.applySecurityToTakeaway ? 'Bật' : 'Tắt',
-          to: nextConfig.applySecurityToTakeaway ? 'Bật' : 'Tắt',
+        addChange(changes, 'Bảo mật QR Mang về', formatAuditBool(prevConfig.applySecurityToTakeaway), formatAuditBool(nextConfig.applySecurityToTakeaway), {
+          group: 'Phạm vi áp dụng',
+          kind: 'boolean',
         });
       }
       if (
         prevConfig.shopLatitude !== nextConfig.shopLatitude ||
         prevConfig.shopLongitude !== nextConfig.shopLongitude
       ) {
-        changes.push({
-          field: 'Toạ độ quán',
-          from: prevConfig.shopLatitude !== null && prevConfig.shopLongitude !== null
+        addChange(
+          changes,
+          'Toạ độ quán',
+          prevConfig.shopLatitude !== null && prevConfig.shopLongitude !== null
             ? `${prevConfig.shopLatitude}, ${prevConfig.shopLongitude}`
             : 'Chưa đặt',
-          to: nextConfig.shopLatitude !== null && nextConfig.shopLongitude !== null
+          nextConfig.shopLatitude !== null && nextConfig.shopLongitude !== null
             ? `${nextConfig.shopLatitude}, ${nextConfig.shopLongitude}`
             : 'Chưa đặt',
-        });
+          { group: 'Giới hạn GPS' },
+        );
       }
 
       const modeSummary = [
@@ -209,17 +205,21 @@ export class QrSecurityService {
         detail: modeSummary,
         message: `cập nhật cấu hình bảo mật quét QR tại bàn: ${modeSummary}`,
         actor: actorId,
-        metadata: {
-          wifiProtectionEnabled: nextConfig.wifiProtectionEnabled,
-          autoSyncPosIp: nextConfig.autoSyncPosIp,
-          allowedWifiIps: nextConfig.allowedWifiIps,
-          wifiSsid: nextConfig.wifiSsid,
-          geoProtectionEnabled: nextConfig.geoProtectionEnabled,
-          shopLatitude: nextConfig.shopLatitude,
-          shopLongitude: nextConfig.shopLongitude,
-          geoRadiusMeters: nextConfig.geoRadiusMeters,
-          ...(changes.length > 0 ? { changes } : {}),
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: `Bảo mật QR (${modeSummary})`,
+          changes,
+          extra: {
+            wifiProtectionEnabled: nextConfig.wifiProtectionEnabled,
+            autoSyncPosIp: nextConfig.autoSyncPosIp,
+            allowedWifiIps: nextConfig.allowedWifiIps,
+            wifiSsid: nextConfig.wifiSsid,
+            geoProtectionEnabled: nextConfig.geoProtectionEnabled,
+            shopLatitude: nextConfig.shopLatitude,
+            shopLongitude: nextConfig.shopLongitude,
+            geoRadiusMeters: nextConfig.geoRadiusMeters,
+          },
+        }),
       });
     }
 

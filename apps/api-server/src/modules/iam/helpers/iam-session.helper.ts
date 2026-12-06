@@ -11,6 +11,8 @@ import { Prisma } from '@prisma/client';
 import {
   ErrorCodes,
   UserSessionHistoryResponseSchema,
+  type AuditChangeEntry,
+  type AuditContextEntry,
   type AuthPrincipal,
   type LoginRequest,
   type RevokedSessionNotice,
@@ -30,6 +32,7 @@ import {
 } from '../../../common/security/session-validation.util';
 import { CLEAR_PENDING_MFA, RECOVERY_WINDOW_MS, RESET_MFA_ATTEMPTS, verifyCurrentTotp, verifyRecoveryCode } from './iam-mfa-session.helper';
 import { recordSessionAudit, sessionAuditFailure, sessionAuditMetadata } from '../../../common/audit/session-audit.util';
+import { addChange, addContext, buildAuditMetadata } from '../../../common/audit/audit-change.util';
 import {
   ALL_SESSION_HISTORY_ACTIONS,
   SELF_SESSION_HISTORY_ACTIONS,
@@ -171,6 +174,9 @@ export async function loginHelper(
       ?.deleteMany?.({ where: { userId: user.id, sessionId: previousSessionId } })
       .catch(() => undefined);
 
+    const loginFactorLabel =
+      loginFactor === 'RECOVERY_CODE' ? 'Mã khôi phục 2FA' : loginFactor === 'TOTP' ? 'Mật khẩu + Mã 2FA' : 'Mật khẩu';
+
     await deps.auditLogService?.record({
       module: 'RBAC',
       action: 'Chiếm phiên đăng nhập',
@@ -179,23 +185,50 @@ export async function loginHelper(
       actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
       ipAddress: meta.ipAddress,
       deviceLabel: meta.deviceLabel,
-      metadata: {
-        targetUserId: user.id,
-        targetUsername: user.username,
-        loginFactor,
-        ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'SESSION_REPLACED', sessionId, previousSessionId),
-        previousIp: user.activeSessionIp ?? null,
-        previousDevice: user.activeSessionDevice ?? null,
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: `${user.employee.fullName} (${user.username})`,
         changes: [
           {
             field: 'Thiết bị giữ phiên',
             from: `${user.activeSessionDevice ?? 'Máy cũ'} (${user.activeSessionIp ?? 'N/A'})`,
             to: `${meta.deviceLabel} (${meta.ipAddress})`,
+            group: 'Phiên đăng nhập',
+            kind: 'status',
+          },
+          {
+            field: 'Trạng thái phiên cũ',
+            from: 'Đang hoạt động',
+            to: 'Đã đăng xuất tự động (bị chiếm phiên)',
+            group: 'Phiên đăng nhập',
+            kind: 'status',
+          },
+          {
+            field: 'Phương thức xác thực',
+            from: 'Chưa xác thực',
+            to: loginFactorLabel,
+            group: 'Bảo mật',
           },
         ],
-      },
+        extra: {
+          targetUserId: user.id,
+          targetUsername: user.username,
+          loginFactor,
+          ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'SESSION_REPLACED', sessionId, previousSessionId),
+          previousIp: user.activeSessionIp ?? null,
+          previousDevice: user.activeSessionDevice ?? null,
+        },
+      }),
     });
   } else {
+    const loginFactorLabel =
+      loginFactor === 'RECOVERY_CODE' ? 'Mã khôi phục 2FA' : loginFactor === 'TOTP' ? 'Mật khẩu + Mã 2FA' : 'Mật khẩu';
+    const ctx: AuditContextEntry[] = [];
+    addContext(ctx, 'Thiết bị đăng nhập', meta.deviceLabel, { group: 'Phiên & Thiết bị' });
+    addContext(ctx, 'Địa chỉ IP', meta.ipAddress, { group: 'Phiên & Thiết bị' });
+    addContext(ctx, 'Phương thức xác thực', loginFactorLabel, { group: 'Bảo mật' });
+    addContext(ctx, 'Trạng thái', 'Đăng nhập thành công', { group: 'Bảo mật', kind: 'status' });
+
     await deps.auditLogService?.record({
       module: 'RBAC',
       action: 'Đăng nhập',
@@ -204,12 +237,17 @@ export async function loginHelper(
       actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
       ipAddress: meta.ipAddress,
       deviceLabel: meta.deviceLabel,
-      metadata: {
-        targetUserId: user.id,
-        targetUsername: user.username,
-        loginFactor,
-        ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'AUTHENTICATED', sessionId),
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'EVENT',
+        subject: `${user.employee.fullName} (${user.username})`,
+        context: ctx,
+        extra: {
+          targetUserId: user.id,
+          targetUsername: user.username,
+          loginFactor,
+          ...sessionAuditMetadata('LOGIN', 'SUCCEEDED', 'AUTHENTICATED', sessionId),
+        },
+      }),
     });
   }
 
@@ -350,6 +388,16 @@ async function completeLogout(
     .catch(() => undefined);
   if (sessionId) deps.posSocketGateway?.emitSessionRevoked(sessionId, { reason: 'LOGGED_OUT', at }, userId);
   deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
+  const logoutCtx: AuditContextEntry[] = [];
+  addContext(
+    logoutCtx,
+    'Hình thức đăng xuất',
+    auditReason === 'SELF_REAUTH_REVOKE' ? 'Đăng xuất có xác thực lại mật khẩu/2FA' : 'Đăng xuất chủ động',
+    { group: 'Phiên & Thiết bị' },
+  );
+  addContext(logoutCtx, 'Thiết bị', meta.deviceLabel, { group: 'Phiên & Thiết bị' });
+  addContext(logoutCtx, 'Địa chỉ IP', meta.ipAddress, { group: 'Phiên & Thiết bị' });
+
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Đăng xuất',
@@ -358,7 +406,12 @@ async function completeLogout(
     actor: userId,
     ipAddress: meta.ipAddress,
     deviceLabel: meta.deviceLabel,
-    metadata: { targetUserId: userId, ...sessionAuditMetadata('LOGOUT', 'SUCCEEDED', auditReason, sessionId) },
+    metadata: buildAuditMetadata({
+      operationType: 'EVENT',
+      subject: `Tài khoản #${userId}`,
+      context: logoutCtx,
+      extra: { targetUserId: userId, ...sessionAuditMetadata('LOGOUT', 'SUCCEEDED', auditReason, sessionId) },
+    }),
   });
 }
 
@@ -468,6 +521,24 @@ export async function revokeUserSessionHelper(
     deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
   }
 
+  const revokeChanges: AuditChangeEntry[] = [];
+  const revokeContext: AuditContextEntry[] = [];
+  if (revoked) {
+    addChange(
+      revokeChanges,
+      'Phiên đăng nhập',
+      `Đang hoạt động (${existing.activeSessionDevice ?? 'Thiết bị'} · ${existing.activeSessionIp ?? 'N/A'})`,
+      'Đã thu hồi từ xa (ADMIN_REVOKED)',
+      { group: 'Phiên đăng nhập', kind: 'status' },
+    );
+  } else {
+    addContext(revokeContext, 'Kết quả', sessionId ? 'Phiên không còn hiệu lực hiện tại' : 'Không có phiên đang mở', {
+      group: 'Chi tiết thu hồi',
+      kind: 'status',
+    });
+    addContext(revokeContext, 'Thiết bị thao tác', meta.deviceLabel, { group: 'Chi tiết thu hồi' });
+  }
+
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: revoked ? 'Thu hồi phiên' : 'Yêu cầu thu hồi phiên',
@@ -476,14 +547,20 @@ export async function revokeUserSessionHelper(
     actor: actor.id,
     ipAddress: meta.ipAddress,
     deviceLabel: meta.deviceLabel,
-    metadata: {
-      targetUserId,
-      targetUsername: existing.username,
-      ...sessionAuditMetadata('ADMIN_REVOKE', revoked ? 'SUCCEEDED' : 'NOOP',
-        revoked ? 'ADMIN_REVOKED' : sessionId ? 'SESSION_NOT_CURRENT' : 'NO_ACTIVE_SESSION', sessionId),
-      revokedIp: existing.activeSessionIp ?? null,
-      revokedDevice: existing.activeSessionDevice ?? null,
-    },
+    metadata: buildAuditMetadata({
+      operationType: revoked ? 'STATE_CHANGE' : 'EVENT',
+      subject: `${existing.employee.fullName} (${existing.username})`,
+      changes: revokeChanges,
+      context: revokeContext,
+      extra: {
+        targetUserId,
+        targetUsername: existing.username,
+        ...sessionAuditMetadata('ADMIN_REVOKE', revoked ? 'SUCCEEDED' : 'NOOP',
+          revoked ? 'ADMIN_REVOKED' : sessionId ? 'SESSION_NOT_CURRENT' : 'NO_ACTIVE_SESSION', sessionId),
+        revokedIp: existing.activeSessionIp ?? null,
+        revokedDevice: existing.activeSessionDevice ?? null,
+      },
+    }),
   });
 
   return {

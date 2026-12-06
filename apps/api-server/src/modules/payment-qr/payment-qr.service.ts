@@ -19,7 +19,9 @@ import {
   UpdatePaymentAccountRequestSchema,
   VietQrBankCodeSchema,
   findPaymentQrLimitHierarchyViolation,
+  formatAuditMoney,
   getVietQrBankShortName,
+  type AuditChangeEntry,
   type CreatePaymentAccountRequest,
   type PaymentAccount,
   type PaymentAccountBrief,
@@ -29,6 +31,14 @@ import {
   type ReorderPaymentAccountsRequest,
   type UpdatePaymentAccountRequest,
 } from '@fnb/shared';
+import {
+  addChange,
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+  diffField,
+  toMoneyNumber,
+} from '../../common/audit/audit-change.util';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { formatOrderTakeawayLabel } from '../../common/utils/takeaway-format.util';
@@ -91,6 +101,24 @@ export function getVnPeriodBounds(now: Date): {
 
 export function normalizeAccountHolderName(raw: string): string {
   return normalizeVietnameseString(raw).toUpperCase();
+}
+
+function formatQrLimit(val: Prisma.Decimal | null | undefined): string {
+  return val !== null && val !== undefined ? formatAuditMoney(toMoneyNumber(val)) : 'Không giới hạn';
+}
+
+function snapshotPaymentQrRows(row: PaymentAccountRow): Array<{ group: string; field: string; value: string; kind?: 'money' | 'status' }> {
+  return [
+    { group: 'Thông tin tài khoản', field: 'Nhãn hiển thị', value: row.label },
+    { group: 'Thông tin tài khoản', field: 'Ngân hàng', value: getVietQrBankShortName(row.bankCode) },
+    { group: 'Thông tin tài khoản', field: 'Số tài khoản', value: row.accountNo },
+    { group: 'Thông tin tài khoản', field: 'Chủ tài khoản', value: row.accountName },
+    { group: 'Ưu tiên & Trạng thái', field: 'Trạng thái', value: row.isActive ? 'Đang bật' : 'Đang tắt', kind: 'status' },
+    { group: 'Ưu tiên & Trạng thái', field: 'Thứ tự ưu tiên', value: `#${row.priority}` },
+    { group: 'Hạn mức nhận tiền', field: 'Hạn mức ngày', value: formatQrLimit(row.dailyLimit), kind: 'money' },
+    { group: 'Hạn mức nhận tiền', field: 'Hạn mức tháng', value: formatQrLimit(row.monthlyLimit), kind: 'money' },
+    { group: 'Hạn mức nhận tiền', field: 'Hạn mức năm', value: formatQrLimit(row.yearlyLimit), kind: 'money' },
+  ];
 }
 
 @Injectable()
@@ -162,17 +190,26 @@ export class PaymentQrService {
       return normalized.find((a) => a.id === row.id) ?? row;
     });
 
+    const createChanges: AuditChangeEntry[] = [];
+    for (const r of snapshotPaymentQrRows(created)) {
+      addCreateField(createChanges, r.field, r.value, { group: r.group, kind: r.kind });
+    }
     await this.auditLogService?.record({
       module: 'PAYMENT_QR',
       action: 'Thêm mã QR',
       detail: `${created.label} (${getVietQrBankShortName(created.bankCode)} - ${created.accountNo})`,
       actor: actorId,
-      metadata: {
-        paymentAccountId: created.id,
-        label: created.label,
-        bankCode: created.bankCode,
-        accountNo: created.accountNo,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: `${created.label} (${getVietQrBankShortName(created.bankCode)} · ${created.accountNo})`,
+        changes: createChanges,
+        extra: {
+          paymentAccountId: created.id,
+          label: created.label,
+          bankCode: created.bankCode,
+          accountNo: created.accountNo,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'created', paymentAccountId: created.id });
@@ -192,7 +229,7 @@ export class PaymentQrService {
   ): Promise<PaymentAccount> {
     const parsed = this.parseInput(UpdatePaymentAccountRequestSchema, input);
 
-    const { updated, orderCount } = await this.prisma.$transaction(async (tx) => {
+    const { existing, updated, orderCount } = await this.prisma.$transaction(async (tx) => {
       if (parsed.bankCode !== undefined || parsed.accountNo !== undefined) {
         await tx.$queryRaw`SELECT id FROM payment_accounts WHERE id = ${id} FOR UPDATE`;
       }
@@ -303,19 +340,32 @@ export class PaymentQrService {
             : undefined,
       );
 
-      return { updated: normalized.find((a) => a.id === id) ?? row, orderCount: count };
+      return { existing, updated: normalized.find((a) => a.id === id) ?? row, orderCount: count };
     });
 
+    const beforeRows = snapshotPaymentQrRows(existing);
+    const afterRows = snapshotPaymentQrRows(updated);
+    const updateChanges: AuditChangeEntry[] = [];
+    for (let i = 0; i < beforeRows.length; i++) {
+      const b = beforeRows[i]!;
+      const a = afterRows[i]!;
+      diffField(updateChanges, b.field, b.value, a.value, { group: b.group, kind: b.kind });
+    }
     await this.auditLogService?.record({
       module: 'PAYMENT_QR',
       action: 'Cập nhật mã QR',
       detail: `${updated.label} (${getVietQrBankShortName(updated.bankCode)} - ${updated.accountNo})`,
       actor: actorId,
-      metadata: {
-        paymentAccountId: updated.id,
-        label: updated.label,
-        isActive: updated.isActive,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `${updated.label} (${getVietQrBankShortName(updated.bankCode)} · ${updated.accountNo})`,
+        changes: updateChanges,
+        extra: {
+          paymentAccountId: updated.id,
+          label: updated.label,
+          isActive: updated.isActive,
+        },
+      }),
     });
 
     this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'updated', paymentAccountId: updated.id });
@@ -330,7 +380,7 @@ export class PaymentQrService {
   async reorder(input: ReorderPaymentAccountsRequest, actorId?: number, now = new Date()): Promise<PaymentAccount[]> {
     const parsed = this.parseInput(ReorderPaymentAccountsRequestSchema, input);
 
-    await this.prisma.$transaction(async (tx) => {
+    const { beforeLabels, afterLabels } = await this.prisma.$transaction(async (tx) => {
       const all = (await tx.paymentAccount.findMany({
         orderBy: [{ priority: 'asc' }, { id: 'asc' }],
       })) as PaymentAccountRow[];
@@ -342,15 +392,32 @@ export class PaymentQrService {
         }
       }
 
-      await this.normalizePriorities(tx, { preferredActiveIds: parsed.orderedIds });
+      const normalized = await this.normalizePriorities(tx, { preferredActiveIds: parsed.orderedIds });
+      return {
+        beforeLabels: all.filter((a) => a.isActive).map((a, idx) => `${idx + 1}. ${a.label}`),
+        afterLabels: normalized.filter((a) => a.isActive).map((a, idx) => `${idx + 1}. ${a.label}`),
+      };
     });
 
+    const reorderChanges: AuditChangeEntry[] = [];
+    addChange(
+      reorderChanges,
+      'Thứ tự ưu tiên mã QR đang bật',
+      beforeLabels.join('\n') || 'Không có',
+      afterLabels.join('\n') || 'Không có',
+      { group: 'Thứ tự xoay vòng', kind: 'list' },
+    );
     await this.auditLogService?.record({
       module: 'PAYMENT_QR',
       action: 'Đổi thứ tự ưu tiên',
       detail: `Thứ tự ID: ${parsed.orderedIds.join(' → ')}`,
       actor: actorId,
-      metadata: { orderedIds: parsed.orderedIds },
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: 'Thứ tự ưu tiên xoay vòng QR',
+        changes: reorderChanges,
+        extra: { orderedIds: parsed.orderedIds },
+      }),
     });
 
     this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'reordered' });
@@ -404,12 +471,21 @@ export class PaymentQrService {
       return existing;
     });
 
+    const deleteChanges: AuditChangeEntry[] = [];
+    for (const r of snapshotPaymentQrRows(deleted)) {
+      addDeleteField(deleteChanges, r.field, r.value, { group: r.group, kind: r.kind });
+    }
     await this.auditLogService?.record({
       module: 'PAYMENT_QR',
       action: 'Xoá mã QR',
       detail: `${deleted.label} (${getVietQrBankShortName(deleted.bankCode)} - ${deleted.accountNo})`,
       actor: actorId,
-      metadata: { paymentAccountId: id, label: deleted.label },
+      metadata: buildAuditMetadata({
+        operationType: 'DELETE',
+        subject: `${deleted.label} (${getVietQrBankShortName(deleted.bankCode)} · ${deleted.accountNo})`,
+        changes: deleteChanges,
+        extra: { paymentAccountId: id, label: deleted.label },
+      }),
     });
 
     this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'removed', paymentAccountId: id });

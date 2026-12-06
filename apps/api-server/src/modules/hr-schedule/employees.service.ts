@@ -14,6 +14,7 @@ import {
   ErrorCodes,
   MdmCategory,
   UpdateEmployeeSchema,
+  type AuditChangeEntry,
   type AuthPrincipal,
   type CreateEmployeeInput,
   type EmployeeExportResponse,
@@ -24,6 +25,12 @@ import {
   type UpdateEmployeeInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import {
+  addChange,
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+} from '../../common/audit/audit-change.util';
 import { maskSensitiveIdentifier } from '../../common/security/redact.util';
 import { compareEmployeesForDisplay } from '../../common/utils/display-order.util';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
@@ -221,13 +228,56 @@ export class EmployeesService {
     if (!employeeId) throw new Error('Không thể tạo hồ sơ nhân viên');
     const createdEmployee = await this.getEmployee(employeeId);
     if (actor.id) {
+      const createChanges: AuditChangeEntry[] = [];
+      addCreateField(createChanges, 'Họ và tên', createdEmployee.fullName, { group: 'Thông tin cá nhân' });
+      addCreateField(createChanges, 'Tên viết tắt', createdEmployee.shortName, { group: 'Thông tin cá nhân' });
+      if (createdEmployee.phone) {
+        addCreateField(createChanges, 'Số điện thoại', createdEmployee.phone, { group: 'Thông tin cá nhân' });
+      }
+      if (createdEmployee.citizenId) {
+        addCreateField(createChanges, 'Số CCCD', maskSensitiveIdentifier(createdEmployee.citizenId), {
+          group: 'Thông tin cá nhân',
+        });
+      }
+      if (createdEmployee.address) {
+        addCreateField(createChanges, 'Địa chỉ', createdEmployee.address, { group: 'Thông tin cá nhân' });
+      }
+      addCreateField(createChanges, 'Chức vụ', createdEmployee.position?.name ?? 'Chưa chọn', {
+        group: 'Công việc & Ngân hàng',
+      });
+      if (createdEmployee.specialty?.name) {
+        addCreateField(createChanges, 'Chuyên môn', createdEmployee.specialty.name, {
+          group: 'Công việc & Ngân hàng',
+        });
+      }
+      if (createdEmployee.bankName || createdEmployee.bankAccountNo) {
+        addCreateField(createChanges, 'Ngân hàng', createdEmployee.bankName ?? 'Chưa chọn', {
+          group: 'Công việc & Ngân hàng',
+        });
+        if (createdEmployee.bankAccountNo) {
+          addCreateField(createChanges, 'STK', maskSensitiveIdentifier(createdEmployee.bankAccountNo), {
+            group: 'Công việc & Ngân hàng',
+          });
+        }
+      }
+      if (createdEmployee.user?.username) {
+        addCreateField(createChanges, 'Tài khoản đăng nhập', `@${createdEmployee.user.username}`, {
+          group: 'Công việc & Ngân hàng',
+        });
+      }
+
       await this.auditLogService?.record({
         module: 'EMPLOYEES',
         action: 'Thêm nhân sự',
         detail: `${createdEmployee.fullName} (${createdEmployee.shortName})`,
         message: `thêm hồ sơ nhân sự ${createdEmployee.fullName} (${createdEmployee.shortName})`,
         actor: actor.id,
-        metadata: { employeeId: createdEmployee.id, employeeName: createdEmployee.fullName },
+        metadata: buildAuditMetadata({
+          operationType: 'CREATE',
+          subject: `${createdEmployee.fullName} (${createdEmployee.shortName})`,
+          changes: createChanges,
+          extra: { employeeId: createdEmployee.id, employeeName: createdEmployee.fullName },
+        }),
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
@@ -298,72 +348,92 @@ export class EmployeesService {
         return String(v);
       };
       const toText = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : 'Trống');
-      const changes: Array<{ field: string; from: string; to: string }> = [];
+      const changes: AuditChangeEntry[] = [];
       const prev = previousEmployee as Record<string, unknown> | null;
       if (prev) {
         if (prev.fullName !== undefined && toText(prev.fullName) !== toText(updatedEmployee.fullName)) {
-          changes.push({ field: 'Họ và tên', from: toText(prev.fullName), to: toText(updatedEmployee.fullName) });
+          addChange(changes, 'Họ và tên', toText(prev.fullName), toText(updatedEmployee.fullName), {
+            group: 'Thông tin cá nhân',
+          });
         }
         if ('dob' in prev && toDateLabel(prev.dob) !== toDateLabel(updatedEmployee.dob)) {
-          changes.push({ field: 'Ngày sinh', from: toDateLabel(prev.dob), to: toDateLabel(updatedEmployee.dob) });
+          addChange(changes, 'Ngày sinh', toDateLabel(prev.dob), toDateLabel(updatedEmployee.dob), {
+            group: 'Thông tin cá nhân',
+          });
         }
         if ('phone' in prev && toText(prev.phone) !== toText(updatedEmployee.phone)) {
-          changes.push({ field: 'Số điện thoại', from: toText(prev.phone), to: toText(updatedEmployee.phone) });
+          addChange(changes, 'Số điện thoại', toText(prev.phone), toText(updatedEmployee.phone), {
+            group: 'Thông tin cá nhân',
+          });
         }
         if ('address' in prev && toText(prev.address) !== toText(updatedEmployee.address)) {
-          changes.push({ field: 'Địa chỉ', from: toText(prev.address), to: toText(updatedEmployee.address) });
+          addChange(changes, 'Địa chỉ', toText(prev.address), toText(updatedEmployee.address), {
+            group: 'Thông tin cá nhân',
+          });
         }
         if ('citizenId' in prev && toText(prev.citizenId) !== toText(updatedEmployee.citizenId)) {
-          changes.push({
-            field: 'Số CCCD',
-            from: maskSensitiveIdentifier(prev.citizenId),
-            to: maskSensitiveIdentifier(updatedEmployee.citizenId),
-          });
+          addChange(
+            changes,
+            'Số CCCD',
+            maskSensitiveIdentifier(prev.citizenId),
+            maskSensitiveIdentifier(updatedEmployee.citizenId),
+            { group: 'Thông tin cá nhân' },
+          );
         }
         if (
           'citizenIdIssuedPlace' in prev &&
           toText(prev.citizenIdIssuedPlace) !== toText(updatedEmployee.citizenIdIssuedPlace)
         ) {
-          changes.push({
-            field: 'Nơi cấp CCCD',
-            from: toText(prev.citizenIdIssuedPlace),
-            to: toText(updatedEmployee.citizenIdIssuedPlace),
-          });
+          addChange(
+            changes,
+            'Nơi cấp CCCD',
+            toText(prev.citizenIdIssuedPlace),
+            toText(updatedEmployee.citizenIdIssuedPlace),
+            { group: 'Thông tin cá nhân' },
+          );
         }
         if ('startDate' in prev && toDateLabel(prev.startDate) !== toDateLabel(updatedEmployee.startDate)) {
-          changes.push({
-            field: 'Ngày vào làm',
-            from: toDateLabel(prev.startDate),
-            to: toDateLabel(updatedEmployee.startDate),
+          addChange(changes, 'Ngày vào làm', toDateLabel(prev.startDate), toDateLabel(updatedEmployee.startDate), {
+            group: 'Công việc',
           });
         }
         const prevPosName = (prev.position as { name?: string } | null | undefined)?.name;
         if (prevPosName !== undefined && toText(prevPosName) !== toText(updatedEmployee.position?.name)) {
-          changes.push({ field: 'Chức vụ', from: toText(prevPosName), to: toText(updatedEmployee.position?.name) });
+          addChange(changes, 'Chức vụ', toText(prevPosName), toText(updatedEmployee.position?.name), {
+            group: 'Công việc',
+          });
         }
         const prevSpecName = (prev.specialty as { name?: string } | null | undefined)?.name;
         if (prevSpecName !== undefined && toText(prevSpecName) !== toText(updatedEmployee.specialty?.name)) {
-          changes.push({ field: 'Chuyên môn', from: toText(prevSpecName), to: toText(updatedEmployee.specialty?.name) });
+          addChange(changes, 'Chuyên môn', toText(prevSpecName), toText(updatedEmployee.specialty?.name), {
+            group: 'Công việc',
+          });
         }
         if ('bankName' in prev && toText(prev.bankName) !== toText(updatedEmployee.bankName)) {
-          changes.push({ field: 'Ngân hàng', from: toText(prev.bankName), to: toText(updatedEmployee.bankName) });
+          addChange(changes, 'Ngân hàng', toText(prev.bankName), toText(updatedEmployee.bankName), {
+            group: 'Tài khoản ngân hàng',
+          });
         }
         if ('bankAccountNo' in prev && toText(prev.bankAccountNo) !== toText(updatedEmployee.bankAccountNo)) {
-          changes.push({
-            field: 'STK',
-            from: maskSensitiveIdentifier(prev.bankAccountNo),
-            to: maskSensitiveIdentifier(updatedEmployee.bankAccountNo),
-          });
+          addChange(
+            changes,
+            'STK',
+            maskSensitiveIdentifier(prev.bankAccountNo),
+            maskSensitiveIdentifier(updatedEmployee.bankAccountNo),
+            { group: 'Tài khoản ngân hàng' },
+          );
         }
         if ('bankAccountName' in prev && toText(prev.bankAccountName) !== toText(updatedEmployee.bankAccountName)) {
-          changes.push({
-            field: 'Chủ TK',
-            from: toText(prev.bankAccountName),
-            to: toText(updatedEmployee.bankAccountName),
-          });
+          addChange(
+            changes,
+            'Chủ TK',
+            toText(prev.bankAccountName),
+            toText(updatedEmployee.bankAccountName),
+            { group: 'Tài khoản ngân hàng' },
+          );
         }
         if ('note' in prev && toText(prev.note) !== toText(updatedEmployee.note)) {
-          changes.push({ field: 'Ghi chú', from: toText(prev.note), to: toText(updatedEmployee.note) });
+          addChange(changes, 'Ghi chú', toText(prev.note), toText(updatedEmployee.note), { group: 'Ghi chú' });
         }
       }
       await this.auditLogService?.record({
@@ -372,11 +442,15 @@ export class EmployeesService {
         detail: `${updatedEmployee.fullName} (${updatedEmployee.shortName})`,
         message: 'cập nhật hồ sơ nhân sự',
         actor: actor.id,
-        metadata: {
-          employeeId: id,
-          employeeName: updatedEmployee.fullName,
-          ...(changes.length > 0 ? { changes } : {}),
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: `${updatedEmployee.fullName} (${updatedEmployee.shortName})`,
+          changes,
+          extra: {
+            employeeId: id,
+            employeeName: updatedEmployee.fullName,
+          },
+        }),
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
@@ -387,17 +461,23 @@ export class EmployeesService {
   async softDeleteEmployee(id: number, actor?: AuthPrincipal): Promise<{ id: number; isDeleted: true }> {
     const res = await this.changeEmployeeStatus(id, false, true);
     if (actor) {
+      const changes: AuditChangeEntry[] = [];
+      addChange(changes, 'Trạng thái', 'Đang làm việc', 'Tạm ngưng (Đã xoá mềm)', {
+        group: 'Trạng thái hồ sơ',
+        kind: 'status',
+      });
       await this.auditLogService?.record({
         module: 'EMPLOYEES',
         action: 'Xoá hồ sơ nhân sự',
         detail: `${res.fullName} (${res.shortName})`,
         message: 'tạm ngưng hồ sơ nhân sự',
         actor: actor.id,
-        metadata: {
-          employeeId: id,
-          employeeName: res.fullName,
-          changes: [{ field: 'Trạng thái', from: 'Đang làm việc', to: 'Tạm ngưng' }],
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: `${res.fullName} (${res.shortName})`,
+          changes,
+          extra: { employeeId: id, employeeName: res.fullName },
+        }),
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
@@ -450,13 +530,27 @@ export class EmployeesService {
     });
 
     if (actor) {
+      const deleteChanges: AuditChangeEntry[] = [];
+      addDeleteField(deleteChanges, 'Họ và tên', `${res.fullName} (${res.shortName})`, {
+        group: 'Hồ sơ xoá vĩnh viễn',
+        deletedTo: 'Đã xoá vĩnh viễn khỏi hệ thống',
+      });
+      addChange(deleteChanges, 'Trạng thái hồ sơ', 'Tạm ngưng (>= 30 ngày)', 'Đã xoá vĩnh viễn', {
+        group: 'Trạng thái hồ sơ',
+        kind: 'status',
+      });
       await this.auditLogService?.record({
         module: 'EMPLOYEES',
         action: 'Xoá vĩnh viễn nhân sự',
         detail: `${res.fullName} (${res.shortName})`,
         message: 'xoá vĩnh viễn hồ sơ nhân sự',
         actor: actor.id,
-        metadata: { employeeId: id, employeeName: res.fullName },
+        metadata: buildAuditMetadata({
+          operationType: 'DELETE',
+          subject: `${res.fullName} (${res.shortName})`,
+          changes: deleteChanges,
+          extra: { employeeId: id, employeeName: res.fullName },
+        }),
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();
@@ -467,28 +561,32 @@ export class EmployeesService {
   async setEmployeeActiveStatus(id: number, isActive: boolean, actor?: AuthPrincipal): Promise<{ id: number; isDeleted: boolean; isActive: boolean }> {
     const res = await this.changeEmployeeStatus(id, isActive);
     if (actor) {
+      const changes: AuditChangeEntry[] = [];
+      if (res.wasActive !== isActive) {
+        addChange(
+          changes,
+          'Trạng thái',
+          res.wasActive ? 'Đang làm việc' : 'Tạm ngưng',
+          isActive ? 'Đang làm việc' : 'Tạm ngưng',
+          { group: 'Trạng thái hồ sơ', kind: 'status' },
+        );
+      }
       await this.auditLogService?.record({
         module: 'EMPLOYEES',
         action: isActive ? 'Khôi phục nhân sự' : 'Ngưng hoạt động',
         detail: `${res.fullName} (${res.shortName})`,
         message: isActive ? 'khôi phục hoạt động nhân sự' : 'tạm ngưng hoạt động nhân sự',
         actor: actor.id,
-        metadata: {
-          employeeId: id,
-          employeeName: res.fullName,
-          isActive,
-          ...(res.wasActive !== isActive
-            ? {
-                changes: [
-                  {
-                    field: 'Trạng thái',
-                    from: res.wasActive ? 'Đang làm việc' : 'Tạm ngưng',
-                    to: isActive ? 'Đang làm việc' : 'Tạm ngưng',
-                  },
-                ],
-              }
-            : {}),
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: `${res.fullName} (${res.shortName})`,
+          changes,
+          extra: {
+            employeeId: id,
+            employeeName: res.fullName,
+            isActive,
+          },
+        }),
       });
     }
     this.posSocketGateway?.emitScheduleUpdated();

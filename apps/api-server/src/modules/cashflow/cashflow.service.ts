@@ -17,6 +17,7 @@ import {
   getSettlementCashBreakdown,
   InternalMdmRecord,
   UpdateDefaultBudgetSchema,
+  type AuditChangeEntry,
   type AuthPrincipal,
   type CashflowSettlementFilterQuery,
   type CompensateSettlementRequest,
@@ -24,6 +25,12 @@ import {
   type UpdateDefaultBudgetInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import {
+  addChange,
+  addCreateField,
+  buildAuditMetadata,
+  formatMoneyForAudit,
+} from '../../common/audit/audit-change.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { buildIyFallbackKeywords, queryMatchingIdsBySearchNorm } from '../../common/utils/search-normalize.util';
 import { businessDateString, businessDayRange, dateOnly } from '../../common/utils/business-date.util';
@@ -269,20 +276,89 @@ export class CashflowService {
     this.logger.log(
       `Settlement completed: date=${request.settlementDate}, shift=${request.shiftName}, expected=${created.expectedCashInDrawer.toFixed(2)}, actual=${created.actualCountedCash.toFixed(2)}, discrepancy=${created.discrepancyAmount.toFixed(2)}`,
     );
-    const actualFormatted = `${created.actualCountedCash.toNumber().toLocaleString('vi-VN')}đ`;
+    const actualFormatted = formatMoneyForAudit(created.actualCountedCash);
     const diffValue = created.discrepancyAmount.toNumber();
+    const shiftLabelMap: Record<string, string> = {
+      CA_SANG: 'Ca sáng',
+      CA_CHIEU: 'Ca chiều',
+      CA_TOI: 'Ca tối',
+      CA_NGAY: 'Ca ngày',
+      CA_TUY_CHON: 'Ca tuỳ chọn',
+    };
+    const settlementStatusMap: Record<string, string> = {
+      MATCHED: 'Khớp két',
+      SURPLUS: 'Thừa tiền',
+      SHORTAGE: 'Thiếu tiền',
+    };
+    const shiftLabel = shiftLabelMap[request.shiftName] ?? request.shiftName;
+    const settleChanges: AuditChangeEntry[] = [];
+    addCreateField(settleChanges, 'Ngày & Ca kết', `${request.settlementDate} · ${shiftLabel}`, {
+      group: 'Thông tin ca',
+      emptyFrom: 'Chưa chốt ca',
+    });
+    addCreateField(settleChanges, 'Ngân sách đầu ngày', formatMoneyForAudit(created.openingBudget), {
+      group: 'Số liệu đối soát két',
+      kind: 'money',
+    });
+    addCreateField(settleChanges, 'Doanh thu tiền mặt', formatMoneyForAudit(created.totalCashSales), {
+      group: 'Số liệu đối soát két',
+      kind: 'money',
+    });
+    addCreateField(settleChanges, 'Doanh thu chuyển khoản (tham chiếu)', formatMoneyForAudit(created.totalTransferSales), {
+      group: 'Số liệu đối soát két',
+      kind: 'money',
+    });
+    addCreateField(settleChanges, 'Chi nhập hàng từ két', formatMoneyForAudit(created.totalCashImports), {
+      group: 'Số liệu đối soát két',
+      kind: 'money',
+    });
+    addCreateField(settleChanges, 'Tiền lý thuyết trong két', formatMoneyForAudit(created.expectedCashInDrawer), {
+      group: 'Số liệu đối soát két',
+      kind: 'money',
+    });
+    addCreateField(settleChanges, 'Tiền thực đếm bàn giao', actualFormatted, {
+      group: 'Số liệu đối soát két',
+      kind: 'money',
+    });
+    addCreateField(
+      settleChanges,
+      'Trạng thái & Chênh lệch',
+      `${settlementStatusMap[created.status] ?? created.status} (${diffValue > 0 ? '+' : ''}${formatMoneyForAudit(diffValue)})`,
+      { group: 'Số liệu đối soát két', kind: 'status' },
+    );
+    const denomEntries = Object.entries(request.denominationsDetail ?? {})
+      .map(([denom, qty]) => ({ denom: Number(denom), qty: Number(qty) }))
+      .filter((entry) => Number.isFinite(entry.denom) && entry.qty > 0)
+      .sort((a, b) => b.denom - a.denom);
+    if (denomEntries.length > 0) {
+      addCreateField(
+        settleChanges,
+        `Bảng mệnh giá kiểm đếm (${denomEntries.length} loại)`,
+        denomEntries
+          .map((e) => `${formatMoneyForAudit(e.denom)} × ${e.qty} tờ = ${formatMoneyForAudit(e.denom * e.qty)}`)
+          .join('\n'),
+        { group: 'Chi tiết mệnh giá tiền mặt', kind: 'list', collapsible: true },
+      );
+    }
+
     await this.auditLogService?.record({
       module: 'CASHFLOW',
       action: 'Chốt ca tiền mặt',
       detail: `${request.settlementDate} (${actualFormatted})`,
       message: 'chốt đối soát kết ca tiền mặt',
       actor: userId,
-      metadata: {
-        settlementId: created.id,
-        settlementDate: request.settlementDate,
-        actualCountedCash: created.actualCountedCash.toNumber(),
-        discrepancyAmount: diffValue,
-      },
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: `Kết ca ${request.settlementDate} · ${shiftLabel}`,
+        reason: request.note?.trim() || undefined,
+        changes: settleChanges,
+        extra: {
+          settlementId: created.id,
+          settlementDate: request.settlementDate,
+          actualCountedCash: created.actualCountedCash.toNumber(),
+          discrepancyAmount: diffValue,
+        },
+      }),
     });
     this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'settled', settlementId: created.id });
     this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'cashflow_settled' });
@@ -362,31 +438,68 @@ export class CashflowService {
       const settlementDateText = businessDateString(existing.settlementDate);
       const oldActualNum = existing.actualCountedCash.toNumber();
       const newActualNum = newActualCash.toNumber();
-      const oldActualFormatted = `${oldActualNum.toLocaleString('vi-VN')}đ`;
-      const newActualFormatted = `${newActualNum.toLocaleString('vi-VN')}đ`;
-      const changes = [
-        { field: 'Tiền sau điều chỉnh', from: oldActualFormatted, to: newActualFormatted },
-        { field: 'Chênh lệch', from: prevDiffFormatted, to: newDiffFormatted },
-        { field: 'Số tiền bù', from: '0đ', to: compFormatted },
+      const oldActualFormatted = formatMoneyForAudit(oldActualNum);
+      const newActualFormatted = formatMoneyForAudit(newActualNum);
+      const statusViMap: Record<string, string> = {
+        MATCHED: 'Khớp két',
+        SURPLUS: 'Thừa tiền',
+        SHORTAGE: 'Thiếu tiền',
+      };
+      const changes: AuditChangeEntry[] = [
+        {
+          field: 'Tiền sau điều chỉnh',
+          from: oldActualFormatted,
+          to: newActualFormatted,
+          group: 'Đối soát sau điều chỉnh',
+          kind: 'money',
+        },
+        {
+          field: 'Chênh lệch',
+          from: prevDiffFormatted,
+          to: newDiffFormatted,
+          group: 'Đối soát sau điều chỉnh',
+          kind: 'money',
+        },
+        {
+          field: 'Số tiền bù',
+          from: '0đ',
+          to: compFormatted,
+          group: 'Đối soát sau điều chỉnh',
+          kind: 'money',
+        },
       ];
+      if (existing.status !== newStatus) {
+        addChange(
+          changes,
+          'Trạng thái đối soát',
+          statusViMap[existing.status] ?? existing.status,
+          statusViMap[newStatus] ?? newStatus,
+          { group: 'Trạng thái', kind: 'status' },
+        );
+      }
       await this.auditLogService?.record({
         module: 'CASHFLOW',
         action: 'Bù chênh lệch kết ca',
         detail: `${settlementDateText} (${compFormatted})`,
         message: `bù chênh lệch kết ca (${parsed.data.note})`,
         actor: { id: userId, fullName: actorName, username: actorUsername },
-        metadata: {
-          settlementId: id,
-          settlementDate: settlementDateText,
-          compensationAmount: compDecimal.toNumber(),
-          cashDelta: cashDelta.toNumber(),
-          cashBeforeAdjustment: oldActualNum,
-          cashAfterAdjustment: newActualNum,
-          previousDiscrepancy: prevDiff,
-          newDiscrepancy: newDiffNum,
-          note: parsed.data.note,
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: `Kết ca ${settlementDateText} (#${id})`,
+          reason: parsed.data.note,
           changes,
-        },
+          extra: {
+            settlementId: id,
+            settlementDate: settlementDateText,
+            compensationAmount: compDecimal.toNumber(),
+            cashDelta: cashDelta.toNumber(),
+            cashBeforeAdjustment: oldActualNum,
+            cashAfterAdjustment: newActualNum,
+            previousDiscrepancy: prevDiff,
+            newDiscrepancy: newDiffNum,
+            note: parsed.data.note,
+          },
+        }),
         tx,
       });
 
@@ -431,27 +544,28 @@ export class CashflowService {
       update: { metadata: { opening_budget: decimalValue.toFixed(2) }, isActive: false },
     });
     if (userId) {
-      const budgetFormatted = `${decimalValue.toNumber().toLocaleString('vi-VN')}đ`;
-      const changes =
-        previousBudgetValue !== null && previousBudgetValue !== decimalValue.toNumber()
-          ? [
-              {
-                field: 'Ngân sách đầu ngày',
-                from: `${previousBudgetValue.toLocaleString('vi-VN')}đ`,
-                to: budgetFormatted,
-              },
-            ]
-          : undefined;
+      const budgetFormatted = formatMoneyForAudit(decimalValue);
+      const changes: AuditChangeEntry[] = [];
+      if (previousBudgetValue !== null && previousBudgetValue !== decimalValue.toNumber()) {
+        addChange(changes, 'Ngân sách đầu ngày', formatMoneyForAudit(previousBudgetValue), budgetFormatted, {
+          group: 'Cấu hình tiền két',
+          kind: 'money',
+        });
+      }
       await this.auditLogService?.record({
         module: 'CASHFLOW',
         action: 'Cấu hình ngân sách',
         detail: budgetFormatted,
         message: 'cấu hình ngân sách đầu ngày mặc định',
         actor: userId,
-        metadata: {
-          openingBudget: decimalValue.toNumber(),
-          ...(changes ? { changes } : {}),
-        },
+        metadata: buildAuditMetadata({
+          operationType: 'UPDATE',
+          subject: 'Ngân sách đầu ngày mặc định',
+          changes,
+          extra: {
+            openingBudget: decimalValue.toNumber(),
+          },
+        }),
       });
     }
     this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'default_budget' });

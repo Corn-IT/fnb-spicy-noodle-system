@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { ConflictException, ForbiddenException, HttpStatus, ServiceUnavailableException, type HttpException } from '@nestjs/common';
-import { ErrorCodes, type AuthPrincipal, type ConfirmMfaSetupInput, type ManageMfaInput, type MfaChangeResponse, type MfaSetup, type RevokedSessionNotice, type StartMfaSetupInput } from '@fnb/shared';
+import { ErrorCodes, type AuditChangeEntry, type AuditContextEntry, type AuthPrincipal, type ConfirmMfaSetupInput, type ManageMfaInput, type MfaChangeResponse, type MfaSetup, type RevokedSessionNotice, type StartMfaSetupInput } from '@fnb/shared';
 import type { Prisma } from '@prisma/client';
-import { sessionAuditFailure, sessionAuditMetadata } from '../../../common/audit/session-audit.util';
+import { formatSessionReasonVi, sessionAuditFailure, sessionAuditMetadata } from '../../../common/audit/session-audit.util';
+import { addChange, addContext, buildAuditMetadata } from '../../../common/audit/audit-change.util';
 import { verifyPassword } from '../../../common/security/password-hash';
 import { assertActiveSessionMatches, buildRevokedSessionException, newStaffSessionId } from '../../../common/security/session-validation.util';
 import { CLEAR_PENDING_MFA, RESET_MFA_ATTEMPTS, hashRecoveryCode, issueRecoveryCodes, verifyCurrentTotp, verifyMfaCode } from './iam-mfa-session.helper';
@@ -69,12 +70,51 @@ async function auditMfa(
   outcome: Parameters<typeof sessionAuditMetadata>[1],
   reason: string,
 ): Promise<void> {
+  const mfaChanges: AuditChangeEntry[] = [];
+  const mfaContext: AuditContextEntry[] = [];
+  if (outcome === 'SUCCEEDED') {
+    if (operation === 'CONFIRM') {
+      addChange(mfaChanges, 'Trạng thái 2FA', 'Chưa bật', 'Đã kích hoạt 2FA + cấp mã khôi phục', {
+        group: 'Xác thực hai bước',
+        kind: 'status',
+      });
+    } else if (operation === 'DISABLE') {
+      addChange(mfaChanges, 'Trạng thái 2FA', 'Đang bật', 'Đã tắt xác thực 2FA', {
+        group: 'Xác thực hai bước',
+        kind: 'status',
+      });
+    } else if (operation === 'REGENERATE_CODES') {
+      addChange(mfaChanges, 'Bộ mã khôi phục 2FA', 'Bộ mã cũ', 'Đã tạo lại bộ mã khôi phục mới', {
+        group: 'Xác thực hai bước',
+        kind: 'status',
+      });
+    } else {
+      addContext(
+        mfaContext,
+        'Thao tác',
+        operation === 'REPLACE' ? 'Khởi tạo thay thế khoá 2FA' : 'Khởi tạo thiết lập 2FA',
+        { group: 'Xác thực hai bước' },
+      );
+      addContext(mfaContext, 'Trạng thái', 'Chờ quét mã và xác nhận', { group: 'Xác thực hai bước', kind: 'status' });
+    }
+  } else {
+    addContext(mfaContext, 'Thao tác 2FA', operation, { group: 'Xác thực hai bước' });
+    addContext(mfaContext, 'Kết quả', 'Thất bại / Bị từ chối', { group: 'Xác thực hai bước', kind: 'status' });
+    addContext(mfaContext, 'Lý do', formatSessionReasonVi(reason), { group: 'Xác thực hai bước' });
+  }
+
   await deps.auditLogService?.record({
     module: 'RBAC',
     action: 'Quản lý xác thực hai bước',
     detail: 'Bảo mật hồ sơ cá nhân',
     actor: actor.id,
-    metadata: { targetUserId: actor.id, operation, ...sessionAuditMetadata('MFA_PROFILE', outcome, reason, actor.sessionId) },
+    metadata: buildAuditMetadata({
+      operationType: mfaChanges.length > 0 ? 'STATE_CHANGE' : 'EVENT',
+      subject: `${actor.username} (2FA)`,
+      changes: mfaChanges,
+      context: mfaContext,
+      extra: { targetUserId: actor.id, operation, ...sessionAuditMetadata('MFA_PROFILE', outcome, reason, actor.sessionId) },
+    }),
   });
 }
 

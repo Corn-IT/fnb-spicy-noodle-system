@@ -9,11 +9,21 @@ import {
   SubmitPosDraftRequestSchema,
   SubmitPosDraftResponseSchema,
   UpdatePosDraftRequestSchema,
+  formatAuditMoney,
+  formatAuditOrderLine,
+  type AuditChangeEntry,
   type CreatePosDraftRequest,
   type PosDraftState,
   type SubmitPosDraftRequest,
   type UpdatePosDraftRequest,
 } from '@fnb/shared';
+import {
+  addChange,
+  addCreateField,
+  addDeleteField,
+  buildAuditMetadata,
+  diffField,
+} from '../../../common/audit/audit-change.util';
 import { resolveStoreTakeawayLabelFormat } from '../../../common/utils/takeaway-format.util';
 import { allocateTakeawayNumber } from '../takeaway-sequence.helper';
 import {
@@ -85,6 +95,46 @@ export async function listPosDraftsHelper(deps: PosRuntimeDeps) {
   return PosDraftListResponseSchema.parse({ drafts: rows.map((row) => posDraftResponse(row)) });
 }
 
+function formatDraftTarget(orderType: string | null, tableName: string | null, tableId: number | null): string {
+  if (orderType === 'TAKEAWAY') return 'Mang về';
+  if (orderType === 'DINE_IN') return tableName ?? (tableId ? `Bàn #${tableId}` : 'Chưa chọn bàn');
+  return 'Chưa gán đích';
+}
+
+async function loadDraftProductNames(
+  prisma: PosRuntimeDeps['prisma'],
+  items: ReadonlyArray<{ productId: number }>,
+): Promise<Map<number, string>> {
+  const map = new Map<number, string>();
+  const ids = [...new Set(items.map((item) => item.productId))];
+  if (ids.length === 0 || typeof prisma.product?.findMany !== 'function') return map;
+  const products = await prisma.product.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true },
+  });
+  if (Array.isArray(products)) {
+    for (const p of products) map.set(p.id, p.name);
+  }
+  return map;
+}
+
+function formatDraftItemLines(
+  items: PosDraftState['items'],
+  nameMap: Map<number, string>,
+): string {
+  if (!items || items.length === 0) return 'Chưa có món';
+  return items
+    .map((item) =>
+      formatAuditOrderLine({
+        name: nameMap.get(item.productId) ?? `Món #${item.productId}`,
+        quantity: item.quantity,
+        note: item.itemNote ?? null,
+        isTakeaway: Boolean(item.isTakeaway),
+      }),
+    )
+    .join('\n');
+}
+
 export async function createPosDraftHelper(deps: PosRuntimeDeps, input: CreatePosDraftRequest, userId: number) {
   const state = parseRequest(CreatePosDraftRequestSchema, input);
   const row = await deps.prisma.$transaction(async (tx) => {
@@ -96,10 +146,30 @@ export async function createPosDraftHelper(deps: PosRuntimeDeps, input: CreatePo
     });
   });
   const draft = posDraftResponse(row);
+  const nameMap = await loadDraftProductNames(deps.prisma, draft.items);
+  const targetLabel = formatDraftTarget(draft.orderType, draft.tableName, draft.tableId);
+  const changes: AuditChangeEntry[] = [];
+  addCreateField(changes, 'Đối tượng giỏ nháp', targetLabel, { group: 'Thông tin giỏ nháp' });
+  addCreateField(changes, `Danh sách món (${draft.items.length} dòng)`, formatDraftItemLines(draft.items, nameMap), {
+    group: 'Danh sách món',
+    kind: 'list',
+    collapsible: draft.items.length > 5,
+  });
+  if (draft.note) {
+    addCreateField(changes, 'Ghi chú', draft.note, { group: 'Thông tin giỏ nháp' });
+  }
   await deps.auditLogService?.record({
-    module: 'POS', action: 'Lưu giỏ nháp', detail: draft.id,
-    message: 'lưu giỏ bán hàng nháp', actor: userId,
-    metadata: { draftId: draft.id, revision: draft.revision, itemCount: draft.items.length },
+    module: 'POS',
+    action: 'Lưu giỏ nháp',
+    detail: draft.id,
+    message: 'lưu giỏ bán hàng nháp',
+    actor: userId,
+    metadata: buildAuditMetadata({
+      operationType: 'CREATE',
+      subject: `Giỏ nháp (${targetLabel})`,
+      changes,
+      extra: { draftId: draft.id, revision: draft.revision, itemCount: draft.items.length },
+    }),
   });
   deps.gateway.emitPosDraftsUpdated({ draftId: draft.id, action: 'SAVED', revision: draft.revision, updatedAt: draft.updatedAt });
   return draft;
@@ -113,7 +183,7 @@ export async function updatePosDraftHelper(deps: PosRuntimeDeps, id: string, inp
     items: parsed.items,
     note: parsed.note,
   });
-  const row = await deps.prisma.$transaction(async (tx) => {
+  const result = await deps.prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM pos_drafts WHERE id = ${id} FOR UPDATE`;
     const current = await tx.posDraft.findUnique({ where: { id } });
     if (!current) throw new NotFoundException({ message: 'Không tìm thấy giỏ nháp' });
@@ -124,17 +194,47 @@ export async function updatePosDraftHelper(deps: PosRuntimeDeps, id: string, inp
       throw posConflict(ErrorCodes.POS_DRAFT_CONCURRENT_MODIFICATION, 'Giỏ nháp đã được cập nhật ở thiết bị khác; hãy tải lại trước khi lưu');
     }
     const safeState = await availableDraftState(tx, state);
-    return tx.posDraft.update({
+    const updated = await tx.posDraft.update({
       where: { id },
       data: { ...posDraftData(safeState), revision: { increment: 1 }, updatedBy: userId },
       include: { table: { select: { name: true } } },
     });
+    return {
+      previousState: PosDraftStateSchema.parse({
+        orderType: current.orderType,
+        tableId: current.tableId,
+        items: current.items,
+        note: current.note,
+      }),
+      updated,
+    };
   });
-  const draft = posDraftResponse(row);
+  const draft = posDraftResponse(result.updated);
+  const nameMap = await loadDraftProductNames(deps.prisma, [...result.previousState.items, ...draft.items]);
+  const prevTarget = formatDraftTarget(result.previousState.orderType, null, result.previousState.tableId);
+  const nextTarget = formatDraftTarget(draft.orderType, draft.tableName, draft.tableId);
+  const changes: AuditChangeEntry[] = [];
+  diffField(changes, 'Đối tượng giỏ nháp', prevTarget, nextTarget, { group: 'Thông tin giỏ nháp' });
+  diffField(
+    changes,
+    'Danh sách món',
+    formatDraftItemLines(result.previousState.items, nameMap),
+    formatDraftItemLines(draft.items, nameMap),
+    { group: 'Danh sách món', kind: 'list', collapsible: draft.items.length > 5 || result.previousState.items.length > 5 },
+  );
+  diffField(changes, 'Ghi chú', result.previousState.note ?? 'Trống', draft.note ?? 'Trống', { group: 'Thông tin giỏ nháp' });
   await deps.auditLogService?.record({
-    module: 'POS', action: 'Cập nhật giỏ nháp', detail: draft.id,
-    message: 'cập nhật giỏ bán hàng nháp', actor: userId,
-    metadata: { draftId: draft.id, revision: draft.revision, itemCount: draft.items.length },
+    module: 'POS',
+    action: 'Cập nhật giỏ nháp',
+    detail: draft.id,
+    message: 'cập nhật giỏ bán hàng nháp',
+    actor: userId,
+    metadata: buildAuditMetadata({
+      operationType: 'UPDATE',
+      subject: `Giỏ nháp (${nextTarget})`,
+      changes,
+      extra: { draftId: draft.id, revision: draft.revision, itemCount: draft.items.length },
+    }),
   });
   deps.gateway.emitPosDraftsUpdated({ draftId: draft.id, action: 'SAVED', revision: draft.revision, updatedAt: draft.updatedAt });
   return draft;
@@ -142,7 +242,7 @@ export async function updatePosDraftHelper(deps: PosRuntimeDeps, id: string, inp
 
 export async function deletePosDraftHelper(deps: PosRuntimeDeps, id: string, expectedRevision: number, userId: number) {
   const deletedAt = new Date().toISOString();
-  await deps.prisma.$transaction(async (tx) => {
+  const prevDraft = await deps.prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM pos_drafts WHERE id = ${id} FOR UPDATE`;
     const current = await tx.posDraft.findUnique({ where: { id } });
     if (!current) throw new NotFoundException({ message: 'Không tìm thấy giỏ nháp' });
@@ -153,10 +253,37 @@ export async function deletePosDraftHelper(deps: PosRuntimeDeps, id: string, exp
       throw posConflict(ErrorCodes.POS_DRAFT_CONCURRENT_MODIFICATION, 'Giỏ nháp đã được cập nhật ở thiết bị khác; hãy tải lại trước khi xoá');
     }
     await tx.posDraft.delete({ where: { id } });
+    return PosDraftStateSchema.parse({
+      orderType: current.orderType,
+      tableId: current.tableId,
+      items: current.items,
+      note: current.note,
+    });
   });
+  const nameMap = await loadDraftProductNames(deps.prisma, prevDraft.items);
+  const prevTarget = formatDraftTarget(prevDraft.orderType, null, prevDraft.tableId);
+  const changes: AuditChangeEntry[] = [];
+  addDeleteField(changes, 'Đối tượng giỏ nháp', prevTarget, { group: 'Thông tin giỏ nháp' });
+  addDeleteField(changes, `Danh sách món (${prevDraft.items.length} dòng)`, formatDraftItemLines(prevDraft.items, nameMap), {
+    group: 'Danh sách món',
+    kind: 'list',
+    collapsible: prevDraft.items.length > 5,
+  });
+  if (prevDraft.note) {
+    addDeleteField(changes, 'Ghi chú', prevDraft.note, { group: 'Thông tin giỏ nháp' });
+  }
   await deps.auditLogService?.record({
-    module: 'POS', action: 'Xoá giỏ nháp', detail: id,
-    message: 'xoá giỏ bán hàng nháp', actor: userId, metadata: { draftId: id },
+    module: 'POS',
+    action: 'Xoá giỏ nháp',
+    detail: id,
+    message: 'xoá giỏ bán hàng nháp',
+    actor: userId,
+    metadata: buildAuditMetadata({
+      operationType: 'DELETE',
+      subject: `Giỏ nháp (${prevTarget})`,
+      changes,
+      extra: { draftId: id },
+    }),
   });
   deps.gateway.emitPosDraftsUpdated({ draftId: id, action: 'DELETED', updatedAt: deletedAt });
   return { id, deleted: true as const };
@@ -216,7 +343,8 @@ export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, inp
     const takeawayLabelFormat = state.orderType === 'TAKEAWAY'
       ? await resolveStoreTakeawayLabelFormat(tx)
       : null;
-    const items = await resolveOrderItems(tx, state.items);
+    const productNameMap = new Map<number, string>();
+    const items = await resolveOrderItems(tx, state.items, { productNameMap });
     const totalAmount = totalForItems(items);
     const order = await tx.order.create({
       data: {
@@ -245,10 +373,48 @@ export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, inp
     });
     if (table) await releaseDraftsForOccupiedTable(tx, table.id);
     const response = createdOrderResponse(order as OrderRow, table?.name ?? null);
+    const targetDesc = response.tableLabel ?? 'Mang về';
+    const submitChanges: AuditChangeEntry[] = [];
+    addChange(submitChanges, 'Trạng thái giỏ nháp', 'Giỏ nháp tạm', `Đã tạo đơn ${response.orderCode}`, {
+      group: 'Thông tin đơn',
+      kind: 'status',
+    });
+    addChange(submitChanges, 'Vị trí phục vụ', targetDesc, `${targetDesc} (Đang phục vụ)`, {
+      group: 'Thông tin đơn',
+      kind: 'status',
+    });
+    addCreateField(
+      submitChanges,
+      `Danh sách món (${items.length} dòng)`,
+      items
+        .map((item) =>
+          formatAuditOrderLine({
+            name: productNameMap.get(item.productId) ?? `Món #${item.productId}`,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice.toNumber(),
+            note: item.itemNote,
+            isTakeaway: item.isTakeaway,
+          }),
+        )
+        .join('\n'),
+      { group: 'Danh sách món', kind: 'list', collapsible: items.length > 5 },
+    );
+    addChange(submitChanges, 'Tổng tạm tính', '0đ', formatAuditMoney(response.totalAmount), {
+      group: 'Tiền & Thanh toán',
+      kind: 'money',
+    });
     await deps.auditLogService?.record({
-      module: 'POS', action: 'Tạo đơn từ giỏ nháp', detail: `${response.orderCode} (${response.tableLabel ?? 'Mang về'})`,
-      message: 'tạo đơn từ giỏ bán hàng nháp', actor: cashierId,
-      metadata: { draftId: id, orderId: response.orderId, orderCode: response.orderCode, tableLabel: response.tableLabel },
+      module: 'POS',
+      action: 'Tạo đơn từ giỏ nháp',
+      detail: `${response.orderCode} (${targetDesc})`,
+      message: 'tạo đơn từ giỏ bán hàng nháp',
+      actor: cashierId,
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: `${response.orderCode} · ${targetDesc}`,
+        changes: submitChanges,
+        extra: { draftId: id, orderId: response.orderId, orderCode: response.orderCode, tableLabel: response.tableLabel },
+      }),
       tx,
     });
     return { order: response, replay: false, draftUpdatedAt: now };
