@@ -273,9 +273,13 @@ export async function auditPageLayout(
                 return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
               };
 
+              const activeZoom =
+                pageZoomAttr && zoomedRoot && Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+
               for (const sp of vertScrollParents) {
                 const prevTop = sp.scrollTop;
-                sp.scrollTop += rect.top - sp.getBoundingClientRect().top - sp.clientHeight / 2 + rect.height / 2;
+                const spRect = sp.getBoundingClientRect();
+                sp.scrollTop += (rect.top - spRect.top + rect.height / 2) / activeZoom - sp.clientHeight / 2;
                 let ok = tryElementVisible();
                 if (!ok) {
                   sp.scrollTop = sp.scrollHeight;
@@ -290,7 +294,8 @@ export async function auditPageLayout(
               if (!revealedByScroll) {
                 for (const sp of horizScrollParents) {
                   const prevLeft = sp.scrollLeft;
-                  sp.scrollLeft += rect.left - sp.getBoundingClientRect().left - sp.clientWidth / 2 + rect.width / 2;
+                  const spRect = sp.getBoundingClientRect();
+                  sp.scrollLeft += (rect.left - spRect.left + rect.width / 2) / activeZoom - sp.clientWidth / 2;
                   const ok = tryElementVisible();
                   sp.scrollLeft = prevLeft;
                   if (ok) {
@@ -303,10 +308,12 @@ export async function auditPageLayout(
                 const savedV = vertScrollParents.map((sp) => ({ sp, top: sp.scrollTop }));
                 const savedH = horizScrollParents.map((sp) => ({ sp, left: sp.scrollLeft }));
                 for (const sp of vertScrollParents) {
-                  sp.scrollTop += rect.top - sp.getBoundingClientRect().top - sp.clientHeight / 2 + rect.height / 2;
+                  const spRect = sp.getBoundingClientRect();
+                  sp.scrollTop += (rect.top - spRect.top + rect.height / 2) / activeZoom - sp.clientHeight / 2;
                 }
                 for (const sp of horizScrollParents) {
-                  sp.scrollLeft += rect.left - sp.getBoundingClientRect().left - sp.clientWidth / 2 + rect.width / 2;
+                  const spRect = sp.getBoundingClientRect();
+                  sp.scrollLeft += (rect.left - spRect.left + rect.width / 2) / activeZoom - sp.clientWidth / 2;
                 }
                 if (tryElementVisible()) {
                   revealedByScroll = true;
