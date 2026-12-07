@@ -1,13 +1,14 @@
 import type { HandbookArticle, HandbookImage } from '@fnb/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, BookOpen, ListChecks, Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { DelayedPageFallback } from '@/components/loading';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { HANDBOOK_LABEL, HANDBOOK_PATH } from '@/lib/app-navigation';
+import { ThemeModeContext } from '@/lib/theme-mode-context';
 import { useAuthStore } from '@/stores/auth.store';
 import { matchesVietnameseQuery, normalizeVietnameseText } from '@/utils/search';
 import { getHandbook, getHandbookImage } from '../api/handbook.api';
@@ -21,11 +22,14 @@ function sectionId(title: string): string {
   return normalizeVietnameseText(title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-function SectionImage({ image }: { image: HandbookImage }) {
+function SectionImage({ image, dark }: { image: HandbookImage; dark: boolean }) {
+  const file = dark && image.darkFile ? image.darkFile : image.file;
   const figure = useRef<HTMLElement>(null);
+  const illustrationHeight = useRef<number>(undefined);
   const [inRange, setInRange] = useState(false);
-  const [src, setSrc] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState<{ file: string; url: string }>();
+  const [failedFile, setFailedFile] = useState<string>();
+  const src = loaded?.file === file ? loaded.url : undefined;
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -47,45 +51,63 @@ function SectionImage({ image }: { image: HandbookImage }) {
   useEffect(() => {
     if (!inRange) return;
     const controller = new AbortController();
+    setLoaded(undefined);
+    setFailedFile(undefined);
     let url: string | undefined;
-    void getHandbookImage(image.file, controller.signal).then((blob) => {
+    void getHandbookImage(file, controller.signal).then((blob) => {
       if (controller.signal.aborted) return;
       url = URL.createObjectURL(blob);
-      setSrc(url);
+      setLoaded({ file, url });
     }).catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
+      if (!controller.signal.aborted) setFailedFile(file);
     });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [image.file, attempt, inRange]);
+  }, [file, attempt, inRange]);
 
   return (
-    <figure ref={figure} className="my-5 overflow-hidden rounded-xl border bg-card">
+    <figure ref={figure} className="mx-auto my-5 max-w-5xl overflow-hidden rounded-xl border bg-card">
       {src ? (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Phóng to ảnh. ${image.alt}`}
           className="block w-full cursor-zoom-in bg-muted/60">
-          <img src={src} alt={image.alt} className="mx-auto max-h-[36rem] max-w-full object-contain" />
+          <img
+            src={src}
+            alt={image.alt}
+            className="mx-auto max-h-[36rem] max-w-full object-contain"
+            onLoad={(event) => { illustrationHeight.current = event.currentTarget.clientHeight; }}
+          />
         </button>
       ) : (
-        <div className="flex min-h-28 items-center gap-2 p-4 text-sm text-muted-foreground" role="status">
-          {failed ? (
+        <div
+          className="flex min-h-28 items-center justify-center gap-2 p-4 text-sm text-muted-foreground"
+          style={{ minHeight: illustrationHeight.current }}
+          role="status"
+        >
+          {failedFile === file ? (
             <>
               Không tải được ảnh.{' '}
               <Button size="sm" variant="outline" onClick={() => {
-                setFailed(false);
                 setAttempt((count) => count + 1);
               }}>Thử lại</Button>
             </>
           ) : inRange ? 'Đang tải ảnh…' : null}
         </div>
       )}
-      <figcaption className="px-4 py-3 text-sm text-muted-foreground">{image.caption}</figcaption>
+      <figcaption className="border-t px-4 py-4 text-center sm:px-6">
+        <p className="text-base font-semibold leading-snug text-card-foreground">{image.alt}</p>
+        <p className="mx-auto mt-1 max-w-[60ch] text-base leading-relaxed text-card-foreground/85">
+          {image.caption}
+        </p>
+      </figcaption>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] max-w-[95vw] overflow-auto sm:max-w-6xl">
-          <DialogTitle>{image.caption}</DialogTitle>
+          <DialogTitle className="text-center leading-snug">{image.alt}</DialogTitle>
           {src ? <img src={src} alt={image.alt} className="mx-auto max-w-full" /> : null}
+          <DialogDescription className="mx-auto max-w-[60ch] text-center text-base leading-relaxed text-foreground/85">
+            {image.caption}
+          </DialogDescription>
         </DialogContent>
       </Dialog>
     </figure>
@@ -96,6 +118,7 @@ function ArticleView({
   article, articles,
 }: { article: HandbookArticle; articles: HandbookArticle[] }) {
   const { hash, state } = useLocation();
+  const dark = useContext(ThemeModeContext) === 'dark';
   const sectionCounts = new Map<string, number>();
   const sections = article.sections.map((section) => {
     const key = sectionId(section.title);
@@ -140,7 +163,7 @@ function ArticleView({
             <p key={index} className="mt-3 whitespace-pre-line break-words leading-relaxed">{paragraph}</p>
           ))}
           {section.images?.filter((image) => image.afterStep === undefined).map((image) => (
-            <SectionImage key={image.file} image={image} />
+            <SectionImage key={image.file} image={image} dark={dark} />
           ))}
           {section.steps?.length ? (
             <ol className="mt-3 list-decimal space-y-3 pl-6 marker:font-semibold marker:text-primary-text">
@@ -148,7 +171,7 @@ function ArticleView({
                 <li key={index} className="break-words pl-1 leading-relaxed">
                   <p>{step}</p>
                   {section.images?.filter((image) => image.afterStep === index + 1).map((image) => (
-                    <SectionImage key={image.file} image={image} />
+                    <SectionImage key={image.file} image={image} dark={dark} />
                   ))}
                 </li>
               ))}

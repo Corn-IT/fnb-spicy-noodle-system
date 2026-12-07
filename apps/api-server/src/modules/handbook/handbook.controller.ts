@@ -22,7 +22,7 @@ function loadCatalog() {
   const articles = HandbookArticlesSchema.parse(entries);
   const imageNames = new Set(
     articles.flatMap((article) => article.sections.flatMap(
-      (section) => (section.images ?? []).map(({ file }) => file),
+      (section) => (section.images ?? []).flatMap(({ file, darkFile }) => darkFile ? [file, darkFile] : [file]),
     )),
   );
   return { articles, imageNames };

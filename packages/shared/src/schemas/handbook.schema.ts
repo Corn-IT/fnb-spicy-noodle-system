@@ -3,8 +3,11 @@ import { z } from 'zod';
 const HandbookIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const HandbookTextSchema = z.string().trim().min(1);
 
+const HandbookImageFileSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|webp|jpe?g)$/);
+
 const HandbookImageSchema = z.object({
-  file: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|webp|jpe?g)$/),
+  file: HandbookImageFileSchema,
+  darkFile: HandbookImageFileSchema.optional(),
   alt: HandbookTextSchema,
   caption: HandbookTextSchema,
   afterStep: z.number().int().positive().optional(),

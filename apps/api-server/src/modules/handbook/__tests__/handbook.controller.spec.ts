@@ -66,18 +66,27 @@ describe('Handbook staff access', () => {
   it('requires an active session for both articles and referenced images', async () => {
     const articles = HandbookArticlesSchema.parse(await (await fetch(baseUrl, { headers })).json());
     const files = articles.flatMap(({ sections }) =>
-      sections.flatMap(({ images }) => images?.map(({ file }) => file) ?? []),
+      sections.flatMap(({ images }) => images ?? []),
     );
     expect(files.length).toBeGreaterThan(0);
-    await Promise.all(files.map((file) => access(new URL(`../content/images/${file}`, import.meta.url))));
-    const imageUrl = `${baseUrl}/images/${files[0]}`;
-    const privateImage = await fetch(imageUrl, { headers });
-    expect(privateImage.status).toBe(200);
-    expect(privateImage.headers.get('cache-control')).toBe('private, no-store');
-    expect(privateImage.headers.get('content-type')).toMatch(/^image\/(png|jpeg|webp)$/);
-    expect((await privateImage.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    const imagePaths = new Set<string>();
+    for (const { file, darkFile } of files) {
+      if (!darkFile) throw new Error(`Missing dark illustration for ${file}`);
+      expect(darkFile).not.toBe(file);
+      imagePaths.add(file);
+      imagePaths.add(darkFile);
+    }
+    await Promise.all([...imagePaths].map((file) => access(new URL(`../content/images/${file}`, import.meta.url))));
+    const imageUrls = [files[0].file, files[0].darkFile].map((file) => `${baseUrl}/images/${file}`);
+    for (const url of imageUrls) {
+      const privateImage = await fetch(url, { headers });
+      expect(privateImage.status).toBe(200);
+      expect(privateImage.headers.get('cache-control')).toBe('private, no-store');
+      expect(privateImage.headers.get('content-type')).toMatch(/^image\/(png|jpeg|webp)$/);
+      expect((await privateImage.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    }
 
-    for (const url of [baseUrl, imageUrl]) {
+    for (const url of [baseUrl, ...imageUrls]) {
       expect((await fetch(url)).status).toBe(401);
       expect((await fetch(url, { headers: { authorization: 'Bearer revoked-session' } })).status).toBe(401);
     }

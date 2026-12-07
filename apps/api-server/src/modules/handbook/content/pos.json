@@ -15,13 +15,15 @@
         "images": [
           {
             "file": "guide-pos-desktop-empty.png",
-            "alt": "Sơ đồ POS máy tính với khu bàn vật lý, Giỏ chưa gán bàn và nút Tạo đơn mang về.",
-            "caption": "Chọn bàn, bắt đầu giỏ chưa gán bàn hoặc tạo đơn Mang về từ sơ đồ."
+            "alt": "Sơ đồ bàn trên máy tính",
+            "caption": "Bấm thẻ bàn để mở đơn tại bàn. Với khách mang về, bấm Tạo đơn mang về. Nếu chưa biết bàn, bắt đầu ở Giỏ chưa gán bàn.",
+            "darkFile": "guide-pos-desktop-empty-dark.webp"
           },
           {
             "file": "guide-pos-touch-board.png",
-            "alt": "Sơ đồ cảm ứng có bốn thẻ Tất cả, Phòng bàn, Mang về, Lưu tạm cùng khu tạo giỏ mới.",
-            "caption": "Các thẻ ở đầu màn hình cảm ứng dùng để lọc đúng nhóm bàn hoặc đơn."
+            "alt": "Sơ đồ bàn trên POS cảm ứng",
+            "caption": "Chạm Phòng bàn để xem bàn vật lý, Mang về để xem đơn tại quầy hoặc Lưu tạm để mở giỏ đã cất.",
+            "darkFile": "guide-pos-touch-board-dark.webp"
           }
         ]
       },
@@ -36,12 +38,14 @@
           {
             "file": "pilot-qr-pending.png",
             "alt": "Sơ đồ có Bàn 03 đang Mới gọi món cạnh các bàn trống.",
-            "caption": "Dùng chữ trên thẻ và chú giải để phân biệt đơn QR đang chờ và bàn còn trống."
+            "caption": "Dùng chữ trên thẻ và chú giải để phân biệt đơn QR đang chờ và bàn còn trống.",
+            "darkFile": "pilot-qr-pending-dark.webp"
           },
           {
             "file": "guide-pos-order-created.png",
-            "alt": "Bàn 06 chuyển sang Đang phục vụ và đơn có một Coca ở trạng thái Mới gọi.",
-            "caption": "Sau khi tạo đơn tại quầy, kiểm tra Bàn 06 có khách. Món vẫn mới, chờ Tách bếp."
+            "alt": "Bàn 06 sau khi tạo đơn",
+            "caption": "Bàn 06 đã có đơn. Dòng món còn ở trạng thái mới. Bấm Tách bếp khi món đã sẵn sàng chuyển xuống bếp.",
+            "darkFile": "guide-pos-order-created-dark.webp"
           }
         ]
       },
@@ -55,13 +59,15 @@
         "images": [
           {
             "file": "guide-pos-menu-search.png",
-            "alt": "Thẻ Thực đơn tìm thấy Coca, giá 15.000 đ. Đơn mới Bàn 06 đang trống.",
-            "caption": "Chọn trạm hoặc danh mục, tìm tên món rồi bấm Thêm. Kiểm tra giỏ đúng Bàn 06."
+            "alt": "Tìm và thêm món tại quầy",
+            "caption": "Gõ tên món ở ô tìm kiếm. Bấm Thêm tại dòng đúng rồi kiểm tra món đã vào giỏ của Bàn 06.",
+            "darkFile": "guide-pos-menu-search-dark.webp"
           },
           {
             "file": "guide-pos-item-options.png",
-            "alt": "Hộp chỉnh sửa Coca có ghi chú Không đá, số lượng một và nút Lưu thay đổi.",
-            "caption": "Điền yêu cầu chế biến và xác nhận số lượng. Khi chỉnh món đã chọn, bấm Lưu thay đổi."
+            "alt": "Hộp thoại sửa món Coca",
+            "caption": "Kiểm tra số lượng ở cuối hộp thoại. Sau khi chỉnh hoặc ghi yêu cầu Không đá, bấm Lưu thay đổi.",
+            "darkFile": "guide-pos-item-options-dark.webp"
           }
         ]
       },
@@ -77,7 +83,8 @@
           {
             "file": "pilot-kitchen.png",
             "alt": "Đơn Bàn 03 đang phục vụ, món đã in, có các nút Tách bếp, Tạm tính và Thanh toán.",
-            "caption": "Đơn đã in lượt bếp đầu. Nút Tách bếp tạm khóa khi không còn món mới."
+            "caption": "Đơn đã in lượt bếp đầu. Nút Tách bếp tạm khóa khi không còn món mới.",
+            "darkFile": "pilot-kitchen-dark.webp"
           }
         ]
       },
@@ -92,13 +99,15 @@
         "images": [
           {
             "file": "guide-pos-discount-entry.png",
-            "alt": "Hộp Áp dụng Giảm giá có mã GIAM10 bị vô hiệu do chưa đạt số tiền tối thiểu.",
-            "caption": "Đọc lý do nếu mã giảm giá không dùng được. Đơn mẫu 15.000 đ chưa đạt mức 80.000 đ."
+            "alt": "Mã chưa đủ điều kiện áp dụng",
+            "caption": "Đọc cảnh báo ngay dưới ô nhập mã. Trong ví dụ, đơn 15.000 đ thấp hơn mức tối thiểu 80.000 đ.",
+            "darkFile": "guide-pos-discount-entry-dark.webp"
           },
           {
             "file": "guide-pos-cancel-with-kitchen-warning.png",
-            "alt": "Màn xác nhận huỷ đơn mang về báo có món đã chuyển bếp và yêu cầu lý do huỷ.",
-            "caption": "Nếu đã báo bếp, đọc cảnh báo, nhập lý do và đối chiếu phiếu huỷ tại trạm sau xác nhận."
+            "alt": "Xác nhận hủy đơn đã gửi bếp",
+            "caption": "Đọc cảnh báo về món đã in trước khi xác nhận. Sau khi hủy, kiểm tra phiếu hủy và thông báo cho trạm đang làm món.",
+            "darkFile": "guide-pos-cancel-with-kitchen-warning-dark.webp"
           }
         ]
       },
@@ -112,13 +121,15 @@
         "images": [
           {
             "file": "guide-pos-order-alerts.png",
-            "alt": "Mục Báo đơn trên thiết bị này hiển thị kết nối, giọng đọc, giữ đọc và thông báo đẩy.",
-            "caption": "Kiểm tra kết nối và quyền thông báo tại thiết bị thử. Trong hình, trình duyệt chưa cấp thông báo đẩy."
+            "alt": "Thiết lập báo đơn trên thiết bị",
+            "caption": "Kiểm tra trạng thái kết nối ở đầu mục. Nếu thông báo đẩy chưa được cấp quyền, mở cài đặt thông báo của trình duyệt trên chính thiết bị này.",
+            "darkFile": "guide-pos-order-alerts-dark.webp"
           },
           {
             "file": "guide-pos-qr-table-management.png",
             "alt": "Thẻ quản lý QR mang về với Link QR, Tải ảnh, In QR 80mm và Đổi mã.",
-            "caption": "Dùng đúng nút cho việc lấy link, xuất ảnh, in hoặc đổi mã. Liên kết thử đã che."
+            "caption": "Dùng đúng nút cho việc lấy link, xuất ảnh, in hoặc đổi mã. Liên kết thử đã che.",
+            "darkFile": "guide-pos-qr-table-management-dark.webp"
           }
         ]
       },
@@ -132,7 +143,8 @@
           {
             "file": "guide-pos-view-without-create.png",
             "alt": "Sơ đồ POS của tài khoản chỉ có quyền xem",
-            "caption": "Tài khoản xem được sơ đồ bàn. Các nút tạo và cập nhật đơn chỉ hiện khi vai trò và trạng thái đơn cho phép."
+            "caption": "Tài khoản xem được sơ đồ bàn. Các nút tạo và cập nhật đơn chỉ hiện khi vai trò và trạng thái đơn cho phép.",
+            "darkFile": "guide-pos-view-without-create-dark.webp"
           }
         ]
       }
@@ -162,12 +174,14 @@
           {
             "file": "pilot-qr-sent.png",
             "alt": "Điện thoại hiện Món đã gọi của Bàn 03, hai Coca giá 30.000 đ và đang chờ thu ngân xác nhận.",
-            "caption": "Ở phía khách, Món đã gọi cho thấy món đã được gửi. Dùng tên bàn và số lượng để đối chiếu ở quầy."
+            "caption": "Ở phía khách, Món đã gọi cho thấy món đã được gửi. Dùng tên bàn và số lượng để đối chiếu ở quầy.",
+            "darkFile": "pilot-qr-sent-dark.webp"
           },
           {
             "file": "pilot-qr-pending.png",
             "alt": "Đơn QR chờ xác nhận trên POS",
-            "caption": "Tại quầy, mở bàn có nhãn Mới gọi món để đối chiếu đơn khách vừa gửi."
+            "caption": "Tại quầy, mở bàn có nhãn Mới gọi món để đối chiếu đơn khách vừa gửi.",
+            "darkFile": "pilot-qr-pending-dark.webp"
           }
         ]
       },
@@ -187,25 +201,29 @@
             "file": "pilot-qr-pending.png",
             "alt": "Bàn đang báo Mới gọi món",
             "caption": "Đối chiếu tên bàn với thẻ đang chờ trên sơ đồ POS.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "pilot-qr-pending-dark.webp"
           },
           {
             "file": "pilot-qr-sent.png",
             "alt": "Danh sách món đã gọi trên điện thoại kiểm thử",
             "caption": "Mục Món đã gọi xác nhận thiết bị thử đã gửi đơn. So tên món và số lượng với màn nhân viên.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "pilot-qr-sent-dark.webp"
           },
           {
             "file": "guide-pos-qr-before-submit.png",
-            "alt": "Giỏ QR trước khi khách bấm gửi",
-            "caption": "Nếu giỏ còn ở bước xác nhận, kiểm tra món và điều kiện gửi trước khi thao tác tiếp.",
-            "afterStep": 3
+            "alt": "Giỏ QR còn chờ gửi",
+            "caption": "Nút Xác nhận gọi đơn mới nằm dưới tổng. Khi màn hình vẫn hiện nút này, kiểm lại món rồi xác nhận nếu khách chưa gửi đơn.",
+            "afterStep": 3,
+            "darkFile": "guide-pos-qr-before-submit-dark.webp"
           },
           {
             "file": "pilot-qr-pending.png",
             "alt": "Đơn chờ xử lý trong Bán hàng POS",
             "caption": "Khi quầy đã thấy đúng đơn, tiếp tục từ đơn đang có.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "pilot-qr-pending-dark.webp"
           }
         ]
       },
@@ -221,7 +239,8 @@
           {
             "file": "guide-pos-qr-table-management.png",
             "alt": "Thẻ Mã QR Đặt món Mang về với đường dẫn đã che và các nút Link QR, Tải ảnh, In QR 80mm, Đổi mã.",
-            "caption": "Nút in ở thẻ Mang về ghi In QR 80mm. Bàn vật lý có nút In QR."
+            "caption": "Nút in ở thẻ Mang về ghi In QR 80mm. Bàn vật lý có nút In QR.",
+            "darkFile": "guide-pos-qr-table-management-dark.webp"
           }
         ]
       },
@@ -235,8 +254,9 @@
         "images": [
           {
             "file": "guide-pos-qr-security.png",
-            "alt": "Hộp Bảo mật Quét QR hiển thị khóa theo Wi-Fi và giới hạn vị trí theo bán kính, dữ liệu nhập được che.",
-            "caption": "Quản lý kiểm tra trạng thái bảo vệ và thiết lập trên đúng mạng quán. Không có cấu hình nào được lưu khi chụp."
+            "alt": "Màn Bảo mật Quét QR",
+            "caption": "Trạng thái bảo vệ hiện tại ở đầu màn hình. Dùng khóa Wi-Fi hoặc khóa định vị theo cấu hình của quán rồi thử quét tại bàn.",
+            "darkFile": "guide-pos-qr-security-dark.webp"
           }
         ]
       }
@@ -262,8 +282,9 @@
         "images": [
           {
             "file": "pilot-printer.png",
-            "alt": "Máy in thiết bị này trên POS máy tính với các lựa chọn Trình duyệt, RawBT trên Android, Mạng nội bộ và cấu hình khổ in.",
-            "caption": "Màn hình trên thiết bị thử. Tài khoản có quyền xem dùng được cấu hình hiện tại. Các trường cấu hình mờ khi tài khoản thiếu quyền chỉnh sửa."
+            "alt": "Cấu hình máy in thiết bị này",
+            "caption": "Các chế độ kết nối nằm ở đầu màn hình. Khi trường cài đặt bị khóa, người có quyền cấu hình cần cập nhật trên chính thiết bị đó.",
+            "darkFile": "pilot-printer-dark.webp"
           }
         ]
       },
@@ -278,22 +299,26 @@
           {
             "file": "pilot-printer.png",
             "alt": "Cấu hình máy in qua trình duyệt",
-            "caption": "In qua Trình duyệt dùng máy in trên thiết bị và hộp thoại in của hệ điều hành."
+            "caption": "In qua Trình duyệt dùng máy in trên thiết bị và hộp thoại in của hệ điều hành.",
+            "darkFile": "pilot-printer-dark.webp"
           },
           {
             "file": "guide-pos-printer-rawbt-usb.png",
             "alt": "Cấu hình RawBT USB trong POS",
-            "caption": "Chọn USB khi thiết bị Android nối cáp với máy in."
+            "caption": "Chọn USB khi thiết bị Android nối cáp với máy in.",
+            "darkFile": "guide-pos-printer-rawbt-usb-dark.webp"
           },
           {
             "file": "guide-pos-printer-rawbt-network.png",
             "alt": "Cấu hình RawBT qua mạng trong POS",
-            "caption": "Chọn mạng cho RawBT, rồi kiểm tra kết nối từ máy Android đến máy in."
+            "caption": "Chọn mạng cho RawBT, rồi kiểm tra kết nối từ máy Android đến máy in.",
+            "darkFile": "guide-pos-printer-rawbt-network-dark.webp"
           },
           {
             "file": "guide-pos-printer-lan-settings.png",
             "alt": "Trường IP máy in LAN qua máy chủ",
-            "caption": "Chế độ LAN qua máy chủ cần địa chỉ mà máy chủ thật sự kết nối được."
+            "caption": "Chế độ LAN qua máy chủ cần địa chỉ mà máy chủ thật sự kết nối được.",
+            "darkFile": "guide-pos-printer-lan-settings-dark.webp"
           }
         ]
       },
@@ -314,19 +339,22 @@
             "file": "guide-pos-printer-test-button.png",
             "alt": "Nút In phiếu kiểm tra kết nối (80mm).",
             "caption": "Dùng nút in mẫu trước khi đưa thiết bị vào phục vụ.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-printer-test-button-dark.webp"
           },
           {
             "file": "guide-pos-printer-verify.png",
             "alt": "Thông báo giao diện báo đã gửi lệnh in thử khổ 80 mm qua trình duyệt.",
             "caption": "Thông báo trên môi trường thử. Kiểm tra tờ giấy thật tại quầy để biết máy in có nhận lệnh và nội dung có đúng.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-printer-verify-dark.webp"
           },
           {
             "file": "pilot-printer.png",
             "alt": "Cấu hình máy in để rà khi không ra giấy",
             "caption": "Đối chiếu chế độ in trên thiết bị trước khi thử lại. Kiểm tra giấy và két trực tiếp tại quầy.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "pilot-printer-dark.webp"
           }
         ]
       }
@@ -357,13 +385,15 @@
             "file": "pilot-qr-sent.png",
             "alt": "Điện thoại hiện Món đã gọi của Bàn 03, hai Coca giá 30.000 đ và đang chờ thu ngân xác nhận.",
             "caption": "Ở phía khách, Món đã gọi cho thấy món đã được gửi. Dùng tên bàn và số lượng để đối chiếu ở quầy.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "pilot-qr-sent-dark.webp"
           },
           {
             "file": "pilot-qr-pending.png",
             "alt": "Sơ đồ POS có Bàn 03 màu cam và nút Duyệt đơn QR cạnh trạng thái Mới gọi món.",
             "caption": "Bàn 03 báo Mới gọi món. Kiểm tra bàn, món và tổng trước khi duyệt hoặc tách bếp.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "pilot-qr-pending-dark.webp"
           }
         ]
       },
@@ -380,21 +410,24 @@
         "images": [
           {
             "file": "guide-pos-qr-approved-before-kitchen.png",
-            "alt": "Đơn đã duyệt và còn món chưa gửi bếp",
-            "caption": "Sau khi duyệt, bàn báo Đang phục vụ. Nút Tách bếp vẫn sẵn sàng vì còn món mới.",
-            "afterStep": 1
+            "alt": "Đơn QR đã duyệt, món còn chờ bếp",
+            "caption": "Bàn đã chuyển sang Đang phục vụ. Nút Tách bếp vẫn khả dụng vì món mới chưa được gửi.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-qr-approved-before-kitchen-dark.webp"
           },
           {
             "file": "pilot-kitchen.png",
             "alt": "Lượt 1 của Bàn 03 có hai Coca với nhãn Đã in bếp và nút In lại.",
             "caption": "Sau Tách bếp, kiểm món ở lượt 1 trên POS và đối chiếu giấy tại trạm.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "pilot-kitchen-dark.webp"
           },
           {
             "file": "pilot-kitchen.png",
             "alt": "Lượt bếp và nút in lại theo lượt",
             "caption": "Kiểm tra lượt đã tạo. Khi cần bản sao, dùng nút In lại của lượt đó.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "pilot-kitchen-dark.webp"
           }
         ]
       },
@@ -409,12 +442,14 @@
           {
             "file": "pilot-kitchen-addon.png",
             "alt": "Đơn Bàn 03 có thêm một Coca trong mục Gọi thêm, lượt 2.",
-            "caption": "Lượt 2 có một Coca mới. Hai Coca ở lượt 1 vẫn nằm riêng và sẽ chỉ xuất hiện lại nếu yêu cầu in lại."
+            "caption": "Lượt 2 có một Coca mới. Hai Coca ở lượt 1 vẫn nằm riêng và sẽ chỉ xuất hiện lại nếu yêu cầu in lại.",
+            "darkFile": "pilot-kitchen-addon-dark.webp"
           },
           {
             "file": "guide-pos-cancel-with-kitchen-warning.png",
-            "alt": "Cảnh báo khi hủy đơn có món đã gửi bếp",
-            "caption": "Khi POS cảnh báo đã chuyển món xuống bếp, xác minh đúng món hoặc đơn và báo trạm liên quan."
+            "alt": "Xác nhận hủy đơn đã gửi bếp",
+            "caption": "Đọc cảnh báo về món đã in trước khi xác nhận. Sau khi hủy, kiểm tra phiếu hủy và thông báo cho trạm đang làm món.",
+            "darkFile": "guide-pos-cancel-with-kitchen-warning-dark.webp"
           }
         ]
       },
@@ -428,13 +463,15 @@
             "file": "pilot-kitchen-addon.png",
             "alt": "Đơn đang phục vụ và nút In tạm tính",
             "caption": "Kiểm tra bàn và tổng trước khi chọn In tạm tính.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "pilot-kitchen-addon-dark.webp"
           },
           {
             "file": "pilot-provisional.png",
-            "alt": "Bản xem trước phiếu tạm tính cho Bàn 03, ba Coca, 45.000 đ, trạng thái Đang phục vụ và VietQR đã che.",
-            "caption": "Bản xem trước từ dữ liệu thử. Trạng thái vẫn Đang phục vụ. Mã VietQR và thông tin liên hệ đã được che.",
-            "afterStep": 2
+            "alt": "Phiếu tạm tính 45.000 đ của Bàn 03",
+            "caption": "Đối chiếu ba Coca và tổng 45.000 đ trên phiếu. Trên sơ đồ POS, Bàn 03 vẫn đang phục vụ.",
+            "afterStep": 2,
+            "darkFile": "pilot-provisional-dark.webp"
           }
         ],
         "steps": [
@@ -457,33 +494,38 @@
         "images": [
           {
             "file": "guide-pos-checkout-full-dialog.png",
-            "alt": "Hộp thanh toán toàn bộ sau khi chọn Tất cả",
-            "caption": "Kiểm tra tổng cần thu ngay khi mở hộp thoại thanh toán.",
-            "afterStep": 1
+            "alt": "Hộp thoại thu toàn bộ hóa đơn",
+            "caption": "So số tiền cần thu ở đầu hộp thoại rồi chọn phương thức khách thực trả.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-checkout-full-dialog-dark.webp"
           },
           {
             "file": "pilot-checkout.png",
-            "alt": "Hộp thoại xác nhận thanh toán Bàn 03 với tiền mặt 20.000 đ, chuyển khoản 25.000 đ và tổng 45.000 đ.",
-            "caption": "Màn xác nhận báo hai khoản đã khớp. Chọn xác nhận có in hoặc không in theo nhu cầu.",
-            "afterStep": 2
+            "alt": "Xác nhận 45.000 đ bằng hai phương thức",
+            "caption": "Hai ô gồm 20.000 đ tiền mặt và 25.000 đ chuyển khoản. Khi tổng đã khớp, chọn xác nhận có in hoặc không in.",
+            "afterStep": 2,
+            "darkFile": "pilot-checkout-dark.webp"
           },
           {
             "file": "guide-pos-invoice-payment-confirmed.png",
-            "alt": "Chi tiết hóa đơn hoàn tất sau khi xác nhận",
-            "caption": "Hóa đơn ghi Đã thanh toán với tổng và phương thức vừa xác nhận.",
-            "afterStep": 3
+            "alt": "Chi tiết hóa đơn đã thanh toán",
+            "caption": "Kiểm tra nhãn Đã thanh toán, tổng 45.000 đ và phương thức Kết hợp trên cùng chứng từ.",
+            "afterStep": 3,
+            "darkFile": "guide-pos-invoice-payment-confirmed-dark.webp"
           },
           {
             "file": "pilot-table-released.png",
-            "alt": "Sơ đồ POS hiển thị Bàn 03 trống và thông báo Thanh toán hoàn tất.",
-            "caption": "Sau xác nhận toàn bộ, POS báo thanh toán hoàn tất và Bàn 03 đã trống.",
-            "afterStep": 4
+            "alt": "Sơ đồ sau khi thu hết Bàn 03",
+            "caption": "Thông báo xác nhận thanh toán đã hoàn tất. Thẻ Bàn 03 trở về Trống để nhận lượt khách tiếp theo.",
+            "afterStep": 4,
+            "darkFile": "pilot-table-released-dark.webp"
           },
           {
             "file": "guide-pos-invoice-payment-confirmed.png",
-            "alt": "Hóa đơn hiển thị kết quả sau khi thanh toán",
-            "caption": "Mở lại hóa đơn để xác nhận số tiền và phương thức đã lưu.",
-            "afterStep": 5
+            "alt": "Chi tiết hóa đơn đã thanh toán",
+            "caption": "Kiểm tra nhãn Đã thanh toán, tổng 45.000 đ và phương thức Kết hợp trên cùng chứng từ.",
+            "afterStep": 5,
+            "darkFile": "guide-pos-invoice-payment-confirmed-dark.webp"
           }
         ]
       }
@@ -514,21 +556,24 @@
         "images": [
           {
             "file": "guide-pos-menu-search.png",
-            "alt": "Thẻ Thực đơn tìm thấy Coca, giá 15.000 đ. Đơn mới Bàn 06 đang trống.",
-            "caption": "Chọn trạm hoặc danh mục, tìm tên món rồi bấm Thêm. Kiểm tra giỏ đúng Bàn 06.",
-            "afterStep": 1
+            "alt": "Tìm và thêm món tại quầy",
+            "caption": "Gõ tên món ở ô tìm kiếm. Bấm Thêm tại dòng đúng rồi kiểm tra món đã vào giỏ của Bàn 06.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-menu-search-dark.webp"
           },
           {
             "file": "guide-pos-draft-ready.png",
-            "alt": "Giỏ Bàn 06 có một Coca ghi chú Không đá, tổng 15.000 đ, Lưu tạm và Xác nhận Tạo Đơn.",
-            "caption": "Giỏ đã có món. Kiểm tra ghi chú, tổng tiền và đích trước khi lưu hoặc tạo đơn.",
-            "afterStep": 2
+            "alt": "Giỏ món trước khi lưu hoặc tạo đơn",
+            "caption": "Giỏ ở bên phải hiển thị món, ghi chú và tổng. Bấm Lưu tạm để tiếp tục sau hoặc Xác nhận Tạo Đơn khi đã kiểm đúng đích.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-draft-ready-dark.webp"
           },
           {
             "file": "guide-pos-order-created.png",
-            "alt": "Bàn 06 chuyển sang Đang phục vụ và đơn có một Coca ở trạng thái Mới gọi.",
-            "caption": "Sau khi tạo đơn tại quầy, kiểm tra Bàn 06 có khách. Món vẫn mới, chờ Tách bếp.",
-            "afterStep": 3
+            "alt": "Bàn 06 sau khi tạo đơn",
+            "caption": "Bàn 06 đã có đơn. Dòng món còn ở trạng thái mới. Bấm Tách bếp khi món đã sẵn sàng chuyển xuống bếp.",
+            "afterStep": 3,
+            "darkFile": "guide-pos-order-created-dark.webp"
           }
         ]
       },
@@ -542,15 +587,17 @@
         "images": [
           {
             "file": "guide-pos-draft-saved.png",
-            "alt": "Giỏ đã xuất hiện trên thẻ Lưu tạm",
-            "caption": "Giỏ đã cất xuất hiện trong danh sách Lưu tạm để tiếp tục sau.",
-            "afterStep": 1
+            "alt": "Thẻ giỏ lưu tạm",
+            "caption": "Thẻ Lưu tạm hiển thị Bàn 06 và số món. Chạm đúng thẻ để mở lại giỏ.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-draft-saved-dark.webp"
           },
           {
             "file": "guide-pos-draft-ready.png",
-            "alt": "Món và nút xác nhận trong giỏ",
-            "caption": "Khi mở giỏ, rà nội dung cùng đích phục vụ trước khi xác nhận.",
-            "afterStep": 2
+            "alt": "Giỏ món trước khi lưu hoặc tạo đơn",
+            "caption": "Giỏ ở bên phải hiển thị món, ghi chú và tổng. Bấm Lưu tạm để tiếp tục sau hoặc Xác nhận Tạo Đơn khi đã kiểm đúng đích.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-draft-ready-dark.webp"
           }
         ],
         "steps": [
@@ -591,13 +638,15 @@
             "file": "guide-pos-table-move-choose.png",
             "alt": "Chọn loại thao tác trong hộp đổi bàn",
             "caption": "Danh sách thao tác thay đổi theo trạng thái bàn nguồn và đích.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-table-move-choose-dark.webp"
           },
           {
             "file": "guide-pos-table-move-result.png",
-            "alt": "Sơ đồ bàn sau thao tác chuyển",
-            "caption": "Mở đích trên sơ đồ sau xác nhận và kiểm tra món còn hiệu lực.",
-            "afterStep": 2
+            "alt": "Bàn 07 sau khi chuyển",
+            "caption": "Bàn 06 đã trống. Bàn 07 có đơn 15.000 đ và vẫn hiển thị món đã gửi bếp.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-table-move-result-dark.webp"
           }
         ]
       },
@@ -615,13 +664,15 @@
             "file": "guide-pos-table-move-choose.png",
             "alt": "Hộp thoại chọn Bàn 07 cho đơn nguồn Bàn 06.",
             "caption": "Hộp thoại chọn Bàn 07 cho đơn nguồn Bàn 06.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-table-move-choose-dark.webp"
           },
           {
             "file": "guide-pos-table-move-result.png",
-            "alt": "Bàn 07 có 15.000 đ và món đã in, Bàn 06 trống.",
-            "caption": "Bàn 07 có 15.000 đ và món đã in, Bàn 06 trống.",
-            "afterStep": 2
+            "alt": "Bàn 07 sau khi chuyển",
+            "caption": "Bàn 06 đã trống. Bàn 07 có đơn 15.000 đ và vẫn hiển thị món đã gửi bếp.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-table-move-result-dark.webp"
           }
         ]
       },
@@ -639,13 +690,15 @@
             "file": "guide-pos-table-swap-choose.png",
             "alt": "Hộp thoại Hoán đổi 2 bàn chọn Bàn 07.",
             "caption": "Hộp thoại Hoán đổi 2 bàn chọn Bàn 07.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-table-swap-choose-dark.webp"
           },
           {
             "file": "guide-pos-table-swap-result.png",
-            "alt": "Sau hoán đổi, cả hai bàn đang phục vụ và Coca Không đá nằm ở Bàn 06.",
-            "caption": "Sau hoán đổi, cả hai bàn đang phục vụ và Coca Không đá nằm ở Bàn 06.",
-            "afterStep": 2
+            "alt": "Sơ đồ sau khi hoán đổi hai bàn",
+            "caption": "Cả hai bàn vẫn đang phục vụ. Kiểm tra Coca có ghi chú Không đá đã xuất hiện ở Bàn 06.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-table-swap-result-dark.webp"
           }
         ]
       },
@@ -663,13 +716,15 @@
             "file": "guide-pos-table-merge-choose.png",
             "alt": "Hộp thoại Gộp vào bàn khác đã chọn Bàn 07.",
             "caption": "Hộp thoại Gộp vào bàn khác đã chọn Bàn 07.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-table-merge-choose-dark.webp"
           },
           {
             "file": "guide-pos-table-merge-result.png",
-            "alt": "Bàn 06 trống và Bàn 07 có hai dòng món, tổng 30.000 đ.",
-            "caption": "Bàn 06 trống và Bàn 07 có hai dòng món, tổng 30.000 đ.",
-            "afterStep": 2
+            "alt": "Đơn đích sau khi gộp bàn",
+            "caption": "Bàn 06 đã trống. Mở Bàn 07 và rà đủ hai dòng món với tổng 30.000 đ.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-table-merge-result-dark.webp"
           }
         ]
       },
@@ -687,13 +742,15 @@
             "file": "guide-pos-table-takeaway-choose.png",
             "alt": "Hộp thoại Chuyển sang Mang về giải thích hệ thống sẽ cấp số mới và nhả bàn.",
             "caption": "Hộp thoại Chuyển sang Mang về giải thích hệ thống sẽ cấp số mới và nhả bàn.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-pos-table-takeaway-choose-dark.webp"
           },
           {
             "file": "guide-pos-table-takeaway-result.png",
-            "alt": "Đơn Mang về vẫn có hai món, còn Bàn 07 trống.",
-            "caption": "Đơn Mang về vẫn có hai món, còn Bàn 07 trống.",
-            "afterStep": 2
+            "alt": "Đơn sau khi chuyển sang Mang về",
+            "caption": "Bàn 07 đã trống. Mở thẻ Mang về vừa tạo để kiểm tra hai dòng món và tổng 30.000 đ.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-table-takeaway-result-dark.webp"
           }
         ]
       }
@@ -724,27 +781,31 @@
         "images": [
           {
             "file": "guide-pos-split-provisional-entry.png",
-            "alt": "Menu In tạm tính (QR) trên máy tính có lựa chọn Tách đơn (Chọn từng món).",
-            "caption": "Máy tính mở Tách đơn từ In tạm tính (QR).",
-            "afterStep": 1
+            "alt": "Mở tạm tính tách món trên máy tính",
+            "caption": "Bấm In tạm tính (QR), rồi chọn Tách đơn (Chọn từng món) để mở phần chọn món và số lượng.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-split-provisional-entry-dark.webp"
           },
           {
             "file": "guide-pos-split-touch-entry.png",
-            "alt": "Bảng Thao tác khác trên POS cảm ứng có Tạm tính tách món và Thanh toán tách món.",
-            "caption": "Cảm ứng đặt hai đường vào trong Thêm….",
-            "afterStep": 1
+            "alt": "Thao tác tách món trên POS cảm ứng",
+            "caption": "Mở Thêm… rồi chọn Tạm tính tách món để xem số tiền theo phần chọn.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-split-touch-entry-dark.webp"
           },
           {
             "file": "guide-pos-split-provisional-dialog.png",
-            "alt": "Hộp thoại tạm tính tách đơn ở Bàn 04 đã chọn một trong hai Coca và hiển thị tổng 15.000 đ.",
-            "caption": "Số 1/2 cho biết đã chọn một Coca trên hai Coca của dòng.",
-            "afterStep": 2
+            "alt": "Chọn 1 trong 2 phần Coca",
+            "caption": "Nhìn chỉ số 1/2 ở bên phải dòng món và Tổng tiền 15.000 đ ở bên dưới. Dùng nút cộng hoặc trừ để đổi số phần cần in.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-split-provisional-dialog-dark.webp"
           },
           {
             "file": "guide-pos-split-provisional-preview.png",
-            "alt": "Phiếu tạm tính có một Coca, tổng 15.000 đ, trạng thái Đang phục vụ và mã VietQR đã che.",
-            "caption": "Bản xem trước với dữ liệu thử. Đơn toàn bàn vẫn đang phục vụ. Thông tin liên hệ và VietQR đã được che.",
-            "afterStep": 3
+            "alt": "Phiếu tạm tính một phần Coca",
+            "caption": "Phiếu chỉ có một Coca, tổng 15.000 đ. Quay lại POS để kiểm đơn gốc vẫn là 30.000 đ và Bàn 04 vẫn đang phục vụ.",
+            "afterStep": 3,
+            "darkFile": "guide-pos-split-provisional-preview-dark.webp"
           }
         ]
       },
@@ -762,39 +823,45 @@
         "images": [
           {
             "file": "guide-pos-split-checkout-entry.png",
-            "alt": "Menu Thanh toán trên máy tính có Tất cả 30.000 đ và Tách đơn (Chọn từng món).",
-            "caption": "Chọn Tách đơn để thu riêng phần món.",
-            "afterStep": 1
+            "alt": "Mở thanh toán tách món trên máy tính",
+            "caption": "Trong menu Thanh toán, chọn Tách đơn (Chọn từng món) khi khách muốn trả riêng một phần.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-split-checkout-entry-dark.webp"
           },
           {
             "file": "guide-pos-split-touch-entry.png",
-            "alt": "Bảng Thao tác khác của POS cảm ứng hiển thị nút Thanh toán tách món.",
-            "caption": "Trên cảm ứng, vào Thêm… rồi chọn Thanh toán tách món.",
-            "afterStep": 1
+            "alt": "Thao tác tách món trên POS cảm ứng",
+            "caption": "Mở Thêm… rồi chọn Thanh toán tách món để thu tiền cho các phần đã chọn.",
+            "afterStep": 1,
+            "darkFile": "guide-pos-split-touch-entry-dark.webp"
           },
           {
             "file": "guide-pos-split-checkout-one.png",
-            "alt": "Hộp thoại tách thanh toán ghi một trong hai Coca, tổng 15.000 đ và đã chọn Tiền mặt.",
-            "caption": "Lượt đầu thu tiền mặt cho một Coca. Kiểm tra đúng số 1/2 trước khi xác nhận.",
-            "afterStep": 2
+            "alt": "Thu 15.000 đ cho phần đầu",
+            "caption": "Đối chiếu chỉ số 1/2, tổng 15.000 đ và phương thức Tiền mặt trước khi xác nhận.",
+            "afterStep": 2,
+            "darkFile": "guide-pos-split-checkout-one-dark.webp"
           },
           {
             "file": "guide-pos-split-checkout-remaining.png",
-            "alt": "Sau khi trả một phần, Bàn 04 đang phục vụ, giỏ còn một Coca và 15.000 đ.",
-            "caption": "Một phần đã thanh toán. Đối chiếu đơn gốc còn một Coca và bàn vẫn còn khách.",
-            "afterStep": 3
+            "alt": "Đơn gốc sau khi đã thu một phần",
+            "caption": "Giỏ ở bên phải còn một Coca, tổng 15.000 đ. Bàn 04 vẫn đang phục vụ.",
+            "afterStep": 3,
+            "darkFile": "guide-pos-split-checkout-remaining-dark.webp"
           },
           {
             "file": "guide-pos-split-checkout-all.png",
-            "alt": "Tách thanh toán tiếp theo đã chọn một trên một Coca còn lại, giá 15.000 đ.",
-            "caption": "Chọn hết số lượng còn lại để chốt phần cuối của Bàn 04.",
-            "afterStep": 4
+            "alt": "Thu hết phần còn lại của Bàn 04",
+            "caption": "Chỉ số 1/1 cho biết đã chọn hết dòng Coca còn lại. Kiểm tổng 15.000 đ trước khi xác nhận.",
+            "afterStep": 4,
+            "darkFile": "guide-pos-split-checkout-all-dark.webp"
           },
           {
             "file": "guide-pos-split-checkout-released.png",
-            "alt": "Bàn 04 hiển thị Bàn trống và góc phải báo Đã thanh toán toàn bộ đơn.",
-            "caption": "Sau lượt cuối, hệ thống báo đã thanh toán toàn bộ đơn và Bàn 04 trống.",
-            "afterStep": 4
+            "alt": "Bàn 04 sau khi thu hết",
+            "caption": "Sau khi xác nhận phần cuối, kiểm thông báo đã thanh toán và thẻ Bàn 04 đã về trạng thái Trống.",
+            "afterStep": 4,
+            "darkFile": "guide-pos-split-checkout-released-dark.webp"
           }
         ]
       }

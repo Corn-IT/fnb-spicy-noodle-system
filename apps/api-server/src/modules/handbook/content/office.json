@@ -21,13 +21,15 @@
             "file": "guide-a-dashboard-period.webp",
             "alt": "Bộ lọc kỳ Tổng quan đã chọn 7 ngày",
             "caption": "Chọn kỳ rồi đối chiếu kỳ đang hiển thị trước khi đọc số liệu.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-dashboard-period-dark.webp"
           },
           {
             "file": "guide-a-invoice-list.webp",
             "alt": "Bộ lọc ngày và phương thức trong Quản lý Hoá đơn",
             "caption": "Dùng cùng khoảng ngày trong Quản lý Hoá đơn khi cần tra từng chứng từ.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-invoice-list-dark.webp"
           }
         ]
       },
@@ -42,7 +44,8 @@
           {
             "file": "guide-a-dashboard-period.webp",
             "alt": "Các thẻ chỉ số và vùng vận hành trong Tổng quan",
-            "caption": "Đọc thẻ theo kỳ đã chọn, sau đó xem sơ đồ bàn và các cảnh báo nếu được cấp quyền."
+            "caption": "Đọc thẻ theo kỳ đã chọn, sau đó xem sơ đồ bàn và các cảnh báo nếu được cấp quyền.",
+            "darkFile": "guide-a-dashboard-period-dark.webp"
           }
         ]
       },
@@ -56,7 +59,8 @@
           {
             "file": "guide-a-dashboard-daily-sales.webp",
             "alt": "Thẻ Thống kê món bán được trong ngày",
-            "caption": "Bộ chọn ngày và bộ lọc của bảng áp dụng riêng cho thống kê món."
+            "caption": "Bộ chọn ngày và bộ lọc của bảng áp dụng riêng cho thống kê món.",
+            "darkFile": "guide-a-dashboard-daily-sales-dark.webp"
           }
         ]
       },
@@ -69,7 +73,8 @@
           {
             "file": "guide-a-dashboard-period.webp",
             "alt": "Kỳ đang chọn và thao tác xuất trên Tổng quan",
-            "caption": "Kiểm tra phạm vi trước khi đối chiếu hoặc xuất dữ liệu."
+            "caption": "Kiểm tra phạm vi trước khi đối chiếu hoặc xuất dữ liệu.",
+            "darkFile": "guide-a-dashboard-period-dark.webp"
           }
         ]
       }
@@ -91,7 +96,8 @@
           {
             "file": "office-menu.png",
             "alt": "Hai bộ lọc trạm bếp và danh mục con phía trên bảng sản phẩm",
-            "caption": "Các nút Khu vực Bếp, Danh mục con và Thêm món vào Thực đơn ở trên cùng. Bảng bên dưới liệt kê món theo bộ lọc."
+            "caption": "Các nút Khu vực Bếp, Danh mục con và Thêm món vào Thực đơn ở trên cùng. Bảng bên dưới liệt kê món theo bộ lọc.",
+            "darkFile": "office-menu-dark.webp"
           }
         ]
       },
@@ -111,19 +117,22 @@
             "file": "guide-a-menu-create.webp",
             "alt": "Biểu mẫu thêm món",
             "caption": "Biểu mẫu mở ra sau khi bấm Thêm món vào Thực đơn.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-menu-create-dark.webp"
           },
           {
             "file": "guide-a-menu-combo.webp",
             "alt": "Khu vực cấu hình thành phần combo",
             "caption": "Khi chọn COMBO, thêm đúng các món thành phần và số lượng.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-menu-combo-dark.webp"
           },
           {
             "file": "guide-a-menu-preview.webp",
             "alt": "Bản xem trước các nhóm tuỳ chọn của món",
             "caption": "Thử thứ tự, lựa chọn mặc định và giá thêm trước khi lưu.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-a-menu-preview-dark.webp"
           }
         ]
       },
@@ -138,12 +147,14 @@
           {
             "file": "guide-a-menu-modifiers.webp",
             "alt": "Thẻ cấu hình một nhóm tuỳ chọn",
-            "caption": "Đối chiếu trạng thái nhóm, lựa chọn và giá thêm trước khi lưu."
+            "caption": "Đối chiếu trạng thái nhóm, lựa chọn và giá thêm trước khi lưu.",
+            "darkFile": "guide-a-menu-modifiers-dark.webp"
           },
           {
             "file": "guide-a-menu-preview.webp",
             "alt": "Bản xem trước tuỳ chọn của món",
-            "caption": "Thử lựa chọn từ bản xem trước để kiểm giới hạn và thứ tự."
+            "caption": "Thử lựa chọn từ bản xem trước để kiểm giới hạn và thứ tự.",
+            "darkFile": "guide-a-menu-preview-dark.webp"
           }
         ]
       },
@@ -156,13 +167,15 @@
         "images": [
           {
             "file": "guide-a-stock-unavailable.webp",
-            "alt": "Món Tạm hết trong màn Báo hết món",
-            "caption": "Nhận biết món đang tạm ngừng nhận từ nhãn trên thẻ."
+            "alt": "Thẻ Coca đã chuyển sang Tạm hết",
+            "caption": "Kiểm nhãn Tạm hết trên đúng thẻ Coca trước khi đối chiếu màn nhận đơn của nhân viên.",
+            "darkFile": "guide-a-stock-unavailable-dark.webp"
           },
           {
             "file": "office-menu.png",
             "alt": "Hai bộ lọc trạm bếp và danh mục con phía trên bảng sản phẩm",
-            "caption": "Các nút Khu vực Bếp, Danh mục con và Thêm món vào Thực đơn ở trên cùng. Bảng bên dưới liệt kê món theo bộ lọc."
+            "caption": "Các nút Khu vực Bếp, Danh mục con và Thêm món vào Thực đơn ở trên cùng. Bảng bên dưới liệt kê món theo bộ lọc.",
+            "darkFile": "office-menu-dark.webp"
           }
         ]
       },
@@ -175,7 +188,8 @@
           {
             "file": "guide-a-menu-stations.webp",
             "alt": "Danh sách trạm bếp đang quản lý",
-            "caption": "Đối chiếu đúng trạm và món đang sử dụng trước khi cập nhật."
+            "caption": "Đối chiếu đúng trạm và món đang sử dụng trước khi cập nhật.",
+            "darkFile": "guide-a-menu-stations-dark.webp"
           }
         ]
       }
@@ -197,7 +211,8 @@
           {
             "file": "office-discounts.png",
             "alt": "Các thẻ trạng thái và bảng điều kiện sử dụng mã giảm giá",
-            "caption": "Đọc mức giảm, phạm vi, thời gian, lượt dùng và trạng thái trên từng dòng trước khi sửa mã."
+            "caption": "Đọc mức giảm, phạm vi, thời gian, lượt dùng và trạng thái trên từng dòng trước khi sửa mã.",
+            "darkFile": "office-discounts-dark.webp"
           }
         ]
       },
@@ -218,31 +233,36 @@
             "file": "guide-a-discount-create.webp",
             "alt": "Biểu mẫu tạo mã giảm giá",
             "caption": "Nhập mã mới và đọc hình thức giảm trên biểu mẫu.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-discount-create-dark.webp"
           },
           {
             "file": "guide-a-discount-create-fields.webp",
             "alt": "Biểu mẫu với giá trị giảm và điều kiện đơn tối thiểu",
             "caption": "Kiểm mức giảm, giới hạn lượt và các điều kiện trước khi lưu.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-discount-create-fields-dark.webp"
           },
           {
             "file": "guide-a-discount-saved.webp",
             "alt": "Mã mới xuất hiện tại danh sách giảm giá",
             "caption": "Tìm mã vừa lưu và kiểm tra trạng thái.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-discount-saved-dark.webp"
           },
           {
             "file": "guide-a-discount-applied.webp",
             "alt": "Đơn POS đã áp dụng giảm giá",
             "caption": "Đơn thử đủ điều kiện hiển thị số tiền giảm và tổng mới.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-a-discount-applied-dark.webp"
           },
           {
             "file": "guide-a-discount-unmatched.webp",
             "alt": "Giỏ POS báo chưa đạt mức tối thiểu",
             "caption": "Đơn thử dưới giá trị tối thiểu giữ nguyên số tiền cần thu.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-a-discount-unmatched-dark.webp"
           }
         ]
       },
@@ -256,12 +276,14 @@
           {
             "file": "guide-a-discount-disabled.webp",
             "alt": "Mã giảm giá sau khi tắt",
-            "caption": "Cột trạng thái hiển thị Đang tắt sau khi ngưng mã."
+            "caption": "Cột trạng thái hiển thị Đang tắt sau khi ngưng mã.",
+            "darkFile": "guide-a-discount-disabled-dark.webp"
           },
           {
             "file": "guide-a-discount-unmatched.webp",
             "alt": "Thông báo mã không áp dụng cho đơn",
-            "caption": "Khi mã bị từ chối, đọc nguyên nhân trên hộp thoại trước khi sửa cấu hình."
+            "caption": "Khi mã bị từ chối, đọc nguyên nhân trên hộp thoại trước khi sửa cấu hình.",
+            "darkFile": "guide-a-discount-unmatched-dark.webp"
           }
         ]
       }
@@ -289,13 +311,15 @@
             "file": "guide-a-invoice-list.webp",
             "alt": "Danh sách hóa đơn với bộ lọc",
             "caption": "Chọn khoảng ngày rồi tìm đúng hóa đơn bằng mã hoặc thông tin đơn.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-invoice-list-dark.webp"
           },
           {
             "file": "guide-a-invoice-detail.webp",
             "alt": "Chi tiết hóa đơn đã thanh toán",
             "caption": "Mở đúng hóa đơn để kiểm tiền, dòng món và phương thức.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-a-invoice-detail-dark.webp"
           }
         ]
       },
@@ -309,12 +333,14 @@
           {
             "file": "guide-a-invoice-detail.webp",
             "alt": "Thao tác in lại trong chi tiết hóa đơn",
-            "caption": "Dùng nút in lại trên chi tiết hóa đơn đã xác minh."
+            "caption": "Dùng nút in lại trên chi tiết hóa đơn đã xác minh.",
+            "darkFile": "guide-a-invoice-detail-dark.webp"
           },
           {
             "file": "guide-a-invoice-list.webp",
             "alt": "Nút xuất và bộ lọc của Quản lý Hóa đơn",
-            "caption": "Chọn phạm vi dữ liệu trước khi xuất Excel."
+            "caption": "Chọn phạm vi dữ liệu trước khi xuất Excel.",
+            "darkFile": "guide-a-invoice-list-dark.webp"
           }
         ]
       },
@@ -328,22 +354,26 @@
           {
             "file": "guide-a-invoice-edit.webp",
             "alt": "Hộp chỉnh phương thức thanh toán",
-            "caption": "Chọn cách thu đúng thực tế và điền lý do."
+            "caption": "Chọn cách thu đúng thực tế và điền lý do.",
+            "darkFile": "guide-a-invoice-edit-dark.webp"
           },
           {
             "file": "guide-a-invoice-pending.webp",
-            "alt": "Dấu hiệu chờ duyệt tại dòng hóa đơn",
-            "caption": "Yêu cầu đã gửi được đánh dấu chờ duyệt."
+            "alt": "Yêu cầu sửa hóa đơn đang chờ duyệt",
+            "caption": "Tìm lại đúng mã hóa đơn. Dấu hiệu chờ trên dòng đó xác nhận yêu cầu đã gửi còn đợi quản lý xử lý.",
+            "darkFile": "guide-a-invoice-pending-dark.webp"
           },
           {
             "file": "guide-a-invoice-review.webp",
-            "alt": "Hộp duyệt có phương thức trước và sau",
-            "caption": "Đối chiếu đề nghị với chứng từ trước khi quyết định."
+            "alt": "Hộp duyệt chỉnh phương thức thanh toán",
+            "caption": "So phương thức trước và sau với chứng từ. Kiểm cả số tiền mặt, chuyển khoản và lý do trước khi quyết định.",
+            "darkFile": "guide-a-invoice-review-dark.webp"
           },
           {
             "file": "guide-a-invoice-approved.webp",
-            "alt": "Danh sách hóa đơn đã cập nhật phương thức",
-            "caption": "Mở lại dòng hóa đơn để kiểm kết quả sau khi duyệt."
+            "alt": "Danh sách hóa đơn sau khi duyệt",
+            "caption": "Tìm lại mã đã duyệt rồi đọc cột Phương thức. Ví dụ hiện Kết hợp và không còn nhãn chờ duyệt.",
+            "darkFile": "guide-a-invoice-approved-dark.webp"
           }
         ]
       },
@@ -358,13 +388,15 @@
             "file": "guide-a-invoice-void.webp",
             "alt": "Xác nhận huỷ hóa đơn cùng trường lý do",
             "caption": "Đọc mã và số tiền trước khi điền lý do và xác nhận.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-invoice-void-dark.webp"
           },
           {
             "file": "guide-a-invoice-voided.webp",
             "alt": "Danh sách hóa đơn sau khi hủy một chứng từ mẫu",
             "caption": "Khi hủy thành công, hóa đơn đã hủy rời danh sách hóa đơn đã thanh toán. Kiểm lại số liệu cùng kỳ.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-a-invoice-voided-dark.webp"
           }
         ],
         "steps": [
@@ -390,7 +422,8 @@
           {
             "file": "office-inventory.png",
             "alt": "Bộ lọc kỳ nhập, ô tìm nguyên liệu và bảng nhập hàng",
-            "caption": "Sổ nhập báo chưa có phiếu trong kỳ của dữ liệu đào tạo. Hai số tổng cuối bảng tách Tiền két và Quỹ ngoài."
+            "caption": "Chọn khoảng ngày và tìm nguyên liệu ở phần trên. Cuối bảng có hai tổng riêng cho phiếu chi từ Tiền két và Quỹ ngoài.",
+            "darkFile": "office-inventory-dark.webp"
           }
         ]
       },
@@ -411,19 +444,22 @@
             "file": "guide-a-inventory-supplier.webp",
             "alt": "Màn lập phiếu nhập hàng và chọn nhà cung cấp",
             "caption": "Kiểm ngày nhập, nhà cung cấp và nguồn tiền ở đầu phiếu.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-inventory-supplier-dark.webp"
           },
           {
             "file": "guide-a-inventory-amount.webp",
-            "alt": "Các trường đơn vị, đơn giá và số lượng",
-            "caption": "Sau khi nhập từng dòng, đối chiếu tổng dưới biểu mẫu.",
-            "afterStep": 2
+            "alt": "Dòng nhập hàng có tổng 100.000 đ",
+            "caption": "So đơn vị kg, đơn giá 50.000 đ và số lượng 2. Tổng phiếu ở cuối biểu mẫu phải khớp chứng từ.",
+            "afterStep": 2,
+            "darkFile": "guide-a-inventory-amount-dark.webp"
           },
           {
             "file": "guide-a-inventory-saved.webp",
             "alt": "Phiếu đã lưu trong sổ nhập hàng",
             "caption": "Tìm mục vừa nhập và kiểm số tiền cùng nguồn tiền.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-a-inventory-saved-dark.webp"
           }
         ]
       },
@@ -437,12 +473,14 @@
           {
             "file": "guide-a-inventory-edit.webp",
             "alt": "Hộp sửa dòng phiếu nhập",
-            "caption": "Mở đúng dòng và đối chiếu nội dung cần điều chỉnh."
+            "caption": "Mở đúng dòng và đối chiếu nội dung cần điều chỉnh.",
+            "darkFile": "guide-a-inventory-edit-dark.webp"
           },
           {
             "file": "guide-a-inventory-delete.webp",
             "alt": "Xác nhận xóa phiếu nhập",
-            "caption": "Kiểm chứng từ đang chọn trước khi xác nhận xoá."
+            "caption": "Kiểm chứng từ đang chọn trước khi xác nhận xoá.",
+            "darkFile": "guide-a-inventory-delete-dark.webp"
           }
         ]
       }
@@ -465,7 +503,8 @@
           {
             "file": "guide-a-cashflow-overview.webp",
             "alt": "Tổng quan kết ca và các khoản cấu thành tiền mặt",
-            "caption": "Với quyền phù hợp, xem ngân sách, khoản vào ra và phần tổng hợp theo ngày."
+            "caption": "Với quyền phù hợp, xem ngân sách, khoản vào ra và phần tổng hợp theo ngày.",
+            "darkFile": "guide-a-cashflow-overview-dark.webp"
           }
         ]
       },
@@ -479,12 +518,14 @@
           {
             "file": "guide-a-cashflow-budget.webp",
             "alt": "Hộp cấu hình ngân sách tiền lẻ",
-            "caption": "Kiểm số tiền lẻ mặc định trước khi bấm Lưu ngân sách."
+            "caption": "Kiểm số tiền lẻ mặc định trước khi bấm Lưu ngân sách.",
+            "darkFile": "guide-a-cashflow-budget-dark.webp"
           },
           {
             "file": "guide-a-cashflow-count.webp",
-            "alt": "Lưới đếm tiền theo mệnh giá",
-            "caption": "Nhập số tờ theo mệnh giá và kiểm tra tổng thực đếm."
+            "alt": "Bảng đếm tiền theo mệnh giá",
+            "caption": "Nhập số tờ ở từng dòng. Kiểm tổng thực đếm trước khi bấm Xác nhận Kết ca & Chốt sổ Dòng tiền.",
+            "darkFile": "guide-a-cashflow-count-dark.webp"
           }
         ]
       },
@@ -498,12 +539,14 @@
           {
             "file": "guide-a-cashflow-note.webp",
             "alt": "Màn giải trình khi tiền thực đếm chênh lệch",
-            "caption": "Nhập lý do khi được yêu cầu trước khi xác nhận chốt sổ."
+            "caption": "Nhập lý do khi được yêu cầu trước khi xác nhận chốt sổ.",
+            "darkFile": "guide-a-cashflow-note-dark.webp"
           },
           {
             "file": "guide-a-cashflow-history.webp",
-            "alt": "Biên bản xuất hiện trong Lịch sử kết ca",
-            "caption": "Kiểm ngày, khoản giữ lại và kết quả kiểm đếm trên biên bản."
+            "alt": "Biên bản trong Lịch sử kết ca",
+            "caption": "Tìm đúng ngày đã chốt. Đọc tiền thực đếm, chênh lệch và số tiền bàn giao ngay trên dòng biên bản.",
+            "darkFile": "guide-a-cashflow-history-dark.webp"
           }
         ]
       },
@@ -517,12 +560,14 @@
           {
             "file": "guide-a-cashflow-compensate.webp",
             "alt": "Hộp bù chênh lệch của một biên bản",
-            "caption": "Mở đúng biên bản rồi đối chiếu thông tin và ghi chú trước khi xác nhận."
+            "caption": "Mở đúng biên bản rồi đối chiếu thông tin và ghi chú trước khi xác nhận.",
+            "darkFile": "guide-a-cashflow-compensate-dark.webp"
           },
           {
             "file": "guide-a-cashflow-history.webp",
-            "alt": "Danh sách biên bản đã chốt",
-            "caption": "Dùng bộ lọc ngày để mở đúng biên bản cần đối chiếu."
+            "alt": "Biên bản trong Lịch sử kết ca",
+            "caption": "Tìm đúng ngày đã chốt. Đọc tiền thực đếm, chênh lệch và số tiền bàn giao ngay trên dòng biên bản.",
+            "darkFile": "guide-a-cashflow-history-dark.webp"
           }
         ]
       }
@@ -544,7 +589,8 @@
           {
             "file": "office-payment-qr.png",
             "alt": "Mã ưu tiên, số nhận chuyển khoản theo kỳ và cột hạn mức của tài khoản mẫu",
-            "caption": "Tài khoản số 0 là dữ liệu đào tạo. Mũi tên trong cột Ưu tiên thay đổi thứ tự khi được cấp quyền."
+            "caption": "Tài khoản số 0 là dữ liệu đào tạo. Mũi tên trong cột Ưu tiên thay đổi thứ tự khi được cấp quyền.",
+            "darkFile": "office-payment-qr-dark.webp"
           }
         ]
       },
@@ -564,19 +610,22 @@
             "file": "guide-a-payment-create.webp",
             "alt": "Biểu mẫu thêm mã QR thanh toán",
             "caption": "Mở biểu mẫu từ Thêm mã QR hoặc nút sửa trên đúng tài khoản.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-payment-create-dark.webp"
           },
           {
             "file": "guide-a-payment-limits.webp",
             "alt": "Các trường hạn mức và phần xem trước VietQR",
             "caption": "Kiểm hạn mức theo ngày, tháng và năm. Mã dùng để quét đã được ẩn.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-a-payment-limits-dark.webp"
           },
           {
             "file": "guide-a-payment-saved.webp",
             "alt": "Danh sách QR thanh toán có tài khoản đào tạo vừa lưu",
             "caption": "Tìm lại dòng vừa lưu rồi kiểm tra trạng thái và thứ tự ưu tiên.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-payment-saved-dark.webp"
           }
         ]
       },
@@ -590,12 +639,14 @@
           {
             "file": "guide-a-payment-orders.webp",
             "alt": "Ngăn danh sách hóa đơn theo tài khoản QR",
-            "caption": "Chọn thời gian rồi đối chiếu khoản chuyển theo tài khoản."
+            "caption": "Chọn thời gian rồi đối chiếu khoản chuyển theo tài khoản.",
+            "darkFile": "guide-a-payment-orders-dark.webp"
           },
           {
             "file": "guide-a-payment-orders-result.webp",
             "alt": "Khu tổng tiền chuyển khoản ở ngăn đối soát",
-            "caption": "Dùng tổng của phạm vi đang xem để đối chiếu chứng từ và giao dịch."
+            "caption": "Dùng tổng của phạm vi đang xem để đối chiếu chứng từ và giao dịch.",
+            "darkFile": "guide-a-payment-orders-result-dark.webp"
           }
         ]
       }
@@ -617,7 +668,8 @@
           {
             "file": "guide-b-employees-index.webp",
             "alt": "Danh sách nhân viên với tìm kiếm, trạng thái và thao tác từng dòng",
-            "caption": "Dùng bộ lọc để tìm đúng hồ sơ trước khi chỉnh sửa hoặc đổi trạng thái."
+            "caption": "Dùng bộ lọc để tìm đúng hồ sơ trước khi chỉnh sửa hoặc đổi trạng thái.",
+            "darkFile": "guide-b-employees-index-dark.webp"
           }
         ]
       },
@@ -638,25 +690,29 @@
             "file": "guide-b-employees-create.webp",
             "alt": "Biểu mẫu thêm nhân viên với tên minh họa",
             "caption": "Điền họ tên và các trường bắt buộc, rồi chọn Chức vụ và Chuyên môn.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-employees-create-dark.webp"
           },
           {
             "file": "guide-b-employees-create.webp",
             "alt": "Các trường hồ sơ nhân viên và nhóm công việc",
             "caption": "Kiểm dữ liệu cá nhân, Chức vụ và Chuyên môn trước khi lưu.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-employees-create-dark.webp"
           },
           {
             "file": "guide-b-employees-account-options.webp",
             "alt": "Khu vực tùy chọn tạo tài khoản trong hồ sơ nhân viên",
             "caption": "Khi chọn tạo tài khoản cùng lúc, kiểm lại phần tên đăng nhập, mật khẩu khởi tạo và quyền trước khi lưu.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-b-employees-account-options-dark.webp"
           },
           {
             "file": "guide-b-employees-created.webp",
             "alt": "Danh sách nhân viên có hồ sơ Nhân viên Minh Họa",
             "caption": "Sau khi lưu, tìm lại dòng nhân viên để kiểm tra hồ sơ và trạng thái.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-b-employees-created-dark.webp"
           }
         ]
       },
@@ -670,7 +726,8 @@
           {
             "file": "guide-b-employees-suspend.webp",
             "alt": "Hộp xác nhận tạm ngưng hồ sơ nhân viên",
-            "caption": "Đối chiếu tên nhân viên trong hộp xác nhận trước khi đổi trạng thái."
+            "caption": "Đối chiếu tên nhân viên trong hộp xác nhận trước khi đổi trạng thái.",
+            "darkFile": "guide-b-employees-suspend-dark.webp"
           }
         ]
       }
@@ -692,7 +749,8 @@
           {
             "file": "guide-b-schedules-index.webp",
             "alt": "Bảng tuần hiển thị ngày và các ca làm việc",
-            "caption": "Chọn tuần và tìm giao điểm giữa ngày và ca cần chấm công."
+            "caption": "Chọn tuần và tìm giao điểm giữa ngày và ca cần chấm công.",
+            "darkFile": "guide-b-schedules-index-dark.webp"
           }
         ]
       },
@@ -712,25 +770,29 @@
             "file": "guide-b-schedules-index.webp",
             "alt": "Bộ chọn tuần trên Bảng tính ngày công",
             "caption": "Kiểm đúng tuần trước khi chọn ngày và ô ca.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-schedules-index-dark.webp"
           },
           {
             "file": "guide-b-schedules-select.webp",
             "alt": "Bộ chọn nhân viên mở từ một ô trong bảng chấm công",
             "caption": "Mở đúng ô ca và chọn nhân viên từ danh sách.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-schedules-select-dark.webp"
           },
           {
             "file": "guide-b-schedules-attendance.webp",
             "alt": "Bộ chọn nhân viên và cách tính giờ cho ô ca",
             "caption": "Sau khi chọn nhân viên, dùng Full ca cho ca chuẩn hoặc Tùy biến giờ để nhập giờ lẻ.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-b-schedules-attendance-dark.webp"
           },
           {
             "file": "guide-b-schedules-saved.webp",
-            "alt": "Bảng tuần có ca đã lưu và nút Lưu thay đổi đã tắt",
-            "caption": "Ca đã lưu xuất hiện trong đúng ô ngày và ca. Nút Lưu thay đổi tắt khi hết chỉnh sửa chờ lưu.",
-            "afterStep": 4
+            "alt": "Bảng ngày công sau khi lưu ca",
+            "caption": "Kiểm tên nhân viên trong đúng giao điểm ngày và ca. Nút Lưu thay đổi tắt khi không còn chỉnh sửa chờ lưu.",
+            "afterStep": 4,
+            "darkFile": "guide-b-schedules-saved-dark.webp"
           }
         ]
       },
@@ -744,12 +806,14 @@
           {
             "file": "guide-b-schedules-index.webp",
             "alt": "Thanh công cụ chấm công và toàn cảnh bảng tuần",
-            "caption": "Kiểm tra tuần đang mở trước khi dùng chức năng sao chép."
+            "caption": "Kiểm tra tuần đang mở trước khi dùng chức năng sao chép.",
+            "darkFile": "guide-b-schedules-index-dark.webp"
           },
           {
             "file": "guide-b-schedules-unsaved.webp",
-            "alt": "Cảnh báo rời bảng chấm công khi còn thay đổi chưa lưu",
-            "caption": "Nếu cần giữ thay đổi, quay lại bảng và bấm Lưu thay đổi trước khi rời trang."
+            "alt": "Cảnh báo thay đổi chưa lưu",
+            "caption": "Chọn Hủy bỏ & Ở lại nếu cần quay lại bảng để lưu. Chọn Rời đi không lưu nếu muốn bỏ phần vừa sửa.",
+            "darkFile": "guide-b-schedules-unsaved-dark.webp"
           }
         ]
       }
@@ -771,7 +835,8 @@
           {
             "file": "guide-b-payroll-index.webp",
             "alt": "Bảng tính lương với khoảng ngày, danh sách nhân viên và nút xuất Excel",
-            "caption": "Chọn khoảng ngày trước khi đọc số công, tổng thực nhận hoặc xuất Excel."
+            "caption": "Chọn khoảng ngày trước khi đọc số công, tổng thực nhận hoặc xuất Excel.",
+            "darkFile": "guide-b-payroll-index-dark.webp"
           }
         ]
       },
@@ -785,7 +850,8 @@
           {
             "file": "guide-b-payroll-rates.webp",
             "alt": "Hộp cấu hình định mức lương theo ca và theo giờ",
-            "caption": "Xem định mức dùng chung trong hộp cấu hình và đối chiếu đúng nhóm nhân viên."
+            "caption": "Xem định mức dùng chung trong hộp cấu hình và đối chiếu đúng nhóm nhân viên.",
+            "darkFile": "guide-b-payroll-rates-dark.webp"
           }
         ]
       },
@@ -799,7 +865,8 @@
           {
             "file": "guide-b-payroll-edit.webp",
             "alt": "Biểu mẫu sửa dữ liệu lương của một nhân viên",
-            "caption": "Mở đúng dòng nhân viên để rà mức lương áp dụng, thưởng và các khoản điều chỉnh."
+            "caption": "Mở đúng dòng nhân viên để rà mức lương áp dụng, thưởng và các khoản điều chỉnh.",
+            "darkFile": "guide-b-payroll-edit-dark.webp"
           }
         ]
       }
@@ -821,7 +888,8 @@
           {
             "file": "guide-b-mdm-index.webp",
             "alt": "Danh sách Dữ liệu chuẩn và các thẻ danh mục",
-            "caption": "Chọn thẻ tương ứng để tìm hoặc tạo mục mà các màn nghiệp vụ sử dụng."
+            "caption": "Chọn thẻ tương ứng để tìm hoặc tạo mục mà các màn nghiệp vụ sử dụng.",
+            "darkFile": "guide-b-mdm-index-dark.webp"
           }
         ]
       },
@@ -841,13 +909,15 @@
             "file": "guide-b-mdm-index.webp",
             "alt": "Các thẻ và nút Thêm danh mục của Master Data",
             "caption": "Chọn đúng thẻ danh mục trước khi mở biểu mẫu.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-mdm-index-dark.webp"
           },
           {
             "file": "guide-b-mdm-create.webp",
             "alt": "Hộp thêm danh mục mới có tên minh họa",
             "caption": "Kiểm tra tên hiển thị, tên không dấu và các trường hiện ra cho loại danh mục đang chọn.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-mdm-create-dark.webp"
           }
         ]
       },
@@ -861,7 +931,8 @@
           {
             "file": "guide-b-mdm-delete.webp",
             "alt": "Hộp xác nhận xóa một mục dữ liệu chuẩn",
-            "caption": "Kiểm tra đúng danh mục và rà nơi đang sử dụng giá trị trước khi chọn xác nhận."
+            "caption": "Kiểm tra đúng danh mục và rà nơi đang sử dụng giá trị trước khi chọn xác nhận.",
+            "darkFile": "guide-b-mdm-delete-dark.webp"
           }
         ]
       }
@@ -883,7 +954,8 @@
           {
             "file": "guide-b-rbac-index.webp",
             "alt": "Danh sách tài khoản và các hành động quản trị",
-            "caption": "Tìm đúng tài khoản rồi mở thông tin hoặc phân quyền ở dòng tương ứng."
+            "caption": "Tìm đúng tài khoản rồi mở thông tin hoặc phân quyền ở dòng tương ứng.",
+            "darkFile": "guide-b-rbac-index-dark.webp"
           }
         ]
       },
@@ -903,25 +975,29 @@
             "file": "guide-b-rbac-create.webp",
             "alt": "Biểu mẫu thêm tài khoản trước khi chọn nhân viên",
             "caption": "Bắt đầu tại Thêm mới tài khoản, sau đó chọn một hồ sơ nhân viên có thể liên kết.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-rbac-create-dark.webp"
           },
           {
             "file": "guide-b-rbac-select-employee.webp",
             "alt": "Biểu mẫu thêm tài khoản sau khi chọn nhân viên minh họa",
             "caption": "Kiểm tra hồ sơ đang liên kết và tên đăng nhập trước khi nhập mật khẩu khởi tạo.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-rbac-select-employee-dark.webp"
           },
           {
             "file": "guide-b-rbac-permissions.webp",
             "alt": "Nhóm quyền của tài khoản trong phần phân quyền",
             "caption": "Rà các nhóm quyền theo nhiệm vụ thực tế trước khi lưu hoặc hiệu chỉnh tài khoản.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-b-rbac-permissions-dark.webp"
           },
           {
             "file": "guide-b-rbac-index.webp",
             "alt": "Danh sách tài khoản và hồ sơ nhân viên đã liên kết",
             "caption": "Sau khi lưu, xác minh đúng nhân viên, quyền và trạng thái trong danh sách.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-b-rbac-index-dark.webp"
           }
         ]
       },
@@ -935,7 +1011,8 @@
           {
             "file": "guide-b-rbac-details.webp",
             "alt": "Ngăn Thông tin tài khoản của tài khoản minh họa",
-            "caption": "Xem tên đăng nhập, nhân viên liên kết và tình trạng tài khoản trong cùng một ngăn."
+            "caption": "Xem tên đăng nhập, nhân viên liên kết và tình trạng tài khoản trong cùng một ngăn.",
+            "darkFile": "guide-b-rbac-details-dark.webp"
           }
         ]
       },
@@ -949,12 +1026,14 @@
           {
             "file": "guide-b-rbac-permissions.webp",
             "alt": "Ngăn chỉnh quyền tài khoản với các nhóm quyền thao tác",
-            "caption": "Rà từng nhóm quyền theo vai trò trước khi lưu chỉnh sửa."
+            "caption": "Rà từng nhóm quyền theo vai trò trước khi lưu chỉnh sửa.",
+            "darkFile": "guide-b-rbac-permissions-dark.webp"
           },
           {
             "file": "guide-b-rbac-sessions.webp",
             "alt": "Ngăn lịch sử phiên của tài khoản mẫu",
-            "caption": "Dùng lịch sử phiên để đối chiếu thời điểm và trạng thái đăng nhập của tài khoản."
+            "caption": "Dùng lịch sử phiên để đối chiếu thời điểm và trạng thái đăng nhập của tài khoản.",
+            "darkFile": "guide-b-rbac-sessions-dark.webp"
           }
         ]
       }
@@ -976,7 +1055,8 @@
           {
             "file": "guide-b-settings-index.webp",
             "alt": "Các thẻ trong màn Cài đặt cửa hàng",
-            "caption": "Mở thẻ tương ứng với cấu hình cần kiểm tra và xác định đối tượng chịu tác động."
+            "caption": "Mở thẻ tương ứng với cấu hình cần kiểm tra và xác định đối tượng chịu tác động.",
+            "darkFile": "guide-b-settings-index-dark.webp"
           }
         ]
       },
@@ -990,12 +1070,14 @@
           {
             "file": "guide-b-settings-brand.webp",
             "alt": "Thiết lập logo và favicon trong Cài đặt cửa hàng",
-            "caption": "Xem khu vực nhận diện thương hiệu khi cần cập nhật logo hoặc favicon của quán."
+            "caption": "Xem khu vực nhận diện thương hiệu khi cần cập nhật logo hoặc favicon của quán.",
+            "darkFile": "guide-b-settings-brand-dark.webp"
           },
           {
             "file": "guide-b-settings-theme.webp",
             "alt": "Các tùy chọn giao diện chung của cửa hàng",
-            "caption": "Rà bảng màu và các tùy chọn giao diện trước khi lưu thiết lập áp dụng chung."
+            "caption": "Rà bảng màu và các tùy chọn giao diện trước khi lưu thiết lập áp dụng chung.",
+            "darkFile": "guide-b-settings-theme-dark.webp"
           }
         ]
       },
@@ -1009,12 +1091,14 @@
           {
             "file": "guide-b-settings-customer-qr.webp",
             "alt": "Thẻ cấu hình trang khách QR từ giao diện nhân viên",
-            "caption": "Nhân viên mở Trang khách QR để xem tùy chọn quản trị trang gọi món của quán."
+            "caption": "Nhân viên mở Trang khách QR để xem tùy chọn quản trị trang gọi món của quán.",
+            "darkFile": "guide-b-settings-customer-qr-dark.webp"
           },
           {
             "file": "guide-b-settings-qr-note.webp",
             "alt": "Khu vực kiểm soát ghi chú cho đơn gọi qua QR",
-            "caption": "Kiểm tra các quy tắc ghi chú ở đơn gọi qua QR ngay trong phần cấu hình."
+            "caption": "Kiểm tra các quy tắc ghi chú ở đơn gọi qua QR ngay trong phần cấu hình.",
+            "darkFile": "guide-b-settings-qr-note-dark.webp"
           }
         ]
       },
@@ -1029,17 +1113,20 @@
           {
             "file": "guide-b-settings-receipt.webp",
             "alt": "Thẻ cấu hình Phiếu in và khu vực xem trước",
-            "caption": "Kiểm tra nội dung hiển thị trên mẫu xem trước khi lưu cấu hình phiếu in."
+            "caption": "Kiểm tra nội dung hiển thị trên mẫu xem trước khi lưu cấu hình phiếu in.",
+            "darkFile": "guide-b-settings-receipt-dark.webp"
           },
           {
             "file": "guide-b-settings-navigation.webp",
             "alt": "Thiết lập Menu và Tiêu đề trang",
-            "caption": "Xem nhãn hiển thị trong menu và tiêu đề tương ứng của trang nội bộ."
+            "caption": "Xem nhãn hiển thị trong menu và tiêu đề tương ứng của trang nội bộ.",
+            "darkFile": "guide-b-settings-navigation-dark.webp"
           },
           {
             "file": "guide-b-settings-messages.webp",
             "alt": "Thẻ Thông báo trong Cài đặt cửa hàng",
-            "caption": "Đối chiếu nội dung thông báo với nhóm sự kiện và đối tượng nhận phù hợp."
+            "caption": "Đối chiếu nội dung thông báo với nhóm sự kiện và đối tượng nhận phù hợp.",
+            "darkFile": "guide-b-settings-messages-dark.webp"
           }
         ]
       }
@@ -1061,7 +1148,8 @@
           {
             "file": "guide-b-staff-login.webp",
             "alt": "Biểu mẫu đăng nhập hệ thống POS",
-            "caption": "Nhập Tên đăng nhập và Mật khẩu, rồi chọn Đăng nhập Quầy POS."
+            "caption": "Nhập Tên đăng nhập và Mật khẩu, rồi chọn Đăng nhập Quầy POS.",
+            "darkFile": "guide-b-staff-login-dark.webp"
           }
         ]
       },
@@ -1076,12 +1164,14 @@
           {
             "file": "guide-b-profile-identity.webp",
             "alt": "Màn Hồ sơ Cá nhân với khu vực thông tin cơ bản và ngân hàng",
-            "caption": "Xem các nhóm thông tin đã lưu trong hồ sơ cá nhân. Các trường riêng tư trong ảnh đã được che."
+            "caption": "Xem các nhóm thông tin đã lưu trong hồ sơ cá nhân. Các trường riêng tư trong ảnh đã được che.",
+            "darkFile": "guide-b-profile-identity-dark.webp"
           },
           {
             "file": "guide-b-profile-permissions.webp",
             "alt": "Các quyền của người dùng trong Hồ sơ Cá nhân",
-            "caption": "Ở Phiên đăng nhập & Quyền hạn của tôi, đối chiếu tài khoản và các quyền cần dùng trong ca."
+            "caption": "Ở Phiên đăng nhập & Quyền hạn của tôi, đối chiếu tài khoản và các quyền cần dùng trong ca.",
+            "darkFile": "guide-b-profile-permissions-dark.webp"
           }
         ]
       },
@@ -1096,12 +1186,14 @@
           {
             "file": "guide-b-profile-password.webp",
             "alt": "Biểu mẫu mở từ thao tác đổi mật khẩu",
-            "caption": "Nhập mật khẩu hiện tại, mật khẩu mới và phần xác nhận ở đúng trường."
+            "caption": "Nhập mật khẩu hiện tại, mật khẩu mới và phần xác nhận ở đúng trường.",
+            "darkFile": "guide-b-profile-password-dark.webp"
           },
           {
             "file": "guide-b-profile-mfa.webp",
             "alt": "Bước nhập mật khẩu để thiết lập xác thực hai bước",
-            "caption": "Trong Bảo mật tài khoản, nhập mật khẩu hiện tại để bắt đầu thiết lập xác thực hai bước."
+            "caption": "Trong Bảo mật tài khoản, nhập mật khẩu hiện tại để bắt đầu thiết lập xác thực hai bước.",
+            "darkFile": "guide-b-profile-mfa-dark.webp"
           }
         ]
       },
@@ -1115,12 +1207,14 @@
           {
             "file": "guide-b-profile-personal.webp",
             "alt": "Khu vực tùy chỉnh giao diện cá nhân",
-            "caption": "Kiểm tra lựa chọn giao diện áp dụng cho tài khoản đang dùng."
+            "caption": "Kiểm tra lựa chọn giao diện áp dụng cho tài khoản đang dùng.",
+            "darkFile": "guide-b-profile-personal-dark.webp"
           },
           {
             "file": "guide-b-profile-signout.webp",
             "alt": "Mục Đăng xuất trong menu tài khoản",
-            "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung."
+            "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung.",
+            "darkFile": "guide-b-profile-signout-dark.webp"
           }
         ]
       }
@@ -1149,19 +1243,22 @@
             "file": "guide-b-staff-login.webp",
             "alt": "Biểu mẫu đăng nhập hệ thống POS",
             "caption": "Nhập Tên đăng nhập và Mật khẩu, rồi chọn Đăng nhập Quầy POS.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-staff-login-dark.webp"
           },
           {
             "file": "guide-b-profile-permissions.webp",
             "alt": "Các quyền của người dùng trong Hồ sơ Cá nhân",
             "caption": "Ở Phiên đăng nhập & Quyền hạn của tôi, đối chiếu tài khoản và các quyền cần dùng trong ca.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-b-profile-permissions-dark.webp"
           },
           {
             "file": "guide-pos-desktop-empty.png",
-            "alt": "Màn Bán hàng POS trên máy tính",
-            "caption": "Mở màn hình đúng vai trò và kiểm tra dữ liệu của ca trước khi thao tác.",
-            "afterStep": 4
+            "alt": "Sơ đồ bàn trên máy tính",
+            "caption": "Bấm thẻ bàn để mở đơn tại bàn. Với khách mang về, bấm Tạo đơn mang về. Nếu chưa biết bàn, bắt đầu ở Giỏ chưa gán bàn.",
+            "afterStep": 4,
+            "darkFile": "guide-pos-desktop-empty-dark.webp"
           }
         ]
       },
@@ -1175,12 +1272,14 @@
           {
             "file": "guide-b-profile-mfa.webp",
             "alt": "Bước nhập mật khẩu để thiết lập xác thực hai bước",
-            "caption": "Trong Bảo mật tài khoản, nhập mật khẩu hiện tại để bắt đầu thiết lập xác thực hai bước."
+            "caption": "Trong Bảo mật tài khoản, nhập mật khẩu hiện tại để bắt đầu thiết lập xác thực hai bước.",
+            "darkFile": "guide-b-profile-mfa-dark.webp"
           },
           {
             "file": "guide-b-profile-signout.webp",
             "alt": "Mục Đăng xuất trong menu tài khoản",
-            "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung."
+            "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung.",
+            "darkFile": "guide-b-profile-signout-dark.webp"
           }
         ]
       }
@@ -1212,19 +1311,22 @@
             "file": "guide-a-cashflow-budget.webp",
             "alt": "Ngân sách tiền lẻ dùng đầu ca",
             "caption": "Người có quyền đối chiếu ngân sách với tiền lẻ bàn giao.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-cashflow-budget-dark.webp"
           },
           {
             "file": "guide-a-inventory-saved.webp",
             "alt": "Nguồn tiền trên dòng nhập hàng đã lưu",
             "caption": "Kiểm phiếu chi đã vào đúng nguồn trước khi xem chênh lệch tiền két.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-a-inventory-saved-dark.webp"
           },
           {
             "file": "guide-a-payment-orders.webp",
             "alt": "Danh sách hóa đơn của tài khoản QR",
             "caption": "Chọn đúng tài khoản và khoảng ngày để đối chiếu chuyển khoản.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-payment-orders-dark.webp"
           }
         ]
       },
@@ -1242,27 +1344,31 @@
         "images": [
           {
             "file": "guide-a-cashflow-count.webp",
-            "alt": "Các ô nhập số tờ tiền thực tế",
-            "caption": "Mỗi ô nhận số tờ của đúng một mệnh giá.",
-            "afterStep": 1
+            "alt": "Bảng đếm tiền theo mệnh giá",
+            "caption": "Nhập số tờ ở từng dòng. Kiểm tổng thực đếm trước khi bấm Xác nhận Kết ca & Chốt sổ Dòng tiền.",
+            "afterStep": 1,
+            "darkFile": "guide-a-cashflow-count-dark.webp"
           },
           {
             "file": "guide-a-cashflow-count.webp",
-            "alt": "Tổng thực đếm bên cạnh lưới mệnh giá",
-            "caption": "Kiểm tổng và ngày trước khi bấm Xác nhận Kết ca & Chốt sổ Dòng tiền.",
-            "afterStep": 2
+            "alt": "Bảng đếm tiền theo mệnh giá",
+            "caption": "Nhập số tờ ở từng dòng. Kiểm tổng thực đếm trước khi bấm Xác nhận Kết ca & Chốt sổ Dòng tiền.",
+            "afterStep": 2,
+            "darkFile": "guide-a-cashflow-count-dark.webp"
           },
           {
             "file": "guide-a-cashflow-note.webp",
             "alt": "Giải trình chênh lệch trước khi chốt",
             "caption": "Khi hệ thống hỏi lý do chênh lệch, kiểm lại số đếm trước khi xác nhận.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-cashflow-note-dark.webp"
           },
           {
             "file": "guide-a-cashflow-history.webp",
-            "alt": "Lịch sử kết ca với biên bản đã chốt",
-            "caption": "Tìm biên bản đúng ngày để đối chiếu và bàn giao.",
-            "afterStep": 4
+            "alt": "Biên bản trong Lịch sử kết ca",
+            "caption": "Tìm đúng ngày đã chốt. Đọc tiền thực đếm, chênh lệch và số tiền bàn giao ngay trên dòng biên bản.",
+            "afterStep": 4,
+            "darkFile": "guide-a-cashflow-history-dark.webp"
           }
         ]
       }
@@ -1296,25 +1402,29 @@
             "file": "guide-a-invoice-list.webp",
             "alt": "Danh sách hóa đơn chứa mã và bộ lọc ngày",
             "caption": "Tìm đúng mã hóa đơn và đọc lại trạng thái.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-invoice-list-dark.webp"
           },
           {
             "file": "guide-a-invoice-detail.webp",
             "alt": "Chi tiết hóa đơn dùng để xác minh số tiền",
             "caption": "Đọc số tiền và nội dung hóa đơn trước khi đề nghị cập nhật.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-a-invoice-detail-dark.webp"
           },
           {
             "file": "guide-a-invoice-edit-split.webp",
             "alt": "Hộp phương thức kết hợp và lý do",
             "caption": "Nhập các khoản khớp tổng đơn cùng lý do điều chỉnh.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-invoice-edit-split-dark.webp"
           },
           {
             "file": "guide-a-invoice-pending.webp",
-            "alt": "Hóa đơn có yêu cầu đang chờ duyệt",
-            "caption": "Kiểm dấu hiệu chờ trên đúng dòng sau khi gửi.",
-            "afterStep": 4
+            "alt": "Yêu cầu sửa hóa đơn đang chờ duyệt",
+            "caption": "Tìm lại đúng mã hóa đơn. Dấu hiệu chờ trên dòng đó xác nhận yêu cầu đã gửi còn đợi quản lý xử lý.",
+            "afterStep": 4,
+            "darkFile": "guide-a-invoice-pending-dark.webp"
           }
         ]
       },
@@ -1331,21 +1441,24 @@
         "images": [
           {
             "file": "guide-a-invoice-review.webp",
-            "alt": "Hộp duyệt yêu cầu chỉnh phương thức",
-            "caption": "Đọc phương thức trước và sau, số tiền và lý do.",
-            "afterStep": 1
+            "alt": "Hộp duyệt chỉnh phương thức thanh toán",
+            "caption": "So phương thức trước và sau với chứng từ. Kiểm cả số tiền mặt, chuyển khoản và lý do trước khi quyết định.",
+            "afterStep": 1,
+            "darkFile": "guide-a-invoice-review-dark.webp"
           },
           {
             "file": "guide-a-invoice-approved.webp",
-            "alt": "Hóa đơn đã phản ánh cách thu được duyệt",
-            "caption": "Tra lại hóa đơn và kiểm cột phương thức sau khi duyệt.",
-            "afterStep": 3
+            "alt": "Danh sách hóa đơn sau khi duyệt",
+            "caption": "Tìm lại mã đã duyệt rồi đọc cột Phương thức. Ví dụ hiện Kết hợp và không còn nhãn chờ duyệt.",
+            "afterStep": 3,
+            "darkFile": "guide-a-invoice-approved-dark.webp"
           },
           {
             "file": "guide-a-payment-orders-result.webp",
             "alt": "Ngăn báo cáo chuyển khoản theo tài khoản",
             "caption": "Khi đối chiếu chuyển khoản, chọn đúng tài khoản và khoảng ngày.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-payment-orders-result-dark.webp"
           }
         ]
       }
@@ -1378,25 +1491,29 @@
             "file": "guide-a-inventory-supplier.webp",
             "alt": "Biểu mẫu đã chọn nhà cung cấp cho phiếu nhập",
             "caption": "Kiểm nhà cung cấp và ngày khớp chứng từ.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-inventory-supplier-dark.webp"
           },
           {
             "file": "guide-a-inventory-amount.webp",
-            "alt": "Mẫu 2 kg nhân 50.000 đồng",
-            "caption": "Đối chiếu tổng 100.000 đồng trước khi lưu.",
-            "afterStep": 2
+            "alt": "Dòng nhập hàng có tổng 100.000 đ",
+            "caption": "So đơn vị kg, đơn giá 50.000 đ và số lượng 2. Tổng phiếu ở cuối biểu mẫu phải khớp chứng từ.",
+            "afterStep": 2,
+            "darkFile": "guide-a-inventory-amount-dark.webp"
           },
           {
             "file": "guide-a-inventory-external.webp",
             "alt": "Lựa chọn nguồn Quỹ ngoài trong phiếu nhập",
             "caption": "Chọn Quỹ ngoài nếu khoản chi không lấy từ ngăn két.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-inventory-external-dark.webp"
           },
           {
             "file": "guide-a-inventory-saved.webp",
             "alt": "Phiếu nhập đào tạo đã xuất hiện trong sổ",
             "caption": "Lọc lại theo ngày, nguyên liệu và nguồn để xác nhận.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-a-inventory-saved-dark.webp"
           }
         ]
       },
@@ -1409,7 +1526,8 @@
           {
             "file": "guide-a-inventory-edit.webp",
             "alt": "Màn chỉnh đơn giá và nguồn thanh toán",
-            "caption": "Mở đúng dòng và kiểm lại số tiền, đơn vị tính và nguồn thực chi."
+            "caption": "Mở đúng dòng và kiểm lại số tiền, đơn vị tính và nguồn thực chi.",
+            "darkFile": "guide-a-inventory-edit-dark.webp"
           }
         ]
       }
@@ -1442,31 +1560,36 @@
             "file": "guide-a-stock-search.webp",
             "alt": "Màn Báo hết món với kết quả tìm Coca",
             "caption": "Tìm đúng thẻ sản phẩm trước khi đổi tình trạng.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-a-stock-search-dark.webp"
           },
           {
             "file": "guide-a-stock-unavailable.webp",
-            "alt": "Thẻ Coca ở trạng thái Tạm hết",
-            "caption": "Xác nhận thẻ trạng thái đã đổi trước khi kiểm tra các màn nhận đơn.",
-            "afterStep": 2
+            "alt": "Thẻ Coca đã chuyển sang Tạm hết",
+            "caption": "Kiểm nhãn Tạm hết trên đúng thẻ Coca trước khi đối chiếu màn nhận đơn của nhân viên.",
+            "afterStep": 2,
+            "darkFile": "guide-a-stock-unavailable-dark.webp"
           },
           {
             "file": "guide-a-stock-pos.webp",
             "alt": "Món Coca tạm hết trên POS",
             "caption": "Nhân viên kiểm tra món đã bị vô hiệu hoá tại quầy.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-stock-pos-dark.webp"
           },
           {
             "file": "guide-a-stock-qr.webp",
             "alt": "Thẻ món tạm hết trong trang QR dùng kiểm thử",
             "caption": "Ảnh đối chiếu từ thiết bị thử để nhân viên xác minh trạng thái tới trang gọi món.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-a-stock-qr-dark.webp"
           },
           {
             "file": "guide-a-stock-available.webp",
             "alt": "Món được bật bán lại ở Báo hết món",
             "caption": "Khi có hàng, chuyển về còn hàng và kiểm trạng thái đã cập nhật.",
-            "afterStep": 4
+            "afterStep": 4,
+            "darkFile": "guide-a-stock-available-dark.webp"
           }
         ]
       }
@@ -1497,19 +1620,22 @@
             "file": "guide-b-employees-create.webp",
             "alt": "Biểu mẫu thêm nhân viên với tên minh họa",
             "caption": "Điền họ tên và các trường bắt buộc, rồi chọn Chức vụ và Chuyên môn.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-employees-create-dark.webp"
           },
           {
             "file": "guide-b-schedules-attendance.webp",
             "alt": "Bộ chọn nhân viên và cách tính giờ cho ô ca",
             "caption": "Sau khi chọn nhân viên, dùng Full ca cho ca chuẩn hoặc Tùy biến giờ để nhập giờ lẻ.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-schedules-attendance-dark.webp"
           },
           {
             "file": "guide-b-schedules-saved.webp",
-            "alt": "Bảng tuần có ca đã lưu và nút Lưu thay đổi đã tắt",
-            "caption": "Ca đã lưu xuất hiện trong đúng ô ngày và ca. Nút Lưu thay đổi tắt khi hết chỉnh sửa chờ lưu.",
-            "afterStep": 3
+            "alt": "Bảng ngày công sau khi lưu ca",
+            "caption": "Kiểm tên nhân viên trong đúng giao điểm ngày và ca. Nút Lưu thay đổi tắt khi không còn chỉnh sửa chờ lưu.",
+            "afterStep": 3,
+            "darkFile": "guide-b-schedules-saved-dark.webp"
           }
         ]
       },
@@ -1528,19 +1654,22 @@
             "file": "guide-b-payroll-index.webp",
             "alt": "Bảng tính lương với khoảng ngày, danh sách nhân viên và nút xuất Excel",
             "caption": "Chọn khoảng ngày trước khi đọc số công, tổng thực nhận hoặc xuất Excel.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-payroll-index-dark.webp"
           },
           {
             "file": "guide-b-payroll-edit.webp",
             "alt": "Biểu mẫu sửa dữ liệu lương của một nhân viên",
             "caption": "Mở đúng dòng nhân viên để rà mức lương áp dụng, thưởng và các khoản điều chỉnh.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-payroll-edit-dark.webp"
           },
           {
             "file": "guide-b-payroll-index.webp",
             "alt": "Bảng lương và nút Xuất Excel",
             "caption": "Rà lại tổng thực nhận sau khi lưu và chọn kỳ cần xuất.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-b-payroll-index-dark.webp"
           }
         ]
       }
@@ -1574,19 +1703,22 @@
             "file": "guide-b-audit-list.webp",
             "alt": "Danh sách lịch sử thay đổi với bộ lọc và nút xem chi tiết",
             "caption": "Dùng bộ lọc tìm đúng sự kiện trước khi mở chi tiết đang quan tâm.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-audit-list-dark.webp"
           },
           {
             "file": "guide-b-audit-detail.webp",
-            "alt": "Chi tiết nhật ký tạo hồ sơ nhân viên minh họa",
-            "caption": "Xem người thực hiện, hành động và các trường trong phần thay đổi của sự kiện.",
-            "afterStep": 2
+            "alt": "Chi tiết thay đổi trong Nhật ký Hệ thống",
+            "caption": "Đọc cột trước và sau ở đúng nhóm trường để xác định nội dung đã thay đổi.",
+            "afterStep": 2,
+            "darkFile": "guide-b-audit-detail-dark.webp"
           },
           {
             "file": "guide-b-audit-list.webp",
             "alt": "Danh sách lịch sử sau khi đóng chi tiết",
             "caption": "Quay về danh sách để tiếp tục rà sự kiện và giữ đúng phạm vi lọc.",
-            "afterStep": 3
+            "afterStep": 3,
+            "darkFile": "guide-b-audit-list-dark.webp"
           }
         ]
       },
@@ -1600,7 +1732,8 @@
           {
             "file": "guide-b-audit-export-control.webp",
             "alt": "Nút xuất trong Quản lý Hồ sơ Nhân sự",
-            "caption": "Chọn đúng bộ lọc và kiểm phạm vi trên phân hệ đang xuất. Ảnh minh họa tại Quản lý Hồ sơ Nhân sự."
+            "caption": "Chọn đúng bộ lọc và kiểm phạm vi trên phân hệ đang xuất. Ảnh minh họa tại Quản lý Hồ sơ Nhân sự.",
+            "darkFile": "guide-b-audit-export-control-dark.webp"
           }
         ]
       }
@@ -1634,13 +1767,15 @@
             "file": "guide-b-lona-open.webp",
             "alt": "Khung Lona mở trong giao diện nhân viên",
             "caption": "Mở Lona để xem câu hỏi gợi ý và ô nhập câu hỏi.",
-            "afterStep": 1
+            "afterStep": 1,
+            "darkFile": "guide-b-lona-open-dark.webp"
           },
           {
             "file": "guide-b-lona-question.webp",
             "alt": "Ô soạn câu hỏi có khoảng thời gian cụ thể trong Lona",
             "caption": "Nêu đối tượng và khoảng thời gian trong câu hỏi. Kiểm tra nội dung trước khi gửi.",
-            "afterStep": 2
+            "afterStep": 2,
+            "darkFile": "guide-b-lona-question-dark.webp"
           }
         ]
       },
@@ -1653,7 +1788,8 @@
           {
             "file": "guide-b-lona-expanded.webp",
             "alt": "Khung Lona đã mở rộng với các nút đổi cuộc trò chuyện",
-            "caption": "Dùng các nút ở đầu khung để đổi chủ đề hoặc mở rộng khi cần đọc nội dung dài."
+            "caption": "Dùng các nút ở đầu khung để đổi chủ đề hoặc mở rộng khi cần đọc nội dung dài.",
+            "darkFile": "guide-b-lona-expanded-dark.webp"
           }
         ]
       }

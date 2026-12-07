@@ -55,3 +55,12 @@ Nội dung sử dụng các màn hình nghiệp vụ trên mốc `7810d9ff0ae448
 - Các nhóm nhu cầu thường gặp minh hoạ bằng ảnh đúng trạng thái, gồm giỏ lưu tạm và khi mở lại, chuyển hoặc gộp bàn, ảnh trước và sau khi báo hết món, yêu cầu sửa phương thức thanh toán và kết quả duyệt, biên bản kết ca, lịch đã lưu và cấu hình theo quyền.
 - Smoke test trên bản build mở đủ 29 bài bằng phiên nhân viên ở kích thước 390 × 844, đọc được ảnh tại đủ 203 vị trí và kiểm đúng vị trí trong từng bước. Playwright kiểm các lối vào, phóng to ảnh và định vị mục trên Chromium và WebKit. Hub được kiểm ở kích thước máy tính bảng và máy tính. Kịch bản cũng kiểm API từ chối yêu cầu đọc bài và ảnh từ phiên chưa đăng nhập. [Kịch bản kiểm tra toàn bộ cẩm nang](../../../apps/web-app/e2e/handbook-catalog.spec.ts)
 - Phần máy in minh họa lệnh và kết quả trong ứng dụng. Máy in nhiệt, phiếu giấy và két cần được quan sát tại quầy. Phần xác thực hai bước và Lona minh họa các màn dẫn vào thao tác. Mã xác thực, mã dự phòng và kết quả Lona trên hệ thống thật chưa được diễn tập.
+
+
+## Chú thích và ảnh theo giao diện sáng, tối
+
+Chú thích gồm tên màn hình hoặc kết quả và dòng giải thích căn giữa. Các ảnh mở phóng to dùng cùng ảnh và chú thích với bài. Chế độ theo thiết bị dùng ảnh tương ứng với giao diện POS tại thời điểm đọc.
+
+Có 138 cặp ảnh cho 203 vị trí trong 29 bài. Bản tối của các màn hình là ảnh chụp từ giao diện tối POS. Hai ảnh phiếu tạm tính có bản xem nền tối để đọc trong cẩm nang. Phần giấy in vẫn theo mẫu in của POS.
+
+Playwright kiểm tra đổi sáng sang tối và ngược lại, vị trí chú thích và ảnh mở phóng to trên Chromium và WebKit. Smoke test trên bản build kiểm cùng nội dung trên màn hình 390 × 844 ở cả hai chế độ, bao gồm quyền đọc ảnh khi chưa đăng nhập.
