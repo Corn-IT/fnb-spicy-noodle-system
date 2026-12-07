@@ -87,7 +87,13 @@ Máy chủ lọc 29 bài theo quyền của từng mục. Kiểm tra 165 mục v
 
 - **Nguồn nghiệp vụ (`origin/main`):** `7810d9ff0ae448b45d3b4b5e60ba8135c5b9e4e2` (xác minh khớp merge-base của `codex/pos-handbook`).
 - **Bản nền cẩm nang (`codex/pos-handbook`):** `29fe4666cb227c336d187391a5662082b4a4dfa3`.
-- **VPS (`https://pos.anvattran.com/`):** `/api/v1/health` trả HTTP 200 (`status: "ok"`, `database: "connected"`), HTML tải bundle `/assets/index-BFHO5ClE.js` (khác hash `/assets/index-Bxij3TEw.js` ghi nhận trước đó). **Git SHA / image ID đang chạy trên VPS và kiểm tra đối chiếu bằng phiên đăng nhập VPS: Chưa xác minh** (không có quyền truy cập console VPS và không có phiên nhân viên đã đăng nhập sẵn trên trình duyệt kiểm thử).
+- **VPS (`https://pos.anvattran.com/`, host `103.252.136.192`, đối chiếu chỉ đọc qua SSH + phiên `superadmin` trên Ego Lite):**
+  - Checkout `/opt/fnb-pos`: nhánh `main...origin/main`, `HEAD = 7810d9ff0ae448b45d3b4b5e60ba8135c5b9e4e2` (khớp 100% `origin/main`).
+  - Container `fnb-pos-api-server-1` (`04b30283c4be493baf7e23ec874d0d7e600639716260307fb1faee4d23465e50`, `healthy`): image `fnb-pos-api:29fe4666cb22-20261207T133122Z-1567` (`sha256:93d7b17adc8690a61a3c2640fb466987626f165d1f5f3a49cd81df8dbb86ba8b`), nhãn `org.opencontainers.image.revision = 29fe4666cb227c336d187391a5662082b4a4dfa3`, khớp `localImageId` và `sourceRevision` trong `/root/fnb-pos-handbook-releases/29fe4666cb/api/api-release.json`.
+  - Container `fnb-pos-caddy-1` (`1a6f927e6df255ed68298a9cd232ce6267e77dc2790db7910eeb9c78a50d8928`, `Up`): image `fnb-pos-caddy:handbook-29fe4666cb` (`sha256:963478c7ab3de2c565f176f8eb99db45386921a4cc0a41a6ee05cf663e8362ce`), nhãn `org.opencontainers.image.revision = 29fe4666cb227c336d187391a5662082b4a4dfa3`, phục vụ bundle `/assets/index-BFHO5ClE.js`.
+  - `/api/v1/health` trả HTTP 200 (`status: "ok"`, `database: "connected"`).
+  - **Khác biệt giữa `origin/main` (`7810d9ff`) và bản đang phục vụ trên VPS (`29fe4666`):** `29fe4666` dựng trực tiếp trên merge-base `7810d9ff` và chỉ cộng thêm bản cẩm nang nền `codex/pos-handbook` (chưa có bộ chọn `Giao diện đang thao tác`). **0 màn hình nghiệp vụ bị lệch** giữa `origin/main` và VPS; chỉ có màn `/handbook` đã bật bản nền `29fe4666`.
+  - **Đối chiếu UI & nhãn nút trực tiếp trên VPS (chỉ đọc, không tạo/sửa dữ liệu):** đã mở đủ 20 đường dẫn (`/pos`, `/pos/printer`, `/pos/touch`, `/pos/touch/hub`, `/pos/touch/stock-status`, `/pos/touch/printer`, `/handbook` và 14 màn quản trị `/dashboard`..`/profile`); 100% tiêu đề, nhãn tab (`Bàn/Sơ đồ Bàn`, `Món/Thực đơn`, `Đơn/Hoá đơn`, `Tất cả`, `Phòng bàn/Bàn`, `Mang về`, `Lưu tạm`), nhãn nút thao tác và cấu trúc 12 ô trên `/pos/touch/hub` (không có 5 phân hệ quản trị chỉ có ở máy tính) đều khớp nội dung 29 bài cẩm nang.
 - **Thiết bị thật (điện thoại, máy tính bảng, máy in nhiệt 80 mm, két tiền):** **Chưa xác minh** (chỉ kiểm thử qua Playwright Chromium/WebKit trên stack cô lập).
 
 ### 2. Kiến trúc bộ chọn giao diện, ranh giới thật và tối ưu ảnh
@@ -107,7 +113,7 @@ Máy chủ lọc 29 bài theo quyền của từng mục. Kiểm tra 165 mục v
 | Phân hệ | `qr-order` | 5 | 3 | Nhận/duyệt đơn QR theo giao diện; `Lấy/in/đổi thẻ QR` & `Bảo mật QR` chỉ có trên POS thường |
 | Phân hệ | `pos-printer` | 7 | 3 | Lối vào `/pos/printer` vs `/pos/touch/printer`; `Mở két` 1 chạm chỉ có trên header POS cảm ứng; `Lịch sử` trên header chỉ có ở POS thường |
 | Công việc | `qr-den-thanh-toan` | 9 | 8 | Trọn luồng QR → bếp → tạm tính → thanh toán → tra hoá đơn cho rộng, hẹp và cảm ứng |
-| Công việc | `tao-va-luu-gio-pos` | 5 | 4 | Lưu tạm & mở giỏ trên rộng, hẹp (`thẻ Đơn`) và thẻ `Đơn nháp` POS cảm ứng |
+| Công việc | `tao-va-luu-gio-pos` | 5 | 4 | Lưu tạm & mở giỏ trên rộng, hẹp (`thẻ Đơn`) và thẻ `Lưu tạm` POS cảm ứng |
 | Công việc | `chuyen-ghep-doi-ban` | 5 | 1 | `Đổi bàn` màn hẹp vs `Đổi/Gộp bàn` trên hàng 2 (`>= 641 px`) hoặc trong `Thêm…` (`<= 640 px`) ở POS cảm ứng |
 | Công việc | `tam-tinh-va-thanh-toan-tach-mon` | 2 | 2 | Bài mẫu trọng điểm: đường vào, hộp thoại chọn số lượng, trạng thái còn lại và giải phóng bàn trên đủ 3 giao diện |
 | Phân hệ | `dashboard` | 8 | 1 | Lối vào sidebar (desktop/mobile) vs Trung tâm Quản lý (`/pos/touch/dashboard`) |
