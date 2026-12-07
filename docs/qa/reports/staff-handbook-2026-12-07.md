@@ -44,3 +44,14 @@ Lần kiểm tra trước phát hành mở lại POS, máy in, Hub cảm ứng, 
 - Ghi riêng các biến thể theo quyền, thiết bị, cấu hình và trạng thái đơn. Mục chưa có bằng chứng vẫn nằm trong đối chiếu đợt. Chỉ xác nhận nghiệm thu khi mọi mục trong phạm vi đều đạt.
 
 [Kịch bản đường dẫn và quyền đọc](../../../apps/web-app/e2e/handbook-responsive.spec.ts) · [Checklist thiết bị thực](../preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md) · [Quy trình đối chiếu phiên bản VPS](../../operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git)
+
+
+## Bản bổ sung ảnh theo từng bước
+
+Nội dung sử dụng các màn hình nghiệp vụ trên mốc `7810d9ff0ae448b45d3b4b5e60ba8135c5b9e4e2` của `origin/main` và tiếp nối bản cẩm nang nội bộ `d1e4d8e`. Các ảnh dùng dữ liệu đào tạo từ hệ thống POS có API và PostgreSQL. Ảnh hoặc thông tin dùng để quét mã và nhận chuyển khoản được che ở những màn cần minh hoạ.
+
+- Cẩm nang gồm 29 bài và 93 mục, với ít nhất một ảnh cho mỗi mục. Có 138 tệp ảnh được dùng tại 203 vị trí. Trong đó 115 vị trí gắn ngay dưới bước tương ứng.
+- Bài mẫu tách món theo dõi từ điểm mở trên máy tính và POS cảm ứng đến màn chọn số lượng, phiếu tạm tính, đơn gốc còn một món và sơ đồ sau khi thu phần còn lại. Phiếu 15.000 đ giữ đơn gốc 30.000 đ. Thu 15.000 đ cho phần đầu giữ bàn đang phục vụ. Thu hết phần còn lại trả bàn về trống.
+- Các nhóm nhu cầu thường gặp minh hoạ bằng ảnh đúng trạng thái, gồm giỏ lưu tạm và khi mở lại, chuyển hoặc gộp bàn, ảnh trước và sau khi báo hết món, yêu cầu sửa phương thức thanh toán và kết quả duyệt, biên bản kết ca, lịch đã lưu và cấu hình theo quyền.
+- Smoke test trên bản build mở đủ 29 bài bằng phiên nhân viên ở kích thước 390 × 844, đọc được ảnh tại đủ 203 vị trí và kiểm đúng vị trí trong từng bước. Playwright kiểm các lối vào, phóng to ảnh và định vị mục trên Chromium và WebKit. Hub được kiểm ở kích thước máy tính bảng và máy tính. Kịch bản cũng kiểm API từ chối yêu cầu đọc bài và ảnh từ phiên chưa đăng nhập. [Kịch bản kiểm tra toàn bộ cẩm nang](../../../apps/web-app/e2e/handbook-catalog.spec.ts)
+- Phần máy in minh họa lệnh và kết quả trong ứng dụng. Máy in nhiệt, phiếu giấy và két cần được quan sát tại quầy. Phần xác thực hai bước và Lona minh họa các màn dẫn vào thao tác. Mã xác thực, mã dự phòng và kết quả Lona trên hệ thống thật chưa được diễn tập.

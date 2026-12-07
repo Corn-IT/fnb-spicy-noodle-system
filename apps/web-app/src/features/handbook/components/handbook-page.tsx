@@ -1,7 +1,7 @@
 import type { HandbookArticle, HandbookImage } from '@fnb/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, BookOpen, ListChecks, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { DelayedPageFallback } from '@/components/loading';
@@ -22,12 +22,30 @@ function sectionId(title: string): string {
 }
 
 function SectionImage({ image }: { image: HandbookImage }) {
+  const figure = useRef<HTMLElement>(null);
+  const [inRange, setInRange] = useState(false);
   const [src, setSrc] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    const target = figure.current;
+    if (!target || typeof IntersectionObserver === 'undefined') {
+      setInRange(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setInRange(true);
+      observer.disconnect();
+    }, { rootMargin: '360px 0px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!inRange) return;
     const controller = new AbortController();
     let url: string | undefined;
     void getHandbookImage(image.file, controller.signal).then((blob) => {
@@ -41,17 +59,17 @@ function SectionImage({ image }: { image: HandbookImage }) {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [image.file, attempt]);
+  }, [image.file, attempt, inRange]);
 
   return (
-    <figure className="my-5 overflow-hidden rounded-xl border bg-card">
+    <figure ref={figure} className="my-5 overflow-hidden rounded-xl border bg-card">
       {src ? (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Phóng to ảnh. ${image.alt}`}
           className="block w-full cursor-zoom-in bg-muted/60">
           <img src={src} alt={image.alt} className="mx-auto max-h-[36rem] max-w-full object-contain" />
         </button>
       ) : (
-        <div className="p-4 text-sm text-muted-foreground" role="status">
+        <div className="flex min-h-28 items-center gap-2 p-4 text-sm text-muted-foreground" role="status">
           {failed ? (
             <>
               Không tải được ảnh.{' '}
@@ -60,7 +78,7 @@ function SectionImage({ image }: { image: HandbookImage }) {
                 setAttempt((count) => count + 1);
               }}>Thử lại</Button>
             </>
-          ) : 'Đang tải ảnh…'}
+          ) : inRange ? 'Đang tải ảnh…' : null}
         </div>
       )}
       <figcaption className="px-4 py-3 text-sm text-muted-foreground">{image.caption}</figcaption>
@@ -121,12 +139,21 @@ function ArticleView({
           {section.paragraphs.map((paragraph, index) => (
             <p key={index} className="mt-3 whitespace-pre-line break-words leading-relaxed">{paragraph}</p>
           ))}
+          {section.images?.filter((image) => image.afterStep === undefined).map((image) => (
+            <SectionImage key={image.file} image={image} />
+          ))}
           {section.steps?.length ? (
-            <ol className="mt-3 list-decimal space-y-2 pl-6 marker:font-semibold marker:text-primary-text">
-              {section.steps.map((step, index) => <li key={index} className="break-words pl-1 leading-relaxed">{step}</li>)}
+            <ol className="mt-3 list-decimal space-y-3 pl-6 marker:font-semibold marker:text-primary-text">
+              {section.steps.map((step, index) => (
+                <li key={index} className="break-words pl-1 leading-relaxed">
+                  <p>{step}</p>
+                  {section.images?.filter((image) => image.afterStep === index + 1).map((image) => (
+                    <SectionImage key={image.file} image={image} />
+                  ))}
+                </li>
+              ))}
             </ol>
           ) : null}
-          {section.images?.map((image) => <SectionImage key={image.file} image={image} />)}
         </section>
       ))}
       {related.length ? (

@@ -57,6 +57,10 @@ describe('Handbook staff access', () => {
     const articles = HandbookArticlesSchema.parse(await response.json());
     expect(articles.some(({ kind }) => kind === 'module')).toBe(true);
     expect(articles.some(({ kind }) => kind === 'workflow')).toBe(true);
+    const unillustrated = articles.flatMap(({ id, sections }) =>
+      sections.filter(({ images }) => !images?.length).map(({ title }) => `${id} / ${title}`),
+    );
+    expect(unillustrated).toEqual([]);
   });
 
   it('requires an active session for both articles and referenced images', async () => {

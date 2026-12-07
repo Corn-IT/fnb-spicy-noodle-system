@@ -14,9 +14,14 @@
         ],
         "images": [
           {
-            "file": "pilot-qr-pending.png",
-            "alt": "Sơ đồ POS có Bàn 03 màu cam và nút Duyệt đơn QR cạnh trạng thái Mới gọi món.",
-            "caption": "Bàn 03 báo Mới gọi món. Kiểm tra bàn, món và tổng trước khi duyệt hoặc tách bếp."
+            "file": "guide-pos-desktop-empty.png",
+            "alt": "Sơ đồ POS máy tính với khu bàn vật lý, Giỏ chưa gán bàn và nút Tạo đơn mang về.",
+            "caption": "Chọn bàn, bắt đầu giỏ chưa gán bàn hoặc tạo đơn Mang về từ sơ đồ."
+          },
+          {
+            "file": "guide-pos-touch-board.png",
+            "alt": "Sơ đồ cảm ứng có bốn thẻ Tất cả, Phòng bàn, Mang về, Lưu tạm cùng khu tạo giỏ mới.",
+            "caption": "Các thẻ ở đầu màn hình cảm ứng dùng để lọc đúng nhóm bàn hoặc đơn."
           }
         ]
       },
@@ -26,6 +31,18 @@
           "Trống cho biết bàn có thể nhận đơn mới. Mới gọi món báo đơn QR đang chờ xác nhận. Đang phục vụ cho biết bàn còn đơn mở. Cảnh báo Chờ xác nhận quá hạn xuất hiện khi đạt điều kiện nhắc của quán.",
           "Giỏ tạm là danh sách món đang ghi, có thể chưa chọn bàn. Giỏ tạm chưa chuyển món xuống bếp, chưa chiếm bàn và chưa tạo hoá đơn thanh toán. Đơn mang về đã tạo có số thứ tự theo ngày.",
           "Loa báo đơn: Bật hoặc Tắt điều khiển giọng đọc trên máy đang dùng. Nếu có cảnh báo nhưng không nghe thấy, kiểm tra loa, trạng thái bật, quyền âm thanh của trình duyệt và mục Báo đơn trên thiết bị. Hãy xác nhận món qua sơ đồ bàn trước khi xử lý."
+        ],
+        "images": [
+          {
+            "file": "pilot-qr-pending.png",
+            "alt": "Sơ đồ có Bàn 03 đang Mới gọi món cạnh các bàn trống.",
+            "caption": "Dùng chữ trên thẻ và chú giải để phân biệt đơn QR đang chờ và bàn còn trống."
+          },
+          {
+            "file": "guide-pos-order-created.png",
+            "alt": "Bàn 06 chuyển sang Đang phục vụ và đơn có một Coca ở trạng thái Mới gọi.",
+            "caption": "Sau khi tạo đơn tại quầy, kiểm tra Bàn 06 có khách. Món vẫn mới, chờ Tách bếp."
+          }
         ]
       },
       {
@@ -34,6 +51,18 @@
           "Dùng danh mục hoặc ô tìm kiếm trong thực đơn. Món Tạm hết bị vô hiệu hoá. Một nhóm tuỳ chọn bắt buộc cũng có thể khiến món tạm hết nếu không còn lựa chọn hợp lệ.",
           "Trong bảng tuỳ chọn, kiểm tra số lượng, cấp cay, size hoặc topping theo món. Mục tính thêm tiền phải được chọn ở nhóm tuỳ chọn hoặc thêm thành món riêng. Ghi chú dành cho yêu cầu chế biến như Không hành. Trong giỏ, dùng nút cộng hoặc trừ để đổi số lượng khi món còn sửa được. Kiểm tra giá và số lượng sau khi điều chỉnh.",
           "Nhãn Mang về trên một dòng món báo cần gói riêng. Với bàn đang ăn, chọn + Mang về hoặc Bỏ nhãn MV theo yêu cầu thực tế. Đọc lại phiếu nếu món đã được gửi xuống bếp."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-menu-search.png",
+            "alt": "Thẻ Thực đơn tìm thấy Coca, giá 15.000 đ. Đơn mới Bàn 06 đang trống.",
+            "caption": "Chọn trạm hoặc danh mục, tìm tên món rồi bấm Thêm. Kiểm tra giỏ đúng Bàn 06."
+          },
+          {
+            "file": "guide-pos-item-options.png",
+            "alt": "Hộp chỉnh sửa Coca có ghi chú Không đá, số lượng một và nút Lưu thay đổi.",
+            "caption": "Điền yêu cầu chế biến và xác nhận số lượng. Khi chỉnh món đã chọn, bấm Lưu thay đổi."
+          }
         ]
       },
       {
@@ -43,6 +72,13 @@
           "In tạm tính (QR) trên máy tính và Tạm tính trên cảm ứng tạo phiếu kiểm tra tiền. Thanh toán mở bước thu tiền và xác nhận. Nút Thanh toán trên máy tính cho chọn Tất cả hoặc Tách đơn (Chọn từng món). Cảm ứng để Thanh toán tách món trong Thêm….",
           "Đổi/Gộp bàn, Gán bàn và một số lựa chọn như Tạm tính tách món, In lại toàn bộ phiếu bếp hoặc Huỷ đơn có thể nằm trong Thêm… trên cảm ứng. Màn hình thấp đưa thêm thao tác vào mục này.",
           "Giảm giá cho chọn ưu đãi phù hợp với đơn. So sánh số tiền trước và sau khi áp dụng. Giảm giá tay yêu cầu quyền riêng. Đơn đang giảm giá sẽ khóa tách tạm tính và tách thanh toán. Nếu khách muốn trả phần riêng, người có quyền xác nhận việc gỡ hoặc đổi ưu đãi và kiểm tra lại số phải thu."
+        ],
+        "images": [
+          {
+            "file": "pilot-kitchen.png",
+            "alt": "Đơn Bàn 03 đang phục vụ, món đã in, có các nút Tách bếp, Tạm tính và Thanh toán.",
+            "caption": "Đơn đã in lượt bếp đầu. Nút Tách bếp tạm khóa khi không còn món mới."
+          }
         ]
       },
       {
@@ -52,6 +88,18 @@
           "Nếu được cấp quyền, Giảm trực tiếp (Tay) cho nhập phần trăm từ 1 đến 100 hoặc số tiền giảm bằng đồng. Số tiền giảm không được vượt tiền hàng. Kiểm mức giảm và tổng mới sau khi lưu. Dùng Gỡ giảm giá nếu cần bỏ ưu đãi rồi xác nhận lại số phải thu.",
           "Khi không tiếp tục phục vụ đơn đang mở, chọn Huỷ đơn mang về hoặc Huỷ đơn & Giải phóng bàn. Chọn lý do. Nếu chọn lý do khác thì ghi rõ theo yêu cầu của màn hình. Khi có món đã báo bếp, đọc cảnh báo, kiểm phiếu báo huỷ và báo cho các trạm liên quan. Sau khi xác nhận, kiểm tra bàn đã trống hoặc đơn không còn nằm trong danh sách phục vụ.",
           "Với hoá đơn đã thanh toán, dùng quy trình điều chỉnh hoặc huỷ trong Quản lý Hoá đơn theo quyền. Nếu vừa thu nhưng màn hình mất phản hồi, tra cứu hoá đơn trước khi kết luận đơn còn mở."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-discount-entry.png",
+            "alt": "Hộp Áp dụng Giảm giá có mã GIAM10 bị vô hiệu do chưa đạt số tiền tối thiểu.",
+            "caption": "Đọc lý do nếu mã giảm giá không dùng được. Đơn mẫu 15.000 đ chưa đạt mức 80.000 đ."
+          },
+          {
+            "file": "guide-pos-cancel-with-kitchen-warning.png",
+            "alt": "Màn xác nhận huỷ đơn mang về báo có món đã chuyển bếp và yêu cầu lý do huỷ.",
+            "caption": "Nếu đã báo bếp, đọc cảnh báo, nhập lý do và đối chiếu phiếu huỷ tại trạm sau xác nhận."
+          }
         ]
       },
       {
@@ -60,6 +108,18 @@
           "Trong Quản lý Bàn, nhập Tên bàn vật lý mới rồi chọn Thêm bàn. Mở sửa để đổi tên và bấm Lưu tên bàn. Khi xóa, đọc xác nhận và kiểm tra bàn thực tế cần bỏ. Danh sách bàn vật lý tách riêng với khu đơn Mang về.",
           "Trong báo đơn trên thiết bị, Giọng đọc khi mở web phát thông báo qua trình duyệt. Giữ đọc khi tắt màn hình phụ thuộc thiết bị. Thông báo đẩy (Web Push) cần quyền thông báo và trình duyệt hỗ trợ. Bật Push rồi dùng Gửi thử Push để xác nhận trên thiết bị. Nếu iPhone yêu cầu, thêm ứng dụng vào Màn hình chính, mở ở đó rồi bật lại.",
           "Khi bếp báo hết nguyên liệu, dùng Báo hết món trong Trung tâm Quản lý nếu được cấp quyền. Kiểm tra món hiển thị Tạm hết và bị khóa chọn. Khi có hàng, mở lại đúng món và kiểm tra khách lẫn quầy đều chọn được."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-order-alerts.png",
+            "alt": "Mục Báo đơn trên thiết bị này hiển thị kết nối, giọng đọc, giữ đọc và thông báo đẩy.",
+            "caption": "Kiểm tra kết nối và quyền thông báo tại thiết bị thử. Trong hình, trình duyệt chưa cấp thông báo đẩy."
+          },
+          {
+            "file": "guide-pos-qr-table-management.png",
+            "alt": "Thẻ quản lý QR mang về với Link QR, Tải ảnh, In QR 80mm và Đổi mã.",
+            "caption": "Dùng đúng nút cho việc lấy link, xuất ảnh, in hoặc đổi mã. Liên kết thử đã che."
+          }
         ]
       },
       {
@@ -67,6 +127,13 @@
         "paragraphs": [
           "Quyền Xem POS mở sơ đồ và đơn. Tạo đơn cần quyền tạo. Duyệt, sửa món và huỷ đơn cần quyền cập nhật. Gửi và in lại phiếu bếp cần quyền tách bếp. Thanh toán và áp dụng ưu đãi cần quyền thanh toán. Thao tác bàn cần quyền tương ứng. Xoá giỏ đã lưu cần quyền Xoá giỏ lưu tạm.",
           "Nếu nút vắng mặt, kiểm tra cả quyền, trạng thái đơn và thiết bị. Chẳng hạn, đơn QR đang chờ cần duyệt hoặc gửi bếp để mở Tạm tính. Hãy nhờ người có quyền nếu nhiệm vụ vượt quá quyền tài khoản của mình."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-view-without-create.png",
+            "alt": "Sơ đồ POS của tài khoản chỉ có quyền xem",
+            "caption": "Tài khoản xem được sơ đồ bàn. Các nút tạo và cập nhật đơn chỉ hiện khi vai trò và trạng thái đơn cho phép."
+          }
         ]
       }
     ],
@@ -96,6 +163,11 @@
             "file": "pilot-qr-sent.png",
             "alt": "Điện thoại hiện Món đã gọi của Bàn 03, hai Coca giá 30.000 đ và đang chờ thu ngân xác nhận.",
             "caption": "Ở phía khách, Món đã gọi cho thấy món đã được gửi. Dùng tên bàn và số lượng để đối chiếu ở quầy."
+          },
+          {
+            "file": "pilot-qr-pending.png",
+            "alt": "Đơn QR chờ xác nhận trên POS",
+            "caption": "Tại quầy, mở bàn có nhãn Mới gọi món để đối chiếu đơn khách vừa gửi."
           }
         ]
       },
@@ -109,15 +181,48 @@
           "Xem khách còn ở Giỏ hàng hay đã thấy Món đã gọi. Nếu còn chờ thu ngân xác nhận, mở đơn đang chờ trên POS. So tên món, số lượng, tuỳ chọn và ghi chú.",
           "Nếu giỏ chưa được gửi, kiểm tra món Tạm hết, điều kiện tuỳ chọn bắt buộc và thông báo kết nối hoặc vị trí. Giúp khách sửa đúng nguyên nhân.",
           "Nếu đơn đã hiện ở quầy, xử lý đơn đang có. Nếu đã quá hạn, kiểm tra thông báo huỷ và trạng thái đơn trước khi thống nhất với khách về việc đặt lại."
+        ],
+        "images": [
+          {
+            "file": "pilot-qr-pending.png",
+            "alt": "Bàn đang báo Mới gọi món",
+            "caption": "Đối chiếu tên bàn với thẻ đang chờ trên sơ đồ POS.",
+            "afterStep": 1
+          },
+          {
+            "file": "pilot-qr-sent.png",
+            "alt": "Danh sách món đã gọi trên điện thoại kiểm thử",
+            "caption": "Mục Món đã gọi xác nhận thiết bị thử đã gửi đơn. So tên món và số lượng với màn nhân viên.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-pos-qr-before-submit.png",
+            "alt": "Giỏ QR trước khi khách bấm gửi",
+            "caption": "Nếu giỏ còn ở bước xác nhận, kiểm tra món và điều kiện gửi trước khi thao tác tiếp.",
+            "afterStep": 3
+          },
+          {
+            "file": "pilot-qr-pending.png",
+            "alt": "Đơn chờ xử lý trong Bán hàng POS",
+            "caption": "Khi quầy đã thấy đúng đơn, tiếp tục từ đơn đang có.",
+            "afterStep": 4
+          }
         ]
       },
       {
         "title": "Kiểm tra bảo mật, thời hạn và thẻ QR",
         "paragraphs": [
-          "Tại Quản lý Bàn, chọn Link QR để sao chép, Tải ảnh để lấy thẻ hoặc In QR 80mm. In thẻ chính thức từ địa chỉ website dùng tại quán để đường dẫn mở được trên điện thoại khách. Kiểm tra đúng thẻ của bàn hoặc mã Mang về sau khi in.",
+          "Tại Quản lý Bàn, chọn Link QR để sao chép hoặc Tải ảnh để lấy thẻ. Nút In QR mở mẫu thẻ bàn. Thẻ Mang về dùng In QR 80mm. In thẻ chính thức từ địa chỉ website dùng tại quán để đường dẫn mở được trên điện thoại khách. Kiểm tra đúng thẻ của bàn hoặc mã Mang về sau khi in.",
           "Đổi mã yêu cầu quyền quản lý bàn. Mã cũ hết hiệu lực sau khi đổi. In hoặc tải lại đúng thẻ, thay các bản cũ và quét thử trên điện thoại trước khi đưa vào dùng. Đơn đang mở vẫn xuất hiện trên POS.",
           "Nếu quán bật Bảo mật QR, trang khách có thể yêu cầu đúng Wi-Fi hoặc quyền vị trí trong bán kính đã cài. Hướng dẫn khách kiểm tra mạng và quyền trình duyệt. Chuyển cấu hình cho quản lý có quyền nếu vẫn báo chặn.",
           "Cài đặt nhắc và tự huỷ phụ thuộc quán. Nếu bật tự huỷ, đơn ban đầu còn chờ có thể bị huỷ và trả bàn về trống. Món gọi thêm mới quá hạn có thể bị gỡ khỏi đơn đang phục vụ và tổng tiền tính lại. Kiểm tra món còn lại trước khi thu."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-table-management.png",
+            "alt": "Thẻ Mã QR Đặt món Mang về với đường dẫn đã che và các nút Link QR, Tải ảnh, In QR 80mm, Đổi mã.",
+            "caption": "Nút in ở thẻ Mang về ghi In QR 80mm. Bàn vật lý có nút In QR."
+          }
         ]
       },
       {
@@ -126,6 +231,13 @@
           "Cần quyền Bảo mật QR. Mục Trạng thái bảo vệ hiện tại cho biết chế độ đang bật. Khoá theo Wi-Fi của Quán giới hạn theo mạng đã cấu hình. Dùng + Lấy IP mạng hiện tại khi máy POS đang trên đúng mạng. Danh sách IP Wi-Fi cho phép bổ sung nhận nhiều mục cách nhau bằng dấu phẩy.",
           "Tên Wi-Fi quán và mật khẩu Wi-Fi dùng cho hướng dẫn hiển thị phía khách khi được cấu hình. Kiểm tra nội dung nào được cung cấp cho khách trước khi lưu.",
           "Khoá Định vị trong Bán kính An toàn dùng Vĩ độ, Kinh độ và Bán kính an toàn quanh quán tính bằng mét. Dùng Lấy toạ độ quán hiện tại khi đứng tại quán, rồi kiểm tra giá trị. Chọn áp dụng riêng cho mã Mang về nếu cần. Sau khi lưu, thử bằng thiết bị tại quán trên các đường kết nối cần hỗ trợ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-security.png",
+            "alt": "Hộp Bảo mật Quét QR hiển thị khóa theo Wi-Fi và giới hạn vị trí theo bán kính, dữ liệu nhập được che.",
+            "caption": "Quản lý kiểm tra trạng thái bảo vệ và thiết lập trên đúng mạng quán. Không có cấu hình nào được lưu khi chụp."
+          }
         ]
       }
     ],
@@ -161,18 +273,61 @@
           "In qua Trình duyệt dùng máy in đã được hệ điều hành cài đặt. Chọn đúng máy, khổ giấy 80 mm và kiểm tra chữ ở cả hai mép.",
           "RawBT trên Android (USB / Wi-Fi / LAN) dùng ứng dụng RawBT Print Service tại quầy. Trong RawBT, chọn USB hoặc kết nối mạng theo máy in đã cài. Khi dùng mạng, xác nhận Android và máy in có thể kết nối trong mạng của quán.",
           "Mạng nội bộ LAN / Wi-Fi qua Server (:9100) cần máy chủ kết nối được tới IP nội bộ của máy in. Trang cấu hình cảnh báo máy chủ trên VPS thường không truy cập được IP nội bộ tại quán. Khi đó dùng trình duyệt hoặc RawBT tại quầy."
+        ],
+        "images": [
+          {
+            "file": "pilot-printer.png",
+            "alt": "Cấu hình máy in qua trình duyệt",
+            "caption": "In qua Trình duyệt dùng máy in trên thiết bị và hộp thoại in của hệ điều hành."
+          },
+          {
+            "file": "guide-pos-printer-rawbt-usb.png",
+            "alt": "Cấu hình RawBT USB trong POS",
+            "caption": "Chọn USB khi thiết bị Android nối cáp với máy in."
+          },
+          {
+            "file": "guide-pos-printer-rawbt-network.png",
+            "alt": "Cấu hình RawBT qua mạng trong POS",
+            "caption": "Chọn mạng cho RawBT, rồi kiểm tra kết nối từ máy Android đến máy in."
+          },
+          {
+            "file": "guide-pos-printer-lan-settings.png",
+            "alt": "Trường IP máy in LAN qua máy chủ",
+            "caption": "Chế độ LAN qua máy chủ cần địa chỉ mà máy chủ thật sự kết nối được."
+          }
         ]
       },
       {
         "title": "Trường cấu hình và kiểm tra",
         "paragraphs": [
           "Tên thiết bị này (Cục bộ) giúp phân biệt các máy. Độ rộng đầu in nhiệt chọn theo thông số đầu in. Hiệu chỉnh lề trái và phải dùng khi dòng in chạm mép. Đẩy giấy trước khi cắt giúp tránh cắt vào dòng cuối. Chỉnh từng giá trị rồi in thử lại.",
-          "Xuất JSON lưu bản dự phòng. Nhập JSON mở bản xem trước của các thay đổi. Chọn Xác nhận áp dụng khi đúng cấu hình, rồi in thử. Khôi phục mặc định đưa máy về in qua trình duyệt. Tên thiết bị cục bộ được giữ khi nhập cấu hình."
+          "Xuất JSON lưu bản dự phòng. Nhập JSON mở bản xem trước của các thay đổi. Chọn Xác nhận áp dụng khi đúng cấu hình, rồi in thử. Khôi phục mặc định đưa máy về in qua trình duyệt. Tên thiết bị cục bộ được giữ khi nhập cấu hình.",
+          "Ảnh minh họa các lệnh trên phần mềm. Kết quả giấy và mở két cần quan sát trên thiết bị của quán."
         ],
         "steps": [
           "Chọn In phiếu kiểm tra kết nối (80mm). Quan sát tờ giấy thực tế, đọc tiếng Việt, kiểm tra mép chữ, độ dài và vị trí cắt.",
           "Nếu dùng két RJ11 và có quyền, thử mở két khi quầy sẵn sàng. Quan sát két thực sự mở rồi đóng lại.",
           "Nếu POS báo gửi lệnh nhưng giấy không ra, kiểm tra máy, nguồn, giấy, cáp hoặc kết nối RawBT. Xác định đúng loại phiếu trước khi in lại. Với hoá đơn đã thu, mở Hoá đơn để in lại mà không xác nhận thanh toán lần nữa."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-printer-test-button.png",
+            "alt": "Nút In phiếu kiểm tra kết nối (80mm).",
+            "caption": "Dùng nút in mẫu trước khi đưa thiết bị vào phục vụ.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-printer-verify.png",
+            "alt": "Thông báo giao diện báo đã gửi lệnh in thử khổ 80 mm qua trình duyệt.",
+            "caption": "Thông báo trên môi trường thử. Kiểm tra tờ giấy thật tại quầy để biết máy in có nhận lệnh và nội dung có đúng.",
+            "afterStep": 1
+          },
+          {
+            "file": "pilot-printer.png",
+            "alt": "Cấu hình máy in để rà khi không ra giấy",
+            "caption": "Đối chiếu chế độ in trên thiết bị trước khi thử lại. Kiểm tra giấy và két trực tiếp tại quầy.",
+            "afterStep": 3
+          }
         ]
       }
     ],
@@ -201,12 +356,14 @@
           {
             "file": "pilot-qr-sent.png",
             "alt": "Điện thoại hiện Món đã gọi của Bàn 03, hai Coca giá 30.000 đ và đang chờ thu ngân xác nhận.",
-            "caption": "Ở phía khách, Món đã gọi cho thấy món đã được gửi. Dùng tên bàn và số lượng để đối chiếu ở quầy."
+            "caption": "Ở phía khách, Món đã gọi cho thấy món đã được gửi. Dùng tên bàn và số lượng để đối chiếu ở quầy.",
+            "afterStep": 2
           },
           {
             "file": "pilot-qr-pending.png",
             "alt": "Sơ đồ POS có Bàn 03 màu cam và nút Duyệt đơn QR cạnh trạng thái Mới gọi món.",
-            "caption": "Bàn 03 báo Mới gọi món. Kiểm tra bàn, món và tổng trước khi duyệt hoặc tách bếp."
+            "caption": "Bàn 03 báo Mới gọi món. Kiểm tra bàn, món và tổng trước khi duyệt hoặc tách bếp.",
+            "afterStep": 1
           }
         ]
       },
@@ -222,9 +379,22 @@
         ],
         "images": [
           {
+            "file": "guide-pos-qr-approved-before-kitchen.png",
+            "alt": "Đơn đã duyệt và còn món chưa gửi bếp",
+            "caption": "Sau khi duyệt, bàn báo Đang phục vụ. Nút Tách bếp vẫn sẵn sàng vì còn món mới.",
+            "afterStep": 1
+          },
+          {
             "file": "pilot-kitchen.png",
             "alt": "Lượt 1 của Bàn 03 có hai Coca với nhãn Đã in bếp và nút In lại.",
-            "caption": "Sau Tách bếp, kiểm món ở lượt 1 trên POS và đối chiếu giấy tại trạm."
+            "caption": "Sau Tách bếp, kiểm món ở lượt 1 trên POS và đối chiếu giấy tại trạm.",
+            "afterStep": 2
+          },
+          {
+            "file": "pilot-kitchen.png",
+            "alt": "Lượt bếp và nút in lại theo lượt",
+            "caption": "Kiểm tra lượt đã tạo. Khi cần bản sao, dùng nút In lại của lượt đó.",
+            "afterStep": 3
           }
         ]
       },
@@ -240,21 +410,36 @@
             "file": "pilot-kitchen-addon.png",
             "alt": "Đơn Bàn 03 có thêm một Coca trong mục Gọi thêm, lượt 2.",
             "caption": "Lượt 2 có một Coca mới. Hai Coca ở lượt 1 vẫn nằm riêng và sẽ chỉ xuất hiện lại nếu yêu cầu in lại."
+          },
+          {
+            "file": "guide-pos-cancel-with-kitchen-warning.png",
+            "alt": "Cảnh báo khi hủy đơn có món đã gửi bếp",
+            "caption": "Khi POS cảnh báo đã chuyển món xuống bếp, xác minh đúng món hoặc đơn và báo trạm liên quan."
           }
         ]
       },
       {
         "title": "4. In tạm tính khi khách cần kiểm tra tiền",
         "paragraphs": [
-          "Trên máy tính vào In tạm tính (QR) rồi Tất cả. Trên cảm ứng chọn Tạm tính. So phiếu với số tiền đang hiển thị, gồm cả giảm giá đã áp dụng. Sau khi in, Bàn 03 vẫn Đang phục vụ. Có thể mở Thanh toán trực tiếp khi khách đã sẵn sàng trả.",
           "Nếu hệ thống báo thiếu cấu hình VietQR, nhờ người quản lý kiểm tra mã nhận tiền đang bật. Nếu khách đã chuyển sau khi nhận phiếu, xác minh số tiền và tài khoản nhận trước khi phát phiếu khác hoặc chốt đơn."
         ],
         "images": [
           {
+            "file": "pilot-kitchen-addon.png",
+            "alt": "Đơn đang phục vụ và nút In tạm tính",
+            "caption": "Kiểm tra bàn và tổng trước khi chọn In tạm tính.",
+            "afterStep": 1
+          },
+          {
             "file": "pilot-provisional.png",
             "alt": "Bản xem trước phiếu tạm tính cho Bàn 03, ba Coca, 45.000 đ, trạng thái Đang phục vụ và VietQR đã che.",
-            "caption": "Bản xem trước từ dữ liệu thử. Trạng thái vẫn Đang phục vụ. Mã VietQR và thông tin liên hệ đã được che."
+            "caption": "Bản xem trước từ dữ liệu thử. Trạng thái vẫn Đang phục vụ. Mã VietQR và thông tin liên hệ đã được che.",
+            "afterStep": 2
           }
+        ],
+        "steps": [
+          "Trên máy tính vào In tạm tính (QR) rồi Tất cả. Trên cảm ứng chọn Tạm tính.",
+          "So phiếu với số tiền đang hiển thị, gồm cả giảm giá đã áp dụng. Sau khi in, Bàn 03 vẫn Đang phục vụ. Khi khách sẵn sàng trả, mở Thanh toán."
         ]
       },
       {
@@ -271,14 +456,34 @@
         ],
         "images": [
           {
+            "file": "guide-pos-checkout-full-dialog.png",
+            "alt": "Hộp thanh toán toàn bộ sau khi chọn Tất cả",
+            "caption": "Kiểm tra tổng cần thu ngay khi mở hộp thoại thanh toán.",
+            "afterStep": 1
+          },
+          {
             "file": "pilot-checkout.png",
             "alt": "Hộp thoại xác nhận thanh toán Bàn 03 với tiền mặt 20.000 đ, chuyển khoản 25.000 đ và tổng 45.000 đ.",
-            "caption": "Màn xác nhận báo hai khoản đã khớp. Chọn xác nhận có in hoặc không in theo nhu cầu."
+            "caption": "Màn xác nhận báo hai khoản đã khớp. Chọn xác nhận có in hoặc không in theo nhu cầu.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-pos-invoice-payment-confirmed.png",
+            "alt": "Chi tiết hóa đơn hoàn tất sau khi xác nhận",
+            "caption": "Hóa đơn ghi Đã thanh toán với tổng và phương thức vừa xác nhận.",
+            "afterStep": 3
           },
           {
             "file": "pilot-table-released.png",
             "alt": "Sơ đồ POS hiển thị Bàn 03 trống và thông báo Thanh toán hoàn tất.",
-            "caption": "Sau xác nhận toàn bộ, POS báo thanh toán hoàn tất và Bàn 03 đã trống."
+            "caption": "Sau xác nhận toàn bộ, POS báo thanh toán hoàn tất và Bàn 03 đã trống.",
+            "afterStep": 4
+          },
+          {
+            "file": "guide-pos-invoice-payment-confirmed.png",
+            "alt": "Hóa đơn hiển thị kết quả sau khi thanh toán",
+            "caption": "Mở lại hóa đơn để xác nhận số tiền và phương thức đã lưu.",
+            "afterStep": 5
           }
         ]
       }
@@ -305,6 +510,26 @@
           "Chọn đích hoặc mở giỏ chưa gán. Thêm món, đặt tuỳ chọn, số lượng và ghi chú. Kiểm tra cờ Mang về nếu chỉ gói một món của bàn.",
           "Nếu chưa chọn đích, chọn Gán bàn hoặc chọn Mang về. Khi giao diện cho đổi đích, kiểm tra nhãn mới trước khi gửi.",
           "Bấm Xác nhận Tạo Đơn trên máy tính hoặc Xác nhận tạo đơn trên cảm ứng. Kiểm tra bàn Đang phục vụ hoặc mã Mang về xuất hiện. Vào đúng đơn rồi gửi bếp theo quy trình."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-menu-search.png",
+            "alt": "Thẻ Thực đơn tìm thấy Coca, giá 15.000 đ. Đơn mới Bàn 06 đang trống.",
+            "caption": "Chọn trạm hoặc danh mục, tìm tên món rồi bấm Thêm. Kiểm tra giỏ đúng Bàn 06.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-draft-ready.png",
+            "alt": "Giỏ Bàn 06 có một Coca ghi chú Không đá, tổng 15.000 đ, Lưu tạm và Xác nhận Tạo Đơn.",
+            "caption": "Giỏ đã có món. Kiểm tra ghi chú, tổng tiền và đích trước khi lưu hoặc tạo đơn.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-pos-order-created.png",
+            "alt": "Bàn 06 chuyển sang Đang phục vụ và đơn có một Coca ở trạng thái Mới gọi.",
+            "caption": "Sau khi tạo đơn tại quầy, kiểm tra Bàn 06 có khách. Món vẫn mới, chờ Tách bếp.",
+            "afterStep": 3
+          }
         ]
       },
       {
@@ -313,6 +538,25 @@
           "Lưu tạm để có thể mở giỏ sau. Trên cảm ứng, vào Lưu tạm và chạm thẻ giỏ đã lưu. Giỏ có thể xuất hiện trên máy POS được cấp quyền khác. Khi gửi, giá và trạng thái món được kiểm lại theo thực đơn hiện hành.",
           "Để xoá món trong giỏ, dùng Bỏ hết món và đọc hộp xác nhận. Xóa một giỏ đã lưu dùng Hủy đơn trong thao tác bỏ giỏ và cần quyền Xoá giỏ lưu tạm. Kiểm đúng tên giỏ trước khi xác nhận.",
           "Nếu một máy khác vừa sửa giỏ, mở lại phiên bản mới nhất và so lại món. Nếu bàn đã có đơn hoặc món không còn hợp lệ, chọn bàn trống khác, chọn Mang về hoặc sửa danh sách món rồi gửi lại. Kiểm tra giỏ vẫn còn trước khi nhập mới."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-saved.png",
+            "alt": "Giỏ đã xuất hiện trên thẻ Lưu tạm",
+            "caption": "Giỏ đã cất xuất hiện trong danh sách Lưu tạm để tiếp tục sau.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-draft-ready.png",
+            "alt": "Món và nút xác nhận trong giỏ",
+            "caption": "Khi mở giỏ, rà nội dung cùng đích phục vụ trước khi xác nhận.",
+            "afterStep": 2
+          }
+        ],
+        "steps": [
+          "Bấm Lưu tạm để cất giỏ. Trên cảm ứng, mở thẻ Lưu tạm và tìm giỏ đã lưu.",
+          "Mở lại giỏ trên POS được cấp quyền. So món và số lượng trước khi gán bàn, chọn Mang về hoặc tạo đơn.",
+          "Nếu cần xoá, kiểm đúng tên giỏ. Dùng Bỏ hết món hoặc Hủy đơn theo thao tác và quyền được cấp, rồi đọc xác nhận."
         ]
       }
     ],
@@ -333,13 +577,124 @@
         "paragraphs": [
           "Cần quyền Thao tác bàn và một đơn còn mở. Mở đơn nguồn và dùng mục thao tác bàn. Trên cảm ứng chọn Đổi/Gộp bàn hoặc Gán bàn. Màn hình thấp đưa thao tác vào Thêm….",
           "Chuyển bàn trống chuyển đơn sang bàn đích đang trống. Gộp vào bàn khác đưa các món vào đơn đích đang ăn. Hoán đổi 2 bàn đổi hai đơn đang mở tại hai bàn. Chuyển sang Mang về giải phóng bàn nguồn và cấp số Mang về. Với đơn Mang về hiện tại, chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn.",
-          "Khi gộp, hệ thống tính lại tổng đơn đích và gỡ giảm giá của đơn nguồn. Rà lại số tiền với khách. Khi đưa đơn Mang về vào bàn, kiểm nhãn gói mang về của các món sau khi chuyển."
+          "Khi gộp, hệ thống tính lại tổng đơn đích và gỡ giảm giá của đơn nguồn. Rà lại số tiền với khách. Khi đưa đơn Mang về vào bàn, kiểm nhãn gói mang về của các món sau khi chuyển.",
+          "Các ví dụ bên dưới minh họa từng loại thao tác. Kiểm tra giấy và phản hồi máy in tại trạm nếu đơn có món đã in."
         ],
         "steps": [
           "Chọn thao tác, chọn bàn đích nếu được yêu cầu và điền lý do phù hợp. Kiểm tra tên bàn nguồn, bàn đích và cảnh báo gộp trước khi xác nhận.",
           "Xác nhận thao tác. Mở lại sơ đồ để xem cả hai bàn, hoặc tìm số Mang về mới. Kiểm tra món đã phục vụ và món mới trên đơn đúng đích.",
           "Nếu đơn có món đã in, kiểm tra phiếu báo chuyển bàn ở bếp. Đối chiếu màn khách với bàn đích nếu đang dùng QR.",
           "Nếu bàn đích đổi trạng thái trước lúc xác nhận, mở lại sơ đồ và chọn bàn phù hợp với loại thao tác. Nếu chưa chắc đã chuyển thành công, tra bàn nguồn và đích trước khi thao tác thêm."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-move-choose.png",
+            "alt": "Chọn loại thao tác trong hộp đổi bàn",
+            "caption": "Danh sách thao tác thay đổi theo trạng thái bàn nguồn và đích.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-table-move-result.png",
+            "alt": "Sơ đồ bàn sau thao tác chuyển",
+            "caption": "Mở đích trên sơ đồ sau xác nhận và kiểm tra món còn hiệu lực.",
+            "afterStep": 2
+          }
+        ]
+      },
+      {
+        "title": "Chuyển sang bàn trống",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Chọn Chuyển bàn trống. Chọn Bàn 07 đang trống và so lý do, sau đó bấm Xác nhận Chuyển bàn.",
+          "Kiểm tra Bàn 06 trống. Mở Bàn 07 và so món, ghi chú, tổng 15.000 đ và lượt bếp cũ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-move-choose.png",
+            "alt": "Hộp thoại chọn Bàn 07 cho đơn nguồn Bàn 06.",
+            "caption": "Hộp thoại chọn Bàn 07 cho đơn nguồn Bàn 06.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-table-move-result.png",
+            "alt": "Bàn 07 có 15.000 đ và món đã in, Bàn 06 trống.",
+            "caption": "Bàn 07 có 15.000 đ và món đã in, Bàn 06 trống.",
+            "afterStep": 2
+          }
+        ]
+      },
+      {
+        "title": "Hoán đổi hai bàn có khách",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Mở đơn nguồn tại Bàn 06. Chọn Hoán đổi 2 bàn, chọn Bàn 07 đang có khách rồi xác nhận.",
+          "Mở lần lượt cả hai bàn để so đơn. Ví dụ Coca ghi Không đá từ Bàn 07 xuất hiện ở Bàn 06. Cả hai bàn vẫn có khách."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-swap-choose.png",
+            "alt": "Hộp thoại Hoán đổi 2 bàn chọn Bàn 07.",
+            "caption": "Hộp thoại Hoán đổi 2 bàn chọn Bàn 07.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-table-swap-result.png",
+            "alt": "Sau hoán đổi, cả hai bàn đang phục vụ và Coca Không đá nằm ở Bàn 06.",
+            "caption": "Sau hoán đổi, cả hai bàn đang phục vụ và Coca Không đá nằm ở Bàn 06.",
+            "afterStep": 2
+          }
+        ]
+      },
+      {
+        "title": "Gộp đơn vào bàn đang ăn",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Mở đơn nguồn Bàn 06. Chọn Gộp vào bàn khác, chọn Bàn 07 đang có khách, xem cảnh báo giảm giá nếu có rồi xác nhận.",
+          "Kiểm tra Bàn 06 trống. Tại Bàn 07, tổng hai món mẫu là 30.000 đ, một món đã báo bếp và một món còn mới."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-merge-choose.png",
+            "alt": "Hộp thoại Gộp vào bàn khác đã chọn Bàn 07.",
+            "caption": "Hộp thoại Gộp vào bàn khác đã chọn Bàn 07.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-table-merge-result.png",
+            "alt": "Bàn 06 trống và Bàn 07 có hai dòng món, tổng 30.000 đ.",
+            "caption": "Bàn 06 trống và Bàn 07 có hai dòng món, tổng 30.000 đ.",
+            "afterStep": 2
+          }
+        ]
+      },
+      {
+        "title": "Chuyển cả đơn sang Mang về",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Mở đơn đang phục vụ tại Bàn 07. Chọn Chuyển sang Mang về và đọc thông báo bàn sẽ được giải phóng. Xác nhận.",
+          "Kiểm tra Bàn 07 trống rồi mở thẻ Mang về vừa cấp. Đối chiếu danh sách hai món, trạng thái từng món và tổng 30.000 đ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-takeaway-choose.png",
+            "alt": "Hộp thoại Chuyển sang Mang về giải thích hệ thống sẽ cấp số mới và nhả bàn.",
+            "caption": "Hộp thoại Chuyển sang Mang về giải thích hệ thống sẽ cấp số mới và nhả bàn.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-table-takeaway-result.png",
+            "alt": "Đơn Mang về vẫn có hai món, còn Bàn 07 trống.",
+            "caption": "Đơn Mang về vẫn có hai món, còn Bàn 07 trống.",
+            "afterStep": 2
+          }
         ]
       }
     ],
@@ -358,12 +713,39 @@
       {
         "title": "Tạm tính theo phần món",
         "paragraphs": [
-          "Đơn phải đang phục vụ. Đơn đang giảm giá bị chặn cả tạm tính tách món và thanh toán tách món. Nếu cần gỡ giảm giá, nhờ người có quyền kiểm tra với khách rồi tính lại tổng."
+          "Đơn phải đang phục vụ. Đơn đang giảm giá bị chặn cả tạm tính tách món và thanh toán tách món. Nếu cần gỡ giảm giá, nhờ người có quyền kiểm tra với khách rồi tính lại tổng.",
+          "Ví dụ Bàn 04 có hai Coca giá 15.000 đ mỗi món. Phiếu tạm tính chỉ chọn một Coca, nên phiếu ghi 15.000 đ và đơn trên bàn vẫn là 30.000 đ."
         ],
         "steps": [
           "Trên máy tính vào In tạm tính (QR) rồi Tách đơn (Chọn từng món). Trên cảm ứng vào Thêm… rồi Tạm tính tách món.",
           "Chạm dòng món để chọn toàn bộ số lượng của dòng. Bấm cộng hoặc trừ để chọn ít hơn. Đối chiếu Gốc và Tổng tiền các món đã chọn.",
           "Nhập Số tiền trên mã VietQR nếu khách chỉ chuyển một phần của khoản này. Để trống khi chuyển khoản toàn bộ tiền nhóm món. Chọn In tạm tính các món đã chọn. Đối chiếu phiếu và xác nhận bàn vẫn đang phục vụ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-split-provisional-entry.png",
+            "alt": "Menu In tạm tính (QR) trên máy tính có lựa chọn Tách đơn (Chọn từng món).",
+            "caption": "Máy tính mở Tách đơn từ In tạm tính (QR).",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-split-touch-entry.png",
+            "alt": "Bảng Thao tác khác trên POS cảm ứng có Tạm tính tách món và Thanh toán tách món.",
+            "caption": "Cảm ứng đặt hai đường vào trong Thêm….",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-split-provisional-dialog.png",
+            "alt": "Hộp thoại tạm tính tách đơn ở Bàn 04 đã chọn một trong hai Coca và hiển thị tổng 15.000 đ.",
+            "caption": "Số 1/2 cho biết đã chọn một Coca trên hai Coca của dòng.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-pos-split-provisional-preview.png",
+            "alt": "Phiếu tạm tính có một Coca, tổng 15.000 đ, trạng thái Đang phục vụ và mã VietQR đã che.",
+            "caption": "Bản xem trước với dữ liệu thử. Đơn toàn bàn vẫn đang phục vụ. Thông tin liên hệ và VietQR đã được che.",
+            "afterStep": 3
+          }
         ]
       },
       {
@@ -376,6 +758,44 @@
           "Chọn đúng món và số lượng, đọc tổng phần chọn. Chọn phương thức theo khoản thực nhận. Với Tiền mặt + Chuyển khoản, nhập hai khoản dương có tổng bằng số tiền phần món đã chọn.",
           "Chọn Xác nhận & Không in hoặc Thanh toán & In hoá đơn tách. Kiểm tra hoá đơn đã thanh toán đúng nhóm món và phương thức.",
           "Nếu chọn một phần, mở đơn gốc để kiểm món, số lượng và tổng còn lại. Bàn vẫn Đang phục vụ. Nếu chọn toàn bộ số lượng của mọi món còn hiệu lực, hệ thống đóng đơn và trả bàn về Trống."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-split-checkout-entry.png",
+            "alt": "Menu Thanh toán trên máy tính có Tất cả 30.000 đ và Tách đơn (Chọn từng món).",
+            "caption": "Chọn Tách đơn để thu riêng phần món.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-split-touch-entry.png",
+            "alt": "Bảng Thao tác khác của POS cảm ứng hiển thị nút Thanh toán tách món.",
+            "caption": "Trên cảm ứng, vào Thêm… rồi chọn Thanh toán tách món.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-pos-split-checkout-one.png",
+            "alt": "Hộp thoại tách thanh toán ghi một trong hai Coca, tổng 15.000 đ và đã chọn Tiền mặt.",
+            "caption": "Lượt đầu thu tiền mặt cho một Coca. Kiểm tra đúng số 1/2 trước khi xác nhận.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-pos-split-checkout-remaining.png",
+            "alt": "Sau khi trả một phần, Bàn 04 đang phục vụ, giỏ còn một Coca và 15.000 đ.",
+            "caption": "Một phần đã thanh toán. Đối chiếu đơn gốc còn một Coca và bàn vẫn còn khách.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-pos-split-checkout-all.png",
+            "alt": "Tách thanh toán tiếp theo đã chọn một trên một Coca còn lại, giá 15.000 đ.",
+            "caption": "Chọn hết số lượng còn lại để chốt phần cuối của Bàn 04.",
+            "afterStep": 4
+          },
+          {
+            "file": "guide-pos-split-checkout-released.png",
+            "alt": "Bàn 04 hiển thị Bàn trống và góc phải báo Đã thanh toán toàn bộ đơn.",
+            "caption": "Sau lượt cuối, hệ thống báo đã thanh toán toàn bộ đơn và Bàn 04 trống.",
+            "afterStep": 4
+          }
         ]
       }
     ],

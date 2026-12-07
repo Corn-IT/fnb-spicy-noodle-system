@@ -18,9 +18,16 @@
         ],
         "images": [
           {
-            "file": "office-dashboard.png",
-            "alt": "Các kỳ báo cáo, năm thẻ chỉ tiêu và biểu đồ doanh thu trên Tổng quan",
-            "caption": "Chọn kỳ ở trên cùng rồi đọc các thẻ. Ảnh chụp từ dữ liệu đào tạo bằng tài khoản được xem số liệu tài chính."
+            "file": "guide-a-dashboard-period.webp",
+            "alt": "Bộ lọc kỳ Tổng quan đã chọn 7 ngày",
+            "caption": "Chọn kỳ rồi đối chiếu kỳ đang hiển thị trước khi đọc số liệu.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-invoice-list.webp",
+            "alt": "Bộ lọc ngày và phương thức trong Quản lý Hoá đơn",
+            "caption": "Dùng cùng khoảng ngày trong Quản lý Hoá đơn khi cần tra từng chứng từ.",
+            "afterStep": 3
           }
         ]
       },
@@ -30,6 +37,13 @@
           "Nhóm doanh thu dùng để xem tổng quan bán hàng. Phần dòng tiền két và chuyển khoản giúp đối chiếu hai nguồn thu theo từng loại. Lợi nhuận hiển thị là giá trị ước tính với tài khoản có quyền tương ứng.",
           "Sơ đồ bàn trực tiếp cho biết đơn chờ xác nhận, bàn đang phục vụ, bàn trống và dấu hiệu có món gọi thêm chưa tách bếp. Dùng thông tin này để chọn đúng bàn tại quầy.",
           "Các cảnh báo và Nhật ký Hệ thống gần đây hỗ trợ mở đúng việc cần xử lý. Một dòng nhật ký có thể mở chi tiết sự kiện khi tài khoản được phép."
+        ],
+        "images": [
+          {
+            "file": "guide-a-dashboard-period.webp",
+            "alt": "Các thẻ chỉ số và vùng vận hành trong Tổng quan",
+            "caption": "Đọc thẻ theo kỳ đã chọn, sau đó xem sơ đồ bàn và các cảnh báo nếu được cấp quyền."
+          }
         ]
       },
       {
@@ -37,12 +51,26 @@
         "paragraphs": [
           "Chọn ngày ngay trong thẻ thống kê để xem món đã thanh toán trong ngày đó. Bảng có các thông tin Tên món, Danh mục, Trạm bếp, Số lượng và Số đơn. Nhóm chi tiết tiền chỉ xuất hiện khi tài khoản được phép xem.",
           "Số lượng là số phần đã bán. Số đơn cho biết số hóa đơn có món đó, nên một đơn có nhiều phần có thể làm hai cột khác nhau. Khi cần khoanh vùng, dùng bộ lọc trạm, danh mục hoặc cách sắp xếp."
+        ],
+        "images": [
+          {
+            "file": "guide-a-dashboard-daily-sales.webp",
+            "alt": "Thẻ Thống kê món bán được trong ngày",
+            "caption": "Bộ chọn ngày và bộ lọc của bảng áp dụng riêng cho thống kê món."
+          }
         ]
       },
       {
         "title": "Đối chiếu khi dữ liệu khác dự kiến",
         "paragraphs": [
           "Kiểm tra kỳ, quyền xem và dấu hiệu đang tải. Với kết quả món, kiểm tra ngày ngay trong thẻ và điều kiện hóa đơn đã thanh toán. Nếu cần gửi số liệu, dùng chức năng xuất Excel khi được cấp quyền và kiểm tra lại kỳ trước khi chia sẻ."
+        ],
+        "images": [
+          {
+            "file": "guide-a-dashboard-period.webp",
+            "alt": "Kỳ đang chọn và thao tác xuất trên Tổng quan",
+            "caption": "Kiểm tra phạm vi trước khi đối chiếu hoặc xuất dữ liệu."
+          }
         ]
       }
     ]
@@ -77,6 +105,26 @@
           "Điền tên, giá và thông tin hiển thị. Chọn trạm và danh mục phù hợp.",
           "Nếu là combo, thêm các món thành phần và số lượng. Khi gửi bếp, phiếu chia theo trạm của thành phần.",
           "Mở phần xem trước nhóm tuỳ chọn. Lưu và tìm lại món bằng danh mục đã chọn."
+        ],
+        "images": [
+          {
+            "file": "guide-a-menu-create.webp",
+            "alt": "Biểu mẫu thêm món",
+            "caption": "Biểu mẫu mở ra sau khi bấm Thêm món vào Thực đơn.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-menu-combo.webp",
+            "alt": "Khu vực cấu hình thành phần combo",
+            "caption": "Khi chọn COMBO, thêm đúng các món thành phần và số lượng.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-menu-preview.webp",
+            "alt": "Bản xem trước các nhóm tuỳ chọn của món",
+            "caption": "Thử thứ tự, lựa chọn mặc định và giá thêm trước khi lưu.",
+            "afterStep": 4
+          }
         ]
       },
       {
@@ -85,6 +133,18 @@
           "Dùng nhóm bắt buộc cho nội dung khách phải chọn, chẳng hạn cấp cay. Với nhóm thêm, đặt giới hạn số lựa chọn và bật Cho phép chọn số lượng khi quán bán nhiều phần cùng loại. Giá thêm tính theo lựa chọn và số lượng áp dụng.",
           "Nhóm mặc định hoặc thay thế dùng cho thành phần có sẵn. Kiểm tra mục chọn sẵn, món được phép đổi và lựa chọn đổi tự động. Nếu bỏ mặc định, xem trước kết quả giữ, bỏ hay thay trước khi lưu.",
           "Các nút Đưa nhóm lên trên, Đưa nhóm xuống dưới và các nút lên xuống trong dòng thay đổi thứ tự. Nhân bản nhóm này tạo một nhóm để sửa tiếp. Khi sao chép nhóm từ món khác, xem lại giá và trạng thái còn hàng trên món đích."
+        ],
+        "images": [
+          {
+            "file": "guide-a-menu-modifiers.webp",
+            "alt": "Thẻ cấu hình một nhóm tuỳ chọn",
+            "caption": "Đối chiếu trạng thái nhóm, lựa chọn và giá thêm trước khi lưu."
+          },
+          {
+            "file": "guide-a-menu-preview.webp",
+            "alt": "Bản xem trước tuỳ chọn của món",
+            "caption": "Thử lựa chọn từ bản xem trước để kiểm giới hạn và thứ tự."
+          }
         ]
       },
       {
@@ -92,12 +152,31 @@
         "paragraphs": [
           "Muốn ngừng nhận món tạm thời, đặt Tạm hết trên món hoặc lựa chọn tương ứng. Trên POS cảm ứng có màn Báo hết món trong Trung tâm Quản lý. Việc bật lại cần đối chiếu đúng món và lựa chọn. Khi toàn bộ lựa chọn bắt buộc hết, món có thể bị vô hiệu hóa dù trạng thái món chính vẫn bật.",
           "Dùng mẫu Excel và chức năng nhập khi được cấp quyền. Đọc kết quả nhập trước khi thao tác lại. Dùng chức năng xuất để rà dữ liệu theo bộ lọc đang áp dụng khi cần."
+        ],
+        "images": [
+          {
+            "file": "guide-a-stock-unavailable.webp",
+            "alt": "Món Tạm hết trong màn Báo hết món",
+            "caption": "Nhận biết món đang tạm ngừng nhận từ nhãn trên thẻ."
+          },
+          {
+            "file": "office-menu.png",
+            "alt": "Hai bộ lọc trạm bếp và danh mục con phía trên bảng sản phẩm",
+            "caption": "Các nút Khu vực Bếp, Danh mục con và Thêm món vào Thực đơn ở trên cùng. Bảng bên dưới liệt kê món theo bộ lọc."
+          }
         ]
       },
       {
         "title": "Khắc phục sai trạm hoặc không thấy món",
         "paragraphs": [
           "Xác minh danh mục, trạm, trạng thái còn hàng và nhóm bắt buộc. Với combo, kiểm tra trạm của từng thành phần. Khi quản lý danh mục hay trạm, kiểm tra món đang dùng chúng trước khi đổi. Sau lưu, mở lại món đúng thiết bị và thử các lựa chọn như khi nhận đơn."
+        ],
+        "images": [
+          {
+            "file": "guide-a-menu-stations.webp",
+            "alt": "Danh sách trạm bếp đang quản lý",
+            "caption": "Đối chiếu đúng trạm và món đang sử dụng trước khi cập nhật."
+          }
         ]
       }
     ]
@@ -136,9 +215,34 @@
         ],
         "images": [
           {
-            "file": "office-discounts-create.png",
-            "alt": "Ngăn tạo mã với mã, hình thức, giá trị và điều kiện khuyến mãi",
-            "caption": "Phạm vi và điều kiện xác định đơn nào được xét. Đọc lại trước khi lưu."
+            "file": "guide-a-discount-create.webp",
+            "alt": "Biểu mẫu tạo mã giảm giá",
+            "caption": "Nhập mã mới và đọc hình thức giảm trên biểu mẫu.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-discount-create-fields.webp",
+            "alt": "Biểu mẫu với giá trị giảm và điều kiện đơn tối thiểu",
+            "caption": "Kiểm mức giảm, giới hạn lượt và các điều kiện trước khi lưu.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-discount-saved.webp",
+            "alt": "Mã mới xuất hiện tại danh sách giảm giá",
+            "caption": "Tìm mã vừa lưu và kiểm tra trạng thái.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-discount-applied.webp",
+            "alt": "Đơn POS đã áp dụng giảm giá",
+            "caption": "Đơn thử đủ điều kiện hiển thị số tiền giảm và tổng mới.",
+            "afterStep": 4
+          },
+          {
+            "file": "guide-a-discount-unmatched.webp",
+            "alt": "Giỏ POS báo chưa đạt mức tối thiểu",
+            "caption": "Đơn thử dưới giá trị tối thiểu giữ nguyên số tiền cần thu.",
+            "afterStep": 4
           }
         ]
       },
@@ -147,6 +251,18 @@
         "paragraphs": [
           "Tắt để dừng xét mã trong thời gian muốn tạm ngưng. Dùng trạng thái lưu trữ để tra cứu mã đã ngừng dùng. Khi mã báo hết lượt, đối chiếu trạng thái và số lượt đã dùng trước khi sửa cấu hình.",
           "Trên POS, chọn mã được gợi ý hoặc nhập mã đã biết. Kiểm tra phần món đủ điều kiện, tiền giảm và tổng còn thu. Giảm tay là thao tác có quyền riêng ở POS. Đơn đang áp dụng giảm giá có thể chặn tách tạm tính hoặc tách thanh toán."
+        ],
+        "images": [
+          {
+            "file": "guide-a-discount-disabled.webp",
+            "alt": "Mã giảm giá sau khi tắt",
+            "caption": "Cột trạng thái hiển thị Đang tắt sau khi ngưng mã."
+          },
+          {
+            "file": "guide-a-discount-unmatched.webp",
+            "alt": "Thông báo mã không áp dụng cho đơn",
+            "caption": "Khi mã bị từ chối, đọc nguyên nhân trên hộp thoại trước khi sửa cấu hình."
+          }
         ]
       }
     ]
@@ -170,9 +286,16 @@
         ],
         "images": [
           {
-            "file": "office-invoices.png",
-            "alt": "Bộ lọc ngày, hình thức phục vụ, phương thức thanh toán và mã hóa đơn",
-            "caption": "Khi kết quả trống, kiểm khoảng ngày và bộ lọc. Bảng tổng tiền bên dưới phản ánh kỳ đang xem."
+            "file": "guide-a-invoice-list.webp",
+            "alt": "Danh sách hóa đơn với bộ lọc",
+            "caption": "Chọn khoảng ngày rồi tìm đúng hóa đơn bằng mã hoặc thông tin đơn.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-invoice-detail.webp",
+            "alt": "Chi tiết hóa đơn đã thanh toán",
+            "caption": "Mở đúng hóa đơn để kiểm tiền, dòng món và phương thức.",
+            "afterStep": 2
           }
         ]
       },
@@ -181,6 +304,18 @@
         "paragraphs": [
           "Tài khoản có quyền in lại mở chi tiết hóa đơn và dùng thao tác in lại. Chọn đúng chứng từ và kiểm tra bản in trước khi đưa khách. In lại giúp lập bản sao từ hóa đơn đã có.",
           "Dùng xuất Excel khi tài khoản có quyền. Trước khi gửi file, kiểm tra ngày, tiêu chí lọc và các trường tiền mặt, chuyển khoản."
+        ],
+        "images": [
+          {
+            "file": "guide-a-invoice-detail.webp",
+            "alt": "Thao tác in lại trong chi tiết hóa đơn",
+            "caption": "Dùng nút in lại trên chi tiết hóa đơn đã xác minh."
+          },
+          {
+            "file": "guide-a-invoice-list.webp",
+            "alt": "Nút xuất và bộ lọc của Quản lý Hóa đơn",
+            "caption": "Chọn phạm vi dữ liệu trước khi xuất Excel."
+          }
         ]
       },
       {
@@ -188,6 +323,28 @@
         "paragraphs": [
           "Quyền chỉnh sửa cho phép gửi yêu cầu trên hóa đơn đã trả. Nhập phương thức mới và lý do. Nếu chọn kết hợp, nhập hai khoản sao cho tổng đúng số tiền đơn. Quyền duyệt cho phép xem yêu cầu chờ và phê duyệt hoặc từ chối.",
           "Chỉ đối chiếu lại doanh thu theo phương thức mới sau khi yêu cầu được duyệt. Dùng hóa đơn và sổ ca để kiểm tra thay đổi ở phần tiền két và chuyển khoản."
+        ],
+        "images": [
+          {
+            "file": "guide-a-invoice-edit.webp",
+            "alt": "Hộp chỉnh phương thức thanh toán",
+            "caption": "Chọn cách thu đúng thực tế và điền lý do."
+          },
+          {
+            "file": "guide-a-invoice-pending.webp",
+            "alt": "Dấu hiệu chờ duyệt tại dòng hóa đơn",
+            "caption": "Yêu cầu đã gửi được đánh dấu chờ duyệt."
+          },
+          {
+            "file": "guide-a-invoice-review.webp",
+            "alt": "Hộp duyệt có phương thức trước và sau",
+            "caption": "Đối chiếu đề nghị với chứng từ trước khi quyết định."
+          },
+          {
+            "file": "guide-a-invoice-approved.webp",
+            "alt": "Danh sách hóa đơn đã cập nhật phương thức",
+            "caption": "Mở lại dòng hóa đơn để kiểm kết quả sau khi duyệt."
+          }
         ]
       },
       {
@@ -195,6 +352,24 @@
         "paragraphs": [
           "Huỷ hoá đơn (Void) cần quyền riêng và lý do ít nhất 10 ký tự. Trước khi xác nhận, kiểm mã, số tiền và trạng thái. Hóa đơn đã hủy được loại khỏi số liệu doanh thu dùng để đối chiếu kết ca và hạn mức QR.",
           "Khi phần mềm báo yêu cầu không còn hiệu lực, tải lại chi tiết để xem người khác đã duyệt hoặc hóa đơn đã đổi trạng thái. Nếu chưa biết kết quả, tra lại mã hóa đơn trước khi gửi lệnh lần nữa."
+        ],
+        "images": [
+          {
+            "file": "guide-a-invoice-void.webp",
+            "alt": "Xác nhận huỷ hóa đơn cùng trường lý do",
+            "caption": "Đọc mã và số tiền trước khi điền lý do và xác nhận.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-invoice-voided.webp",
+            "alt": "Danh sách hóa đơn sau khi hủy một chứng từ mẫu",
+            "caption": "Khi hủy thành công, hóa đơn đã hủy rời danh sách hóa đơn đã thanh toán. Kiểm lại số liệu cùng kỳ.",
+            "afterStep": 2
+          }
+        ],
+        "steps": [
+          "Mở Huỷ hoá đơn (Void) trên đúng dòng. Kiểm mã, số tiền và trạng thái trong hộp thoại trước khi điền lý do.",
+          "Xác nhận hủy khi thông tin đúng. Tra lại danh sách và đối chiếu kết ca theo kỳ. Danh sách hóa đơn đã thanh toán có thể không còn dòng vừa hủy."
         ]
       }
     ]
@@ -233,9 +408,22 @@
         ],
         "images": [
           {
-            "file": "office-inventory-add.png",
-            "alt": "Ngăn nhập hàng có nhà cung cấp, ngày, nguồn tiền và các dòng nguyên liệu",
-            "caption": "Kiểm nguồn tiền trước khi điền nguyên liệu, đơn vị, giá và số lượng."
+            "file": "guide-a-inventory-supplier.webp",
+            "alt": "Màn lập phiếu nhập hàng và chọn nhà cung cấp",
+            "caption": "Kiểm ngày nhập, nhà cung cấp và nguồn tiền ở đầu phiếu.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-inventory-amount.webp",
+            "alt": "Các trường đơn vị, đơn giá và số lượng",
+            "caption": "Sau khi nhập từng dòng, đối chiếu tổng dưới biểu mẫu.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-inventory-saved.webp",
+            "alt": "Phiếu đã lưu trong sổ nhập hàng",
+            "caption": "Tìm mục vừa nhập và kiểm số tiền cùng nguồn tiền.",
+            "afterStep": 4
           }
         ]
       },
@@ -244,6 +432,18 @@
         "paragraphs": [
           "Từ đúng dòng, mở Chỉnh sửa Phiếu Nhập hàng để điều chỉnh nguyên liệu, số lượng, đơn giá, nhà cung cấp, ngày, nguồn tiền hoặc ghi chú. Khi xóa, đọc nội dung xác nhận rồi chọn Xác nhận xoá nếu đúng phiếu.",
           "Nếu ca đã chốt và hệ thống từ chối thay đổi, báo người phụ trách ca để đối chiếu. Khi sửa nguồn tiền, kiểm lại chênh lệch theo sổ két. Khi dữ liệu nhập đã đúng, dùng báo cáo hoặc Excel để đối chiếu theo kỳ."
+        ],
+        "images": [
+          {
+            "file": "guide-a-inventory-edit.webp",
+            "alt": "Hộp sửa dòng phiếu nhập",
+            "caption": "Mở đúng dòng và đối chiếu nội dung cần điều chỉnh."
+          },
+          {
+            "file": "guide-a-inventory-delete.webp",
+            "alt": "Xác nhận xóa phiếu nhập",
+            "caption": "Kiểm chứng từ đang chọn trước khi xác nhận xoá."
+          }
         ]
       }
     ]
@@ -260,6 +460,13 @@
           "Mở Ngân sách & Kết ca từ sidebar hoặc Trung tâm Quản lý. Xem lịch sử, chốt ca, cấu hình ngân sách và bù chênh lệch là các quyền riêng.",
           "Tiền mặt lý thuyết = ngân sách đầu ca + tiền mặt từ hóa đơn đã trả − tiền nhập hàng còn hiệu lực chi từ két. Đơn kết hợp chỉ cộng phần tiền mặt. Phần chuyển khoản dùng để đối soát ngân hàng. Đơn đã hủy và khoản nhập dùng quỹ ngoài được loại khỏi phép tính tiền két.",
           "Ví dụ đầu ca 500.000 đ, thu 50.000 đ tiền mặt trong một đơn kết hợp, chi 20.000 đ từ két thì tiền kỳ vọng là 530.000 đ. Đếm 525.000 đ nghĩa là thiếu 5.000 đ."
+        ],
+        "images": [
+          {
+            "file": "guide-a-cashflow-overview.webp",
+            "alt": "Tổng quan kết ca và các khoản cấu thành tiền mặt",
+            "caption": "Với quyền phù hợp, xem ngân sách, khoản vào ra và phần tổng hợp theo ngày."
+          }
         ]
       },
       {
@@ -270,9 +477,14 @@
         ],
         "images": [
           {
-            "file": "office-cashflow.png",
-            "alt": "Lưới đếm tiền bên trái và công thức tiền mặt lý thuyết bên phải",
-            "caption": "Giao diện của người được xem tiền lý thuyết. Ví dụ chụp lúc chưa nhập số tờ nên tiền đếm tạm thời bằng 0."
+            "file": "guide-a-cashflow-budget.webp",
+            "alt": "Hộp cấu hình ngân sách tiền lẻ",
+            "caption": "Kiểm số tiền lẻ mặc định trước khi bấm Lưu ngân sách."
+          },
+          {
+            "file": "guide-a-cashflow-count.webp",
+            "alt": "Lưới đếm tiền theo mệnh giá",
+            "caption": "Nhập số tờ theo mệnh giá và kiểm tra tổng thực đếm."
           }
         ]
       },
@@ -281,6 +493,18 @@
         "paragraphs": [
           "Trước khi chọn Xác nhận Kết ca & Chốt sổ Dòng tiền, kiểm tra ngày hệ thống hiển thị và số tiền thực đếm. Màn kết ca ghi ca ngày theo phiên đang làm. Bộ lọc ngày bên dưới chỉ dùng tra lịch sử. Nếu có chênh lệch, điền lý do theo yêu cầu và xác nhận theo hộp thoại.",
           "Sau chốt, kiểm biên bản trong Lịch sử. So tiền giữ lại két để làm vốn đầu ca, số tiền nộp chủ và chênh lệch thiếu, thừa hoặc khớp. Dùng bản ghi đã chốt để bàn giao."
+        ],
+        "images": [
+          {
+            "file": "guide-a-cashflow-note.webp",
+            "alt": "Màn giải trình khi tiền thực đếm chênh lệch",
+            "caption": "Nhập lý do khi được yêu cầu trước khi xác nhận chốt sổ."
+          },
+          {
+            "file": "guide-a-cashflow-history.webp",
+            "alt": "Biên bản xuất hiện trong Lịch sử kết ca",
+            "caption": "Kiểm ngày, khoản giữ lại và kết quả kiểm đếm trên biên bản."
+          }
         ]
       },
       {
@@ -288,6 +512,18 @@
         "paragraphs": [
           "Người được quyền bù mở Bù chênh lệch tại đúng dòng, kiểm thông tin và nhập ghi chú, sau đó chọn Xác nhận bù chênh lệch. Kiểm lại lịch sử và người thực hiện sau khi xử lý.",
           "Nếu hệ thống cho biết kỳ đã chốt, tìm biên bản theo ngày và ca. Khi lệch, đếm lại và đối chiếu đơn kết hợp, phiếu nhập chi từ két và hóa đơn đổi phương thức. Dùng xuất Excel theo khoảng lọc khi được cấp quyền."
+        ],
+        "images": [
+          {
+            "file": "guide-a-cashflow-compensate.webp",
+            "alt": "Hộp bù chênh lệch của một biên bản",
+            "caption": "Mở đúng biên bản rồi đối chiếu thông tin và ghi chú trước khi xác nhận."
+          },
+          {
+            "file": "guide-a-cashflow-history.webp",
+            "alt": "Danh sách biên bản đã chốt",
+            "caption": "Dùng bộ lọc ngày để mở đúng biên bản cần đối chiếu."
+          }
         ]
       }
     ]
@@ -322,6 +558,26 @@
           "Bấm Thêm mã QR hoặc mở sửa đúng tài khoản.",
           "Kiểm thông tin nhận, trạng thái và hạn mức.",
           "Lưu và kiểm lại thứ tự ưu tiên tại danh sách."
+        ],
+        "images": [
+          {
+            "file": "guide-a-payment-create.webp",
+            "alt": "Biểu mẫu thêm mã QR thanh toán",
+            "caption": "Mở biểu mẫu từ Thêm mã QR hoặc nút sửa trên đúng tài khoản.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-payment-limits.webp",
+            "alt": "Các trường hạn mức và phần xem trước VietQR",
+            "caption": "Kiểm hạn mức theo ngày, tháng và năm. Mã dùng để quét đã được ẩn.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-payment-saved.webp",
+            "alt": "Danh sách QR thanh toán có tài khoản đào tạo vừa lưu",
+            "caption": "Tìm lại dòng vừa lưu rồi kiểm tra trạng thái và thứ tự ưu tiên.",
+            "afterStep": 3
+          }
         ]
       },
       {
@@ -329,6 +585,18 @@
         "paragraphs": [
           "Mở danh sách hóa đơn theo tài khoản, chọn Hôm nay hoặc Tất cả thời gian và kiểm đúng số tiền chuyển khoản. Với phiếu đã phát, đối chiếu tài khoản được ghi trên phiếu hoặc đơn.",
           "Khi tắt hoặc xóa tài khoản, đọc cảnh báo về tài khoản còn khả dụng. Nếu không còn mã phù hợp ở quầy, kiểm tra trạng thái, hạn mức và thứ tự ưu tiên trước khi đổi thông tin nhận tiền. Không phát lại mã khi chưa đối chiếu khoản khách đã chuyển."
+        ],
+        "images": [
+          {
+            "file": "guide-a-payment-orders.webp",
+            "alt": "Ngăn danh sách hóa đơn theo tài khoản QR",
+            "caption": "Chọn thời gian rồi đối chiếu khoản chuyển theo tài khoản."
+          },
+          {
+            "file": "guide-a-payment-orders-result.webp",
+            "alt": "Khu tổng tiền chuyển khoản ở ngăn đối soát",
+            "caption": "Dùng tổng của phạm vi đang xem để đối chiếu chứng từ và giao dịch."
+          }
         ]
       }
     ]
@@ -347,9 +615,9 @@
         ],
         "images": [
           {
-            "file": "office-employees.png",
-            "alt": "Danh sách hồ sơ mẫu cùng bộ lọc chức vụ, chuyên môn và trạng thái",
-            "caption": "Dùng các bộ lọc để tìm đúng hồ sơ trước khi mở chi tiết hoặc sửa. Tên và số liên hệ là dữ liệu đào tạo."
+            "file": "guide-b-employees-index.webp",
+            "alt": "Danh sách nhân viên với tìm kiếm, trạng thái và thao tác từng dòng",
+            "caption": "Dùng bộ lọc để tìm đúng hồ sơ trước khi chỉnh sửa hoặc đổi trạng thái."
           }
         ]
       },
@@ -364,6 +632,32 @@
           "Nhập các trường bắt buộc và chọn đúng mục Chức vụ, Chuyên môn.",
           "Nếu cần cấp tài khoản cùng lúc, kiểm tra ô liên kết và thông tin tạo tài khoản.",
           "Lưu và tìm lại hồ sơ. Kiểm trạng thái và liên kết sau khi mở chi tiết."
+        ],
+        "images": [
+          {
+            "file": "guide-b-employees-create.webp",
+            "alt": "Biểu mẫu thêm nhân viên với tên minh họa",
+            "caption": "Điền họ tên và các trường bắt buộc, rồi chọn Chức vụ và Chuyên môn.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-employees-create.webp",
+            "alt": "Các trường hồ sơ nhân viên và nhóm công việc",
+            "caption": "Kiểm dữ liệu cá nhân, Chức vụ và Chuyên môn trước khi lưu.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-b-employees-account-options.webp",
+            "alt": "Khu vực tùy chọn tạo tài khoản trong hồ sơ nhân viên",
+            "caption": "Khi chọn tạo tài khoản cùng lúc, kiểm lại phần tên đăng nhập, mật khẩu khởi tạo và quyền trước khi lưu.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-b-employees-created.webp",
+            "alt": "Danh sách nhân viên có hồ sơ Nhân viên Minh Họa",
+            "caption": "Sau khi lưu, tìm lại dòng nhân viên để kiểm tra hồ sơ và trạng thái.",
+            "afterStep": 4
+          }
         ]
       },
       {
@@ -371,6 +665,13 @@
         "paragraphs": [
           "Bấm trạng thái để mở hộp thoại Tạm ngưng hoặc Kích hoạt. Tạm ngưng có thể đồng thời khóa đăng nhập tài khoản liên kết. Khi kích hoạt lại, xác minh trạng thái tài khoản trước ca tiếp theo.",
           "Xoá vĩnh viễn yêu cầu quyền tương ứng và hồ sơ đã tạm ngưng ít nhất 30 ngày. Đọc lý do ngay trên nút nếu thao tác bị khóa. Dùng tạm ngưng cho hồ sơ cần ngừng hoạt động và còn phải tra cứu."
+        ],
+        "images": [
+          {
+            "file": "guide-b-employees-suspend.webp",
+            "alt": "Hộp xác nhận tạm ngưng hồ sơ nhân viên",
+            "caption": "Đối chiếu tên nhân viên trong hộp xác nhận trước khi đổi trạng thái."
+          }
         ]
       }
     ]
@@ -389,9 +690,9 @@
         ],
         "images": [
           {
-            "file": "office-schedules.png",
-            "alt": "Bảng tính ngày công với hàng Full-time, Part-time và bảy cột ngày",
-            "caption": "Kiểm dải ngày trước khi điền ô. Sao chép từ tuần trước và Lưu thay đổi ở đầu màn hình."
+            "file": "guide-b-schedules-index.webp",
+            "alt": "Bảng tuần hiển thị ngày và các ca làm việc",
+            "caption": "Chọn tuần và tìm giao điểm giữa ngày và ca cần chấm công."
           }
         ]
       },
@@ -403,8 +704,34 @@
         "steps": [
           "Chọn tuần đích.",
           "Mở ô tương ứng với ca và ngày, tìm rồi chọn nhân viên.",
-          "Chọn Đủ ca hoặc Giờ lẻ và kiểm tra dữ liệu đã nhập.",
+          "Chọn Full ca để dùng giờ chuẩn hoặc Tùy biến giờ để nhập và đối chiếu giờ bắt đầu, giờ kết thúc.",
           "Bấm Lưu thay đổi. Mở lại ngày đã sửa để đối chiếu."
+        ],
+        "images": [
+          {
+            "file": "guide-b-schedules-index.webp",
+            "alt": "Bộ chọn tuần trên Bảng tính ngày công",
+            "caption": "Kiểm đúng tuần trước khi chọn ngày và ô ca.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-schedules-select.webp",
+            "alt": "Bộ chọn nhân viên mở từ một ô trong bảng chấm công",
+            "caption": "Mở đúng ô ca và chọn nhân viên từ danh sách.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-b-schedules-attendance.webp",
+            "alt": "Bộ chọn nhân viên và cách tính giờ cho ô ca",
+            "caption": "Sau khi chọn nhân viên, dùng Full ca cho ca chuẩn hoặc Tùy biến giờ để nhập giờ lẻ.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-b-schedules-saved.webp",
+            "alt": "Bảng tuần có ca đã lưu và nút Lưu thay đổi đã tắt",
+            "caption": "Ca đã lưu xuất hiện trong đúng ô ngày và ca. Nút Lưu thay đổi tắt khi hết chỉnh sửa chờ lưu.",
+            "afterStep": 4
+          }
         ]
       },
       {
@@ -412,6 +739,18 @@
         "paragraphs": [
           "Sao chép từ tuần trước áp vào tuần đang chọn. Kiểm tra lịch đã có ở tuần đích trước khi bấm. Thao tác thay dữ liệu tuần đích bằng lịch sao chép và bỏ nhân sự đã ngưng hoạt động. Kiểm lại từng ô sau khi sao chép trước khi sửa hoặc bổ sung.",
           "Nếu thấy cảnh báo thay đổi chưa lưu, chọn Huỷ bỏ & Ở lại để kiểm tra và lưu. Chỉ chọn Rời đi không lưu khi muốn bỏ các chỉnh sửa đó. Dùng Xuất file Excel cho tuần đang xem khi được cấp quyền."
+        ],
+        "images": [
+          {
+            "file": "guide-b-schedules-index.webp",
+            "alt": "Thanh công cụ chấm công và toàn cảnh bảng tuần",
+            "caption": "Kiểm tra tuần đang mở trước khi dùng chức năng sao chép."
+          },
+          {
+            "file": "guide-b-schedules-unsaved.webp",
+            "alt": "Cảnh báo rời bảng chấm công khi còn thay đổi chưa lưu",
+            "caption": "Nếu cần giữ thay đổi, quay lại bảng và bấm Lưu thay đổi trước khi rời trang."
+          }
         ]
       }
     ]
@@ -430,9 +769,9 @@
         ],
         "images": [
           {
-            "file": "office-payroll.png",
-            "alt": "Bảng lương mẫu với tháng, khoảng ngày, cột Full ca, Giờ lẻ và Tiền lương",
-            "caption": "Cột Tiền lương chỉ phản ánh kỳ đang chọn. Cấu hình tính lương ở đầu trang dành cho người có quyền."
+            "file": "guide-b-payroll-index.webp",
+            "alt": "Bảng tính lương với khoảng ngày, danh sách nhân viên và nút xuất Excel",
+            "caption": "Chọn khoảng ngày trước khi đọc số công, tổng thực nhận hoặc xuất Excel."
           }
         ]
       },
@@ -444,9 +783,9 @@
         ],
         "images": [
           {
-            "file": "office-payroll-config.png",
-            "alt": "Hộp thoại cấu hình lương cơ bản, công chuẩn và đơn giá",
-            "caption": "Giá trị trong ảnh thuộc môi trường đào tạo. Rà các định mức đang dùng ở quán trước khi lưu."
+            "file": "guide-b-payroll-rates.webp",
+            "alt": "Hộp cấu hình định mức lương theo ca và theo giờ",
+            "caption": "Xem định mức dùng chung trong hộp cấu hình và đối chiếu đúng nhóm nhân viên."
           }
         ]
       },
@@ -455,6 +794,13 @@
         "paragraphs": [
           "Mở thao tác trên đúng dòng khi có quyền cập nhật. So công lấy từ lịch với số ghi đè theo kỳ, dùng đơn giá riêng hoặc lương cơ bản riêng khi đã có căn cứ. Nhập khoản điều chỉnh và ghi chú rõ lý do.",
           "Lưu bảng lương rồi lọc lại cùng khoảng ngày để kiểm người và số tiền. Dùng Xuất file Excel khi được cấp quyền và kiểm tra file ứng với đúng kỳ."
+        ],
+        "images": [
+          {
+            "file": "guide-b-payroll-edit.webp",
+            "alt": "Biểu mẫu sửa dữ liệu lương của một nhân viên",
+            "caption": "Mở đúng dòng nhân viên để rà mức lương áp dụng, thưởng và các khoản điều chỉnh."
+          }
         ]
       }
     ]
@@ -473,9 +819,9 @@
         ],
         "images": [
           {
-            "file": "office-master-data.png",
-            "alt": "Sáu thẻ Master Data và bảng tên hiển thị, tên không dấu, thông tin phụ",
-            "caption": "Ảnh đang mở thẻ Chức vụ. Chọn đúng thẻ rồi kiểm tra tên trước khi thêm hoặc ngưng mục."
+            "file": "guide-b-mdm-index.webp",
+            "alt": "Danh sách Dữ liệu chuẩn và các thẻ danh mục",
+            "caption": "Chọn thẻ tương ứng để tìm hoặc tạo mục mà các màn nghiệp vụ sử dụng."
           }
         ]
       },
@@ -489,6 +835,20 @@
           "Chọn thẻ và bấm Thêm danh mục để vào hộp thoại Thêm danh mục mới, hoặc mở Chỉnh sửa danh mục.",
           "Kiểm Tên hiển thị, Tên không dấu và thông tin phụ theo loại.",
           "Lưu rồi thử tìm tên trong thẻ hoặc bộ chọn nghiệp vụ liên quan."
+        ],
+        "images": [
+          {
+            "file": "guide-b-mdm-index.webp",
+            "alt": "Các thẻ và nút Thêm danh mục của Master Data",
+            "caption": "Chọn đúng thẻ danh mục trước khi mở biểu mẫu.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-mdm-create.webp",
+            "alt": "Hộp thêm danh mục mới có tên minh họa",
+            "caption": "Kiểm tra tên hiển thị, tên không dấu và các trường hiện ra cho loại danh mục đang chọn.",
+            "afterStep": 2
+          }
         ]
       },
       {
@@ -496,6 +856,13 @@
         "paragraphs": [
           "Dùng Trạng thái để chuyển mục sang Ngưng khi cần bỏ khỏi lựa chọn hoạt động. Trước khi Xác nhận xoá, kiểm tra món, phiếu nhập, nhân viên hoặc chương trình giảm giá còn tham chiếu.",
           "Khi còn dữ liệu liên quan, hệ thống có thể từ chối xóa. Đọc đúng loại liên kết và chọn cách ngưng hoặc chuyển dữ liệu theo nghiệp vụ trước khi thử lại."
+        ],
+        "images": [
+          {
+            "file": "guide-b-mdm-delete.webp",
+            "alt": "Hộp xác nhận xóa một mục dữ liệu chuẩn",
+            "caption": "Kiểm tra đúng danh mục và rà nơi đang sử dụng giá trị trước khi chọn xác nhận."
+          }
         ]
       }
     ]
@@ -514,9 +881,9 @@
         ],
         "images": [
           {
-            "file": "office-rbac.png",
-            "alt": "Bảng phân quyền mẫu có tên đăng nhập, vai trò, trạng thái và các biểu tượng thao tác",
-            "caption": "Ảnh dùng tài khoản đào tạo. Rê chuột qua biểu tượng để phân biệt Thông tin tài khoản, Phân quyền và lịch sử phiên theo quyền."
+            "file": "guide-b-rbac-index.webp",
+            "alt": "Danh sách tài khoản và các hành động quản trị",
+            "caption": "Tìm đúng tài khoản rồi mở thông tin hoặc phân quyền ở dòng tương ứng."
           }
         ]
       },
@@ -530,6 +897,32 @@
           "Chọn Nhân viên được cấp tài khoản, điền Tên đăng nhập và Mật khẩu khởi tạo.",
           "Nếu chọn Thu ngân mẫu hoặc Quản lý ca, rà lại từng quyền được bật.",
           "Lưu, tìm đúng tài khoản và kiểm liên kết nhân sự, trạng thái và phạm vi quyền."
+        ],
+        "images": [
+          {
+            "file": "guide-b-rbac-create.webp",
+            "alt": "Biểu mẫu thêm tài khoản trước khi chọn nhân viên",
+            "caption": "Bắt đầu tại Thêm mới tài khoản, sau đó chọn một hồ sơ nhân viên có thể liên kết.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-rbac-select-employee.webp",
+            "alt": "Biểu mẫu thêm tài khoản sau khi chọn nhân viên minh họa",
+            "caption": "Kiểm tra hồ sơ đang liên kết và tên đăng nhập trước khi nhập mật khẩu khởi tạo.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-b-rbac-permissions.webp",
+            "alt": "Nhóm quyền của tài khoản trong phần phân quyền",
+            "caption": "Rà các nhóm quyền theo nhiệm vụ thực tế trước khi lưu hoặc hiệu chỉnh tài khoản.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-b-rbac-index.webp",
+            "alt": "Danh sách tài khoản và hồ sơ nhân viên đã liên kết",
+            "caption": "Sau khi lưu, xác minh đúng nhân viên, quyền và trạng thái trong danh sách.",
+            "afterStep": 4
+          }
         ]
       },
       {
@@ -537,6 +930,13 @@
         "paragraphs": [
           "Kiểm Nhân sự liên kết (1-1), Tên đăng nhập, Nhãn vai trò hiển thị và Đang hoạt động. Đổi tên đăng nhập đăng xuất phiên hiện tại để người dùng đăng nhập lại. Tắt trạng thái sẽ khóa đăng nhập.",
           "Khi dùng Cập nhật mật khẩu, chọn đúng tài khoản và trao mật khẩu mới qua kênh phù hợp. Người dùng có thể tự bật xác thực hai bước trong Hồ sơ."
+        ],
+        "images": [
+          {
+            "file": "guide-b-rbac-details.webp",
+            "alt": "Ngăn Thông tin tài khoản của tài khoản minh họa",
+            "caption": "Xem tên đăng nhập, nhân viên liên kết và tình trạng tài khoản trong cùng một ngăn."
+          }
         ]
       },
       {
@@ -544,6 +944,18 @@
         "paragraphs": [
           "Trong Phân quyền, chỉnh từng tính năng và hành động theo công việc. Khi áp bộ quyền mẫu, xem lại các quyền riêng với tiền, xuất dữ liệu, in hoặc cập nhật. Lưu rồi thử bằng tài khoản đúng vai trò để xác minh.",
           "Mở lịch sử phiên để xem phiên đang mở và Nhật ký 5 sự kiện gần nhất khi được quyền. Chỉ thu hồi khi đã xác nhận đúng tài khoản. Sau thu hồi, tài khoản phải đăng nhập lại. Nếu chỉ báo thiếu quyền, rà ma trận thay vì yêu cầu đổi mật khẩu."
+        ],
+        "images": [
+          {
+            "file": "guide-b-rbac-permissions.webp",
+            "alt": "Ngăn chỉnh quyền tài khoản với các nhóm quyền thao tác",
+            "caption": "Rà từng nhóm quyền theo vai trò trước khi lưu chỉnh sửa."
+          },
+          {
+            "file": "guide-b-rbac-sessions.webp",
+            "alt": "Ngăn lịch sử phiên của tài khoản mẫu",
+            "caption": "Dùng lịch sử phiên để đối chiếu thời điểm và trạng thái đăng nhập của tài khoản."
+          }
         ]
       }
     ]
@@ -562,9 +974,9 @@
         ],
         "images": [
           {
-            "file": "office-store-settings.png",
-            "alt": "Các thẻ cài đặt từ Thông tin quán đến Thông báo",
-            "caption": "Chọn đúng thẻ trước khi sửa. Ảnh không hiển thị cấu hình của hệ thống thật."
+            "file": "guide-b-settings-index.webp",
+            "alt": "Các thẻ trong màn Cài đặt cửa hàng",
+            "caption": "Mở thẻ tương ứng với cấu hình cần kiểm tra và xác định đối tượng chịu tác động."
           }
         ]
       },
@@ -573,6 +985,18 @@
         "paragraphs": [
           "Thông tin quán quản lý tên, phụ đề, mô tả và cách hiển thị số đơn Mang về. Tên quán tối đa 60 ký tự, phụ đề tối đa 80 ký tự. Kiểm tra màn đăng nhập, thanh bên và thiết bị dùng để xem nhãn mới.",
           "Logo & Favicon quản lý ảnh đại diện thương hiệu trên ứng dụng, tab trình duyệt và trang QR theo từng trường. Giao diện điều khiển bộ màu, chế độ Theo thiết bị, Sáng hoặc Tối và các thiết lập mặc định. Nhân viên có thể có lựa chọn riêng trong hồ sơ hoặc nút giao diện."
+        ],
+        "images": [
+          {
+            "file": "guide-b-settings-brand.webp",
+            "alt": "Thiết lập logo và favicon trong Cài đặt cửa hàng",
+            "caption": "Xem khu vực nhận diện thương hiệu khi cần cập nhật logo hoặc favicon của quán."
+          },
+          {
+            "file": "guide-b-settings-theme.webp",
+            "alt": "Các tùy chọn giao diện chung của cửa hàng",
+            "caption": "Rà bảng màu và các tùy chọn giao diện trước khi lưu thiết lập áp dụng chung."
+          }
         ]
       },
       {
@@ -580,6 +1004,18 @@
         "paragraphs": [
           "Chọn bố cục mặc định Mở rộng, Cuộn ngang 2 hàng hoặc Danh mục cột trái theo cách muốn hiển thị thực đơn. Kiểm tên, màu và bố cục trên một mã bàn thử. Khách có thể thay bố cục trên thiết bị của họ.",
           "Nếu cấu hình gợi ý chế biến hoặc từ đồng nghĩa, dùng bộ thử nghiệm nhanh với một món đã biết. Rà trường hợp ghi chú thuần chế biến và ghi tên tuỳ chọn trả phí. Kiểm tra điều kiện Wi-Fi hoặc vị trí theo quyền và cấu hình QR đang áp dụng."
+        ],
+        "images": [
+          {
+            "file": "guide-b-settings-customer-qr.webp",
+            "alt": "Thẻ cấu hình trang khách QR từ giao diện nhân viên",
+            "caption": "Nhân viên mở Trang khách QR để xem tùy chọn quản trị trang gọi món của quán."
+          },
+          {
+            "file": "guide-b-settings-qr-note.webp",
+            "alt": "Khu vực kiểm soát ghi chú cho đơn gọi qua QR",
+            "caption": "Kiểm tra các quy tắc ghi chú ở đơn gọi qua QR ngay trong phần cấu hình."
+          }
         ]
       },
       {
@@ -588,6 +1024,23 @@
           "Phiếu in có các mẫu tạm tính, thanh toán, tách bếp, hủy món và đổi bàn. Chọn mẫu, chỉnh tiêu đề, cỡ chữ hoặc các khối cần hiện, sau đó xem trước. Khi cần xác minh giấy thật, in thử bằng máy tương ứng.",
           "Menu & Tiêu đề trang dùng để đổi nhãn và thứ tự. Kiểm cả sidebar và các màn liên quan sau lưu. Thông báo dùng để chỉnh nội dung và các tùy chọn giọng nói hoặc nhắc đơn theo cấu hình. Khi thay biến trong mẫu tin, dùng kiểm tra hợp lệ trước khi lưu.",
           "Trong Thông tin quán, Bật Trợ lý AI Lona trên Web POS điều khiển cả nút mở Lona và phím Ctrl+J. Khi chỉnh AI Local hoặc AI Gemini, thử lại bằng tài khoản nhân viên có quyền phù hợp. Nếu một máy vẫn hiện màu hay nhãn cũ, kiểm cài đặt cá nhân và tải lại màn hình trước khi sửa cấu hình quán lần nữa."
+        ],
+        "images": [
+          {
+            "file": "guide-b-settings-receipt.webp",
+            "alt": "Thẻ cấu hình Phiếu in và khu vực xem trước",
+            "caption": "Kiểm tra nội dung hiển thị trên mẫu xem trước khi lưu cấu hình phiếu in."
+          },
+          {
+            "file": "guide-b-settings-navigation.webp",
+            "alt": "Thiết lập Menu và Tiêu đề trang",
+            "caption": "Xem nhãn hiển thị trong menu và tiêu đề tương ứng của trang nội bộ."
+          },
+          {
+            "file": "guide-b-settings-messages.webp",
+            "alt": "Thẻ Thông báo trong Cài đặt cửa hàng",
+            "caption": "Đối chiếu nội dung thông báo với nhóm sự kiện và đối tượng nhận phù hợp."
+          }
         ]
       }
     ]
@@ -603,6 +1056,13 @@
         "paragraphs": [
           "Mở POS và điền Tên đăng nhập, Mật khẩu, rồi bấm Đăng nhập Quầy POS. Nếu tài khoản đã bật xác thực hai bước, nhập Mã xác thực 6 chữ số từ ứng dụng hoặc dùng Mã dự phòng khi cần.",
           "Mỗi tài khoản chỉ có một phiên hoạt động. Khi hộp thoại báo tài khoản đang dùng ở thiết bị khác, chọn Huỷ, giữ nguyên máy kia nếu chưa sẵn sàng chuyển. Việc xác nhận đăng nhập trên máy này sẽ đóng phiên máy kia."
+        ],
+        "images": [
+          {
+            "file": "guide-b-staff-login.webp",
+            "alt": "Biểu mẫu đăng nhập hệ thống POS",
+            "caption": "Nhập Tên đăng nhập và Mật khẩu, rồi chọn Đăng nhập Quầy POS."
+          }
         ]
       },
       {
@@ -614,9 +1074,14 @@
         ],
         "images": [
           {
-            "file": "office-profile.png",
-            "alt": "Màn hình Hồ sơ Cá nhân với các nhóm thông tin của tài khoản đào tạo",
-            "caption": "Kiểm tên và quyền của đúng hồ sơ trước khi sửa thông tin hoặc đổi bảo mật."
+            "file": "guide-b-profile-identity.webp",
+            "alt": "Màn Hồ sơ Cá nhân với khu vực thông tin cơ bản và ngân hàng",
+            "caption": "Xem các nhóm thông tin đã lưu trong hồ sơ cá nhân. Các trường riêng tư trong ảnh đã được che."
+          },
+          {
+            "file": "guide-b-profile-permissions.webp",
+            "alt": "Các quyền của người dùng trong Hồ sơ Cá nhân",
+            "caption": "Ở Phiên đăng nhập & Quyền hạn của tôi, đối chiếu tài khoản và các quyền cần dùng trong ca."
           }
         ]
       },
@@ -626,6 +1091,18 @@
           "Trong Đổi mật khẩu, nhập Mật khẩu hiện tại, Mật khẩu mới và Xác nhận mật khẩu mới. Kiểm hai lần nhập trùng nhau và yêu cầu độ dài trên màn hình. Giữ thông tin đăng nhập riêng.",
           "Tại Bảo mật · Xác thực hai bước, bắt đầu thiết lập, xác minh mật khẩu rồi quét mã bằng ứng dụng xác thực. Dùng mã mới đang hiển thị để hoàn tất. Cất bộ mã dự phòng ở nơi riêng và chọn Đã lưu mã khi xong.",
           "Khi phải đăng nhập bằng mã dự phòng, làm theo hướng dẫn trên màn hình để thiết lập lại ứng dụng xác thực. Nếu phiên đã bị thu hồi, đăng nhập lại để tiếp tục."
+        ],
+        "images": [
+          {
+            "file": "guide-b-profile-password.webp",
+            "alt": "Biểu mẫu mở từ thao tác đổi mật khẩu",
+            "caption": "Nhập mật khẩu hiện tại, mật khẩu mới và phần xác nhận ở đúng trường."
+          },
+          {
+            "file": "guide-b-profile-mfa.webp",
+            "alt": "Bước nhập mật khẩu để thiết lập xác thực hai bước",
+            "caption": "Trong Bảo mật tài khoản, nhập mật khẩu hiện tại để bắt đầu thiết lập xác thực hai bước."
+          }
         ]
       },
       {
@@ -633,6 +1110,18 @@
         "paragraphs": [
           "Dùng nút Giao diện để chọn chế độ hiển thị hoặc áp dụng giao diện cửa hàng. Thiết lập cá nhân như giao diện hay tùy chỉnh hiển thị được giữ theo cơ chế đồng bộ của POS.",
           "Kết thúc ca, dùng Đăng xuất. Khi vào lại, chọn đúng tài khoản. Nếu tài khoản vẫn đọc được cẩm nang nhưng thiếu nút nghiệp vụ, đối chiếu quyền trong hồ sơ."
+        ],
+        "images": [
+          {
+            "file": "guide-b-profile-personal.webp",
+            "alt": "Khu vực tùy chỉnh giao diện cá nhân",
+            "caption": "Kiểm tra lựa chọn giao diện áp dụng cho tài khoản đang dùng."
+          },
+          {
+            "file": "guide-b-profile-signout.webp",
+            "alt": "Mục Đăng xuất trong menu tài khoản",
+            "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung."
+          }
         ]
       }
     ]
@@ -646,13 +1135,34 @@
       {
         "title": "Vào đúng tài khoản",
         "paragraphs": [
-          "Chuẩn bị tài khoản nội bộ của chính mình. Nếu thông báo ghi phiên đang hoạt động ở nơi khác, trao đổi với người đang sử dụng trước khi chuyển phiên."
+          "Chuẩn bị tài khoản nội bộ của chính mình. Nếu thông báo ghi phiên đang hoạt động ở nơi khác, trao đổi với người đang sử dụng trước khi chuyển phiên.",
+          "Minh họa dừng ở bước đăng nhập và kiểm tra quyền. Mã xác thực và mã dự phòng thuộc riêng từng tài khoản."
         ],
         "steps": [
           "Mở trang đăng nhập, nhập Tên đăng nhập và Mật khẩu. Bấm Đăng nhập Quầy POS.",
           "Nếu được hỏi, nhập mã 6 chữ số mới từ ứng dụng xác thực.",
           "Mở Hồ sơ Cá nhân, tìm Phiên đăng nhập & Quyền hạn của tôi và kiểm tên tài khoản cùng các quyền cần cho ca.",
           "Mở màn cần dùng theo vai trò. Khi thiếu quyền, cung cấp tên màn và thao tác cho quản lý."
+        ],
+        "images": [
+          {
+            "file": "guide-b-staff-login.webp",
+            "alt": "Biểu mẫu đăng nhập hệ thống POS",
+            "caption": "Nhập Tên đăng nhập và Mật khẩu, rồi chọn Đăng nhập Quầy POS.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-profile-permissions.webp",
+            "alt": "Các quyền của người dùng trong Hồ sơ Cá nhân",
+            "caption": "Ở Phiên đăng nhập & Quyền hạn của tôi, đối chiếu tài khoản và các quyền cần dùng trong ca.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-pos-desktop-empty.png",
+            "alt": "Màn Bán hàng POS trên máy tính",
+            "caption": "Mở màn hình đúng vai trò và kiểm tra dữ liệu của ca trước khi thao tác.",
+            "afterStep": 4
+          }
         ]
       },
       {
@@ -660,6 +1170,18 @@
         "paragraphs": [
           "Nếu mất ứng dụng xác thực, chọn Mã dự phòng trên màn đăng nhập và dùng một mã chưa dùng. Sau khi vào được, mở Hồ sơ để thiết lập lại trong thời hạn màn hình nêu. Cất bộ mã mới ở nơi riêng.",
           "Nếu bị đăng xuất do phiên đổi thiết bị, đọc cảnh báo và xác minh trước khi đăng nhập lại. Khi bàn giao máy cho người khác, dùng Đăng xuất để họ vào bằng tài khoản riêng."
+        ],
+        "images": [
+          {
+            "file": "guide-b-profile-mfa.webp",
+            "alt": "Bước nhập mật khẩu để thiết lập xác thực hai bước",
+            "caption": "Trong Bảo mật tài khoản, nhập mật khẩu hiện tại để bắt đầu thiết lập xác thực hai bước."
+          },
+          {
+            "file": "guide-b-profile-signout.webp",
+            "alt": "Mục Đăng xuất trong menu tài khoản",
+            "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung."
+          }
         ]
       }
     ],
@@ -684,6 +1206,26 @@
           "Kiểm số tiền lẻ để lại đầu ca theo thông tin bàn giao.",
           "Nhập phiếu chi trong ca với nguồn Tiền két hoặc Quỹ ngoài đúng thực tế.",
           "Đối chiếu các hóa đơn chuyển khoản ở đúng tài khoản nhận trước khi chốt."
+        ],
+        "images": [
+          {
+            "file": "guide-a-cashflow-budget.webp",
+            "alt": "Ngân sách tiền lẻ dùng đầu ca",
+            "caption": "Người có quyền đối chiếu ngân sách với tiền lẻ bàn giao.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-inventory-saved.webp",
+            "alt": "Nguồn tiền trên dòng nhập hàng đã lưu",
+            "caption": "Kiểm phiếu chi đã vào đúng nguồn trước khi xem chênh lệch tiền két.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-payment-orders.webp",
+            "alt": "Danh sách hóa đơn của tài khoản QR",
+            "caption": "Chọn đúng tài khoản và khoảng ngày để đối chiếu chuyển khoản.",
+            "afterStep": 3
+          }
         ]
       },
       {
@@ -696,6 +1238,32 @@
           "Kiểm tổng tiền thực đếm trước khi chọn Xác nhận Kết ca & Chốt sổ Dòng tiền.",
           "Khi hệ thống yêu cầu, nhập lý do chênh lệch và hoàn thành xác nhận.",
           "Mở Lịch sử, kiểm ngày, ca, tiền thực đếm, chênh lệch và tiền bàn giao. Nếu lệch, đếm lại và rà phiếu chi hay hóa đơn đổi phương thức."
+        ],
+        "images": [
+          {
+            "file": "guide-a-cashflow-count.webp",
+            "alt": "Các ô nhập số tờ tiền thực tế",
+            "caption": "Mỗi ô nhận số tờ của đúng một mệnh giá.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-cashflow-count.webp",
+            "alt": "Tổng thực đếm bên cạnh lưới mệnh giá",
+            "caption": "Kiểm tổng và ngày trước khi bấm Xác nhận Kết ca & Chốt sổ Dòng tiền.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-cashflow-note.webp",
+            "alt": "Giải trình chênh lệch trước khi chốt",
+            "caption": "Khi hệ thống hỏi lý do chênh lệch, kiểm lại số đếm trước khi xác nhận.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-cashflow-history.webp",
+            "alt": "Lịch sử kết ca với biên bản đã chốt",
+            "caption": "Tìm biên bản đúng ngày để đối chiếu và bàn giao.",
+            "afterStep": 4
+          }
         ]
       }
     ],
@@ -722,6 +1290,32 @@
           "Mở chi tiết, kiểm số tiền và trạng thái, rồi chọn Chỉnh sửa phương thức thanh toán.",
           "Chọn phương thức đúng, nhập lý do và các khoản khi dùng kết hợp.",
           "Gửi yêu cầu rồi kiểm tra trạng thái chờ trên đúng hóa đơn."
+        ],
+        "images": [
+          {
+            "file": "guide-a-invoice-list.webp",
+            "alt": "Danh sách hóa đơn chứa mã và bộ lọc ngày",
+            "caption": "Tìm đúng mã hóa đơn và đọc lại trạng thái.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-invoice-detail.webp",
+            "alt": "Chi tiết hóa đơn dùng để xác minh số tiền",
+            "caption": "Đọc số tiền và nội dung hóa đơn trước khi đề nghị cập nhật.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-invoice-edit-split.webp",
+            "alt": "Hộp phương thức kết hợp và lý do",
+            "caption": "Nhập các khoản khớp tổng đơn cùng lý do điều chỉnh.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-invoice-pending.webp",
+            "alt": "Hóa đơn có yêu cầu đang chờ duyệt",
+            "caption": "Kiểm dấu hiệu chờ trên đúng dòng sau khi gửi.",
+            "afterStep": 4
+          }
         ]
       },
       {
@@ -733,6 +1327,26 @@
           "Mở Duyệt hoặc từ chối yêu cầu sửa PTTT trên đúng dòng.",
           "Đối chiếu phương thức trước và sau, số tiền và lý do.",
           "Sau khi duyệt, mở lại hóa đơn, kiểm tra phần tiền két và phần chuyển khoản ở báo cáo phù hợp."
+        ],
+        "images": [
+          {
+            "file": "guide-a-invoice-review.webp",
+            "alt": "Hộp duyệt yêu cầu chỉnh phương thức",
+            "caption": "Đọc phương thức trước và sau, số tiền và lý do.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-invoice-approved.webp",
+            "alt": "Hóa đơn đã phản ánh cách thu được duyệt",
+            "caption": "Tra lại hóa đơn và kiểm cột phương thức sau khi duyệt.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-payment-orders-result.webp",
+            "alt": "Ngăn báo cáo chuyển khoản theo tài khoản",
+            "caption": "Khi đối chiếu chuyển khoản, chọn đúng tài khoản và khoảng ngày.",
+            "afterStep": 3
+          }
         ]
       }
     ],
@@ -758,12 +1372,45 @@
           "Chọn nguyên liệu, kiểm ĐVT, nhập đơn giá 50.000 đ và số lượng 2.",
           "Chọn Tiền két nếu sử dụng tiền trong ngăn két. Chọn Quỹ ngoài nếu thanh toán từ nguồn ngoài.",
           "Lưu phiếu, tìm lại theo ngày, nguyên liệu và nguồn tiền rồi đối chiếu tổng 100.000 đ."
+        ],
+        "images": [
+          {
+            "file": "guide-a-inventory-supplier.webp",
+            "alt": "Biểu mẫu đã chọn nhà cung cấp cho phiếu nhập",
+            "caption": "Kiểm nhà cung cấp và ngày khớp chứng từ.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-inventory-amount.webp",
+            "alt": "Mẫu 2 kg nhân 50.000 đồng",
+            "caption": "Đối chiếu tổng 100.000 đồng trước khi lưu.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-inventory-external.webp",
+            "alt": "Lựa chọn nguồn Quỹ ngoài trong phiếu nhập",
+            "caption": "Chọn Quỹ ngoài nếu khoản chi không lấy từ ngăn két.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-inventory-saved.webp",
+            "alt": "Phiếu nhập đào tạo đã xuất hiện trong sổ",
+            "caption": "Lọc lại theo ngày, nguyên liệu và nguồn để xác nhận.",
+            "afterStep": 4
+          }
         ]
       },
       {
         "title": "Xử lý chênh lệch",
         "paragraphs": [
           "Nếu đơn giá gợi ý không giống hóa đơn, dùng giá thực trả. Nếu tên chỉ khác dấu hoặc viết tắt, tìm mục chuẩn trước khi thêm. Khi phiếu đã xuất hiện nhưng nguồn tiền sai, người có quyền sửa kiểm biên bản ca và sửa đúng dòng nếu hệ thống cho phép."
+        ],
+        "images": [
+          {
+            "file": "guide-a-inventory-edit.webp",
+            "alt": "Màn chỉnh đơn giá và nguồn thanh toán",
+            "caption": "Mở đúng dòng và kiểm lại số tiền, đơn vị tính và nguồn thực chi."
+          }
         ]
       }
     ],
@@ -789,6 +1436,38 @@
           "Chuyển món hoặc lựa chọn sang Tạm hết.",
           "Kiểm tra cách hiển thị trên POS và trang QR thử. Với nhóm bắt buộc, thử mở món để xem còn lựa chọn đủ điều kiện không.",
           "Khi bán lại, chuyển đúng món hoặc lựa chọn sang còn hàng. Mở lại món để kiểm tra."
+        ],
+        "images": [
+          {
+            "file": "guide-a-stock-search.webp",
+            "alt": "Màn Báo hết món với kết quả tìm Coca",
+            "caption": "Tìm đúng thẻ sản phẩm trước khi đổi tình trạng.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-a-stock-unavailable.webp",
+            "alt": "Thẻ Coca ở trạng thái Tạm hết",
+            "caption": "Xác nhận thẻ trạng thái đã đổi trước khi kiểm tra các màn nhận đơn.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-a-stock-pos.webp",
+            "alt": "Món Coca tạm hết trên POS",
+            "caption": "Nhân viên kiểm tra món đã bị vô hiệu hoá tại quầy.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-stock-qr.webp",
+            "alt": "Thẻ món tạm hết trong trang QR dùng kiểm thử",
+            "caption": "Ảnh đối chiếu từ thiết bị thử để nhân viên xác minh trạng thái tới trang gọi món.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-a-stock-available.webp",
+            "alt": "Món được bật bán lại ở Báo hết món",
+            "caption": "Khi có hàng, chuyển về còn hàng và kiểm trạng thái đã cập nhật.",
+            "afterStep": 4
+          }
         ]
       }
     ],
@@ -810,8 +1489,28 @@
         ],
         "steps": [
           "Tạo hồ sơ với chức vụ, chuyên môn và loại nhân viên phù hợp. Cấp tài khoản nếu người đó cần thao tác POS.",
-          "Mở Bảng tính ngày công, chọn đúng tuần và ghi Đủ ca hoặc Giờ lẻ của nhân viên.",
+          "Mở Bảng tính ngày công, chọn đúng tuần và ghi Full ca hoặc Tùy biến giờ của nhân viên.",
           "Lưu thay đổi. Đối chiếu lại các ca đã lưu và tuần đứng giữa hai tháng nếu có."
+        ],
+        "images": [
+          {
+            "file": "guide-b-employees-create.webp",
+            "alt": "Biểu mẫu thêm nhân viên với tên minh họa",
+            "caption": "Điền họ tên và các trường bắt buộc, rồi chọn Chức vụ và Chuyên môn.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-schedules-attendance.webp",
+            "alt": "Bộ chọn nhân viên và cách tính giờ cho ô ca",
+            "caption": "Sau khi chọn nhân viên, dùng Full ca cho ca chuẩn hoặc Tùy biến giờ để nhập giờ lẻ.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-b-schedules-saved.webp",
+            "alt": "Bảng tuần có ca đã lưu và nút Lưu thay đổi đã tắt",
+            "caption": "Ca đã lưu xuất hiện trong đúng ô ngày và ca. Nút Lưu thay đổi tắt khi hết chỉnh sửa chờ lưu.",
+            "afterStep": 3
+          }
         ]
       },
       {
@@ -823,6 +1522,26 @@
           "Chọn khoảng ngày trong Bảng tính lương và tìm đúng nhân viên.",
           "So Full ca và Giờ lẻ với lịch. Kiểm định mức, lương riêng và thưởng hoặc điều chỉnh.",
           "Lưu và đối chiếu tổng thực nhận. Xuất Excel cùng kỳ nếu có quyền."
+        ],
+        "images": [
+          {
+            "file": "guide-b-payroll-index.webp",
+            "alt": "Bảng tính lương với khoảng ngày, danh sách nhân viên và nút xuất Excel",
+            "caption": "Chọn khoảng ngày trước khi đọc số công, tổng thực nhận hoặc xuất Excel.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-payroll-edit.webp",
+            "alt": "Biểu mẫu sửa dữ liệu lương của một nhân viên",
+            "caption": "Mở đúng dòng nhân viên để rà mức lương áp dụng, thưởng và các khoản điều chỉnh.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-b-payroll-index.webp",
+            "alt": "Bảng lương và nút Xuất Excel",
+            "caption": "Rà lại tổng thực nhận sau khi lưu và chọn kỳ cần xuất.",
+            "afterStep": 3
+          }
         ]
       }
     ],
@@ -849,6 +1568,26 @@
           "Lọc theo thời gian hoặc nội dung của sự kiện khi cần.",
           "Chọn Xem chi tiết và đọc nhóm trường Trước → Sau, lý do và ngữ cảnh.",
           "Dùng Xem đầy đủ / Thu gọn khi danh sách dài. Đóng chi tiết để quay về lịch sử."
+        ],
+        "images": [
+          {
+            "file": "guide-b-audit-list.webp",
+            "alt": "Danh sách lịch sử thay đổi với bộ lọc và nút xem chi tiết",
+            "caption": "Dùng bộ lọc tìm đúng sự kiện trước khi mở chi tiết đang quan tâm.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-audit-detail.webp",
+            "alt": "Chi tiết nhật ký tạo hồ sơ nhân viên minh họa",
+            "caption": "Xem người thực hiện, hành động và các trường trong phần thay đổi của sự kiện.",
+            "afterStep": 2
+          },
+          {
+            "file": "guide-b-audit-list.webp",
+            "alt": "Danh sách lịch sử sau khi đóng chi tiết",
+            "caption": "Quay về danh sách để tiếp tục rà sự kiện và giữ đúng phạm vi lọc.",
+            "afterStep": 3
+          }
         ]
       },
       {
@@ -856,6 +1595,13 @@
         "paragraphs": [
           "IP và thiết bị thuộc phạm vi Super Admin. Chi tiết thay đổi nhân sự cần quyền tương ứng. Với dữ liệu cũ thiếu ảnh chụp trước hoặc sau, thực hiện đối chiếu bằng chứng tại màn nghiệp vụ.",
           "Nếu cần xuất Excel, lọc đúng kỳ và phạm vi trước khi bấm xuất. Mở file vừa tải để kiểm tra cột, số lượng dòng và tổng quan trọng trước khi bàn giao."
+        ],
+        "images": [
+          {
+            "file": "guide-b-audit-export-control.webp",
+            "alt": "Nút xuất trong Quản lý Hồ sơ Nhân sự",
+            "caption": "Chọn đúng bộ lọc và kiểm phạm vi trên phân hệ đang xuất. Ảnh minh họa tại Quản lý Hồ sơ Nhân sự."
+          }
         ]
       }
     ],
@@ -875,18 +1621,40 @@
       {
         "title": "Mở Lona và đặt câu hỏi",
         "paragraphs": [
-          "Khi cửa hàng bật trợ lý, mở Lona và chọn câu gợi ý hoặc nhập câu hỏi có tên màn hình, công việc hoặc kỳ. Ví dụ hỏi cách đọc tiền mặt lý thuyết trong Kết ca. Kết quả phụ thuộc quyền của tài khoản và chế độ xử lý cửa hàng bật."
+          "Khi cửa hàng bật trợ lý, mở Lona và chọn câu gợi ý hoặc nhập câu hỏi có tên màn hình, công việc hoặc kỳ. Ví dụ hỏi cách đọc tiền mặt lý thuyết trong Kết ca. Kết quả phụ thuộc quyền của tài khoản và chế độ xử lý cửa hàng bật.",
+          "Ảnh minh họa thao tác mở và soạn câu hỏi. Kết quả trả lời cần đối chiếu với dữ liệu trong POS."
         ],
         "steps": [
           "Mở khung Lona từ màn hình nhân viên.",
           "Chọn câu gợi ý hoặc nhập câu hỏi. Nêu đúng ngày hay ca nếu hỏi số liệu.",
           "Đối chiếu kết quả với màn hình liên quan trước khi thao tác, nhất là đơn và báo cáo tiền."
+        ],
+        "images": [
+          {
+            "file": "guide-b-lona-open.webp",
+            "alt": "Khung Lona mở trong giao diện nhân viên",
+            "caption": "Mở Lona để xem câu hỏi gợi ý và ô nhập câu hỏi.",
+            "afterStep": 1
+          },
+          {
+            "file": "guide-b-lona-question.webp",
+            "alt": "Ô soạn câu hỏi có khoảng thời gian cụ thể trong Lona",
+            "caption": "Nêu đối tượng và khoảng thời gian trong câu hỏi. Kiểm tra nội dung trước khi gửi.",
+            "afterStep": 2
+          }
         ]
       },
       {
         "title": "Đổi chủ đề hoặc xử lý kết quả thiếu",
         "paragraphs": [
           "Dùng Xóa ngữ cảnh hội thoại khi bắt đầu chủ đề mới và nút Mở rộng khung chat khi cần đọc dài. Nếu Lona báo thiếu dữ liệu, kiểm tra kỳ, quyền hoặc hỏi người phụ trách. Không đưa mật khẩu, mã xác thực hoặc thông tin trả lương vào câu hỏi."
+        ],
+        "images": [
+          {
+            "file": "guide-b-lona-expanded.webp",
+            "alt": "Khung Lona đã mở rộng với các nút đổi cuộc trò chuyện",
+            "caption": "Dùng các nút ở đầu khung để đổi chủ đề hoặc mở rộng khi cần đọc nội dung dài."
+          }
         ]
       }
     ],

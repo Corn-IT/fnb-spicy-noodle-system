@@ -167,7 +167,7 @@ Mỗi bản ghi mới trả `metadata.schemaVersion = 2` (`operationType`, `subj
 | GET | `/api/v1/handbook` | — | Phiên nhân viên | Danh mục và nội dung bài theo phân hệ, bài theo công việc và bài liên quan. |
 | GET | `/api/v1/handbook/images/:file` | Tên ảnh đã được một bài sử dụng | Phiên nhân viên | Nội dung ảnh với đúng loại MIME. Trả 404 nếu tên ảnh không nằm trong danh mục. |
 
-Client gửi access token cho cả bài và ảnh. Hai endpoint đọc trả `Cache-Control: private, no-store` khi thành công. [Controller](../../apps/api-server/src/modules/handbook/handbook.controller.ts) · [Mô hình dữ liệu](../../packages/shared/src/schemas/handbook.schema.ts)
+Client gửi access token cho cả bài và ảnh. Hai endpoint đọc trả `Cache-Control: private, no-store` khi thành công. Ảnh minh họa theo bước có `afterStep` là số thứ tự bước trong mục, bắt đầu từ 1. Ảnh tổng quan dùng cùng cấu trúc và bỏ trường này. [Controller](../../apps/api-server/src/modules/handbook/handbook.controller.ts) · [Mô hình dữ liệu](../../packages/shared/src/schemas/handbook.schema.ts)
 
 ## IamController
 

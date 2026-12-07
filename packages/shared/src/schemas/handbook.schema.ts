@@ -7,6 +7,7 @@ const HandbookImageSchema = z.object({
   file: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|webp|jpe?g)$/),
   alt: HandbookTextSchema,
   caption: HandbookTextSchema,
+  afterStep: z.number().int().positive().optional(),
 });
 
 const HandbookSectionSchema = z.object({
@@ -14,6 +15,16 @@ const HandbookSectionSchema = z.object({
   paragraphs: z.array(HandbookTextSchema),
   steps: z.array(HandbookTextSchema).optional(),
   images: z.array(HandbookImageSchema).optional(),
+}).superRefine(({ steps, images }, context) => {
+  images?.forEach(({ afterStep }, index) => {
+    if (afterStep !== undefined && afterStep > (steps?.length ?? 0)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['images', index, 'afterStep'],
+        message: 'Ảnh phải gắn với một bước có trong mục',
+      });
+    }
+  });
 });
 
 const HandbookArticleSchema = z.object({
