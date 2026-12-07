@@ -71,3 +71,12 @@ Playwright kiểm tra đổi sáng sang tối và ngược lại, vị trí chú
 Đối chiếu riêng hai chế độ phát hiện ảnh lịch sử phiên đăng nhập ở chế độ tối chụp khi danh sách rỗng và lớp che trên ảnh tạm ngưng nhân viên ở chế độ sáng đè lên câu xác nhận. Đã chụp lại hai cặp đó và đồng bộ ảnh chọn nhân viên chấm công ở trạng thái đã chọn. Bài giỏ lưu tạm có thêm ảnh xác nhận hủy và ảnh sơ đồ sau khi giỏ bị xóa.
 
 Bản rà soát có 29 bài, 93 mục và 140 cặp ảnh ở 205 vị trí. Kết quả này kiểm nội dung hiển thị và các thao tác thử trong môi trường đào tạo. Để nghiệm thu tại quán, người làm ca cần tự tìm và làm theo bài trên thiết bị thường dùng. Máy in phiếu, két tiền, xác thực hai bước và kết quả trả lời Lona cần bằng chứng riêng theo cấu hình đang sử dụng.
+
+## Kiểm thử quyền đọc theo tài khoản
+
+Máy chủ lọc 29 bài theo quyền của từng mục. Kiểm tra 165 mục với 79 tổ hợp quyền tối thiểu để bảo đảm phần được phép đọc vẫn có ảnh. Đối chiếu đủ 93 mã neo cũ với bản trước khi phân quyền.
+
+- Tài khoản chỉ xem POS đọc được tạm tính tách món. Cả hai tệp ảnh xác nhận thanh toán trả `403` cho đến khi tài khoản được cấp quyền Thanh toán.
+- Người gửi yêu cầu sửa phương thức thanh toán và người duyệt nhận các mục theo quyền riêng. Bản hiển thị cũng lọc bài liên quan, tìm kiếm và các ảnh chi tiết quản trị.
+- Kiểm thử trình duyệt giữ bài và ảnh phóng to đang mở khi thu hồi quyền. Nội dung cũ biến mất ngay khi nhận sự kiện quyền, kể cả khi tab bỏ lỡ lần cấp quyền trước đó.
+- Phiên thiếu, hết hạn hoặc bị thu hồi nhận `401`. Tệp ngoài danh mục trả `404`. Super Admin đọc đủ 29 bài ở cả hai giao diện.

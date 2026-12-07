@@ -5,7 +5,7 @@ const HandbookTextSchema = z.string().trim().min(1);
 
 const HandbookImageFileSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|webp|jpe?g)$/);
 
-const HandbookImageSchema = z.object({
+export const HandbookImageSchema = z.object({
   file: HandbookImageFileSchema,
   darkFile: HandbookImageFileSchema.optional(),
   alt: HandbookTextSchema,
@@ -13,7 +13,8 @@ const HandbookImageSchema = z.object({
   afterStep: z.number().int().positive().optional(),
 });
 
-const HandbookSectionSchema = z.object({
+export const HandbookSectionSchema = z.object({
+  anchor: z.string().regex(/^muc-[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   title: HandbookTextSchema,
   paragraphs: z.array(HandbookTextSchema),
   steps: z.array(HandbookTextSchema).optional(),
@@ -30,7 +31,7 @@ const HandbookSectionSchema = z.object({
   });
 });
 
-const HandbookArticleSchema = z.object({
+export const HandbookArticleSchema = z.object({
   id: HandbookIdSchema,
   kind: z.enum(['module', 'workflow']),
   title: HandbookTextSchema,
@@ -39,7 +40,7 @@ const HandbookArticleSchema = z.object({
   related: z.array(HandbookIdSchema).optional(),
 });
 
-export const HandbookArticlesSchema = z.array(HandbookArticleSchema).min(1).refine(
+export const HandbookArticlesSchema = z.array(HandbookArticleSchema).refine(
   (articles) => new Set(articles.map(({ id }) => id)).size === articles.length,
   { message: 'Mỗi bài hướng dẫn phải có mã riêng' },
 ).refine((articles) => {
@@ -52,3 +53,14 @@ export const HandbookArticlesSchema = z.array(HandbookArticleSchema).min(1).refi
 export type HandbookImage = z.infer<typeof HandbookImageSchema>;
 export type HandbookSection = z.infer<typeof HandbookSectionSchema>;
 export type HandbookArticle = z.infer<typeof HandbookArticleSchema>;
+
+export function handbookSectionSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/y/g, 'i')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}

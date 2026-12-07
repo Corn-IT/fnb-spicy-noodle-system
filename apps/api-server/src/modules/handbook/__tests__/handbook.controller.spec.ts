@@ -1,12 +1,35 @@
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { HandbookArticlesSchema } from '@fnb/shared';
+import { HandbookArticlesSchema, UserPermissionsSchema, defaultUserPermissions, type UserPermissions } from '@fnb/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { StoreSettingsService } from '../../store-settings/store-settings.service';
+import { handbookContentRoot, loadHandbookCatalog } from '../handbook-catalog';
 import { HandbookController } from '../handbook.controller';
+
+function permissions(modules: Record<string, Record<string, boolean>> = {}): UserPermissions {
+  return UserPermissionsSchema.parse({ ...defaultUserPermissions, ...modules });
+}
+
+const readerPermissions = { pos: { view: true } };
+const accounts = [
+  { isSuperAdmin: false, permissions: permissions() },
+  { isSuperAdmin: true, permissions: permissions() },
+  { isSuperAdmin: false, permissions: permissions(readerPermissions) },
+  { isSuperAdmin: false, permissions: permissions({ invoices: { view: true, update: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ invoices: { view: true, approve: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ pos: { view: true, splitKitchen: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ pos: { view: true, checkout: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ dashboard: { view: true }, employees: { view: true }, rbac: { view: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ paymentQr: { view: true, update: true } }) },
+];
+
+const session = (id: number) => `session-${id}`;
+const headersFor = (id: number) => ({ authorization: `Bearer ${session(id)}` });
+let lonaEnabled = false;
 
 class HandbookHttpTestModule {}
 Module({
@@ -15,32 +38,54 @@ Module({
     JwtAuthGuard,
     {
       provide: JwtService,
-      useValue: { verifyAsync: async (sid: string) => ({ sub: 1, tokenType: 'access', sid }) },
+      useValue: {
+        verifyAsync: async (sid: string) => {
+          if (sid === 'expired') throw Object.assign(new Error('expired'), { name: 'TokenExpiredError' });
+          return { sub: sid === 'revoked-session' ? 1 : Number(sid.split('-')[1]), tokenType: 'access', sid };
+        },
+      },
     },
     {
       provide: PrismaService,
       useValue: {
         user: {
-          findUnique: async () => ({
-            id: 1,
-            employeeId: 1,
-            username: 'handbook-test-staff',
-            isActive: true,
-            isSuperAdmin: false,
-            permissions: {},
-            activeSessionId: 'active-session',
-            activeSessionAt: new Date(),
-          }),
+          findUnique: async ({ where: { id } }: { where: { id: number } }) => {
+            const account = accounts[id - 1];
+            return account ? {
+              ...account,
+              id,
+              employeeId: id,
+              username: `handbook-test-${id}`,
+              isActive: true,
+              activeSessionId: session(id),
+              activeSessionAt: new Date(),
+            } : null;
+          },
         },
       },
     },
+    { provide: StoreSettingsService, useValue: { getPublicSettings: async () => ({ aiAssistant: { enabled: lonaEnabled } }) } },
   ],
 })(HandbookHttpTestModule);
 
 describe('Handbook staff access', () => {
   let app: INestApplication;
   let baseUrl: string;
-  const headers = { authorization: 'Bearer active-session' };
+
+  const list = async (id: number) => {
+    const response = await fetch(baseUrl, { headers: headersFor(id) });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const payload: unknown = await response.json();
+    expect(JSON.stringify(payload)).not.toContain('"access":');
+    return HandbookArticlesSchema.parse(payload);
+  };
+
+  const imageStatus = async (file: string, id: number) => {
+    const response = await fetch(`${baseUrl}/images/${file}`, { headers: headersFor(id) });
+    await response.arrayBuffer();
+    return response.status;
+  };
 
   beforeAll(async () => {
     app = await NestFactory.create(HandbookHttpTestModule, { logger: false, abortOnError: false });
@@ -50,46 +95,168 @@ describe('Handbook staff access', () => {
 
   afterAll(async () => app?.close());
 
-  it('serves all articles to a staff member with no feature permissions', async () => {
-    const response = await fetch(baseUrl, { headers });
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    const articles = HandbookArticlesSchema.parse(await response.json());
-    expect(articles.some(({ kind }) => kind === 'module')).toBe(true);
-    expect(articles.some(({ kind }) => kind === 'workflow')).toBe(true);
-    const unillustrated = articles.flatMap(({ id, sections }) =>
-      sections.filter(({ images }) => !images?.length).map(({ title }) => `${id} / ${title}`),
-    );
-    expect(unillustrated).toEqual([]);
+  it('allows personal help and gates Lona for staff with no business permissions', async () => {
+    const ids = (await list(1)).map(({ id }) => id);
+    expect(ids.sort()).toEqual(['profile', 'start-staff-shift']);
+    expect(await imageStatus('guide-b-lona-open.webp', 1)).toBe(403);
+    expect((await list(2)).some(({ id }) => id === 'use-lona')).toBe(true);
+
+    lonaEnabled = true;
+    try {
+      expect((await list(1)).map(({ id }) => id).sort()).toEqual(['profile', 'start-staff-shift', 'use-lona']);
+      expect(await imageStatus('guide-b-lona-open.webp', 1)).toBe(200);
+    } finally {
+      lonaEnabled = false;
+    }
   });
 
-  it('requires an active session for both articles and referenced images', async () => {
-    const articles = HandbookArticlesSchema.parse(await (await fetch(baseUrl, { headers })).json());
-    const files = articles.flatMap(({ sections }) =>
-      sections.flatMap(({ images }) => images ?? []),
-    );
-    expect(files.length).toBeGreaterThan(0);
-    const imagePaths = new Set<string>();
-    for (const { file, darkFile } of files) {
-      if (!darkFile) throw new Error(`Missing dark illustration for ${file}`);
-      expect(darkFile).not.toBe(file);
-      imagePaths.add(file);
-      imagePaths.add(darkFile);
+  it('lists every article and valid illustration pair for Super Admin', async () => {
+    const articles = await list(2);
+    expect(articles).toHaveLength(29);
+    expect(articles.find(({ id }) => id === 'qr-den-thanh-toan')?.sections)
+      .toContainEqual(expect.objectContaining({ anchor: 'muc-3-xu-li-goi-them-hoac-doi-i' }));
+    expect(articles.find(({ id }) => id === 'correct-paid-invoice')?.sections)
+      .toContainEqual(expect.objectContaining({ anchor: 'muc-duiet-va-kiem-lai-so-lieu' }));
+    for (const article of articles) {
+      const anchors = article.sections.map(({ anchor }) => anchor);
+      expect(anchors.every((anchor) => anchor?.startsWith('muc-'))).toBe(true);
+      expect(new Set(anchors).size).toBe(anchors.length);
     }
-    await Promise.all([...imagePaths].map((file) => access(new URL(`../content/images/${file}`, import.meta.url))));
-    const imageUrls = [files[0].file, files[0].darkFile].map((file) => `${baseUrl}/images/${file}`);
-    for (const url of imageUrls) {
-      const privateImage = await fetch(url, { headers });
-      expect(privateImage.status).toBe(200);
-      expect(privateImage.headers.get('cache-control')).toBe('private, no-store');
-      expect(privateImage.headers.get('content-type')).toMatch(/^image\/(png|jpeg|webp)$/);
-      expect((await privateImage.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    const files = new Set(articles.flatMap(({ sections }) => sections.flatMap(({ images }) => (images ?? [])
+      .flatMap(({ file, darkFile }) => {
+        if (!darkFile || darkFile === file) throw new Error(`Cặp ảnh không hợp lệ: ${file}`);
+        return [file, darkFile];
+      }))));
+    expect(files.size).toBeGreaterThan(200);
+    await Promise.all([...files].map((file) => access(new URL(`../content/images/${file}`, import.meta.url))));
+  });
+
+  it('retains an illustration for every section under its minimum grants', async () => {
+    type SectionPolicy = 'staff' | 'superAdmin' | 'lona' | string[] | string[][];
+    const rules: SectionPolicy[] = [];
+    for (const file of ['pos.json', 'office.json']) {
+      const entries = JSON.parse(await readFile(new URL(file, handbookContentRoot), 'utf8')) as
+        { sections: { access: SectionPolicy }[] }[];
+      rules.push(...entries.flatMap(({ sections }) => sections.map(({ access }) => access)));
     }
 
-    for (const url of [baseUrl, ...imageUrls]) {
+    const catalog = loadHandbookCatalog();
+    const visited = new Set<string>();
+    for (const rule of rules) {
+      const clauses = typeof rule === 'string' ? [rule] : (Array.isArray(rule[0]) ? rule as string[][] : [rule as string[]]);
+      for (const clause of clauses) {
+        const key = JSON.stringify(clause);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        const grants: Record<string, Record<string, boolean>> = {};
+        if (Array.isArray(clause)) {
+          for (const permission of clause) {
+            const [module, action] = permission.split('.');
+            (grants[module] ??= {})[action] = true;
+          }
+        }
+        const reader = {
+          id: 1,
+          employeeId: 1,
+          username: 'minimum-grant-reader',
+          isSuperAdmin: clause === 'superAdmin',
+          permissions: permissions(grants),
+        };
+        const unillustrated = catalog.forReader(reader, clause === 'lona').flatMap(({ id, sections }) =>
+          sections.filter(({ images }) => !images?.length).map(({ title }) => `${id} / ${title}`));
+        expect(unillustrated, key).toEqual([]);
+      }
+    }
+  });
+
+  it('separates POS read, kitchen, and checkout and retains the original provisional anchor', async () => {
+    const id = 'tam-tinh-va-thanh-toan-tach-mon';
+    const reader = await list(3);
+    const split = reader.find((article) => article.id === id);
+    expect(split?.sections.map(({ anchor }) => anchor)).toEqual(['muc-tam-tinh-theo-phan-mon']);
+    expect(split?.sections.flatMap(({ steps }) => steps ?? []).join(' ')).not.toMatch(/Xác nhận thanh toán|Phương thức thanh toán/);
+    expect(reader.find(({ id }) => id === 'chuyen-ghep-doi-ban')).toBeUndefined();
+    expect(await imageStatus('guide-pos-split-provisional-dialog.png', 3)).toBe(200);
+    expect(await imageStatus('guide-pos-split-provisional-dialog-dark.webp', 3)).toBe(200);
+    for (const file of ['guide-pos-split-checkout-one.png', 'guide-pos-split-checkout-one-dark.webp']) {
+      expect(await imageStatus(file, 3)).toBe(403);
+      expect(await imageStatus(file, 6)).toBe(403);
+      expect(await imageStatus(file, 7)).toBe(200);
+    }
+    for (const file of ['guide-pos-send-to-kitchen-button.webp', 'guide-pos-send-to-kitchen-button-dark.webp']) {
+      expect(await imageStatus(file, 6)).toBe(200);
+      expect(await imageStatus(file, 3)).toBe(403);
+    }
+    expect((await list(7)).find((article) => article.id === id)?.sections.length).toBeGreaterThan(1);
+
+    const visibleIds = new Set(reader.map((article) => article.id));
+    expect(reader.every(({ related }) => (related ?? []).every((target) => visibleIds.has(target)))).toBe(true);
+  });
+
+  it('separates invoice editing from approval and authorizes each direct image', async () => {
+    const workflow = 'correct-paid-invoice';
+    const edit = (await list(4)).find(({ id }) => id === workflow);
+    const approve = (await list(5)).find(({ id }) => id === workflow);
+    expect(edit?.sections.some(({ title }) => /gửi yêu cầu/i.test(title))).toBe(true);
+    expect(edit?.sections.some(({ title }) => /^duyệt/i.test(title))).toBe(false);
+    expect(approve?.sections.some(({ title }) => /^duyệt/i.test(title))).toBe(true);
+    expect(approve?.sections.some(({ title }) => /gửi yêu cầu/i.test(title))).toBe(false);
+    for (const file of ['guide-a-invoice-review.webp', 'guide-a-invoice-review-dark.webp']) {
+      expect(await imageStatus(file, 4)).toBe(403);
+      expect(await imageStatus(file, 5)).toBe(200);
+    }
+  });
+
+  it('blocks privileged dashboards, personnel audit details and other account sessions', async () => {
+    const reader = await list(8);
+    expect(reader.some(({ id }) => id === 'dashboard')).toBe(true);
+    expect(reader.some(({ id }) => id === 'rbac')).toBe(true);
+
+    for (const file of [
+      'guide-b-rbac-sessions.webp', 'guide-b-rbac-sessions-dark.webp',
+      'guide-b-audit-detail.webp', 'guide-b-audit-detail-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 8)).toBe(403);
+      expect(await imageStatus(file, 2)).toBe(200);
+    }
+  });
+
+  it('allows the QR account editor to see edit illustrations and blocks the creation form in both themes', async () => {
+    expect((await list(9)).some(({ id }) => id === 'payment-qr')).toBe(true);
+    for (const file of ['guide-a-payment-limits.webp', 'guide-a-payment-limits-dark.webp']) {
+      expect(await imageStatus(file, 9)).toBe(403);
+    }
+    for (const file of ['guide-a-payment-edit.webp', 'guide-a-payment-edit-dark.webp']) {
+      expect(await imageStatus(file, 9)).toBe(200);
+    }
+  });
+
+  it('applies a permission revocation without issuing a new token', async () => {
+    const file = 'guide-pos-split-checkout-one-dark.webp';
+    expect(await imageStatus(file, 7)).toBe(200);
+    const previous = accounts[6].permissions;
+    accounts[6].permissions = permissions(readerPermissions);
+    try {
+      expect(await imageStatus(file, 7)).toBe(403);
+      const split = (await list(7)).find(({ id }) => id === 'tam-tinh-va-thanh-toan-tach-mon');
+      expect(split?.sections.map(({ anchor }) => anchor)).toEqual(['muc-tam-tinh-theo-phan-mon']);
+    } finally {
+      accounts[6].permissions = previous;
+    }
+  });
+
+  it('keeps image responses private and distinguishes missing rights, files and sessions', async () => {
+    const imageUrl = `${baseUrl}/images/guide-pos-split-provisional-dialog-dark.webp`;
+    const image = await fetch(imageUrl, { headers: headersFor(3) });
+    expect(image.status).toBe(200);
+    expect(image.headers.get('cache-control')).toBe('private, no-store');
+    expect(image.headers.get('content-type')).toBe('image/webp');
+    expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    for (const url of [baseUrl, imageUrl]) {
       expect((await fetch(url)).status).toBe(401);
       expect((await fetch(url, { headers: { authorization: 'Bearer revoked-session' } })).status).toBe(401);
+      expect((await fetch(url, { headers: { authorization: 'Bearer expired' } })).status).toBe(401);
     }
-    expect((await fetch(`${baseUrl}/images/unreferenced-file.png`, { headers })).status).toBe(404);
+    expect(await imageStatus('unreferenced-file.png', 3)).toBe(404);
   });
 });

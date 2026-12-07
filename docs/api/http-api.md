@@ -162,12 +162,14 @@ Mỗi bản ghi mới trả `metadata.schemaVersion = 2` (`operationType`, `subj
 
 ## HandbookController
 
-| Method | URL | Đầu vào | Truy cập | Kết quả |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/handbook` | — | Phiên nhân viên | Danh mục và nội dung bài theo phân hệ, bài theo công việc và bài liên quan. |
-| GET | `/api/v1/handbook/images/:file` | Tên ảnh đã được một bài sử dụng | Phiên nhân viên | Nội dung ảnh với đúng loại MIME. Trả 404 nếu tên ảnh không nằm trong danh mục. |
+| Method | URL | Truy cập | Kết quả |
+| --- | --- | --- | --- |
+| GET | `/api/v1/handbook` | Phiên nhân viên, kiểm quyền theo từng mục | Danh mục, nội dung, ảnh và bài liên quan đã lọc cho tài khoản hiện tại. |
+| GET | `/api/v1/handbook/images/:file` | Phiên nhân viên có quyền xem ảnh được mục cẩm nang tham chiếu | Tệp ảnh đúng MIME. Thiếu quyền trả `403`, tên tệp ngoài danh mục trả `404`. |
 
-Client gửi access token cho cả bài và ảnh. Hai endpoint đọc trả `Cache-Control: private, no-store` khi thành công. Ảnh minh họa theo bước có `afterStep` là số thứ tự bước trong mục, bắt đầu từ 1. Ảnh tổng quan dùng cùng cấu trúc và bỏ trường này. Trường `file` trỏ đến ảnh sáng, còn `darkFile` trỏ đến ảnh dùng khi POS đang ở giao diện tối. Cả hai tệp dùng cùng endpoint ảnh và yêu cầu phiên nhân viên. [Controller](../../apps/api-server/src/modules/handbook/handbook.controller.ts) · [Mô hình dữ liệu](../../packages/shared/src/schemas/handbook.schema.ts)
+Cả hai endpoint yêu cầu access token và trả `401` khi phiên thiếu hoặc hết hiệu lực. Phản hồi đọc dùng `Cache-Control: private, no-store`. Super Admin xem toàn bộ. Hướng dẫn tự phục vụ theo phiên nhân viên. Quyền cho nội dung trong bài nhiều thao tác được kiểm riêng theo từng mục. Trường nội bộ khai báo quyền được bỏ khỏi phản hồi.
+
+`anchor` là mã mục ổn định để mở trực tiếp bằng link. `afterStep` là số thứ tự bước tính từ 1. `file` và `darkFile` là hai phiên bản ảnh có cùng phạm vi truy cập. Ảnh có nội dung giới hạn thêm chỉ xuất hiện khi thỏa cả quyền của mục và giới hạn của tệp. [Controller](../../apps/api-server/src/modules/handbook/handbook.controller.ts) · [Mô hình dữ liệu](../../packages/shared/src/schemas/handbook.schema.ts)
 
 ## IamController
 

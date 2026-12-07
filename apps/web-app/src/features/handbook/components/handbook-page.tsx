@@ -1,4 +1,4 @@
-import type { HandbookArticle, HandbookImage } from '@fnb/shared';
+import { handbookSectionSlug, type HandbookArticle, type HandbookImage } from '@fnb/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, BookOpen, ListChecks, Search } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -7,20 +7,17 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { DelayedPageFallback } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { HANDBOOK_LABEL, HANDBOOK_PATH } from '@/lib/app-navigation';
 import { ThemeModeContext } from '@/lib/theme-mode-context';
 import { useAuthStore } from '@/stores/auth.store';
-import { matchesVietnameseQuery, normalizeVietnameseText } from '@/utils/search';
+import { matchesVietnameseQuery } from '@/utils/search';
 import { getHandbook, getHandbookImage } from '../api/handbook.api';
 
 const modes = [
   { id: 'module', label: 'Theo phân hệ', Icon: BookOpen },
   { id: 'workflow', label: 'Theo công việc', Icon: ListChecks },
 ] as const;
-
-function sectionId(title: string): string {
-  return normalizeVietnameseText(title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
 
 function SectionImage({ image, dark }: { image: HandbookImage; dark: boolean }) {
   const file = dark && image.darkFile ? image.darkFile : image.file;
@@ -121,17 +118,17 @@ function ArticleView({
   const dark = useContext(ThemeModeContext) === 'dark';
   const sectionCounts = new Map<string, number>();
   const sections = article.sections.map((section) => {
-    const key = sectionId(section.title);
+    const key = handbookSectionSlug(section.title);
     const count = (sectionCounts.get(key) ?? 0) + 1;
     sectionCounts.set(key, count);
-    return { ...section, id: count === 1 ? `muc-${key}` : `muc-${key}-${count}` };
+    return { ...section, id: section.anchor ?? (count === 1 ? `muc-${key}` : `muc-${key}-${count}`) };
   });
   const related = (article.related ?? []).flatMap((id) => articles.filter((item) => item.id === id));
 
   useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
-    else document.getElementById('handbook-article')?.scrollIntoView({ block: 'start' });
-  }, [hash, article.id]);
+    const target = hash ? document.getElementById(hash.slice(1)) : null;
+    (target ?? document.getElementById('handbook-article'))?.scrollIntoView({ block: 'start' });
+  }, [hash, article.id, article.sections]);
 
   return (
     <article id="handbook-article" className="min-w-0 scroll-mt-4 space-y-6">
@@ -201,13 +198,17 @@ export function HandbookPage() {
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const userId = useAuthStore((value) => value.user?.id);
+  const user = useAuthStore((value) => value.user);
   const sessionRevision = useAuthStore((value) => value.sessionRevision);
+  const { settings } = useStoreSettings();
   const mode = params.get('muc') === 'workflow' ? 'workflow' : 'module';
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['handbook', userId, sessionRevision],
+    queryKey: ['handbook', user?.id, sessionRevision, user?.isSuperAdmin, user?.permissions, settings.aiAssistant.enabled],
     queryFn: ({ signal }) => getHandbook(signal),
-    enabled: userId !== undefined,
+    enabled: user !== null,
+    gcTime: 0,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
 
   if (isPending) return <DelayedPageFallback label="Đang tải hướng dẫn sử dụng..." />;
@@ -233,7 +234,7 @@ export function HandbookPage() {
         <ArticleView key={article.id} article={article} articles={data} />
       ) : articleId ? (
         <section>
-          <h1 className="text-2xl font-bold">Không tìm thấy bài hướng dẫn</h1>
+          <h1 className="text-2xl font-bold">Bài hướng dẫn không khả dụng</h1>
           <Link to={HANDBOOK_PATH} state={state} className="mt-3 inline-block text-primary-text underline">Về mục lục</Link>
         </section>
       ) : (
@@ -269,7 +270,11 @@ export function HandbookPage() {
                 </li>
               ))}
             </ul>
-          ) : <p className="mt-5 text-muted-foreground" role="status">Không tìm thấy bài phù hợp.</p>}
+          ) : (
+            <p className="mt-5 text-muted-foreground" role="status">
+              {data.length ? 'Không tìm thấy bài phù hợp.' : 'Chưa có bài hướng dẫn dành cho tài khoản này.'}
+            </p>
+          )}
         </>
       )}
     </div>
