@@ -4,7 +4,7 @@ import { uiLogin } from './utils/real-stack-helpers';
 
 type Reference = { file: string; darkFile: string; afterStep?: number };
 type Section = { title: string; steps?: string[]; images?: Reference[] };
-type Article = { id: string; title: string; sections: Section[] };
+type Article = { id: string; kind: 'module' | 'workflow'; title: string; sections: Section[] };
 
 const sources = ['pos.json', 'office.json'].flatMap((file) =>
   JSON.parse(readFileSync(new URL('../../api-server/src/modules/handbook/content/' + file, import.meta.url), 'utf8')) as Article[],
@@ -23,7 +23,11 @@ for (const mode of ['light', 'dark'] as const) {
     expect((await request.get('/api/v1/handbook/images/pilot-qr-sent-dark.webp')).status()).toBe(401);
     await uiLogin(page, 'adminview', password);
     await page.getByRole('button', { name: 'Tuỳ chỉnh giao diện Sáng/Tối và màu sắc' }).first().click();
+    const savedTheme = page.waitForResponse((response) =>
+      response.request().method() === 'PATCH' && new URL(response.url()).pathname === '/api/v1/profile/ui-prefs',
+    );
     await page.getByTestId(`personal-theme-mode-${mode}`).click();
+    expect((await savedTheme).ok()).toBe(true);
     await page.keyboard.press('Escape');
 
     const servedFiles = new Set<string>();
@@ -34,8 +38,13 @@ for (const mode of ['light', 'dark'] as const) {
     });
 
     let figures = 0;
-    for (const { id, title, sections } of sources) {
-      await page.goto('/handbook/' + id);
+    await page.goto('/handbook/' + sources[0].id);
+    for (const [articleIndex, { id, kind, title, sections }] of sources.entries()) {
+      if (articleIndex > 0) {
+        await page.getByRole('link', { name: 'Về mục lục' }).click();
+        await page.getByRole('button', { name: kind === 'module' ? 'Theo phân hệ' : 'Theo công việc' }).click();
+        await page.locator(`a[href="/handbook/${id}"]`).click();
+      }
       await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
       if (mode === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/);
       else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
