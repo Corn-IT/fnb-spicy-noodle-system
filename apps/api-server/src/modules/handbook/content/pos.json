@@ -581,7 +581,7 @@
         "title": "Cất, tiếp tục hoặc xoá giỏ",
         "paragraphs": [
           "Lưu tạm để có thể mở giỏ sau. Trên cảm ứng, vào Lưu tạm và chạm thẻ giỏ đã lưu. Giỏ có thể xuất hiện trên máy POS được cấp quyền khác. Khi gửi, giá và trạng thái món được kiểm lại theo thực đơn hiện hành.",
-          "Để xoá món trong giỏ, dùng Bỏ hết món và đọc hộp xác nhận. Xóa một giỏ đã lưu dùng Hủy đơn trong thao tác bỏ giỏ và cần quyền Xoá giỏ lưu tạm. Kiểm đúng tên giỏ trước khi xác nhận.",
+          "Bỏ hết món xóa các dòng món nhưng vẫn giữ giỏ đã gán bàn hoặc Mang về. Giỏ chưa chọn đích sẽ bị hủy khi bỏ hết món. Xem kỹ hộp xác nhận trước khi tiếp tục. Xóa giỏ đã lưu cần quyền Xóa giỏ lưu tạm.",
           "Nếu một máy khác vừa sửa giỏ, mở lại phiên bản mới nhất và so lại món. Nếu bàn đã có đơn hoặc món không còn hợp lệ, chọn bàn trống khác, chọn Mang về hoặc sửa danh sách món rồi gửi lại. Kiểm tra giỏ vẫn còn trước khi nhập mới."
         ],
         "images": [
@@ -598,12 +598,27 @@
             "caption": "Giỏ ở bên phải hiển thị món, ghi chú và tổng. Bấm Lưu tạm để tiếp tục sau hoặc Xác nhận Tạo Đơn khi đã kiểm đúng đích.",
             "afterStep": 2,
             "darkFile": "guide-pos-draft-ready-dark.webp"
+          },
+          {
+            "file": "guide-pos-draft-delete-confirm.webp",
+            "darkFile": "guide-pos-draft-delete-confirm-dark.webp",
+            "alt": "Hộp xác nhận hủy giỏ lưu tạm",
+            "caption": "Bấm Quay lại nếu muốn giữ giỏ. Bấm Hủy đơn khi đã kiểm đúng giỏ cần xóa.",
+            "afterStep": 3
+          },
+          {
+            "file": "guide-pos-draft-delete-result.webp",
+            "darkFile": "guide-pos-draft-delete-result-dark.webp",
+            "alt": "Sơ đồ POS sau khi xóa giỏ cuối cùng",
+            "caption": "Giỏ vừa hủy không còn trên sơ đồ. Khi không còn giỏ nào, khu Giỏ tạm đã lưu sẽ ẩn.",
+            "afterStep": 4
           }
         ],
         "steps": [
           "Bấm Lưu tạm để cất giỏ. Trên cảm ứng, mở thẻ Lưu tạm và tìm giỏ đã lưu.",
           "Mở lại giỏ trên POS được cấp quyền. So món và số lượng trước khi gán bàn, chọn Mang về hoặc tạo đơn.",
-          "Nếu cần xoá, kiểm đúng tên giỏ. Dùng Bỏ hết món hoặc Hủy đơn theo thao tác và quyền được cấp, rồi đọc xác nhận."
+          "Để xóa giỏ đã lưu, kiểm đúng giỏ rồi bấm Hủy đơn. Trong hộp xác nhận, chọn Quay lại nếu cần giữ giỏ hoặc Hủy đơn để xóa cả giỏ và món.",
+          "Sau khi xác nhận, trở về sơ đồ và kiểm giỏ vừa hủy đã biến mất khỏi danh sách Lưu tạm."
         ]
       }
     ],

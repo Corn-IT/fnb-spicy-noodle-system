@@ -64,3 +64,10 @@ Chú thích gồm tên màn hình hoặc kết quả và dòng giải thích că
 Có 138 cặp ảnh cho 203 vị trí trong 29 bài. Bản tối của các màn hình là ảnh chụp từ giao diện tối POS. Hai ảnh phiếu tạm tính có bản xem nền tối để đọc trong cẩm nang. Phần giấy in vẫn theo mẫu in của POS.
 
 Playwright kiểm tra đổi sáng sang tối và ngược lại, vị trí chú thích và ảnh mở phóng to trên Chromium và WebKit. Smoke test trên bản build kiểm cùng nội dung trên màn hình 390 × 844 ở cả hai chế độ, bao gồm quyền đọc ảnh khi chưa đăng nhập.
+
+
+## Rà soát chú thích và trạng thái minh họa
+
+Đối chiếu riêng hai chế độ phát hiện ảnh lịch sử phiên đăng nhập ở chế độ tối chụp khi danh sách rỗng và lớp che trên ảnh tạm ngưng nhân viên ở chế độ sáng đè lên câu xác nhận. Đã chụp lại hai cặp đó và đồng bộ ảnh chọn nhân viên chấm công ở trạng thái đã chọn. Bài giỏ lưu tạm có thêm ảnh xác nhận hủy và ảnh sơ đồ sau khi giỏ bị xóa.
+
+Bản rà soát có 29 bài, 93 mục và 140 cặp ảnh ở 205 vị trí. Kết quả này kiểm nội dung hiển thị và các thao tác thử trong môi trường đào tạo. Để nghiệm thu tại quán, người làm ca cần tự tìm và làm theo bài trên thiết bị thường dùng. Máy in phiếu, két tiền, xác thực hai bước và kết quả trả lời Lona cần bằng chứng riêng theo cấu hình đang sử dụng.
