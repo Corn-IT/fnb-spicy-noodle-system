@@ -1,13 +1,20 @@
 import { readFileSync } from 'node:fs';
 import {
+  HANDBOOK_SURFACES,
   HandbookArticleSchema,
   HandbookArticlesSchema,
   HandbookImageSchema,
-  HandbookSectionSchema,
+  HandbookSectionBaseSchema,
+  HandbookSectionVariantSchema,
   defaultUserPermissions,
   handbookSectionSlug,
+  validateHandbookSectionSteps,
   type AuthPrincipal,
   type HandbookArticle,
+  type HandbookImage,
+  type HandbookSectionVariant,
+  type HandbookSectionVariants,
+  type HandbookSurface,
   type UserPermissions,
 } from '@fnb/shared';
 import { z } from 'zod';
@@ -28,15 +35,28 @@ const accessSchema = z.union([
 ]);
 
 const sourceImageSchema = HandbookImageSchema.extend({ access: accessSchema.optional() });
-const sourceSectionSchema = HandbookSectionSchema.safeExtend({
-  access: accessSchema,
+const sourceVariantSchema = HandbookSectionVariantSchema.extend({
   images: z.array(sourceImageSchema).optional(),
 });
+const sourceVariantsSchema = z
+  .object({
+    'desktop-wide': sourceVariantSchema.optional(),
+    'desktop-narrow': sourceVariantSchema.optional(),
+    touch: sourceVariantSchema.optional(),
+  })
+  .strict();
+const sourceSectionSchema = HandbookSectionBaseSchema.extend({
+  access: accessSchema,
+  images: z.array(sourceImageSchema).optional(),
+  variants: sourceVariantsSchema.optional(),
+}).superRefine(validateHandbookSectionSteps);
 const sourceArticleSchema = HandbookArticleSchema.extend({
   sections: z.array(sourceSectionSchema).min(1),
 });
 const sourceCatalogSchema = z.array(sourceArticleSchema).min(1);
+
 type HandbookAccess = z.output<typeof accessSchema>;
+type SourceImage = z.output<typeof sourceImageSchema>;
 type SourceSection = z.output<typeof sourceSectionSchema>;
 
 type HandbookImageAccess = {
@@ -81,6 +101,44 @@ function assignAnchors(sections: SourceSection[]) {
   });
 }
 
+function registerImages(
+  imageAccess: Map<string, HandbookImageAccess>,
+  sectionAccess: HandbookAccess,
+  images: readonly SourceImage[] | undefined,
+): void {
+  for (const { file, darkFile, access: restriction } of images ?? []) {
+    const known = imageAccess.get(file);
+    if (known && (known.lightFile !== file || known.darkFile !== darkFile)) {
+      throw new Error(`Ảnh cẩm nang có cặp sáng tối không nhất quán: ${file}`);
+    }
+
+    const image = known ?? { lightFile: file, darkFile, references: [], restrictions: [] };
+    imageAccess.set(file, image);
+    if (darkFile) {
+      const knownDark = imageAccess.get(darkFile);
+      if (darkFile === file || (knownDark && knownDark !== image)) {
+        throw new Error(`Ảnh tối cẩm nang thuộc nhiều cặp ảnh: ${darkFile}`);
+      }
+      imageAccess.set(darkFile, image);
+    }
+    image.references.push(sectionAccess);
+    if (restriction) image.restrictions.push(restriction);
+  }
+}
+
+function filterVisibleImages(
+  images: readonly SourceImage[] | undefined,
+  imageAccess: Map<string, HandbookImageAccess>,
+  user: AuthPrincipal,
+  lonaEnabled: boolean,
+): HandbookImage[] | undefined {
+  if (!images) return undefined;
+  return images.flatMap((image) => {
+    const rule = imageAccess.get(image.file);
+    return rule && canReadImage(rule, user, lonaEnabled) ? [HandbookImageSchema.parse(image)] : [];
+  });
+}
+
 export function loadHandbookCatalog() {
   const entries = ['pos.json', 'office.json'].flatMap((file): unknown[] => {
     const contents: unknown = JSON.parse(readFileSync(new URL(file, handbookContentRoot), 'utf8'));
@@ -95,31 +153,22 @@ export function loadHandbookCatalog() {
 
   const imageAccess = new Map<string, HandbookImageAccess>();
   for (const { sections } of articles) {
-    for (const { access, images } of sections) {
-      for (const { file, darkFile, access: restriction } of images ?? []) {
-        const known = imageAccess.get(file);
-        if (known && (known.lightFile !== file || known.darkFile !== darkFile)) {
-          throw new Error(`Ảnh cẩm nang có cặp sáng tối không nhất quán: ${file}`);
-        }
-
-        const image = known ?? { lightFile: file, darkFile, references: [], restrictions: [] };
-        imageAccess.set(file, image);
-        if (darkFile) {
-          const knownDark = imageAccess.get(darkFile);
-          if (darkFile === file || (knownDark && knownDark !== image)) {
-            throw new Error(`Ảnh tối cẩm nang thuộc nhiều cặp ảnh: ${darkFile}`);
-          }
-          imageAccess.set(darkFile, image);
-        }
-        image.references.push(access);
-        if (restriction) image.restrictions.push(restriction);
+    for (const { access, images, variants } of sections) {
+      registerImages(imageAccess, access, images);
+      for (const surface of HANDBOOK_SURFACES) {
+        registerImages(imageAccess, access, variants?.[surface]?.images);
       }
     }
   }
 
+  const hasLonaHelp = articles.some(({ sections }) => sections.some(({ access, images, variants }) =>
+    access === 'lona'
+    || images?.some((image) => image.access === 'lona')
+    || HANDBOOK_SURFACES.some((surface) => variants?.[surface]?.images?.some((image) => image.access === 'lona')),
+  ));
+
   return {
-    hasLonaHelp: articles.some(({ sections }) => sections.some(({ access, images }) =>
-      access === 'lona' || images?.some((image) => image.access === 'lona'))),
+    hasLonaHelp,
     getImage(file: string) {
       const image = imageAccess.get(file);
       if (!image) return undefined;
@@ -130,13 +179,32 @@ export function loadHandbookCatalog() {
     },
     forReader(user: AuthPrincipal, lonaEnabled: boolean): HandbookArticle[] {
       const allowed = articles.flatMap(({ sections, ...article }) => {
-        const visible = sections.flatMap(({ access, images, ...section }) => {
+        const visible = sections.flatMap(({ access, images, variants, ...section }) => {
           if (!canRead(access, user, lonaEnabled)) return [];
-          const visibleImages = images?.flatMap((image) => {
-            const rule = imageAccess.get(image.file);
-            return rule && canReadImage(rule, user, lonaEnabled) ? [HandbookImageSchema.parse(image)] : [];
-          });
-          return [{ ...section, images: visibleImages }];
+          const visibleImages = filterVisibleImages(images, imageAccess, user, lonaEnabled);
+          let visibleVariants: HandbookSectionVariants | undefined;
+          if (variants) {
+            const entriesOut: Partial<Record<HandbookSurface, HandbookSectionVariant>> = {};
+            for (const surface of HANDBOOK_SURFACES) {
+              const variant = variants[surface];
+              if (!variant) continue;
+              const variantImages = filterVisibleImages(variant.images, imageAccess, user, lonaEnabled);
+              entriesOut[surface] = {
+                ...(variant.paragraphs ? { paragraphs: variant.paragraphs } : {}),
+                ...(variant.steps ? { steps: variant.steps } : {}),
+                ...(variantImages ? { images: variantImages } : {}),
+                ...(variant.availabilityNote ? { availabilityNote: variant.availabilityNote } : {}),
+              };
+            }
+            if (Object.keys(entriesOut).length > 0) {
+              visibleVariants = entriesOut;
+            }
+          }
+          return [{
+            ...section,
+            ...(visibleImages ? { images: visibleImages } : {}),
+            ...(visibleVariants ? { variants: visibleVariants } : {}),
+          }];
         });
         return visible.length ? [{ ...article, sections: visible }] : [];
       });

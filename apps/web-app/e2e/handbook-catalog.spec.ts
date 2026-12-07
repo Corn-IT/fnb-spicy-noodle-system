@@ -1,162 +1,391 @@
-import { UserPermissionsSchema, type UserPermissions } from '@fnb/shared';
+import {
+  HandbookSurface,
+  UserPermissionsSchema,
+  resolveHandbookSection,
+  type HandbookArticle,
+  type HandbookSurface as HandbookSurfaceValue,
+  type UserPermissions,
+} from '@fnb/shared';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { apiLoginContext, uiLogin } from './utils/real-stack-helpers';
 
-type Reference = { file: string; darkFile: string; alt: string; afterStep?: number };
-type Section = { title: string; steps?: string[]; images?: Reference[] };
-type Article = { id: string; kind: 'module' | 'workflow'; title: string; sections: Section[] };
-
 const sources = ['pos.json', 'office.json'].flatMap((file) =>
-  JSON.parse(readFileSync(new URL('../../api-server/src/modules/handbook/content/' + file, import.meta.url), 'utf8')) as Article[],
+  JSON.parse(
+    readFileSync(
+      new URL('../../api-server/src/modules/handbook/content/' + file, import.meta.url),
+      'utf8',
+    ),
+  ) as HandbookArticle[],
 );
 
+const ALL_SURFACES: readonly HandbookSurfaceValue[] = [
+  HandbookSurface.DESKTOP_WIDE,
+  HandbookSurface.DESKTOP_NARROW,
+  HandbookSurface.TOUCH,
+];
+
 for (const mode of ['light', 'dark'] as const) {
-  test(`opens and decodes all handbook figures as Super Admin on mobile in ${mode} mode @real`, async ({ page, request }) => {
-    test.setTimeout(180_000);
+  test(`opens and decodes all 29 handbook articles and surface variants as Super Admin in ${mode} mode @real`, async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(240_000);
     const demoUrl = process.env.E2E_BASE_URL;
     const password = process.env.E2E_TEST_PASSWORD;
-    test.skip(process.env.E2E_MODE !== 'real' || !password || !demoUrl, 'Requires a seeded local POS.');
+    test.skip(
+      process.env.E2E_MODE !== 'real' || !password || !demoUrl,
+      'Requires a seeded local POS.',
+    );
     expect(new URL(demoUrl!).hostname).toBe('127.0.0.1');
     await page.setViewportSize({ width: 390, height: 844 });
+
+    // Unauthenticated API protection check (401)
     expect((await request.get('/api/v1/handbook')).status()).toBe(401);
-    expect((await request.get('/api/v1/handbook/images/pilot-qr-sent.png')).status()).toBe(401);
+    expect((await request.get('/api/v1/handbook/images/pilot-qr-sent.webp')).status()).toBe(401);
     expect((await request.get('/api/v1/handbook/images/pilot-qr-sent-dark.webp')).status()).toBe(401);
+
     await uiLogin(page, 'superadmin', password);
     await page.getByRole('button', { name: 'Tuỳ chỉnh giao diện Sáng/Tối và màu sắc' }).first().click();
-    const savedTheme = page.waitForResponse((response) =>
-      response.request().method() === 'PATCH' && new URL(response.url()).pathname === '/api/v1/profile/ui-prefs',
+    const savedTheme = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        new URL(response.url()).pathname === '/api/v1/profile/ui-prefs',
     );
     await page.getByTestId(`personal-theme-mode-${mode}`).click();
     expect((await savedTheme).ok()).toBe(true);
     await page.keyboard.press('Escape');
 
     const servedFiles = new Set<string>();
+    const requestedFiles: string[] = [];
     page.on('response', (response) => {
       const path = new URL(response.url()).pathname;
       const stem = '/api/v1/handbook/images/';
-      if (response.ok() && path.startsWith(stem)) servedFiles.add(path.slice(stem.length));
+      if (response.ok() && path.startsWith(stem)) {
+        const name = path.slice(stem.length);
+        servedFiles.add(name);
+        requestedFiles.push(name);
+      }
     });
 
+    // 1. Decode all 29 articles on mobile viewport (auto = desktop-narrow)
     let figures = 0;
-    await page.goto('/handbook/' + sources[0].id);
-    for (const [articleIndex, { id, kind, title, sections }] of sources.entries()) {
+    await page.goto('/handbook/' + sources[0]!.id);
+    for (const [articleIndex, article] of sources.entries()) {
+      const { id, kind, title, sections } = article;
       if (articleIndex > 0) {
         await page.getByRole('link', { name: 'Về mục lục' }).click();
-        await page.getByRole('button', { name: kind === 'module' ? 'Theo phân hệ' : 'Theo công việc' }).click();
+        await page
+          .getByRole('button', { name: kind === 'module' ? 'Theo phân hệ' : 'Theo công việc' })
+          .click();
         await page.locator(`a[href="/handbook/${id}"]`).click();
       }
       await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
       if (mode === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/);
       else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
-      const sectionsLocator = page.locator('article > section');
+      const sectionsLocator = page.locator('article > section[id^="muc-"]');
       await expect(sectionsLocator).toHaveCount(sections.length);
+
       for (const [index, section] of sections.entries()) {
+        const resolved = resolveHandbookSection(section, HandbookSurface.DESKTOP_NARROW);
         const visibleSection = sectionsLocator.nth(index);
-        const cited = section.images ?? [];
-        expect(cited.length, id + ' / ' + section.title).toBeGreaterThan(0);
-        await expect(visibleSection.getByRole('heading', { name: section.title, exact: true })).toBeVisible();
+        const cited = resolved.images ?? [];
+        expect(cited.length, `${id} / ${section.title}`).toBeGreaterThan(0);
+        await expect(
+          visibleSection.getByRole('heading', { name: section.title, exact: true }),
+        ).toBeVisible();
         const sectionFigures = visibleSection.locator('figure');
         await expect(sectionFigures).toHaveCount(cited.length);
         for (let i = 0; i < cited.length; i++) {
           const figure = sectionFigures.nth(i);
           await figure.scrollIntoViewIfNeeded();
           const image = figure.locator('img');
-          await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth).catch(() => 0), {
-            message: id + ' / ' + section.title + ' / ' + i,
-          }).toBeGreaterThan(0);
+          await expect
+            .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth).catch(() => 0), {
+              message: `${id} / ${section.title} / ${i}`,
+            })
+            .toBeGreaterThan(0);
           figures++;
         }
         for (const ref of cited) {
-          expect(servedFiles.has(mode === 'dark' ? ref.darkFile : ref.file), ref.file).toBe(true);
+          expect(servedFiles.has(mode === 'dark' ? (ref.darkFile ?? ref.file) : ref.file), ref.file).toBe(true);
         }
-        for (const [stepIndex] of (section.steps ?? []).entries()) {
+        for (const [stepIndex] of (resolved.steps ?? []).entries()) {
           const actual = visibleSection.locator('ol > li').nth(stepIndex).locator('figure');
-          await expect(actual).toHaveCount(cited.filter(({ afterStep }) => afterStep === stepIndex + 1).length);
+          await expect(actual).toHaveCount(
+            cited.filter(({ afterStep }) => afterStep === stepIndex + 1).length,
+          );
         }
       }
     }
-    console.log('Handbook mobile smoke:', mode, sources.length, 'articles,', figures, 'decoded placements');
+
+    // Ensure opposite theme was NEVER requested during the entire 29-article sweep
+    if (mode === 'light') {
+      expect(requestedFiles.some((f) => f.endsWith('-dark.webp'))).toBe(false);
+    } else {
+      expect(requestedFiles.every((f) => f.endsWith('-dark.webp'))).toBe(true);
+    }
+
+    // 2. Also decode desktop-wide (where narrow overrode base) and touch variant images
+    let variantFigures = 0;
+    for (const surface of [HandbookSurface.DESKTOP_WIDE, HandbookSurface.TOUCH] as const) {
+      const shouldCheckSection = (section: HandbookArticle['sections'][number]) =>
+        surface === HandbookSurface.DESKTOP_WIDE
+          ? Boolean(section.variants?.['desktop-narrow']?.images?.length || section.variants?.['desktop-wide']?.images?.length)
+          : Boolean(section.variants?.touch?.images?.length);
+
+      for (const article of sources) {
+        if (!article.sections.some(shouldCheckSection)) continue;
+        await page.getByRole('link', { name: 'Về mục lục' }).click();
+        await page
+          .getByRole('button', { name: article.kind === 'module' ? 'Theo phân hệ' : 'Theo công việc' })
+          .click();
+        await page.locator(`a[href="/handbook/${article.id}"]`).click();
+        await page.getByTestId(`handbook-surface-option-${surface}`).click();
+        await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute(
+          'data-active-surface',
+          surface,
+        );
+        const sectionsLocator = page.locator('article > section[id^="muc-"]');
+        for (const [idx, section] of article.sections.entries()) {
+          if (!shouldCheckSection(section)) continue;
+          const resolved = resolveHandbookSection(section, surface);
+          const visibleSection = sectionsLocator.nth(idx);
+          const cited = resolved.images ?? [];
+          const sectionFigures = visibleSection.locator('figure');
+          await expect(sectionFigures).toHaveCount(cited.length);
+          for (let i = 0; i < cited.length; i++) {
+            const figure = sectionFigures.nth(i);
+            await figure.scrollIntoViewIfNeeded();
+            await expect
+              .poll(
+                () => figure.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth).catch(() => 0),
+                { message: `${surface} / ${article.id} / ${section.title} / ${i}` },
+              )
+              .toBeGreaterThan(0);
+            variantFigures++;
+          }
+          for (const ref of cited) {
+            expect(
+              servedFiles.has(mode === 'dark' ? (ref.darkFile ?? ref.file) : ref.file),
+              `${surface}:${ref.file}`,
+            ).toBe(true);
+          }
+        }
+      }
+    }
+
+    // Reset manual surface selector back to Auto
+    await page.getByTestId('handbook-surface-option-auto').click();
+    console.log(
+      `Handbook 29-article smoke (${mode}): ${sources.length} articles, ${figures} mobile placements + ${variantFigures} wide/touch variant placements decoded, ${ALL_SURFACES.length} surfaces verified.`,
+    );
   });
 }
 
-test('revokes and grants handbook sections and both image variants while the cashier keeps the article open @real', async ({
+test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revocation on sections and all image variants @real', async ({
   browser,
   baseURL,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const demoUrl = process.env.E2E_BASE_URL;
   const password = process.env.E2E_TEST_PASSWORD;
   test.skip(
-    process.env.E2E_MODE !== 'real' || process.env.E2E_REAL_ISOLATED !== '1' || !demoUrl || !password,
+    process.env.E2E_MODE !== 'real' ||
+      process.env.E2E_REAL_ISOLATED !== '1' ||
+      !demoUrl ||
+      !password,
     'Requires a seeded local POS and E2E_REAL_ISOLATED=1.',
   );
   expect(new URL(demoUrl!).hostname).toBe('127.0.0.1');
-  const article = sources.find(({ id }) => id === 'tam-tinh-va-thanh-toan-tach-mon')!;
-  const provisionalFile = 'guide-pos-split-provisional-dialog.png';
-  const checkout = article.sections.find(({ images }) => images?.some(({ file }) => file === 'guide-pos-split-checkout-one.png'))!;
-  const protectedImage = checkout.images!.find(({ file }) => file === 'guide-pos-split-checkout-one.png')!;
-  const provisional = article.sections.find(({ images }) => images?.some(({ file }) => file === provisionalFile))!;
-  const admin = await browser.newContext({ baseURL });
-  const cashier = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+
+  const splitArticle = sources.find(({ id }) => id === 'tam-tinh-va-thanh-toan-tach-mon')!;
+  const provisionalFile = 'guide-pos-split-provisional-dialog.webp';
+  const narrowProvisionalFile = 'guide-pos-narrow-split-provisional-entry.webp';
+  const checkoutSection = splitArticle.sections.find(({ images }) =>
+    images?.some(({ file }) => file === 'guide-pos-split-checkout-one.webp'),
+  )!;
+  const protectedCheckoutImage = checkoutSection.images!.find(
+    ({ file }) => file === 'guide-pos-split-checkout-one.webp',
+  )!;
+  const protectedNarrowCheckoutFile = 'guide-pos-narrow-split-checkout-entry.webp';
+  const protectedTouchRemainingFile = 'guide-pos-touch-split-remaining.webp';
+  const provisionalSection = splitArticle.sections.find(({ images }) =>
+    images?.some(({ file }) => file === provisionalFile),
+  )!;
+  const rbacViewLightFile = 'guide-a-rbac-list-view.webp';
+  const rbacSuperAdminLightFile = 'guide-b-rbac-sessions.webp';
+  const rbacSuperAdminDarkFile = 'guide-b-rbac-sessions-dark.webp';
+  const payrollLightFile = 'guide-a-payroll-table-view.webp';
+  const payrollDarkFile = 'guide-a-payroll-table-view-dark.webp';
+
+  const anon = await browser.newContext({ baseURL });
+  const superAdminCtx = await browser.newContext({ baseURL });
+  const managerCtx = await browser.newContext({ baseURL, viewport: { width: 1366, height: 768 } });
+  const cashierCtx = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
 
   try {
-    const adminAuth = await apiLoginContext(admin, 'superadmin', password);
-    const cashierAuth = await apiLoginContext(cashier, 'thungan', password);
-    const authorization = { Authorization: `Bearer ${cashierAuth.accessToken}` };
+    // 1. Role 1: Unauthenticated & invalid/expired token -> strict 401
+    expect((await anon.request.get('/api/v1/handbook')).status()).toBe(401);
+    for (const file of [
+      provisionalFile,
+      'guide-pos-split-provisional-dialog-dark.webp',
+      narrowProvisionalFile,
+      'guide-pos-narrow-split-provisional-entry-dark.webp',
+      protectedTouchRemainingFile,
+      'guide-pos-touch-split-remaining-dark.webp',
+      rbacSuperAdminLightFile,
+      rbacSuperAdminDarkFile,
+    ]) {
+      expect((await anon.request.get(`/api/v1/handbook/images/${file}`)).status(), `unauth ${file}`).toBe(401);
+      expect(
+        (
+          await anon.request.get(`/api/v1/handbook/images/${file}`, {
+            headers: { Authorization: 'Bearer expired.invalid.jwt' },
+          })
+        ).status(),
+        `invalid-token ${file}`,
+      ).toBe(401);
+    }
+    const anonPage = await anon.newPage();
+    await anonPage.goto(`/handbook/${splitArticle.id}`);
+    await expect(anonPage).toHaveURL(/\/login$/);
+
+    // Log in Super Admin, Operational Manager (admin), and Partial Staff (thungan)
+    const superAdminAuth = await apiLoginContext(superAdminCtx, 'superadmin', password);
+    const managerAuth = await apiLoginContext(managerCtx, 'admin', password);
+    const cashierAuth = await apiLoginContext(cashierCtx, 'thungan', password);
+
+    const superHeaders = { Authorization: `Bearer ${superAdminAuth.accessToken}` };
+    const managerHeaders = { Authorization: `Bearer ${managerAuth.accessToken}` };
+    const cashierHeaders = { Authorization: `Bearer ${cashierAuth.accessToken}` };
+
+    // 2. Role 4: Super Admin sees all 29 articles including all 6 sections of rbac + superAdmin images return 200
+    const superCatalogRes = await superAdminCtx.request.get('/api/v1/handbook', { headers: superHeaders });
+    expect(superCatalogRes.status()).toBe(200);
+    const superCatalog = (await superCatalogRes.json()) as HandbookArticle[];
+    expect(superCatalog).toHaveLength(29);
+    const superRbac = superCatalog.find((a) => a.id === 'rbac');
+    expect(superRbac?.sections).toHaveLength(6);
+    expect((await superAdminCtx.request.get(`/api/v1/handbook/images/${rbacSuperAdminLightFile}`, { headers: superHeaders })).status()).toBe(200);
+    expect((await superAdminCtx.request.get(`/api/v1/handbook/images/${rbacSuperAdminDarkFile}`, { headers: superHeaders })).status()).toBe(200);
+
+    // 3. Role 3: Operational Manager (admin, non-Super Admin) sees operational articles and ONLY rbac.view (1/6 sections), NOT superAdmin sections/images (403)
+    const managerCatalogRes = await managerCtx.request.get('/api/v1/handbook', { headers: managerHeaders });
+    expect(managerCatalogRes.status()).toBe(200);
+    const managerCatalog = (await managerCatalogRes.json()) as HandbookArticle[];
+    expect(managerCatalog.length).toBe(29);
+    const managerRbac = managerCatalog.find((a) => a.id === 'rbac');
+    expect(managerRbac?.sections).toHaveLength(1);
+    expect(managerCatalog.some((a) => a.id === 'payroll')).toBe(true);
+    expect((await managerCtx.request.get(`/api/v1/handbook/images/${rbacViewLightFile}`, { headers: managerHeaders })).status()).toBe(200);
+    expect((await managerCtx.request.get(`/api/v1/handbook/images/${rbacSuperAdminLightFile}`, { headers: managerHeaders })).status()).toBe(403);
+    expect((await managerCtx.request.get(`/api/v1/handbook/images/${rbacSuperAdminDarkFile}`, { headers: managerHeaders })).status()).toBe(403);
+    expect((await managerCtx.request.get(`/api/v1/handbook/images/${payrollLightFile}`, { headers: managerHeaders })).status()).toBe(200);
+
+    const managerPage = await managerCtx.newPage();
+    await managerPage.goto('/handbook');
+    await managerPage.getByRole('textbox', { name: 'Tìm trong hướng dẫn' }).fill('thu hồi phiên của tài khoản khác');
+    await expect(managerPage.getByText('Không tìm thấy bài phù hợp.')).toBeVisible();
+    await managerPage.goto('/handbook/rbac');
+    await expect(managerPage.getByRole('heading', { name: 'Xem danh sách tài khoản', exact: true })).toBeVisible();
+    await expect(managerPage.getByRole('heading', { name: 'Xem và thu hồi phiên của tài khoản khác', exact: true })).toHaveCount(0);
+
+    // 4. Role 2: Partial-permission staff (thungan downgraded to pos.view, upgraded live, then revoked live)
     const original = UserPermissionsSchema.parse(cashierAuth.user.permissions);
     const setPermissions = async (permissions: UserPermissions) => {
-      const result = await admin.request.put(`/api/v1/users/${cashierAuth.user.id}/permissions`, {
-        headers: { Authorization: `Bearer ${adminAuth.accessToken}` },
-        data: { permissions },
-      });
-      expect(result.ok(), 'Updates the isolated cashier rights').toBe(true);
+      const result = await superAdminCtx.request.put(
+        `/api/v1/users/${cashierAuth.user.id}/permissions`,
+        { headers: superHeaders, data: { permissions } },
+      );
+      expect(result.ok(), 'Updates isolated cashier permissions').toBe(true);
     };
 
-    const viewOnly = UserPermissionsSchema.parse({ ...UserPermissionsSchema.parse({}), pos: { view: true } });
+    const viewOnly = UserPermissionsSchema.parse({
+      ...UserPermissionsSchema.parse({}),
+      pos: { view: true },
+    });
     const withCheckout: UserPermissions = { ...viewOnly, pos: { ...viewOnly.pos, checkout: true } };
     const imageStatus = async (file: string) =>
-      (await cashier.request.get(`/api/v1/handbook/images/${file}`, { headers: authorization })).status();
-    const checkProtectedImages = async (status: number) => {
-      expect(await imageStatus(protectedImage.file)).toBe(status);
-      expect(await imageStatus(protectedImage.darkFile)).toBe(status);
+      (await cashierCtx.request.get(`/api/v1/handbook/images/${file}`, { headers: cashierHeaders })).status();
+    const checkCheckoutVariantImages = async (status: number) => {
+      for (const file of [
+        protectedCheckoutImage.file,
+        protectedCheckoutImage.darkFile!,
+        protectedNarrowCheckoutFile,
+        'guide-pos-narrow-split-checkout-entry-dark.webp',
+        'guide-pos-checkout-touch-option.webp',
+        'guide-pos-checkout-touch-option-dark.webp',
+        protectedTouchRemainingFile,
+        'guide-pos-touch-split-remaining-dark.webp',
+      ]) {
+        expect(await imageStatus(file), `cashier ${file} -> ${status}`).toBe(status);
+      }
     };
 
     try {
       await setPermissions(viewOnly);
-      const page = await cashier.newPage();
+      const cashierCatalogRes = await cashierCtx.request.get('/api/v1/handbook', { headers: cashierHeaders });
+      const cashierCatalog = (await cashierCatalogRes.json()) as HandbookArticle[];
+      expect(cashierCatalog.length).toBeLessThan(managerCatalog.length);
+      expect(cashierCatalog.some((a) => a.id === 'payroll')).toBe(false);
+      expect(cashierCatalog.some((a) => a.id === 'rbac')).toBe(false);
+
+      const page = await cashierCtx.newPage();
       let subscribedToPermissions = false;
       page.on('websocket', (socket) => {
         if (!new URL(socket.url()).pathname.startsWith('/socket.io')) return;
         socket.on('framereceived', ({ payload }) => {
-          if (typeof payload === 'string' && payload.startsWith('40/pos,')) subscribedToPermissions = true;
+          if (typeof payload === 'string' && payload.startsWith('40/pos,')) {
+            subscribedToPermissions = true;
+          }
         });
       });
-      await page.goto(`/handbook/${article.id}`);
-      await expect(page.getByRole('heading', { name: provisional.title, exact: true })).toBeVisible();
-      await expect(page.getByRole('heading', { name: checkout.title, exact: true })).toHaveCount(0);
+
+      // Open direct anchor to forbidden section -> only permitted section renders
+      await page.goto(`/handbook/${splitArticle.id}#muc-thu-tien-cho-phan-da-chon`);
+      await expect(page.getByRole('heading', { name: provisionalSection.title, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: checkoutSection.title, exact: true })).toHaveCount(0);
+
+      // Permitted provisional base + narrow + touch images return 200; forbidden checkout/payroll/rbac return 403
       expect(await imageStatus(provisionalFile)).toBe(200);
       expect(await imageStatus('guide-pos-split-provisional-dialog-dark.webp')).toBe(200);
-      await checkProtectedImages(403);
+      expect(await imageStatus(narrowProvisionalFile)).toBe(200);
+      expect(await imageStatus('guide-pos-narrow-split-provisional-entry-dark.webp')).toBe(200);
+      expect(await imageStatus('guide-pos-provisional-touch-option.webp')).toBe(200);
+      expect(await imageStatus('guide-pos-provisional-touch-option-dark.webp')).toBe(200);
+      expect(await imageStatus(payrollLightFile)).toBe(403);
+      expect(await imageStatus(payrollDarkFile)).toBe(403);
+      expect(await imageStatus(rbacViewLightFile)).toBe(403);
+      expect(await imageStatus(rbacSuperAdminLightFile)).toBe(403);
+      await checkCheckoutVariantImages(403);
       await expect.poll(() => subscribedToPermissions).toBe(true);
 
+      // Grant pos.checkout live -> section + checkout images (all surfaces) become available immediately
       await setPermissions(withCheckout);
-      await expect(page.getByRole('heading', { name: checkout.title, exact: true })).toBeVisible();
-      await checkProtectedImages(200);
+      await expect(page.getByRole('heading', { name: checkoutSection.title, exact: true })).toBeVisible();
+      await checkCheckoutVariantImages(200);
+
+      // Zoom the protected checkout figure
       const figure = page.locator('figure').filter({
-        has: page.getByText(protectedImage.alt, { exact: true }),
+        has: page.getByText(protectedCheckoutImage.alt, { exact: true }),
       });
       await figure.scrollIntoViewIfNeeded();
-      await figure.getByRole('button', { name: `Phóng to ảnh. ${protectedImage.alt}`, exact: true }).click();
-      const zoomed = page.getByRole('dialog', { name: protectedImage.alt, exact: true });
+      await figure.getByRole('button', { name: `Phóng to ảnh. ${protectedCheckoutImage.alt}`, exact: true }).click();
+      const zoomed = page.getByRole('dialog', { name: protectedCheckoutImage.alt, exact: true });
       await expect(zoomed).toBeVisible();
 
+      // Revoke pos.checkout live while article & zoomed lightbox are open -> immediately closes & hides!
       await setPermissions(viewOnly);
       await expect(zoomed).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: checkout.title, exact: true })).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: provisional.title, exact: true })).toBeVisible();
-      await checkProtectedImages(403);
+      await expect(page.getByRole('heading', { name: checkoutSection.title, exact: true })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: provisionalSection.title, exact: true })).toBeVisible();
+      await checkCheckoutVariantImages(403);
 
+      // Verify search & direct URL hide restricted articles
+      await page.getByRole('link', { name: 'Về mục lục' }).click();
+      await page.getByRole('textbox', { name: 'Tìm trong hướng dẫn' }).fill('Bảng tính lương');
+      await expect(page.getByText('Không tìm thấy bài phù hợp.')).toBeVisible();
       await page.goto('/handbook/payroll');
       await expect(page.getByRole('heading', { name: 'Bài hướng dẫn không khả dụng' })).toBeVisible();
       await expect(page.locator('article')).toHaveCount(0);
@@ -164,6 +393,6 @@ test('revokes and grants handbook sections and both image variants while the cas
       await setPermissions(original);
     }
   } finally {
-    await Promise.all([admin.close(), cashier.close()]);
+    await Promise.all([anon.close(), superAdminCtx.close(), managerCtx.close(), cashierCtx.close()]);
   }
 });

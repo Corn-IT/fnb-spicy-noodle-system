@@ -534,6 +534,22 @@ describe('Security Hardening Utilities & Guards', () => {
       expect(rl.canActivate(apiReq.context)).toBe(true);
       expect(apiReq.headersWritten['X-RateLimit-Remaining']).toBe('299');
 
+      // Handbook illustration fetches use a dedicated bucket and do not consume the POS API bucket
+      const handbookImgReq = createMockHttpContext({
+        method: 'GET',
+        url: '/api/v1/handbook/images/pilot-qr-sent.webp',
+        headers: { authorization: 'Bearer valid-bearer-token-123456' },
+      });
+      expect(rl.canActivate(handbookImgReq.context)).toBe(true);
+      expect(handbookImgReq.headersWritten['X-RateLimit-Remaining']).toBe('1199');
+      const nextApiReq = createMockHttpContext({
+        method: 'GET',
+        url: '/api/v1/pos/orders/1',
+        headers: { authorization: 'Bearer valid-bearer-token-123456' },
+      });
+      expect(rl.canActivate(nextApiReq.context)).toBe(true);
+      expect(nextApiReq.headersWritten['X-RateLimit-Remaining']).toBe('298');
+
       const internalBuckets = (rl as unknown as {
         buckets: Map<string, { timestamps: number[]; expiresAt: number }>;
         lastCleanupAt: number;

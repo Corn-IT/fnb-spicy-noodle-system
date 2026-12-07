@@ -80,3 +80,66 @@ Máy chủ lọc 29 bài theo quyền của từng mục. Kiểm tra 165 mục v
 - Người gửi yêu cầu sửa phương thức thanh toán và người duyệt nhận các mục theo quyền riêng. Bản hiển thị cũng lọc bài liên quan, tìm kiếm và các ảnh chi tiết quản trị.
 - Kiểm thử trình duyệt giữ bài và ảnh phóng to đang mở khi thu hồi quyền. Nội dung cũ biến mất ngay khi nhận sự kiện quyền, kể cả khi tab bỏ lỡ lần cấp quyền trước đó.
 - Phiên thiếu, hết hạn hoặc bị thu hồi nhận `401`. Tệp ngoài danh mục trả `404`. Super Admin đọc đủ 29 bài ở cả hai giao diện.
+
+## Triển khai cẩm nang theo giao diện thao tác (`codex/handbook-responsive`)
+
+### 1. Mốc đối chiếu & trạng thái môi trường
+
+- **Nguồn nghiệp vụ (`origin/main`):** `7810d9ff0ae448b45d3b4b5e60ba8135c5b9e4e2` (xác minh khớp merge-base của `codex/pos-handbook`).
+- **Bản nền cẩm nang (`codex/pos-handbook`):** `29fe4666cb227c336d187391a5662082b4a4dfa3`.
+- **VPS (`https://pos.anvattran.com/`):** `/api/v1/health` trả HTTP 200 (`status: "ok"`, `database: "connected"`), HTML tải bundle `/assets/index-BFHO5ClE.js` (khác hash `/assets/index-Bxij3TEw.js` ghi nhận trước đó). **Git SHA / image ID đang chạy trên VPS và kiểm tra đối chiếu bằng phiên đăng nhập VPS: Chưa xác minh** (không có quyền truy cập console VPS và không có phiên nhân viên đã đăng nhập sẵn trên trình duyệt kiểm thử).
+- **Thiết bị thật (điện thoại, máy tính bảng, máy in nhiệt 80 mm, két tiền):** **Chưa xác minh** (chỉ kiểm thử qua Playwright Chromium/WebKit trên stack cô lập).
+
+### 2. Kiến trúc bộ chọn giao diện, ranh giới thật và tối ưu ảnh
+
+- **Bộ chọn `Giao diện đang thao tác`:** Giữ một bài và một URL (`/handbook/:id#muc-...`) cho mỗi chủ đề; 4 chế độ gồm `Tự động`, `POS thường – màn hình rộng`, `POS thường – màn hình hẹp`, `POS cảm ứng`. Chế độ `Tự động` dựa theo lối vào (`fromTouchHub`), chế độ thiết bị POS (`fnb-pos-device-mode`) và ranh giới thật của ứng dụng (`820 px` cho POS thường, tối thiểu `768 px` cho Touch Shell, và `640/641 px` chiều cao cho thanh thao tác POS cảm ứng chuyển `Đổi/Gộp bàn` + `Giảm giá` vào `Thêm…`). Lựa chọn thủ công lưu theo `sessionStorage`, giữ nguyên khi chuyển bài và chỉ đổi nội dung hướng dẫn.
+- **Tải ảnh theo vùng cuộn & phóng/kéo trên di động:** `IntersectionObserver` (`rootMargin: 80px 0px`) chỉ tải ảnh khớp giao diện và theme đang xem; không tải trước ảnh ngoài vùng cuộn, ảnh theme đối diện hoặc ảnh giao diện chưa chọn. Hộp thoại xem ảnh hỗ trợ phóng `100%–350%`, nhấn đúp, chụm 2 ngón (pinch-to-zoom) và kéo xem (pan).
+- **Sửa lỗi phát hiện trong phạm vi kiểm thử:** Tách `GET /api/v1/handbook/images/*` sang rate-limit bucket riêng (`handbook-img:<actor>`, 1200 req/phút) trong `RateLimitGuard` để việc đọc cẩm nang nhiều ảnh không làm cạn quota `api:<actor>` (300 req/phút) của các API bán hàng POS trực tiếp.
+- **Tối ưu ảnh (trước → sau):**
+  - Trước (`29fe4666`): `405` tệp (`341 .webp` + `64 .png`, gồm `73` tệp mồ côi), tổng **`15.923.414 bytes` (`15,19 MB`)**.
+  - Sau (đã xoá 73 ảnh mồ côi, chuyển toàn bộ PNG sang WebP lossless `effort: 6`, bổ sung 16 cặp ảnh biến thể giao diện thật sáng/tối = 32 tệp mới): `364` tệp (`364 .webp` = `182` cặp sáng/tối, `0 .png`, `0` ảnh mồ côi, `0` ảnh thiếu), tổng **`10.215.234 bytes` (`9,74 MB`)** — giảm ròng **`41` tệp** và **`5.708.180 bytes` (`5,44 MB`, `-35,85%`)**.
+
+### 3. Checklist rà soát 29 bài (165 mục, 65 mục có biến thể giao diện, 15 mục có ghi chú phạm vi giao diện)
+
+| Loại | Mã bài | Số mục | Số mục có biến thể | Tóm tắt khác biệt giao diện / ghi chú phạm vi |
+| --- | --- | ---: | ---: | --- |
+| Phân hệ | `pos-counter` | 17 | 14 | 3 thẻ `Bàn · Món · Đơn` `< 820 px`, thanh nổi `Xem đơn`, nhãn rút gọn `Tạm tính QR`/`Đổi bàn`, thanh thao tác Touch `640/641 px` (`Thêm…`), `Quản lý bàn vật lý` chỉ có trên POS thường |
+| Phân hệ | `qr-order` | 5 | 3 | Nhận/duyệt đơn QR theo giao diện; `Lấy/in/đổi thẻ QR` & `Bảo mật QR` chỉ có trên POS thường |
+| Phân hệ | `pos-printer` | 7 | 3 | Lối vào `/pos/printer` vs `/pos/touch/printer`; `Mở két` 1 chạm chỉ có trên header POS cảm ứng; `Lịch sử` trên header chỉ có ở POS thường |
+| Công việc | `qr-den-thanh-toan` | 9 | 8 | Trọn luồng QR → bếp → tạm tính → thanh toán → tra hoá đơn cho rộng, hẹp và cảm ứng |
+| Công việc | `tao-va-luu-gio-pos` | 5 | 4 | Lưu tạm & mở giỏ trên rộng, hẹp (`thẻ Đơn`) và thẻ `Đơn nháp` POS cảm ứng |
+| Công việc | `chuyen-ghep-doi-ban` | 5 | 1 | `Đổi bàn` màn hẹp vs `Đổi/Gộp bàn` trên hàng 2 (`>= 641 px`) hoặc trong `Thêm…` (`<= 640 px`) ở POS cảm ứng |
+| Công việc | `tam-tinh-va-thanh-toan-tach-mon` | 2 | 2 | Bài mẫu trọng điểm: đường vào, hộp thoại chọn số lượng, trạng thái còn lại và giải phóng bàn trên đủ 3 giao diện |
+| Phân hệ | `dashboard` | 8 | 1 | Lối vào sidebar (desktop/mobile) vs Trung tâm Quản lý (`/pos/touch/dashboard`) |
+| Phân hệ | `menu` | 10 | 2 | Thẻ di động `Đang bán`/`Hết món` dưới `820 px`; màn 1 chạm `/pos/touch/stock-status` chỉ có trong POS cảm ứng |
+| Phân hệ | `discounts` | 4 | 2 | Lối vào + đường mở `Giảm giá` trên POS cảm ứng (`640/641 px`) |
+| Phân hệ | `invoices` | 7 | 1 | Lối vào sidebar vs `/pos/touch/invoices` |
+| Phân hệ | `inventory` | 6 | 1 | Lối vào sidebar vs `/pos/touch/inventory` |
+| Phân hệ | `cashflow` | 7 | 1 | Lối vào sidebar vs `/pos/touch/cashflow` |
+| Phân hệ | `payment-qr` | 5 | 1 | Lối vào sidebar vs `/pos/touch/payment-qr` |
+| Phân hệ | `employees` | 6 | 1 | Ghi chú phân hệ chỉ có trên giao diện quản trị máy tính/điện thoại (không nằm trên Touch Hub) |
+| Phân hệ | `schedules` | 7 | 1 | Chế độ di động `Theo ngày` / nút `Ma trận` dưới `768 px`; chỉ có ngoài Touch Hub |
+| Phân hệ | `payroll` | 5 | 1 | Chỉ có trên giao diện quản trị (không nằm trên Touch Hub) |
+| Phân hệ | `master-data` | 5 | 1 | Chỉ có trên giao diện quản trị (không nằm trên Touch Hub) |
+| Phân hệ | `rbac` | 6 | 1 | Chỉ có trên giao diện quản trị (không nằm trên Touch Hub) |
+| Phân hệ | `store-settings` | 4 | 1 | Lối vào sidebar vs `/pos/touch/settings` |
+| Phân hệ | `profile` | 4 | 2 | Lối vào menu tài khoản vs `/pos/touch/profile` + đăng xuất trên Touch Hub |
+| Công việc | `start-staff-shift` | 2 | 2 | Đăng nhập & chọn/chuyển POS cảm ứng, kết ca trên Touch |
+| Công việc | `opening-and-closing-cash` | 6 | 2 | Kiểm ngân sách & kết hợp thanh toán từ Touch Hub |
+| Công việc | `correct-paid-invoice` | 4 | 1 | Đường mở hoá đơn đã thanh toán trên hẹp & Touch Hub |
+| Công việc | `record-supplier-purchase` | 2 | 1 | Đường vào nhập hàng từ Touch Hub |
+| Công việc | `update-stock-during-service` | 4 | 2 | Bật/tắt hết món từ `/menu` (rộng/hẹp) vs `/pos/touch/stock-status` (cảm ứng) |
+| Công việc | `hire-and-calculate-payroll` | 6 | 2 | Hồ sơ nhân sự (ngoài Touch Hub) & chấm công di động (`Theo ngày`/`Ma trận`) |
+| Công việc | `audit-and-export` | 5 | 2 | Lịch sử thay đổi & nhật ký phiên khi đang ở POS cảm ứng |
+| Công việc | `use-lona` | 2 | 1 | Nút Lona trên header; biểu tượng nổi Lona ẩn dưới `768 px`, trong Touch Shell và tại `/pos`, `/menu` |
+
+### 4. Kết quả kiểm thử (Playwright trên bản build + Vitest + Typecheck/Lint)
+
+- **Responsive (`e2e/handbook-responsive.spec.ts` trên `vite preview` bản build, 4 projects Chromium & WebKit):** **45 passed, 0 failed, 3 skipped** (3 skip có chủ đích tránh lặp ma trận 12 viewport đã chạy trên cả Chromium lẫn WebKit và bỏ qua Touch Hub trên `webkit-mobile` `< 768 px`). Đã kiểm đủ 12 kích thước (`320×568`, `360×800`, `390×844`, `430×932`, `844×390`, `768×1024`, `820×1180`, `1024×768`, `1180×820`, `1366×768`, `1440×900`, `1920×1080`) × Sáng/Tối, ranh giới `767/768`, `819/820`, thanh thao tác POS cảm ứng `640/641`, xoay màn hình, bàn phím di động khi tìm kiếm, giữ lựa chọn thủ công qua bài, đặt lại Tự động, phóng/kéo ảnh và kiểm request không tải trước ảnh ngoài vùng cuộn/theme đối diện/giao diện chưa chọn.
+- **Workflow & Logic (`e2e/handbook-pilot.spec.ts` `@real` trên bản build API + Web + PostgreSQL cô lập):** **7 passed, 0 failed, 0 skipped**.
+  - Bài Tách món chạy trọn 4 điểm kiểm tra UI + API trên đủ 3 giao diện (`desktop-wide` 1440×900, `desktop-narrow` 390×844, `touch` 1024×768 + thanh thao tác `640/641`): kiểm tổng tiền, khoá `+` & API từ chối vượt số lượng/lệch tổng `SPLIT`, tạm tính & huỷ hộp thoại giữ `SERVING`/`OCCUPIED`, thanh toán một phần tạo hoá đơn con `PAID` giữ đơn gốc `SERVING`, thanh toán phần còn lại chốt `PAID` + giải phóng bàn `AVAILABLE`, đối chiếu đủ 6 hoá đơn trong `/invoices`.
+  - Hồi quy 29 bài: đơn mang về (`tableId=null`, `takeawayNumber>=1`), tách bếp lượt 1 & bổ sung lượt 2, nhận & duyệt đơn QR, lưu/mở đơn nháp, thao tác bàn (`MOVE`/`SWAP`/`MERGE`/`TO_TAKEAWAY`), tạm tính vs thanh toán, kiểm đủ 14 màn hình quản lý + `/pos/printer` + `/pos/touch/printer` + `/pos/touch/stock-status` + `/pos/touch/hub` + chuyển chế độ di động `/schedules` + chặn `403` các màn hình quản lý với thu ngân.
+- **RBAC & Full Catalog Build Smoke (`e2e/handbook-catalog.spec.ts` `@real` trên bản build API + Web):** **3 passed, 0 failed, 0 skipped**.
+  - Quét giải mã đủ 29 bài, 253 vị trí di động + 85 vị trí biến thể rộng/cảm ứng ở cả Sáng và Tối (tổng 676 lượt giải mã ảnh thực, không tải chéo theme đối diện).
+  - Kiểm đủ 4 vai trò: chưa đăng nhập/token lỗi (`401` + redirect `/login`), nhân viên quyền một phần (`thungan`: `200`/`403` trên cả ảnh gốc lẫn biến thể hẹp/cảm ứng sáng/tối + cấp và thu hồi quyền trực tiếp qua Socket.io tự đóng hộp thoại phóng ảnh và ẩn mục/ảnh), quản lý vận hành (`admin`: thấy 1/6 mục `rbac`, nhận `403` cho các mục & ảnh `superAdmin`), và `superadmin` (29/29 bài, 6/6 mục `rbac`, `200` toàn bộ ảnh).
+- **Cổng chất lượng mã nguồn (`pnpm -r typecheck`, `pnpm -r lint`, `pnpm -r test`, `pnpm -r build`):** Đều đạt 100%, 0 lỗi.

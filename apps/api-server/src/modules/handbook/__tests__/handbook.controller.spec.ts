@@ -1,8 +1,15 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { HandbookArticlesSchema, UserPermissionsSchema, defaultUserPermissions, type UserPermissions } from '@fnb/shared';
+import {
+  HANDBOOK_SURFACES,
+  HandbookArticlesSchema,
+  UserPermissionsSchema,
+  defaultUserPermissions,
+  resolveHandbookSection,
+  type UserPermissions,
+} from '@fnb/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../../../common/prisma/prisma.service';
@@ -110,7 +117,7 @@ describe('Handbook staff access', () => {
     }
   });
 
-  it('lists every article and valid illustration pair for Super Admin', async () => {
+  it('lists every article and valid WebP illustration pair across all surfaces for Super Admin with no orphan files', async () => {
     const articles = await list(2);
     expect(articles).toHaveLength(29);
     expect(articles.find(({ id }) => id === 'qr-den-thanh-toan')?.sections)
@@ -122,16 +129,32 @@ describe('Handbook staff access', () => {
       expect(anchors.every((anchor) => anchor?.startsWith('muc-'))).toBe(true);
       expect(new Set(anchors).size).toBe(anchors.length);
     }
-    const files = new Set(articles.flatMap(({ sections }) => sections.flatMap(({ images }) => (images ?? [])
-      .flatMap(({ file, darkFile }) => {
-        if (!darkFile || darkFile === file) throw new Error(`Cặp ảnh không hợp lệ: ${file}`);
-        return [file, darkFile];
-      }))));
-    expect(files.size).toBeGreaterThan(200);
+    const files = new Set<string>();
+    for (const { sections } of articles) {
+      for (const section of sections) {
+        const allImageGroups = [
+          section.images ?? [],
+          ...HANDBOOK_SURFACES.map((surface) => section.variants?.[surface]?.images ?? []),
+        ];
+        for (const group of allImageGroups) {
+          for (const { file, darkFile } of group) {
+            if (!darkFile || darkFile === file) throw new Error(`Cặp ảnh không hợp lệ: ${file}`);
+            expect(file.endsWith('.webp'), `Expected lossless WebP: ${file}`).toBe(true);
+            expect(darkFile.endsWith('.webp'), `Expected lossless WebP dark: ${darkFile}`).toBe(true);
+            files.add(file);
+            files.add(darkFile);
+          }
+        }
+      }
+    }
+    expect(files.size).toBeGreaterThan(300);
     await Promise.all([...files].map((file) => access(new URL(`../content/images/${file}`, import.meta.url))));
+    const onDisk = (await readdir(new URL('../content/images/', import.meta.url))).filter((name) => !name.startsWith('.'));
+    const orphaned = onDisk.filter((name) => !files.has(name));
+    expect(orphaned).toEqual([]);
   });
 
-  it('retains an illustration for every section under its minimum grants', async () => {
+  it('retains an illustration for every section and every surface under minimum grants', async () => {
     type SectionPolicy = 'staff' | 'superAdmin' | 'lona' | string[] | string[][];
     const rules: SectionPolicy[] = [];
     for (const file of ['pos.json', 'office.json']) {
@@ -162,27 +185,59 @@ describe('Handbook staff access', () => {
           isSuperAdmin: clause === 'superAdmin',
           permissions: permissions(grants),
         };
-        const unillustrated = catalog.forReader(reader, clause === 'lona').flatMap(({ id, sections }) =>
-          sections.filter(({ images }) => !images?.length).map(({ title }) => `${id} / ${title}`));
-        expect(unillustrated, key).toEqual([]);
+        const visibleArticles = catalog.forReader(reader, clause === 'lona');
+        for (const surface of HANDBOOK_SURFACES) {
+          const unillustrated = visibleArticles.flatMap(({ id, sections }) =>
+            sections
+              .filter((section) => !resolveHandbookSection(section, surface).images?.length)
+              .map(({ title }) => `${id} / ${title} (${surface})`),
+          );
+          expect(unillustrated, `${key} @ ${surface}`).toEqual([]);
+        }
       }
     }
   });
 
-  it('separates POS read, kitchen, and checkout and retains the original provisional anchor', async () => {
+  it('separates POS read, kitchen, and checkout across wide, narrow, and touch variants and retains original provisional anchor', async () => {
     const id = 'tam-tinh-va-thanh-toan-tach-mon';
     const reader = await list(3);
     const split = reader.find((article) => article.id === id);
     expect(split?.sections.map(({ anchor }) => anchor)).toEqual(['muc-tam-tinh-theo-phan-mon']);
     expect(split?.sections.flatMap(({ steps }) => steps ?? []).join(' ')).not.toMatch(/Xác nhận thanh toán|Phương thức thanh toán/);
-    expect(reader.find(({ id }) => id === 'chuyen-ghep-doi-ban')).toBeUndefined();
-    expect(await imageStatus('guide-pos-split-provisional-dialog.png', 3)).toBe(200);
-    expect(await imageStatus('guide-pos-split-provisional-dialog-dark.webp', 3)).toBe(200);
-    for (const file of ['guide-pos-split-checkout-one.png', 'guide-pos-split-checkout-one-dark.webp']) {
-      expect(await imageStatus(file, 3)).toBe(403);
-      expect(await imageStatus(file, 6)).toBe(403);
-      expect(await imageStatus(file, 7)).toBe(200);
+    expect(reader.find(({ id: articleId }) => articleId === 'chuyen-ghep-doi-ban')).toBeUndefined();
+
+    // Provisional images (wide, narrow, touch, light + dark) allowed for pos.view
+    for (const file of [
+      'guide-pos-split-provisional-dialog.webp',
+      'guide-pos-split-provisional-dialog-dark.webp',
+      'guide-pos-narrow-split-provisional-entry.webp',
+      'guide-pos-narrow-split-provisional-entry-dark.webp',
+      'guide-pos-provisional-touch-option.webp',
+      'guide-pos-provisional-touch-option-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 3), file).toBe(200);
     }
+
+    // Split checkout images across ALL 3 surfaces (wide, narrow, touch; light + dark) require pos.checkout
+    for (const file of [
+      'guide-pos-split-checkout-one.webp',
+      'guide-pos-split-checkout-one-dark.webp',
+      'guide-pos-narrow-split-checkout-entry.webp',
+      'guide-pos-narrow-split-checkout-entry-dark.webp',
+      'guide-pos-narrow-split-remaining.webp',
+      'guide-pos-narrow-split-remaining-dark.webp',
+      'guide-pos-narrow-split-released.webp',
+      'guide-pos-narrow-split-released-dark.webp',
+      'guide-pos-touch-split-remaining.webp',
+      'guide-pos-touch-split-remaining-dark.webp',
+      'guide-pos-touch-split-released.webp',
+      'guide-pos-touch-split-released-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 3), `view-only ${file}`).toBe(403);
+      expect(await imageStatus(file, 6), `kitchen-only ${file}`).toBe(403);
+      expect(await imageStatus(file, 7), `checkout ${file}`).toBe(200);
+    }
+
     for (const file of ['guide-pos-send-to-kitchen-button.webp', 'guide-pos-send-to-kitchen-button-dark.webp']) {
       expect(await imageStatus(file, 6)).toBe(200);
       expect(await imageStatus(file, 3)).toBe(403);
@@ -231,13 +286,21 @@ describe('Handbook staff access', () => {
     }
   });
 
-  it('applies a permission revocation without issuing a new token', async () => {
-    const file = 'guide-pos-split-checkout-one-dark.webp';
-    expect(await imageStatus(file, 7)).toBe(200);
+  it('applies a permission revocation without issuing a new token for base and variant images', async () => {
+    const files = [
+      'guide-pos-split-checkout-one-dark.webp',
+      'guide-pos-narrow-split-checkout-entry-dark.webp',
+      'guide-pos-touch-split-remaining.webp',
+    ];
+    for (const file of files) {
+      expect(await imageStatus(file, 7)).toBe(200);
+    }
     const previous = accounts[6].permissions;
     accounts[6].permissions = permissions(readerPermissions);
     try {
-      expect(await imageStatus(file, 7)).toBe(403);
+      for (const file of files) {
+        expect(await imageStatus(file, 7)).toBe(403);
+      }
       const split = (await list(7)).find(({ id }) => id === 'tam-tinh-va-thanh-toan-tach-mon');
       expect(split?.sections.map(({ anchor }) => anchor)).toEqual(['muc-tam-tinh-theo-phan-mon']);
     } finally {
@@ -252,11 +315,11 @@ describe('Handbook staff access', () => {
     expect(image.headers.get('cache-control')).toBe('private, no-store');
     expect(image.headers.get('content-type')).toBe('image/webp');
     expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(0);
-    for (const url of [baseUrl, imageUrl]) {
+    for (const url of [baseUrl, imageUrl, `${baseUrl}/images/guide-pos-narrow-split-checkout-entry.webp`]) {
       expect((await fetch(url)).status).toBe(401);
       expect((await fetch(url, { headers: { authorization: 'Bearer revoked-session' } })).status).toBe(401);
       expect((await fetch(url, { headers: { authorization: 'Bearer expired' } })).status).toBe(401);
     }
-    expect(await imageStatus('unreferenced-file.png', 3)).toBe(404);
+    expect(await imageStatus('unreferenced-file.webp', 3)).toBe(404);
   });
 });

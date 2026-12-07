@@ -27,7 +27,21 @@
             "darkFile": "guide-a-dashboard-period-controls-dark.webp",
             "afterStep": 1
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái (dưới 768 px) hoặc thanh biểu tượng bên trái (768–819 px) → Tổng quan. Các thẻ KPI xếp dọc theo chiều rộng màn hình.",
+              "Chọn kỳ Hôm nay, Hôm qua, 7 ngày, Tháng này hoặc Tuỳ chọn và kiểm dải ngày trước khi so với màn khác."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn ô nổi bật Tổng quan & Báo cáo (/pos/touch/dashboard). Dùng nút ← Quản lý ở góc trên trái để quay về Hub.",
+              "Các kỳ Hôm nay, Hôm qua, 7 ngày, Tháng này, Tuỳ chọn và phân quyền số liệu hoạt động giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Đối chiếu chứng từ theo kỳ",
@@ -193,7 +207,29 @@
             "caption": "Lọc danh mục, trạm hoặc tên món để tìm đúng sản phẩm.",
             "darkFile": "guide-a-menu-list-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Quản trị Thực đơn. Dưới 768 px, danh sách món mặc định hiển thị dạng thẻ dọc (có nút Bảng cạnh ô tìm kiếm để chuyển về dạng bảng ngang khi cần).",
+              "Dùng bộ lọc Tầng 1 (Khu vực bếp), Tầng 2 (Danh mục con) hoặc ô tìm kiếm để lọc nhanh sản phẩm."
+            ],
+            "images": [
+              {
+                "file": "guide-a-menu-mobile-stock.webp",
+                "darkFile": "guide-a-menu-mobile-stock-dark.webp",
+                "alt": "Danh sách thực đơn dạng thẻ trên màn hình hẹp",
+                "caption": "Dưới 768 px, mỗi món hiển thị dạng thẻ kèm trạng thái Đang bán / Tạm hết và nút chuyển sang Bảng."
+              }
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn ô nổi bật Thực đơn đầy đủ (/pos/touch/menu) để thêm/sửa món, combo, tuỳ chọn. Nếu chỉ cần bật/tắt món hết nhanh trong ca, chọn ô 1. Báo hết món (/pos/touch/stock-status).",
+              "Cấu trúc 3 tầng Khu vực bếp → Danh mục con → Món và bộ lọc giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Thêm món mới",
@@ -316,7 +352,30 @@
             ]
           }
         ],
-        "anchor": "muc-bao-het-mon-va-nhap-lieu-hang-loat"
+        "anchor": "muc-bao-het-mon-va-nhap-lieu-hang-loat",
+        "variants": {
+          "desktop-narrow": {
+            "availabilityNote": "Màn Báo hết món 1 chạm (/pos/touch/stock-status) chỉ chạy trên POS cảm ứng từ 768 px trở lên. Trên điện thoại/màn hẹp, bật/tắt trạng thái Tạm hết trực tiếp tại Quản trị Thực đơn.",
+            "paragraphs": [
+              "Mở Quản trị Thực đơn, tìm đúng tên món và chạm nút trạng thái Đang bán / Tạm hết ngay trên thẻ món. Để tắt một tuỳ chọn (topping), bấm biểu tượng bút sửa món.",
+              "Khi toàn bộ lựa chọn trong nhóm bắt buộc chuyển sang Tạm hết, món chính cũng tự vô hiệu hoá tại POS và QR."
+            ],
+            "images": [
+              {
+                "file": "guide-a-menu-mobile-stock.webp",
+                "darkFile": "guide-a-menu-mobile-stock-dark.webp",
+                "alt": "Bật/tắt Tạm hết trực tiếp trên thẻ món màn hình hẹp",
+                "caption": "Tìm tên món rồi chạm nhãn Đang bán để chuyển sang Tạm hết."
+              }
+            ]
+          },
+          "desktop-wide": {
+            "paragraphs": [
+              "Trên POS thường màn hình rộng, có thể đổi trạng thái Tạm hết ngay trong bảng Quản trị Thực đơn (/menu), hoặc chuyển sang Chế độ cảm ứng → Quản lý → 1. Báo hết món để chạm 1 lần khi bận ca.",
+              "Khi toàn bộ lựa chọn bắt buộc hết, món tự khoá đặt hàng trên POS và QR dù trạng thái món chính còn bật."
+            ]
+          }
+        }
       },
       {
         "title": "Nhập thực đơn từ Excel",
@@ -435,7 +494,21 @@
             "caption": "Đọc phạm vi, thời gian, lượt dùng và trạng thái của đúng mã.",
             "darkFile": "guide-a-discounts-list-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Mã giảm giá. Dưới 768 px, danh sách mã hiển thị dạng thẻ dọc (dùng nút Bảng để chuyển dạng bảng khi cần).",
+              "Đọc trạng thái Đang chạy, Đang tắt, Chờ mở, Hết hạn, Hết lượt và Đã lưu trữ trước khi kiểm tra tại quầy."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn ô nổi bật Mã giảm giá (/pos/touch/discounts). Bấm ← Quản lý ở góc trên trái để quay về Hub.",
+              "Trạng thái và điều kiện áp dụng mã giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Tạo mã và đặt điều kiện",
@@ -519,7 +592,15 @@
             "caption": "Kiểm ngưỡng của mã và tổng tiền đơn trước khi thử lại.",
             "darkFile": "guide-a-discount-minimum-notice-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "touch": {
+            "paragraphs": [
+              "Trên màn đơn POS cảm ứng, bấm Giảm giá (ở màn cao ≥ 641 px) hoặc mở Thêm… → Áp dụng giảm giá (ở màn thấp ≤ 640 px) để chọn mã gợi ý hoặc nhập mã. Nút Gỡ giảm giá luôn nằm trong Thêm….",
+              "Đơn đang áp dụng giảm giá sẽ khoá Tạm tính tách món và Thanh toán tách món."
+            ]
+          }
+        }
       }
     ]
   },
@@ -558,7 +639,21 @@
             "darkFile": "guide-a-invoice-detail-view-dark.webp",
             "afterStep": 2
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Quản lý Hoá đơn. Dưới 768 px, từng hoá đơn hiển thị dạng thẻ dọc (có nút Bảng để xem dạng bảng ngang).",
+              "Đặt Từ ngày, Đến ngày, lọc hình thức, phương thức thanh toán rồi chạm Xem chi tiết hoá đơn trên đúng thẻ."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm trực tiếp mục Hoá đơn ở thanh đáy (hoặc Quản lý → 3. Quản lý Hoá đơn). Dùng nút ← Bán hàng ở góc trên trái để quay nhanh về sơ đồ bàn.",
+              "Bộ lọc ngày, hình thức, phương thức và chi tiết hoá đơn giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "In lại hóa đơn",
@@ -731,7 +826,21 @@
             "caption": "Chọn khoảng ngày và lọc nguyên liệu hoặc nguồn chi.",
             "darkFile": "guide-a-inventory-list-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Nhập hàng Kho. Dưới 768 px, các phiếu nhập hiển thị dạng thẻ dọc kèm nguyên liệu, nguồn tiền và tổng chi phí.",
+              "Lọc theo khoảng ngày, nguyên liệu, từ khoá hoặc nguồn thanh toán Tiền két / Quỹ ngoài."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn 5. Nhập hàng Kho (/pos/touch/inventory).",
+              "Bộ lọc kỳ, nguyên liệu, nguồn tiền và biểu mẫu lập phiếu nhiều dòng giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Lập phiếu nhiều dòng",
@@ -871,7 +980,21 @@
             "darkFile": "guide-a-cashflow-history-result-dark.webp"
           }
         ],
-        "anchor": "muc-dieu-kien-va-cong-thuc"
+        "anchor": "muc-dieu-kien-va-cong-thuc",
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Ngân sách & Kết ca. Dưới 768 px, lưới đếm mệnh giá và lịch sử kết ca xếp gọn theo chiều dọc để dễ cuộn.",
+              "Sau khi chốt ca, kiểm lại biên bản trong Lịch sử gồm số thực đếm, chênh lệch và số tiền bàn giao."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm trực tiếp mục Kết ca ở thanh đáy (hoặc Quản lý → 4. Ngân sách & Kết ca). Bấm ← Bán hàng ở góc trên trái để quay về sơ đồ bàn.",
+              "Lưới đếm 9 mệnh giá, chế độ ẩn theo quyền và biên bản lịch sử giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Công thức tiền mặt lý thuyết",
@@ -1017,7 +1140,21 @@
             "caption": "So trạng thái của đúng tài khoản với hạn mức ngày, tháng và năm.",
             "darkFile": "guide-a-payment-accounts-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Mã QR thanh toán. Dưới 768 px, các thẻ kỳ và danh sách tài khoản VietQR xếp dọc theo chiều rộng màn hình.",
+              "So trạng thái Đang dùng, Dự phòng, Đầy hạn mức hoặc Đang tắt với hạn mức Ngày, Tháng, Năm."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn 6. Mã QR thanh toán (/pos/touch/payment-qr).",
+              "Theo dõi hạn mức xoay vòng và ngăn đối soát giao dịch theo tài khoản giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Khai báo tài khoản nhận tiền",
@@ -1157,7 +1294,36 @@
             "caption": "Lọc tên, chức vụ, chuyên môn hoặc trạng thái để tìm đúng hồ sơ.",
             "darkFile": "guide-a-employee-list-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Hồ sơ Nhân sự. Dưới 768 px, từng nhân viên hiển thị dạng thẻ dọc (có nút Bảng để đổi sang dạng bảng khi cần). Chọn bộ lọc Đang hoạt động hoặc Tạm ngưng để tìm đúng hồ sơ.",
+              "Quyền xem mở danh sách tóm tắt; quyền tạo, cập nhật và xoá mở các thao tác tương ứng."
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Hồ sơ Nhân sự chỉ có trên giao diện POS thường (bản đầy đủ), không mở trực tiếp trong POS cảm ứng.",
+            "paragraphs": [
+              "Từ POS cảm ứng, chạm Quản lý ở thanh đáy để vào Trung tâm Quản lý, rồi bấm Mở giao diện đầy đủ (ở cuối trang) hoặc Bản đầy đủ (ở góc trên phải) để chuyển sang bản đầy đủ và mở Hồ sơ Nhân sự từ thanh bên.",
+              "Quyền xem cho phép mở danh sách. Quyền tạo, cập nhật và xóa quyết định các thao tác có thể thực hiện. Dữ liệu cá nhân nên được xem và xuất theo đúng mục đích công việc."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Mở giao diện đầy đủ trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chuyển sang giao diện đầy đủ để truy cập Hồ sơ Nhân sự và nhóm quản trị nhân sự/hệ thống."
+              },
+              {
+                "file": "guide-a-employee-list-view.webp",
+                "alt": "Danh sách nhân viên và trạng thái",
+                "caption": "Lọc tên, chức vụ, chuyên môn hoặc trạng thái để tìm đúng hồ sơ.",
+                "darkFile": "guide-a-employee-list-view-dark.webp"
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Thêm hồ sơ nhân viên",
@@ -1302,7 +1468,44 @@
             "caption": "Đối chiếu hàng ca và ngày đang chọn trên bảng tuần.",
             "darkFile": "guide-a-schedule-table-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Bảng tính ngày công. Dưới 768 px, màn hình mặc định hiển thị theo từng ngày (chạm thẻ Thứ 2..Chủ Nhật ở phía trên) để dễ chọn ca Full-time và Part-time; bấm nút Ma trận để chuyển sang bảng ma trận cả tuần (bấm Theo ngày để quay lại).",
+              "Dùng Tuần trước, Tuần hiện tại, Tuần sau để đổi tuần và kiểm dải ngày trước khi sửa."
+            ],
+            "images": [
+              {
+                "file": "guide-a-schedules-mobile-day.webp",
+                "darkFile": "guide-a-schedules-mobile-day-dark.webp",
+                "alt": "Chế độ Theo ngày và nút chuyển Ma trận trên màn hình hẹp",
+                "caption": "Dưới 768 px, chọn từng ngày ở dải phía trên hoặc bấm nút Ma trận để xem cả tuần."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Bảng tính ngày công chỉ có trên giao diện POS thường (bản đầy đủ), không mở trực tiếp trong POS cảm ứng.",
+            "paragraphs": [
+              "Từ POS cảm ứng, chạm Quản lý ở thanh đáy để vào Trung tâm Quản lý, rồi bấm Mở giao diện đầy đủ (ở cuối trang) hoặc Bản đầy đủ (ở góc trên phải) để chuyển sang bản đầy đủ và mở Bảng tính ngày công từ thanh bên.",
+              "Tài khoản chỉ có quyền xem đọc được lịch. Quyền tạo, cập nhật và xóa phân biệt các thay đổi được phép lưu. Chức năng sao chép và xuất Excel có quyền tương ứng."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Mở giao diện đầy đủ trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chuyển sang giao diện đầy đủ để truy cập Bảng tính ngày công và nhóm quản trị nhân sự/hệ thống."
+              },
+              {
+                "file": "guide-a-schedule-table-view.webp",
+                "alt": "Ma trận ngày và ca",
+                "caption": "Đối chiếu hàng ca và ngày đang chọn trên bảng tuần.",
+                "darkFile": "guide-a-schedule-table-view-dark.webp"
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Thêm phân ca",
@@ -1521,7 +1724,34 @@
             "caption": "Đối chiếu ca, giờ lẻ và tiền thực nhận trên đúng dòng.",
             "darkFile": "guide-a-payroll-table-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Bảng tính lương. Chọn Tháng hoặc Từ ngày và Đến ngày; dưới 768 px từng nhân viên hiển thị dạng thẻ dọc (dùng nút Bảng nếu muốn xem ngang nhiều cột)."
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Bảng tính lương chỉ có trên giao diện POS thường (bản đầy đủ), không mở trực tiếp trong POS cảm ứng.",
+            "paragraphs": [
+              "Từ POS cảm ứng, chạm Quản lý ở thanh đáy để vào Trung tâm Quản lý, rồi bấm Mở giao diện đầy đủ (ở cuối trang) hoặc Bản đầy đủ (ở góc trên phải) để chuyển sang bản đầy đủ và mở Bảng tính lương từ thanh bên."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Mở giao diện đầy đủ trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chuyển sang giao diện đầy đủ để truy cập Bảng tính lương và nhóm quản trị nhân sự/hệ thống."
+              },
+              {
+                "file": "guide-a-payroll-table-view.webp",
+                "alt": "Bảng lương của kỳ đã chọn",
+                "caption": "Đối chiếu ca, giờ lẻ và tiền thực nhận trên đúng dòng.",
+                "darkFile": "guide-a-payroll-table-view-dark.webp"
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Đối chiếu ngày công đầu vào",
@@ -1626,7 +1856,36 @@
             "caption": "Chọn thẻ tương ứng để tìm mục trong danh sách.",
             "darkFile": "guide-a-mdm-list-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Quản trị Master Data. Chọn đúng thẻ danh mục (Danh mục Thực đơn, Chức vụ, Chuyên môn, Nguyên liệu, Đơn vị tính, Nhà cung cấp); dưới 768 px danh sách hiển thị dạng thẻ dọc.",
+              "Trạm bếp có công cụ quản lý riêng từ màn Quản trị Thực đơn."
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Quản trị Master Data chỉ có trên giao diện POS thường (bản đầy đủ), không mở trực tiếp trong POS cảm ứng.",
+            "paragraphs": [
+              "Từ POS cảm ứng, chạm Quản lý ở thanh đáy để vào Trung tâm Quản lý, rồi bấm Mở giao diện đầy đủ (ở cuối trang) hoặc Bản đầy đủ (ở góc trên phải) để chuyển sang bản đầy đủ và mở Quản trị Master Data từ thanh bên.",
+              "Tài khoản cần quyền xem để vào màn quản trị. Quyền tạo, cập nhật và xóa áp theo thao tác. Các bộ chọn trong phân hệ nghiệp vụ vẫn phục vụ người dùng có phiên phù hợp."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Mở giao diện đầy đủ trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chuyển sang giao diện đầy đủ để truy cập Quản trị Master Data và nhóm quản trị nhân sự/hệ thống."
+              },
+              {
+                "file": "guide-a-mdm-list-view.webp",
+                "alt": "Các thẻ và bảng danh mục chuẩn",
+                "caption": "Chọn thẻ tương ứng để tìm mục trong danh sách.",
+                "darkFile": "guide-a-mdm-list-view-dark.webp"
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Thêm mục danh mục",
@@ -1740,7 +1999,34 @@
             "darkFile": "guide-a-rbac-list-view-dark.webp"
           }
         ],
-        "anchor": "muc-quien-xem-va-quien-quan-tri"
+        "anchor": "muc-quien-xem-va-quien-quan-tri",
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Phân quyền Hệ thống để tra Tên đăng nhập, Họ tên nhân viên và Trạng thái. Dưới 768 px danh sách tài khoản hiển thị dạng thẻ dọc."
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Phân quyền Hệ thống chỉ có trên giao diện POS thường (bản đầy đủ), không mở trực tiếp trong POS cảm ứng.",
+            "paragraphs": [
+              "Từ POS cảm ứng, chạm Quản lý ở thanh đáy để vào Trung tâm Quản lý, rồi bấm Mở giao diện đầy đủ (ở cuối trang) hoặc Bản đầy đủ (ở góc trên phải) để chuyển sang bản đầy đủ và mở Phân quyền Hệ thống từ thanh bên."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Mở giao diện đầy đủ trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chuyển sang giao diện đầy đủ để truy cập Phân quyền Hệ thống và nhóm quản trị nhân sự/hệ thống."
+              },
+              {
+                "file": "guide-a-rbac-list-view.webp",
+                "alt": "Danh sách tài khoản và nhân viên liên kết",
+                "caption": "Đối chiếu dòng tài khoản với đúng hồ sơ nhân sự.",
+                "darkFile": "guide-a-rbac-list-view-dark.webp"
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Phạm vi quản trị tài khoản",
@@ -1874,7 +2160,19 @@
             "caption": "Chọn thẻ theo nội dung cần xem trong cấu hình.",
             "darkFile": "guide-a-settings-tabs-view-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Cài đặt Cửa hàng. Các thẻ thiết lập cuộn ngang/xếp gọn trên màn hẹp; cài đặt lưu tại đây áp dụng dùng chung cho nhiều thiết bị."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn ô nổi bật Cài đặt cửa hàng (/pos/touch/settings). Cấu hình máy in riêng của máy quầy vẫn đặt ở mục 2. Máy in & Két tiền."
+            ]
+          }
+        }
       },
       {
         "title": "Thông tin quán, Logo & Favicon, Giao diện",
@@ -2003,7 +2301,21 @@
             "caption": "Đối chiếu thông tin phiên của chính tài khoản trước khi vào ca.",
             "darkFile": "guide-a-profile-own-session-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Chạm biểu tượng tài khoản ở góc trên phải → Hồ sơ tài khoản để xem Thông tin Cá nhân & Liên hệ, Tài khoản Ngân hàng Nhận lương, Phiên đăng nhập & Quyền hạn của tôi và Đổi mật khẩu.",
+              "Dùng Chọn ảnh đại diện mới (PNG, JPEG, WebP) và căn khung trước khi áp dụng."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn 7. Hồ sơ cá nhân (hoặc bấm nút Đổi mật khẩu trên thanh đầu Trung tâm Quản lý).",
+              "Nội dung hồ sơ, tài khoản ngân hàng, phiên hiện tại và quyền hạn giống giao diện đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Đổi mật khẩu và thiết lập xác thực hai bước",
@@ -2048,7 +2360,23 @@
             "caption": "Mở menu tài khoản và chọn Đăng xuất khi bàn giao thiết bị dùng chung.",
             "darkFile": "guide-b-profile-signout-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, đổi chế độ Sáng / Tối / Theo thiết bị ngay tại nút Giao diện trên thanh đầu sơ đồ bàn, Trung tâm Quản lý hoặc màn con. Tuỳ chỉnh cá nhân được giữ lại sau khi đăng xuất.",
+              "Để kết thúc ca trên POS cảm ứng, bấm nút Đăng xuất màu đỏ ở góc trên phải Trung tâm Quản lý hoặc mở menu ⋮ → Đăng xuất trên màn Bán hàng cảm ứng."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Giao diện và Đăng xuất trên Trung tâm Quản lý cảm ứng",
+                "caption": "Đổi Sáng/Tối tại nút Giao diện và chọn Đăng xuất ở góc trên phải khi bàn giao máy."
+              }
+            ]
+          }
+        }
       }
     ]
   },
@@ -2086,7 +2414,17 @@
             "darkFile": "guide-a-profile-own-session-dark.webp",
             "afterStep": 3
           }
-        ]
+        ],
+        "variants": {
+          "touch": {
+            "steps": [
+              "Mở trang đăng nhập, nhập Tên đăng nhập và Mật khẩu, rồi bấm Đăng nhập Quầy POS. Nếu máy đã bật Luôn mở POS cảm ứng trên máy này và tài khoản có quyền POS, máy vào thẳng /pos/touch.",
+              "Nếu được hỏi, nhập mã 6 chữ số từ ứng dụng xác thực.",
+              "Chạm Quản lý trên thanh đáy → chọn 7. Hồ sơ cá nhân, kiểm tra Phiên đăng nhập & Quyền hạn của tôi.",
+              "Quay về Bán hàng hoặc Trung tâm Quản lý để mở màn phù hợp. Nhóm quản trị nhân sự/hệ thống cần bấm Bản đầy đủ."
+            ]
+          }
+        }
       },
       {
         "title": "Dùng mã dự phòng và kết thúc ca",
@@ -2108,7 +2446,29 @@
             "darkFile": "guide-b-profile-signout-dark.webp"
           }
         ],
-        "access": "staff"
+        "access": "staff",
+        "variants": {
+          "touch": {
+            "paragraphs": [
+              "Nếu mất ứng dụng xác thực, chọn Mã dự phòng trên màn đăng nhập rồi mở Quản lý → 7. Hồ sơ cá nhân để thiết lập lại ứng dụng xác thực trong thời hạn màn hình nêu.",
+              "Khi bàn giao máy cảm ứng cho ca sau, bấm Đăng xuất ở góc trên phải Trung tâm Quản lý (hoặc mở menu ⋮ → Đăng xuất trên màn Bán hàng cảm ứng)."
+            ],
+            "images": [
+              {
+                "file": "guide-b-profile-mfa.webp",
+                "darkFile": "guide-b-profile-mfa-dark.webp",
+                "alt": "Thiết lập lại xác thực hai bước trong Hồ sơ",
+                "caption": "Nhập mật khẩu hiện tại trong Bảo mật tài khoản để thiết lập lại ứng dụng xác thực."
+              },
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Đăng xuất trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chọn Đăng xuất ở góc trên phải Trung tâm Quản lý khi kết thúc ca."
+              }
+            ]
+          }
+        }
       }
     ],
     "related": [
@@ -2143,7 +2503,14 @@
             ]
           }
         ],
-        "anchor": "muc-dau-ca-va-trong-ca"
+        "anchor": "muc-dau-ca-va-trong-ca",
+        "variants": {
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, chạm mục Kết ca ở thanh đáy (hoặc Quản lý → 4. Ngân sách & Kết ca). Xác định đúng ngày, ca đang làm và kiểm ngân sách tiền lẻ bàn giao khi được phân công."
+            ]
+          }
+        }
       },
       {
         "title": "Ghi chi phí trong ca",
@@ -2196,12 +2563,19 @@
         ],
         "images": [
           {
-            "file": "pilot-checkout.png",
+            "file": "pilot-checkout.webp",
             "darkFile": "pilot-checkout-dark.webp",
             "alt": "Hai khoản của phương thức kết hợp",
             "caption": "Rà số tiền mặt và chuyển khoản trong hộp thoại trước khi xác nhận."
           }
-        ]
+        ],
+        "variants": {
+          "touch": {
+            "paragraphs": [
+              "Trong màn đơn cảm ứng, bấm nút Thanh toán lớn ở đáy cột giỏ (hoặc Thêm… → Thanh toán tách món nếu thu từng phần), chọn Tiền mặt + Chuyển khoản và nhập hai khoản dương cộng khớp tổng phải thu."
+            ]
+          }
+        }
       },
       {
         "title": "Kết ca theo tiền thực đếm",
@@ -2329,7 +2703,25 @@
               "invoices.update"
             ]
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "steps": [
+              "Mở menu góc trên trái → Quản lý Hoá đơn, lọc đúng ngày rồi tìm Mã HĐ trong danh sách thẻ.",
+              "Chạm Xem chi tiết, kiểm số tiền và trạng thái, rồi chọn Chỉnh sửa phương thức thanh toán.",
+              "Chọn phương thức đúng, nhập lý do và hai khoản nếu dùng Kết hợp.",
+              "Gửi yêu cầu rồi kiểm tra nhãn chờ duyệt trên đúng thẻ hoá đơn."
+            ]
+          },
+          "touch": {
+            "steps": [
+              "Chạm mục Hoá đơn trên thanh đáy POS cảm ứng, lọc đúng ngày rồi tìm Mã HĐ.",
+              "Mở chi tiết, kiểm số tiền và trạng thái, rồi chọn Chỉnh sửa phương thức thanh toán.",
+              "Chọn phương thức đúng, nhập lý do và hai khoản nếu dùng Kết hợp.",
+              "Gửi yêu cầu rồi kiểm tra nhãn chờ duyệt trên đúng hoá đơn."
+            ]
+          }
+        }
       },
       {
         "title": "Duyệt và kiểm lại hóa đơn",
@@ -2467,7 +2859,17 @@
         "access": [
           "inventory.view",
           "inventory.create"
-        ]
+        ],
+        "variants": {
+          "touch": {
+            "steps": [
+              "Chạm Quản lý trên thanh đáy POS cảm ứng → chọn 5. Nhập hàng Kho, bấm Thêm phiếu nhập rồi chọn nhà cung cấp và ngày nhập.",
+              "Chọn nguyên liệu, kiểm ĐVT, nhập đơn giá 50.000 đ và số lượng 2.",
+              "Chọn Tiền két nếu lấy tiền trong két, hoặc Quỹ ngoài nếu chi từ nguồn ngoài.",
+              "Lưu phiếu, lọc lại theo ngày, nguyên liệu và nguồn tiền rồi đối chiếu tổng 100.000 đ."
+            ]
+          }
+        }
       },
       {
         "title": "Xử lý chênh lệch",
@@ -2540,7 +2942,45 @@
             ]
           }
         ],
-        "anchor": "muc-bao-het-va-kiem-quai-nhan-don"
+        "anchor": "muc-bao-het-va-kiem-quai-nhan-don",
+        "variants": {
+          "desktop-wide": {
+            "paragraphs": [
+              "Xác định hết cả món hay chỉ hết một lựa chọn (topping). Trên POS thường màn hình rộng, thao tác trong Quản trị Thực đơn (/menu) hoặc chuyển nhanh sang Chế độ cảm ứng → Quản lý → 1. Báo hết món để bật/tắt 1 chạm."
+            ]
+          },
+          "desktop-narrow": {
+            "availabilityNote": "Màn Báo hết món 1 chạm (/pos/touch/stock-status) chỉ có trên POS cảm ứng (từ 768 px). Trên điện thoại/màn hẹp, thực hiện tại Quản trị Thực đơn (/menu).",
+            "paragraphs": [
+              "Xác định hết cả món hay chỉ hết một lựa chọn. Mở menu góc trên trái → Quản trị Thực đơn."
+            ],
+            "steps": [
+              "Tìm đúng tên món (phân biệt món trùng tên theo danh mục hoặc trạm bếp) trong danh sách thẻ.",
+              "Chạm nhãn Đang bán trên thẻ món để chuyển sang Tạm hết (hoặc mở biểu tượng bút sửa món để tắt riêng từng tuỳ chọn)."
+            ],
+            "images": [
+              {
+                "file": "guide-a-menu-mobile-stock.webp",
+                "darkFile": "guide-a-menu-mobile-stock-dark.webp",
+                "alt": "Tìm món và chuyển Tạm hết trên Quản trị Thực đơn màn hình hẹp",
+                "caption": "Tìm tên món rồi chạm nút Đang bán ngay trên thẻ để chuyển sang Tạm hết.",
+                "afterStep": 1
+              },
+              {
+                "file": "guide-a-stock-unavailable.webp",
+                "darkFile": "guide-a-stock-unavailable-dark.webp",
+                "alt": "Trạng thái Tạm hết đã cập nhật cho món Coca",
+                "caption": "Xác nhận trạng thái Tạm hết trước khi kiểm lại ở màn bán hàng.",
+                "afterStep": 2
+              }
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Xác định hết cả món hay chỉ hết một lựa chọn. Trên POS cảm ứng, chạm Quản lý ở thanh đáy → chọn 1. Báo hết món (/pos/touch/stock-status) để thao tác 1 chạm."
+            ]
+          }
+        }
       },
       {
         "title": "Kiểm trạng thái trên quầy nhận đơn",
@@ -2557,7 +2997,19 @@
             "caption": "Kiểm nhãn Tạm hết ở đúng món cần ngừng nhận đơn.",
             "darkFile": "guide-a-stock-pos-card-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở Bán hàng POS → chuyển sang thẻ Món và tìm món vừa báo hết. Thẻ món gắn nhãn Tạm hết và bị khoá chọn."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Mở Bán hàng ở thanh đáy, chạm một bàn bất kỳ để vào lưới thực đơn cảm ứng và tìm món vừa báo hết. Thẻ món gắn nhãn Tạm hết và bị khoá chọn."
+            ]
+          }
+        }
       },
       {
         "title": "Kiểm trạng thái trên trang QR thử",
@@ -2634,7 +3086,29 @@
             ]
           }
         ],
-        "anchor": "muc-ho-so-va-ngai-cong"
+        "anchor": "muc-ho-so-va-ngai-cong",
+        "variants": {
+          "touch": {
+            "availabilityNote": "Toàn bộ chuỗi Hồ sơ Nhân sự, Bảng tính ngày công và Bảng tính lương chỉ có trên giao diện POS thường (bản đầy đủ), không nằm trong POS cảm ứng.",
+            "paragraphs": [
+              "Từ POS cảm ứng, vào Trung tâm Quản lý → bấm Mở giao diện đầy đủ (hoặc Bản đầy đủ) rồi mở Hồ sơ Nhân sự từ thanh bên để tạo hồ sơ nhân viên với chức vụ, chuyên môn và loại nhân viên phù hợp."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Chuyển sang giao diện đầy đủ từ Trung tâm Quản lý cảm ứng",
+                "caption": "Bấm Mở giao diện đầy đủ để mở Hồ sơ Nhân sự, Ngày công và Bảng lương."
+              },
+              {
+                "file": "guide-b-employees-create.webp",
+                "darkFile": "guide-b-employees-create-dark.webp",
+                "alt": "Biểu mẫu thêm nhân viên trên giao diện đầy đủ",
+                "caption": "Điền họ tên và các trường bắt buộc, rồi chọn Chức vụ và Chuyên môn."
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Ghi ngày công trước khi tính lương",
@@ -2685,7 +3159,15 @@
               ]
             ]
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Mở menu góc trên trái → Bảng tính ngày công. Trên màn hình hẹp (< 768 px), dùng chế độ Theo ngày mặc định để chọn từng thứ và ghi Full ca hoặc Tùy biến giờ (hoặc bấm nút Ma trận để xem cả tuần).",
+              "Bấm Lưu thay đổi và đối chiếu lại các ca đã lưu."
+            ]
+          }
+        }
       },
       {
         "title": "Chọn kỳ và đọc dữ liệu lương",
@@ -2841,7 +3323,16 @@
               "employees.update"
             ]
           }
-        ]
+        ],
+        "variants": {
+          "touch": {
+            "availabilityNote": "Màn Bán hàng POS cảm ứng (/pos/touch) không gắn nút Lịch sử trên thanh đầu trang để tránh bấm nhầm khi phục vụ. Xem lịch sử POS tại Bản đầy đủ (/pos) hoặc từ thẻ Nhật ký Hệ thống gần đây trên Tổng quan (/pos/touch/dashboard).",
+            "paragraphs": [
+              "Ở các màn quản lý có trong POS cảm ứng (Hoá đơn, Kết ca, Nhập hàng Kho, Thực đơn đầy đủ, Mã giảm giá, Mã QR thanh toán, Cài đặt), nút Lịch sử vẫn nằm trong từng màn. Riêng lịch sử POS và nhóm Nhân sự / Ngày công / Lương / Master Data / Phân quyền xem tại Bản đầy đủ.",
+              "Lọc từ khoá hoặc khoảng ngày để tìm đúng sự kiện và mở chi tiết thay đổi theo quyền."
+            ]
+          }
+        }
       },
       {
         "title": "Xem chi tiết thay đổi nhân sự",
@@ -2892,7 +3383,15 @@
             "access": "superAdmin"
           }
         ],
-        "anchor": "muc-quien-va-gioi-han-du-lieu"
+        "anchor": "muc-quien-va-gioi-han-du-lieu",
+        "variants": {
+          "touch": {
+            "availabilityNote": "Phân quyền Hệ thống và nhật ký phiên đăng nhập của tài khoản khác chỉ có trên giao diện POS thường (bản đầy đủ).",
+            "paragraphs": [
+              "Từ POS cảm ứng, chọn Bản đầy đủ → mở Phân quyền Hệ thống rồi mở lịch sử phiên của đúng tài khoản để xem trạng thái, thời gian và thu hồi phiên khi cần."
+            ]
+          }
+        }
       },
       {
         "title": "Xuất và kiểm dữ liệu bàn giao",
@@ -3042,7 +3541,7 @@
         ],
         "access": "lona",
         "steps": [
-          "Mở khung Lona từ màn hình nhân viên.",
+          "Trên POS thường màn hình rộng, bấm nút Hỏi Lona AI (phím tắt Ctrl+J) trên thanh đầu trang, hoặc chạm linh vật Lona nổi ở góc dưới phải (linh vật nổi tự ẩn trên Bán hàng POS và Quản trị Thực đơn).",
           "Chọn câu gợi ý hoặc nhập câu hỏi. Nêu đúng ngày hay ca nếu hỏi số liệu.",
           "Đối chiếu kết quả với màn hình liên quan trước khi dùng để thao tác."
         ],
@@ -3061,7 +3560,54 @@
             "afterStep": 2,
             "darkFile": "guide-b-lona-question-dark.webp"
           }
-        ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "paragraphs": [
+              "Khi cửa hàng bật trợ lý, trên màn hình dưới 768 px linh vật Lona nổi ở góc dưới phải sẽ tự ẩn để không che nút thao tác. Luôn mở Lona từ biểu tượng sao lấp lánh (Hỏi Lona AI) trên thanh đầu trang.",
+              "Ảnh minh hoạ khung trò chuyện sau khi mở. Kết quả trả lời cần đối chiếu với dữ liệu trong POS."
+            ],
+            "steps": [
+              "Chạm biểu tượng Hỏi Lona AI (hình sao lấp lánh) trên thanh đầu trang.",
+              "Chọn câu gợi ý hoặc nhập câu hỏi, nêu rõ ngày hay ca nếu hỏi số liệu.",
+              "Đối chiếu kết quả với màn hình liên quan trước khi thao tác."
+            ]
+          },
+          "touch": {
+            "paragraphs": [
+              "Trên POS cảm ứng, linh vật Lona nổi tự ẩn để tránh che vùng chạm. Mở Lona từ menu ⋮ → Hỏi Lona AI trên màn Bán hàng cảm ứng, nút Hỏi Lona AI ở Trung tâm Quản lý, hoặc biểu tượng sao lấp lánh trên thanh đầu các màn con cảm ứng.",
+              "Kết quả trả lời phụ thuộc quyền của tài khoản và cần đối chiếu với dữ liệu POS."
+            ],
+            "steps": [
+              "Mở Trung tâm Quản lý rồi bấm Hỏi Lona AI (hoặc mở menu ⋮ → Hỏi Lona AI khi đang ở màn Bán hàng cảm ứng).",
+              "Chọn câu gợi ý hoặc nhập câu hỏi, nêu rõ ngày hay ca nếu hỏi số liệu.",
+              "Đối chiếu kết quả với màn hình liên quan trước khi thao tác."
+            ],
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Hỏi Lona AI trên Trung tâm Quản lý POS cảm ứng",
+                "caption": "Chạm nút Hỏi Lona AI ở hàng tiện ích nhanh (hoặc mở menu ⋮ trên màn bán hàng).",
+                "afterStep": 1
+              },
+              {
+                "file": "guide-b-lona-open.webp",
+                "darkFile": "guide-b-lona-open-dark.webp",
+                "alt": "Khung Lona mở với câu hỏi gợi ý",
+                "caption": "Chọn câu gợi ý hoặc gõ trực tiếp vào ô soạn câu hỏi.",
+                "afterStep": 1
+              },
+              {
+                "file": "guide-b-lona-question.webp",
+                "darkFile": "guide-b-lona-question-dark.webp",
+                "alt": "Ô soạn câu hỏi có khoảng thời gian cụ thể trong Lona",
+                "caption": "Nêu rõ đối tượng và khoảng thời gian trước khi gửi.",
+                "afterStep": 2
+              }
+            ]
+          }
+        }
       },
       {
         "title": "Đổi chủ đề hoặc xử lý kết quả thiếu",
