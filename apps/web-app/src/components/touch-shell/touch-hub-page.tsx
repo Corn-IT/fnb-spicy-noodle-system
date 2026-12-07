@@ -1,6 +1,7 @@
 import { StoreAssetKind, type Product } from '@fnb/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BookOpen,
   ChevronRight,
   Expand,
   KeyRound,
@@ -13,7 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import * as React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { executeCleanLogout } from '@/components/layout/top-navbar';
 import { useThermalPrinterConfigStore } from '@/components/print-slips';
@@ -29,6 +30,7 @@ import {
   useStoreSettings,
 } from '@/hooks/use-store-settings';
 import { apiClient } from '@/lib/api-client';
+import { HANDBOOK_LABEL, HANDBOOK_PATH } from '@/lib/app-navigation';
 import { POS_DEFAULT_PATH, usePosDeviceMode } from '@/lib/pos-device-mode';
 import { prefetchRouteChunk, prefetchRouteData } from '@/lib/route-prefetch';
 import { useAiAssistantStore } from '@/stores/ai-assistant.store';
@@ -367,6 +369,15 @@ export function TouchHubPage() {
               Nghiệp vụ tại quầy & tài khoản
             </h2>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+              <Link
+                to={HANDBOOK_PATH}
+                state={{ fromTouchHub: true }}
+                onPointerDown={() => void prefetchRouteChunk(HANDBOOK_PATH)}
+                className="flex min-h-24 items-center gap-3 rounded-2xl border bg-card p-4 font-bold text-foreground hover:border-primary/50"
+              >
+                <BookOpen className="h-6 w-6 shrink-0 text-accent-text" />
+                <span>{HANDBOOK_LABEL}</span>
+              </Link>
               {gridRoutes.map((route, index) => {
                 const Icon = route.icon;
                 const isStockTile = route.key === 'stock-status';

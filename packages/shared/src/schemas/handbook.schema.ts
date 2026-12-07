@@ -1,0 +1,40 @@
+import { z } from 'zod';
+
+const HandbookIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const HandbookTextSchema = z.string().trim().min(1);
+
+const HandbookImageSchema = z.object({
+  file: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|webp|jpe?g)$/),
+  alt: HandbookTextSchema,
+  caption: HandbookTextSchema,
+});
+
+const HandbookSectionSchema = z.object({
+  title: HandbookTextSchema,
+  paragraphs: z.array(HandbookTextSchema),
+  steps: z.array(HandbookTextSchema).optional(),
+  images: z.array(HandbookImageSchema).optional(),
+});
+
+const HandbookArticleSchema = z.object({
+  id: HandbookIdSchema,
+  kind: z.enum(['module', 'workflow']),
+  title: HandbookTextSchema,
+  summary: HandbookTextSchema,
+  sections: z.array(HandbookSectionSchema).min(1),
+  related: z.array(HandbookIdSchema).optional(),
+});
+
+export const HandbookArticlesSchema = z.array(HandbookArticleSchema).min(1).refine(
+  (articles) => new Set(articles.map(({ id }) => id)).size === articles.length,
+  { message: 'Mỗi bài hướng dẫn phải có mã riêng' },
+).refine((articles) => {
+  const ids = new Set(articles.map(({ id }) => id));
+  return articles.every(({ id, related }) =>
+    related?.every((target) => target !== id && ids.has(target)) ?? true,
+  );
+}, { message: 'Liên kết bài liên quan phải trỏ đến một bài hướng dẫn khác' });
+
+export type HandbookImage = z.infer<typeof HandbookImageSchema>;
+export type HandbookSection = z.infer<typeof HandbookSectionSchema>;
+export type HandbookArticle = z.infer<typeof HandbookArticleSchema>;

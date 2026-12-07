@@ -162,6 +162,12 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Khi đối chiếu: Đăng xuất dọn dữ liệu của phiên. Kiểm lớp tuỳ chỉnh cá nhân và cấu hình toàn cửa hàng khi đối chiếu giao diện.
 - Kiểm thử giao diện trong repo: [auth.api.spec](../../apps/web-app/src/features/profile/api/auth.api.spec.ts) · [profile.api.test](../../apps/web-app/src/features/profile/api/profile.api.test.tsx).
 
+## handbook
+
+- Giao diện nhân viên mở danh mục theo hai cách tại `/handbook`, bài riêng tại `/handbook/:articleId`. Hub cảm ứng liên kết vào cùng trang.
+- Phiên nhân viên hợp lệ được đọc toàn bộ bài. Quyền thực hiện từng thao tác vẫn được kiểm ở phân hệ nghiệp vụ.
+- API phục vụ cả chữ và ảnh từ nội dung đóng gói trong backend. Trình duyệt tải ảnh qua API client có xác thực. [Giao diện](../../apps/web-app/src/features/handbook) · [API](../api/http-api.md#handbookcontroller)
+
 ## Route giao diện và quyền xem
 
 Router khai báo cả layout, index và trang bắt đường dẫn sai. Cột quyền đã tính guard của layout cha. Với nhân viên, Super Admin đi qua kiểm tra quyền module. Quyền nhấn nút và quyền của API còn được kiểm trong component, controller hoặc service. [Router](../../apps/web-app/src/router.tsx) · [RbacRouteGuard](../../apps/web-app/src/components/layout/rbac-route-guard.tsx)
@@ -208,6 +214,7 @@ Router khai báo cả layout, index và trang bắt đường dẫn sai. Cột q
 | `/rbac` | route | [LazyRbacUsersPage](../../apps/web-app/src/router.tsx#L524) | Phiên nhân viên + `rbac.view` |
 | `/settings` | route | [LazyStoreSettingsPage](../../apps/web-app/src/router.tsx#L536) | Phiên nhân viên + `settings.view` |
 | `/profile` | route | [LazyProfilePage](../../apps/web-app/src/router.tsx#L548) | Phiên nhân viên |
+| `/handbook/:articleId?` | route | [HandbookPage](../../apps/web-app/src/features/handbook) | Phiên nhân viên |
 | `/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L558) | Phiên nhân viên |
 | `/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L566) | Công khai |
 
@@ -224,6 +231,7 @@ Danh sách theo decorator `@Module` trong mã ứng dụng. Cột phụ thuộc 
 | [PrismaModule](../../apps/api-server/src/common/prisma/prisma.module.ts) | — | — |
 | [RealtimeModule](../../apps/api-server/src/gateways/realtime.module.ts) | — | — |
 | [HealthModule](../../apps/api-server/src/health/health.module.ts) | PrismaModule | [HealthController](../api/http-api.md#healthcontroller) |
+| [HandbookModule](../../apps/api-server/src/modules/handbook/handbook.module.ts) | JwtModule | [HandbookController](../api/http-api.md#handbookcontroller) |
 | [AiAssistantModule](../../apps/api-server/src/modules/ai-assistant/ai-assistant.module.ts) | StoreSettingsModule, DashboardModule, PosModule, CashflowModule, HrScheduleModule, InventoryModule, DiscountsModule, PaymentQrModule | [AiAssistantController](../api/http-api.md#aiassistantcontroller) |
 | [CashflowModule](../../apps/api-server/src/modules/cashflow/cashflow.module.ts) | — | [CashflowController](../api/http-api.md#cashflowcontroller) |
 | [DashboardModule](../../apps/api-server/src/modules/dashboard/dashboard.module.ts) | PosModule, CashflowModule, PaymentQrModule, HrScheduleModule | [DashboardController](../api/http-api.md#dashboardcontroller) |

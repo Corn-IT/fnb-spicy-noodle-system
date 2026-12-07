@@ -242,7 +242,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       expect(useUiPreferencesStore.getState().sidebarCollapsed).toBe(false);
     });
 
-    it('should group sidebar routes logically with /discounts right after /menu and hide empty groups for cashier01', () => {
+    it('groups the sidebar and shows the handbook without management permissions', () => {
       useAuthStore.getState().setAuth({
         accessToken: 'admin-token',
         user: {
@@ -282,6 +282,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
         '/master-data',
         '/rbac',
         '/settings',
+        '/handbook',
       ]);
 
       unmount();
@@ -312,7 +313,9 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       expect(screen.getByTestId('sidebar-group-sales')).toBeInTheDocument();
       expect(screen.getByTestId('sidebar-group-finance')).toBeInTheDocument();
       expect(screen.queryByTestId('sidebar-group-hr')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-group-system')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-group-system')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Hướng dẫn sử dụng' })).toHaveAttribute('href', '/handbook');
+      expect(screen.queryByRole('link', { name: 'Cài đặt Cửa hàng' })).not.toBeInTheDocument();
     });
 
     it('should render 403 Forbidden screen without clearing auth session when cashier01 visits a restricted route', () => {

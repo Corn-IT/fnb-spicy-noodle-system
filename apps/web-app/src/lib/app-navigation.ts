@@ -3,6 +3,7 @@ import {
   type UserPermissions,
 } from '@fnb/shared';
 import {
+  BookOpen,
   Calculator,
   CalendarDays,
   Database,
@@ -31,6 +32,9 @@ import { type AuthenticatedUser } from '@/stores/auth.store';
 export type PermissionModuleKey = keyof UserPermissions;
 
 export type AppNavigationGroupKey = AllowedStoreNavGroupKey;
+
+export const HANDBOOK_PATH = '/handbook';
+export const HANDBOOK_LABEL = 'Hướng dẫn sử dụng';
 
 export const APP_NAVIGATION_GROUPS: readonly { key: AppNavigationGroupKey; label: string }[] = [
   { key: 'sales', label: 'Bán hàng & Khuyến mãi' },
@@ -199,6 +203,14 @@ export const APP_NAVIGATION_ROUTES: readonly AppNavigationRoute[] = [
     keywords: ['cai dat', 'settings', 'logo', 'favicon', 'theme', 'branding', 'thuong hieu', 'phieu in', 'menu'],
     icon: Settings,
     module: 'settings',
+    group: 'system',
+  },
+  {
+    path: HANDBOOK_PATH,
+    label: HANDBOOK_LABEL,
+    defaultPageTitle: HANDBOOK_LABEL,
+    keywords: ['huong dan', 'cam nang', 'tro giup'],
+    icon: BookOpen,
     group: 'system',
   },
   {

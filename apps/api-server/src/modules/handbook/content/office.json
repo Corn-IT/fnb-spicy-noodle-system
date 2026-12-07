@@ -1,0 +1,899 @@
+[
+  {
+    "id": "dashboard",
+    "kind": "module",
+    "title": "Tổng quan",
+    "summary": "Theo dõi doanh thu, tình trạng bàn, cảnh báo và các kết quả vận hành theo kỳ.",
+    "sections": [
+      {
+        "title": "Vào Tổng quan và chọn kỳ",
+        "paragraphs": [
+          "Mở Tổng quan từ sidebar hoặc Trung tâm Quản lý trên POS cảm ứng. Tài khoản cần quyền xem Tổng quan. Quyền xem lợi nhuận và quyền với các phân hệ liên quan quyết định số liệu chi tiết có thể thấy.",
+          "Các kỳ Hôm nay, Hôm qua, 7 ngày, Tháng này và Tuỳ chọn thay đổi phạm vi báo cáo. Khi chọn Tuỳ chọn, kiểm tra Từ ngày và Đến ngày trước khi so với dữ liệu ở màn khác."
+        ],
+        "steps": [
+          "Chọn kỳ báo cáo.",
+          "Đợi các thẻ hoàn tất tải và kiểm tra nhãn kỳ.",
+          "Khi đối chiếu số tiền chi tiết, mở Quản lý Hoá đơn và chọn cùng khoảng ngày, trạng thái và phương thức."
+        ],
+        "images": [
+          {
+            "file": "office-dashboard.png",
+            "alt": "Các kỳ báo cáo, năm thẻ chỉ tiêu và biểu đồ doanh thu trên Tổng quan",
+            "caption": "Chọn kỳ ở trên cùng rồi đọc các thẻ. Ảnh chụp từ dữ liệu đào tạo bằng tài khoản được xem số liệu tài chính."
+          }
+        ]
+      },
+      {
+        "title": "Đọc số liệu theo từng vùng",
+        "paragraphs": [
+          "Nhóm doanh thu dùng để xem tổng quan bán hàng. Phần dòng tiền két và chuyển khoản giúp đối chiếu hai nguồn thu theo từng loại. Lợi nhuận hiển thị là giá trị ước tính với tài khoản có quyền tương ứng.",
+          "Sơ đồ bàn trực tiếp cho biết đơn chờ xác nhận, bàn đang phục vụ, bàn trống và dấu hiệu có món gọi thêm chưa tách bếp. Dùng thông tin này để chọn đúng bàn tại quầy.",
+          "Các cảnh báo và Nhật ký Hệ thống gần đây hỗ trợ mở đúng việc cần xử lý. Một dòng nhật ký có thể mở chi tiết sự kiện khi tài khoản được phép."
+        ]
+      },
+      {
+        "title": "Thống kê món bán được trong ngày",
+        "paragraphs": [
+          "Chọn ngày ngay trong thẻ thống kê để xem món đã thanh toán trong ngày đó. Bảng có các thông tin Tên món, Danh mục, Trạm bếp, Số lượng và Số đơn. Nhóm chi tiết tiền chỉ xuất hiện khi tài khoản được phép xem.",
+          "Số lượng là số phần đã bán. Số đơn cho biết số hóa đơn có món đó, nên một đơn có nhiều phần có thể làm hai cột khác nhau. Khi cần khoanh vùng, dùng bộ lọc trạm, danh mục hoặc cách sắp xếp."
+        ]
+      },
+      {
+        "title": "Đối chiếu khi dữ liệu khác dự kiến",
+        "paragraphs": [
+          "Kiểm tra kỳ, quyền xem và dấu hiệu đang tải. Với kết quả món, kiểm tra ngày ngay trong thẻ và điều kiện hóa đơn đã thanh toán. Nếu cần gửi số liệu, dùng chức năng xuất Excel khi được cấp quyền và kiểm tra lại kỳ trước khi chia sẻ."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "menu",
+    "kind": "module",
+    "title": "Quản trị Thực đơn",
+    "summary": "Tạo và cập nhật món, nhóm tuỳ chọn, danh mục và trạm nhận phiếu bếp trên POS và QR.",
+    "sections": [
+      {
+        "title": "Tìm món và đọc cấu trúc thực đơn",
+        "paragraphs": [
+          "Mở Quản trị Thực đơn từ sidebar hoặc Trung tâm Quản lý. Quyền xem cho phép tra món. Thêm, sửa, xóa, nhập Excel, quản lý trạm và danh mục có quyền riêng.",
+          "Thực đơn tổ chức theo Khu vực bếp → Danh mục con → Món. Danh mục giúp tìm món trên quầy và QR. Trạm quyết định nơi nhận phiếu. Dùng tìm kiếm, bộ lọc trạm, danh mục và trạng thái để thu hẹp bảng."
+        ],
+        "images": [
+          {
+            "file": "office-menu.png",
+            "alt": "Hai bộ lọc trạm bếp và danh mục con phía trên bảng sản phẩm",
+            "caption": "Các nút Khu vực Bếp, Danh mục con và Thêm món vào Thực đơn ở trên cùng. Bảng bên dưới liệt kê món theo bộ lọc."
+          }
+        ]
+      },
+      {
+        "title": "Tạo hoặc sửa một món",
+        "paragraphs": [
+          "Tên món, giá cơ bản, trạm và danh mục giúp xác định món xuất hiện ở đâu và tính tiền ra sao. Phụ đề dùng cho mô tả ngắn. Giá thêm của lựa chọn được cấu hình trong nhóm của món. Nếu điều chỉnh giá, kiểm tra lại món trên POS sau khi lưu."
+        ],
+        "steps": [
+          "Bấm Thêm món vào Thực đơn hoặc mở thao tác sửa trên đúng dòng.",
+          "Điền tên, giá và thông tin hiển thị. Chọn trạm và danh mục phù hợp.",
+          "Nếu là combo, thêm các món thành phần và số lượng. Khi gửi bếp, phiếu chia theo trạm của thành phần.",
+          "Mở phần xem trước nhóm tuỳ chọn. Lưu và tìm lại món bằng danh mục đã chọn."
+        ]
+      },
+      {
+        "title": "Nhóm tuỳ chọn và giá thêm",
+        "paragraphs": [
+          "Dùng nhóm bắt buộc cho nội dung khách phải chọn, chẳng hạn cấp cay. Với nhóm thêm, đặt giới hạn số lựa chọn và bật Cho phép chọn số lượng khi quán bán nhiều phần cùng loại. Giá thêm tính theo lựa chọn và số lượng áp dụng.",
+          "Nhóm mặc định hoặc thay thế dùng cho thành phần có sẵn. Kiểm tra mục chọn sẵn, món được phép đổi và lựa chọn đổi tự động. Nếu bỏ mặc định, xem trước kết quả giữ, bỏ hay thay trước khi lưu.",
+          "Các nút Đưa nhóm lên trên, Đưa nhóm xuống dưới và các nút lên xuống trong dòng thay đổi thứ tự. Nhân bản nhóm này tạo một nhóm để sửa tiếp. Khi sao chép nhóm từ món khác, xem lại giá và trạng thái còn hàng trên món đích."
+        ]
+      },
+      {
+        "title": "Báo hết món và nhập liệu hàng loạt",
+        "paragraphs": [
+          "Muốn ngừng nhận món tạm thời, đặt Tạm hết trên món hoặc lựa chọn tương ứng. Trên POS cảm ứng có màn Báo hết món trong Trung tâm Quản lý. Việc bật lại cần đối chiếu đúng món và lựa chọn. Khi toàn bộ lựa chọn bắt buộc hết, món có thể bị vô hiệu hóa dù trạng thái món chính vẫn bật.",
+          "Dùng mẫu Excel và chức năng nhập khi được cấp quyền. Đọc kết quả nhập trước khi thao tác lại. Dùng chức năng xuất để rà dữ liệu theo bộ lọc đang áp dụng khi cần."
+        ]
+      },
+      {
+        "title": "Khắc phục sai trạm hoặc không thấy món",
+        "paragraphs": [
+          "Xác minh danh mục, trạm, trạng thái còn hàng và nhóm bắt buộc. Với combo, kiểm tra trạm của từng thành phần. Khi quản lý danh mục hay trạm, kiểm tra món đang dùng chúng trước khi đổi. Sau lưu, mở lại món đúng thiết bị và thử các lựa chọn như khi nhận đơn."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "discounts",
+    "kind": "module",
+    "title": "Mã giảm giá",
+    "summary": "Thiết lập, kiểm tra điều kiện và theo dõi trạng thái của mã khuyến mãi.",
+    "sections": [
+      {
+        "title": "Vào danh sách và đọc trạng thái",
+        "paragraphs": [
+          "Mở Mã giảm giá từ sidebar hoặc Trung tâm Quản lý. Có quyền xem mới mở được màn. Các quyền tạo, cập nhật và xóa điều khiển thao tác tương ứng.",
+          "Đang chạy là mã có thể được xét. Đang tắt, Chờ mở, Hết hạn, Hết lượt và Đã lưu trữ giúp xác định vì sao mã vắng trên quầy. Một mã Đang chạy vẫn cần khớp đơn cụ thể."
+        ],
+        "images": [
+          {
+            "file": "office-discounts.png",
+            "alt": "Các thẻ trạng thái và bảng điều kiện sử dụng mã giảm giá",
+            "caption": "Đọc mức giảm, phạm vi, thời gian, lượt dùng và trạng thái trên từng dòng trước khi sửa mã."
+          }
+        ]
+      },
+      {
+        "title": "Tạo mã và kiểm tra điều kiện",
+        "paragraphs": [
+          "Mã dài 3–32 ký tự, dùng chữ hoa, số, dấu gạch ngang hoặc gạch dưới. Hình thức giảm có Theo phần trăm (%) và Tiền mặt trực tiếp (đ). Kiểm tra phạm vi Tổng hoá đơn, Theo danh mục hoặc Theo món cụ thể trước khi nhập giá trị.",
+          "Giảm tối đa toàn đơn (đ) giới hạn số tiền giảm theo cấu hình. Đơn tối thiểu (đ), Giới hạn tổng số lượt dùng, mốc bắt đầu, mốc kết thúc, khung giờ và ngày trong tuần có thể thu hẹp khi áp mã."
+        ],
+        "steps": [
+          "Bấm Tạo mã giảm giá và nhập mã chưa dùng.",
+          "Chọn hình thức, phạm vi, món hoặc danh mục nếu áp dụng.",
+          "Nhập các điều kiện, đối chiếu thời gian và lưu.",
+          "Dùng đơn thử khớp để xem giảm tại quầy. Dùng đơn thiếu một điều kiện để kiểm tra hành vi tương ứng."
+        ],
+        "images": [
+          {
+            "file": "office-discounts-create.png",
+            "alt": "Ngăn tạo mã với mã, hình thức, giá trị và điều kiện khuyến mãi",
+            "caption": "Phạm vi và điều kiện xác định đơn nào được xét. Đọc lại trước khi lưu."
+          }
+        ]
+      },
+      {
+        "title": "Bật, tắt và tra nguyên nhân từ chối",
+        "paragraphs": [
+          "Tắt để dừng xét mã trong thời gian muốn tạm ngưng. Dùng trạng thái lưu trữ để tra cứu mã đã ngừng dùng. Khi mã báo hết lượt, đối chiếu trạng thái và số lượt đã dùng trước khi sửa cấu hình.",
+          "Trên POS, chọn mã được gợi ý hoặc nhập mã đã biết. Kiểm tra phần món đủ điều kiện, tiền giảm và tổng còn thu. Giảm tay là thao tác có quyền riêng ở POS. Đơn đang áp dụng giảm giá có thể chặn tách tạm tính hoặc tách thanh toán."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "invoices",
+    "kind": "module",
+    "title": "Quản lý Hoá đơn",
+    "summary": "Tra cứu chứng từ, in lại, yêu cầu sửa phương thức thanh toán và xử lý hủy theo quyền.",
+    "sections": [
+      {
+        "title": "Tìm đúng hóa đơn",
+        "paragraphs": [
+          "Mở Quản lý Hoá đơn trên desktop hoặc Trung tâm Quản lý cảm ứng. Đặt Từ ngày và Đến ngày, lọc hình thức phục vụ, phương thức thanh toán hoặc tiêu chí tìm kiếm. Khi không thấy kết quả, kiểm tra lại khoảng ngày và bộ lọc trước khi đổi từ khóa.",
+          "Mã HĐ và Bàn / Loại xác định chứng từ. Thời điểm giúp phân biệt đơn trùng bàn. Tiền hàng, Giảm giá và Tổng tiền giúp kiểm số phải thu. Phương thức và Trạng thái giúp phân loại hóa đơn khi đối soát."
+        ],
+        "steps": [
+          "Chọn ngày và lọc theo thông tin đang có.",
+          "Mở Xem chi tiết hoá đơn trên đúng dòng.",
+          "Đối chiếu món, số lượng, giảm giá, số tiền theo nguồn thu và ghi chú."
+        ],
+        "images": [
+          {
+            "file": "office-invoices.png",
+            "alt": "Bộ lọc ngày, hình thức phục vụ, phương thức thanh toán và mã hóa đơn",
+            "caption": "Khi kết quả trống, kiểm khoảng ngày và bộ lọc. Bảng tổng tiền bên dưới phản ánh kỳ đang xem."
+          }
+        ]
+      },
+      {
+        "title": "In lại và xuất Excel",
+        "paragraphs": [
+          "Tài khoản có quyền in lại mở chi tiết hóa đơn và dùng thao tác in lại. Chọn đúng chứng từ và kiểm tra bản in trước khi đưa khách. In lại giúp lập bản sao từ hóa đơn đã có.",
+          "Dùng xuất Excel khi tài khoản có quyền. Trước khi gửi file, kiểm tra ngày, tiêu chí lọc và các trường tiền mặt, chuyển khoản."
+        ]
+      },
+      {
+        "title": "Chỉnh phương thức thanh toán",
+        "paragraphs": [
+          "Quyền chỉnh sửa cho phép gửi yêu cầu trên hóa đơn đã trả. Nhập phương thức mới và lý do. Nếu chọn kết hợp, nhập hai khoản sao cho tổng đúng số tiền đơn. Quyền duyệt cho phép xem yêu cầu chờ và phê duyệt hoặc từ chối.",
+          "Chỉ đối chiếu lại doanh thu theo phương thức mới sau khi yêu cầu được duyệt. Dùng hóa đơn và sổ ca để kiểm tra thay đổi ở phần tiền két và chuyển khoản."
+        ]
+      },
+      {
+        "title": "Hủy hóa đơn và xác minh hệ quả",
+        "paragraphs": [
+          "Huỷ hoá đơn (Void) cần quyền riêng và lý do ít nhất 10 ký tự. Trước khi xác nhận, kiểm mã, số tiền và trạng thái. Hóa đơn đã hủy được loại khỏi số liệu doanh thu dùng để đối chiếu kết ca và hạn mức QR.",
+          "Khi phần mềm báo yêu cầu không còn hiệu lực, tải lại chi tiết để xem người khác đã duyệt hoặc hóa đơn đã đổi trạng thái. Nếu chưa biết kết quả, tra lại mã hóa đơn trước khi gửi lệnh lần nữa."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "inventory",
+    "kind": "module",
+    "title": "Nhập hàng Kho",
+    "summary": "Ghi nhận chi phí nhập nguyên liệu và chỉ định khoản nào chi từ tiền két.",
+    "sections": [
+      {
+        "title": "Lọc sổ nhập hàng",
+        "paragraphs": [
+          "Mở Nhập hàng Kho từ sidebar hoặc Trung tâm Quản lý. Tài khoản xem tra cứu và lọc theo kỳ, nguyên liệu, từ khóa hoặc nguồn tiền. Tài khoản tạo, sửa hoặc xóa mới thấy các thao tác tương ứng.",
+          "Đối chiếu Ngày nhập kho, Nhà cung cấp, ĐVT, Đơn giá (đ), Số lượng, nguồn tiền và ghi chú. Tổng tiền của từng dòng được tính từ đơn giá và số lượng."
+        ],
+        "images": [
+          {
+            "file": "office-inventory.png",
+            "alt": "Bộ lọc kỳ nhập, ô tìm nguyên liệu và bảng nhập hàng",
+            "caption": "Sổ nhập báo chưa có phiếu trong kỳ của dữ liệu đào tạo. Hai số tổng cuối bảng tách Tiền két và Quỹ ngoài."
+          }
+        ]
+      },
+      {
+        "title": "Lập phiếu nhiều dòng",
+        "paragraphs": [
+          "Nguồn tiền thanh toán là thông tin dùng khi đối soát. Tiền két được trừ khi tính tiền mặt kỳ vọng. Quỹ ngoài vẫn nằm trong sổ nhập hàng và được tổng hợp riêng.",
+          "Chọn nguyên liệu đã có để có thể lấy ĐVT và đơn giá gần nhất. Khi gõ tên mới, hệ thống chuẩn hóa mục dùng chung. Đọc lại đơn giá và ĐVT vì giá lần nhập hiện tại có thể khác gợi ý."
+        ],
+        "steps": [
+          "Bấm Thêm phiếu nhập. Chọn Nhà cung cấp (MDM), Ngày nhập kho và Nguồn tiền thanh toán.",
+          "Nhập Tên nguyên liệu (MDM), ĐVT, Đơn giá (đ) và Số lượng cho từng dòng.",
+          "Đối chiếu tổng tiền, thêm Ghi chú chung phiếu nhập nếu cần, rồi chọn Lưu phiếu nhập hàng.",
+          "Lọc lại theo ngày và nguồn vừa nhập để kiểm tra kết quả."
+        ],
+        "images": [
+          {
+            "file": "office-inventory-add.png",
+            "alt": "Ngăn nhập hàng có nhà cung cấp, ngày, nguồn tiền và các dòng nguyên liệu",
+            "caption": "Kiểm nguồn tiền trước khi điền nguyên liệu, đơn vị, giá và số lượng."
+          }
+        ]
+      },
+      {
+        "title": "Sửa, xóa và đối chiếu kết ca",
+        "paragraphs": [
+          "Từ đúng dòng, mở Chỉnh sửa Phiếu Nhập hàng để điều chỉnh nguyên liệu, số lượng, đơn giá, nhà cung cấp, ngày, nguồn tiền hoặc ghi chú. Khi xóa, đọc nội dung xác nhận rồi chọn Xác nhận xoá nếu đúng phiếu.",
+          "Nếu ca đã chốt và hệ thống từ chối thay đổi, báo người phụ trách ca để đối chiếu. Khi sửa nguồn tiền, kiểm lại chênh lệch theo sổ két. Khi dữ liệu nhập đã đúng, dùng báo cáo hoặc Excel để đối chiếu theo kỳ."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cashflow",
+    "kind": "module",
+    "title": "Ngân sách & Kết ca",
+    "summary": "Đếm tiền, chốt sổ và đối soát tiền mặt với ngân sách, doanh thu tiền mặt và chi từ két.",
+    "sections": [
+      {
+        "title": "Điều kiện và công thức",
+        "paragraphs": [
+          "Mở Ngân sách & Kết ca từ sidebar hoặc Trung tâm Quản lý. Xem lịch sử, chốt ca, cấu hình ngân sách và bù chênh lệch là các quyền riêng.",
+          "Tiền mặt lý thuyết = ngân sách đầu ca + tiền mặt từ hóa đơn đã trả − tiền nhập hàng còn hiệu lực chi từ két. Đơn kết hợp chỉ cộng phần tiền mặt. Phần chuyển khoản dùng để đối soát ngân hàng. Đơn đã hủy và khoản nhập dùng quỹ ngoài được loại khỏi phép tính tiền két.",
+          "Ví dụ đầu ca 500.000 đ, thu 50.000 đ tiền mặt trong một đơn kết hợp, chi 20.000 đ từ két thì tiền kỳ vọng là 530.000 đ. Đếm 525.000 đ nghĩa là thiếu 5.000 đ."
+        ]
+      },
+      {
+        "title": "Cấu hình ngân sách và đếm thực tế",
+        "paragraphs": [
+          "Người được quyền cấu hình bấm Sửa Ngân sách đầu ngày để mở Cấu hình Ngân sách Tiền lẻ Đầu ngày. Nhập Ngân sách tiền lẻ mặc định (VNĐ) và bấm Lưu ngân sách. Đây là tiền để lại đầu kỳ phục vụ thối tiền.",
+          "Khi đang đếm, tài khoản ở chế độ ẩn chỉ thấy các ô đếm tiền và dữ liệu phù hợp với quyền. Lưới Đếm Tiền Theo 9 Mệnh Giá yêu cầu số tờ thực tế cho từng mệnh giá, từ 500.000 đ tới 1.000 đ. Hệ thống nhân số tờ với mệnh giá và cộng thành tiền thực đếm."
+        ],
+        "images": [
+          {
+            "file": "office-cashflow.png",
+            "alt": "Lưới đếm tiền bên trái và công thức tiền mặt lý thuyết bên phải",
+            "caption": "Giao diện của người được xem tiền lý thuyết. Ví dụ chụp lúc chưa nhập số tờ nên tiền đếm tạm thời bằng 0."
+          }
+        ]
+      },
+      {
+        "title": "Chốt và đọc biên bản",
+        "paragraphs": [
+          "Trước khi chọn Xác nhận Kết ca & Chốt sổ Dòng tiền, kiểm tra ngày hệ thống hiển thị và số tiền thực đếm. Màn kết ca ghi ca ngày theo phiên đang làm. Bộ lọc ngày bên dưới chỉ dùng tra lịch sử. Nếu có chênh lệch, điền lý do theo yêu cầu và xác nhận theo hộp thoại.",
+          "Sau chốt, kiểm biên bản trong Lịch sử. So tiền giữ lại két để làm vốn đầu ca, số tiền nộp chủ và chênh lệch thiếu, thừa hoặc khớp. Dùng bản ghi đã chốt để bàn giao."
+        ]
+      },
+      {
+        "title": "Bù chênh lệch và xử lý khi đã chốt",
+        "paragraphs": [
+          "Người được quyền bù mở Bù chênh lệch tại đúng dòng, kiểm thông tin và nhập ghi chú, sau đó chọn Xác nhận bù chênh lệch. Kiểm lại lịch sử và người thực hiện sau khi xử lý.",
+          "Nếu hệ thống cho biết kỳ đã chốt, tìm biên bản theo ngày và ca. Khi lệch, đếm lại và đối chiếu đơn kết hợp, phiếu nhập chi từ két và hóa đơn đổi phương thức. Dùng xuất Excel theo khoảng lọc khi được cấp quyền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "payment-qr",
+    "kind": "module",
+    "title": "Mã QR thanh toán",
+    "summary": "Quản lý tài khoản nhận tiền, thứ tự ưu tiên và số chuyển khoản đã ghi nhận.",
+    "sections": [
+      {
+        "title": "Xem số liệu và trạng thái",
+        "paragraphs": [
+          "Mở Mã QR thanh toán từ sidebar hoặc Trung tâm Quản lý. Xem, thêm, sửa và xóa có quyền riêng.",
+          "Các thẻ Hôm nay, Tháng này, Năm nay cho biết tiền chuyển khoản đã thu tương ứng từng kỳ. Đang dùng hoặc Dự phòng giúp nhận ra vai trò của tài khoản đang bật. Đầy hạn mức hoặc Đang tắt cần đọc cùng hạn mức và kỳ đang xét."
+        ],
+        "images": [
+          {
+            "file": "office-payment-qr.png",
+            "alt": "Mã ưu tiên, số nhận chuyển khoản theo kỳ và cột hạn mức của tài khoản mẫu",
+            "caption": "Tài khoản số 0 là dữ liệu đào tạo. Mũi tên trong cột Ưu tiên thay đổi thứ tự khi được cấp quyền."
+          }
+        ]
+      },
+      {
+        "title": "Khai báo hoặc cập nhật tài khoản",
+        "paragraphs": [
+          "Điền ngân hàng, số tài khoản và chủ tài khoản theo thông tin nhận tiền đã duyệt. Tự động xoay vòng cho phép xét tài khoản khi in tạm tính. Hạn mức Ngày, Hạn mức Tháng và Hạn mức Năm áp dụng theo từng kỳ.",
+          "Dùng Xem trước mã VietQR in trên phiếu tạm tính để kiểm tra mã mẫu. Số tiền mẫu 100.000 đ dùng cho xem trước."
+        ],
+        "steps": [
+          "Bấm Thêm mã QR hoặc mở sửa đúng tài khoản.",
+          "Kiểm thông tin nhận, trạng thái và hạn mức.",
+          "Lưu và kiểm lại thứ tự ưu tiên tại danh sách."
+        ]
+      },
+      {
+        "title": "Đối soát giao dịch và thay đổi tài khoản",
+        "paragraphs": [
+          "Mở danh sách hóa đơn theo tài khoản, chọn Hôm nay hoặc Tất cả thời gian và kiểm đúng số tiền chuyển khoản. Với phiếu đã phát, đối chiếu tài khoản được ghi trên phiếu hoặc đơn.",
+          "Khi tắt hoặc xóa tài khoản, đọc cảnh báo về tài khoản còn khả dụng. Nếu không còn mã phù hợp ở quầy, kiểm tra trạng thái, hạn mức và thứ tự ưu tiên trước khi đổi thông tin nhận tiền. Không phát lại mã khi chưa đối chiếu khoản khách đã chuyển."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "employees",
+    "kind": "module",
+    "title": "Hồ sơ Nhân sự",
+    "summary": "Quản lý hồ sơ làm việc, chức vụ, chuyên môn và tài khoản liên kết.",
+    "sections": [
+      {
+        "title": "Danh sách và bộ lọc",
+        "paragraphs": [
+          "Mở Hồ sơ Nhân sự. Đọc cột Tên nhân viên, Số điện thoại, Năm sinh, Chức vụ, Chuyên môn, Trạng thái và thông tin tài khoản liên kết. Chọn bộ lọc Đang hoạt động hoặc Tạm ngưng nếu đang tìm hồ sơ để khôi phục.",
+          "Quyền xem cho phép mở danh sách. Quyền tạo, cập nhật và xóa quyết định các thao tác có thể thực hiện. Dữ liệu cá nhân nên được xem và xuất theo đúng mục đích công việc."
+        ],
+        "images": [
+          {
+            "file": "office-employees.png",
+            "alt": "Danh sách hồ sơ mẫu cùng bộ lọc chức vụ, chuyên môn và trạng thái",
+            "caption": "Dùng các bộ lọc để tìm đúng hồ sơ trước khi mở chi tiết hoặc sửa. Tên và số liên hệ là dữ liệu đào tạo."
+          }
+        ]
+      },
+      {
+        "title": "Thêm hoặc cập nhật hồ sơ",
+        "paragraphs": [
+          "Chức vụ và Chuyên môn lấy từ dữ liệu gốc. Khi đặt Nhân viên toàn thời gian hoặc bán thời gian, kiểm tra ảnh hưởng đến cách tính lương. Dùng tên, năm sinh và thông tin liên hệ để kiểm tra đúng người.",
+          "Chỉ bật Tạo tài khoản đăng nhập (liên kết 1-1) khi nhân viên thực sự cần tài khoản và người tạo có đủ quyền. Một hồ sơ đã gắn tài khoản sẽ hiển thị liên kết. Thay đổi liên kết đi qua Phân quyền Hệ thống."
+        ],
+        "steps": [
+          "Bấm Thêm nhân viên hoặc Chỉnh sửa hồ sơ đúng dòng.",
+          "Nhập các trường bắt buộc và chọn đúng mục Chức vụ, Chuyên môn.",
+          "Nếu cần cấp tài khoản cùng lúc, kiểm tra ô liên kết và thông tin tạo tài khoản.",
+          "Lưu và tìm lại hồ sơ. Kiểm trạng thái và liên kết sau khi mở chi tiết."
+        ]
+      },
+      {
+        "title": "Tạm ngưng, kích hoạt và xóa",
+        "paragraphs": [
+          "Bấm trạng thái để mở hộp thoại Tạm ngưng hoặc Kích hoạt. Tạm ngưng có thể đồng thời khóa đăng nhập tài khoản liên kết. Khi kích hoạt lại, xác minh trạng thái tài khoản trước ca tiếp theo.",
+          "Xoá vĩnh viễn yêu cầu quyền tương ứng và hồ sơ đã tạm ngưng ít nhất 30 ngày. Đọc lý do ngay trên nút nếu thao tác bị khóa. Dùng tạm ngưng cho hồ sơ cần ngừng hoạt động và còn phải tra cứu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "schedules",
+    "kind": "module",
+    "title": "Bảng tính ngày công",
+    "summary": "Xếp nhân sự theo tuần, ghi đủ ca hoặc giờ lẻ và kiểm tra dữ liệu làm căn cứ tính lương.",
+    "sections": [
+      {
+        "title": "Chọn tuần và đọc bảng",
+        "paragraphs": [
+          "Mở Bảng tính ngày công. Trên máy tính, hàng là ca và cột là ngày. Trên điện thoại, dùng Ma trận hoặc Theo ngày. Tuần trước, Tuần hiện tại, Tuần sau thay đổi tuần theo dõi, nên kiểm tra dải ngày trước khi sửa.",
+          "Tài khoản chỉ có quyền xem đọc được lịch. Quyền tạo, cập nhật và xóa phân biệt các thay đổi được phép lưu. Chức năng sao chép và xuất Excel có quyền tương ứng."
+        ],
+        "images": [
+          {
+            "file": "office-schedules.png",
+            "alt": "Bảng tính ngày công với hàng Full-time, Part-time và bảy cột ngày",
+            "caption": "Kiểm dải ngày trước khi điền ô. Sao chép từ tuần trước và Lưu thay đổi ở đầu màn hình."
+          }
+        ]
+      },
+      {
+        "title": "Điền ca và lưu thay đổi",
+        "paragraphs": [
+          "Đủ ca ghi một lượt ca theo cách tính được cấu hình. Giờ lẻ ghi thời gian thực tế bằng Giờ và Phút. Rà đúng nhân viên, ô ngày và ca trước khi lưu."
+        ],
+        "steps": [
+          "Chọn tuần đích.",
+          "Mở ô tương ứng với ca và ngày, tìm rồi chọn nhân viên.",
+          "Chọn Đủ ca hoặc Giờ lẻ và kiểm tra dữ liệu đã nhập.",
+          "Bấm Lưu thay đổi. Mở lại ngày đã sửa để đối chiếu."
+        ]
+      },
+      {
+        "title": "Sao chép, rời trang và đối chiếu",
+        "paragraphs": [
+          "Sao chép từ tuần trước áp vào tuần đang chọn. Kiểm tra lịch đã có ở tuần đích trước khi bấm. Thao tác thay dữ liệu tuần đích bằng lịch sao chép và bỏ nhân sự đã ngưng hoạt động. Kiểm lại từng ô sau khi sao chép trước khi sửa hoặc bổ sung.",
+          "Nếu thấy cảnh báo thay đổi chưa lưu, chọn Huỷ bỏ & Ở lại để kiểm tra và lưu. Chỉ chọn Rời đi không lưu khi muốn bỏ các chỉnh sửa đó. Dùng Xuất file Excel cho tuần đang xem khi được cấp quyền."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "payroll",
+    "kind": "module",
+    "title": "Bảng tính lương",
+    "summary": "Đối chiếu công và giờ từ lịch làm, cấu hình định mức và ghi nhận điều chỉnh trong kỳ.",
+    "sections": [
+      {
+        "title": "Chọn đúng kỳ và đọc bảng",
+        "paragraphs": [
+          "Mở Bảng tính lương. Chọn Tháng hoặc Từ ngày và Đến ngày rồi tìm nhân viên theo tên. Kiểm tra các cột Ca làm, Full ca, Giờ lẻ, Tiền lương và tổng quỹ lương thực nhận trong kỳ.",
+          "Dữ liệu bảng công theo cùng khoảng ngày là đầu vào. Khi số công khác dự kiến, đối chiếu ngày, ca và kiểu ghi nhận trước khi chỉnh tay trong bảng lương."
+        ],
+        "images": [
+          {
+            "file": "office-payroll.png",
+            "alt": "Bảng lương mẫu với tháng, khoảng ngày, cột Full ca, Giờ lẻ và Tiền lương",
+            "caption": "Cột Tiền lương chỉ phản ánh kỳ đang chọn. Cấu hình tính lương ở đầu trang dành cho người có quyền."
+          }
+        ]
+      },
+      {
+        "title": "Định mức và diễn giải phép tính",
+        "paragraphs": [
+          "Cấu hình tính lương yêu cầu quyền riêng. Đọc các trường Lương cơ bản Full-time mặc định, Số ngày chuẩn Full-time, số giờ chuẩn một ngày và đơn giá giờ Part-time. Sửa cấu hình chung sẽ ảnh hưởng kết quả sử dụng cấu hình đó.",
+          "Với Full-time, tiền công đủ ca tính từ lương cơ bản chia số ngày chuẩn. Giờ lẻ tính theo đơn giá ngày chia số giờ chuẩn. Với Part-time, quy đổi ngày đủ ca sang giờ chuẩn rồi cộng giờ lẻ và nhân đơn giá giờ. Khoản thưởng hoặc điều chỉnh được cộng vào kết quả."
+        ],
+        "images": [
+          {
+            "file": "office-payroll-config.png",
+            "alt": "Hộp thoại cấu hình lương cơ bản, công chuẩn và đơn giá",
+            "caption": "Giá trị trong ảnh thuộc môi trường đào tạo. Rà các định mức đang dùng ở quán trước khi lưu."
+          }
+        ]
+      },
+      {
+        "title": "Sửa cá nhân và bàn giao",
+        "paragraphs": [
+          "Mở thao tác trên đúng dòng khi có quyền cập nhật. So công lấy từ lịch với số ghi đè theo kỳ, dùng đơn giá riêng hoặc lương cơ bản riêng khi đã có căn cứ. Nhập khoản điều chỉnh và ghi chú rõ lý do.",
+          "Lưu bảng lương rồi lọc lại cùng khoảng ngày để kiểm người và số tiền. Dùng Xuất file Excel khi được cấp quyền và kiểm tra file ứng với đúng kỳ."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "master-data",
+    "kind": "module",
+    "title": "Quản trị Master Data",
+    "summary": "Chuẩn hóa tên và thông tin danh mục dùng chung cho thực đơn, nhân sự và nhập hàng.",
+    "sections": [
+      {
+        "title": "Chọn đúng danh mục",
+        "paragraphs": [
+          "Mở Quản trị Master Data. Các thẻ có Danh mục Thực đơn, Chức vụ, Chuyên môn, Nguyên liệu, Đơn vị tính và Nhà cung cấp. Trạm bếp có công cụ quản lý từ Thực đơn. Chọn đúng thẻ trước khi thêm tên để các bộ chọn ở màn nghiệp vụ tra được mục đó.",
+          "Tài khoản cần quyền xem để vào màn quản trị. Quyền tạo, cập nhật và xóa áp theo thao tác. Các bộ chọn trong phân hệ nghiệp vụ vẫn phục vụ người dùng có phiên phù hợp."
+        ],
+        "images": [
+          {
+            "file": "office-master-data.png",
+            "alt": "Sáu thẻ Master Data và bảng tên hiển thị, tên không dấu, thông tin phụ",
+            "caption": "Ảnh đang mở thẻ Chức vụ. Chọn đúng thẻ rồi kiểm tra tên trước khi thêm hoặc ngưng mục."
+          }
+        ]
+      },
+      {
+        "title": "Thêm, sửa và xử lý tên trùng",
+        "paragraphs": [
+          "Tên hiển thị là nhãn người dùng nhìn thấy. Tên không dấu dùng để so trùng theo danh mục. Hai cách viết khác dấu có thể cùng một tên chuẩn. Khi hệ thống báo trùng, tìm mục hiện hữu và xem trạng thái trước khi cố thêm.",
+          "Danh mục Thực đơn có thể có Khu vực Bếp mặc định, Thứ tự hiển thị và thiết lập hiển thị POS/QR. Nguyên liệu có ĐVT mặc định và Đơn giá gần nhất. Những giá trị này hỗ trợ điền nhanh ở màn nghiệp vụ."
+        ],
+        "steps": [
+          "Chọn thẻ và bấm Thêm danh mục để vào hộp thoại Thêm danh mục mới, hoặc mở Chỉnh sửa danh mục.",
+          "Kiểm Tên hiển thị, Tên không dấu và thông tin phụ theo loại.",
+          "Lưu rồi thử tìm tên trong thẻ hoặc bộ chọn nghiệp vụ liên quan."
+        ]
+      },
+      {
+        "title": "Ngưng dùng và xóa",
+        "paragraphs": [
+          "Dùng Trạng thái để chuyển mục sang Ngưng khi cần bỏ khỏi lựa chọn hoạt động. Trước khi Xác nhận xoá, kiểm tra món, phiếu nhập, nhân viên hoặc chương trình giảm giá còn tham chiếu.",
+          "Khi còn dữ liệu liên quan, hệ thống có thể từ chối xóa. Đọc đúng loại liên kết và chọn cách ngưng hoặc chuyển dữ liệu theo nghiệp vụ trước khi thử lại."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rbac",
+    "kind": "module",
+    "title": "Phân quyền Hệ thống",
+    "summary": "Cấp tài khoản nội bộ, thay đổi quyền và quản lý phiên đăng nhập.",
+    "sections": [
+      {
+        "title": "Quyền xem và quyền quản trị",
+        "paragraphs": [
+          "Mở Phân quyền Hệ thống. Tài khoản có quyền xem có thể tra danh sách. Các thao tác quản trị tài khoản như tạo, đổi quyền, đặt lại mật khẩu và thu hồi phiên yêu cầu Super Admin.",
+          "Tài khoản Super Admin mặc định có toàn quyền, luôn hoạt động và được bảo vệ khỏi việc hạ quyền, tạm ngưng hoặc đổi liên kết."
+        ],
+        "images": [
+          {
+            "file": "office-rbac.png",
+            "alt": "Bảng phân quyền mẫu có tên đăng nhập, vai trò, trạng thái và các biểu tượng thao tác",
+            "caption": "Ảnh dùng tài khoản đào tạo. Rê chuột qua biểu tượng để phân biệt Thông tin tài khoản, Phân quyền và lịch sử phiên theo quyền."
+          }
+        ]
+      },
+      {
+        "title": "Tạo tài khoản cho một nhân viên",
+        "paragraphs": [
+          "Chọn đúng nhân sự chưa có tài khoản. Tên đăng nhập xác định tài khoản khi vào POS. Nhãn vai trò hiển thị là nhãn thông tin, mặc định có thể lấy theo chức vụ. Ma trận quyền mới quyết định chức năng được dùng."
+        ],
+        "steps": [
+          "Chọn Thêm mới tài khoản.",
+          "Chọn Nhân viên được cấp tài khoản, điền Tên đăng nhập và Mật khẩu khởi tạo.",
+          "Nếu chọn Thu ngân mẫu hoặc Quản lý ca, rà lại từng quyền được bật.",
+          "Lưu, tìm đúng tài khoản và kiểm liên kết nhân sự, trạng thái và phạm vi quyền."
+        ]
+      },
+      {
+        "title": "Ngăn Thông tin tài khoản",
+        "paragraphs": [
+          "Kiểm Nhân sự liên kết (1-1), Tên đăng nhập, Nhãn vai trò hiển thị và Đang hoạt động. Đổi tên đăng nhập đăng xuất phiên hiện tại để người dùng đăng nhập lại. Tắt trạng thái sẽ khóa đăng nhập.",
+          "Khi dùng Cập nhật mật khẩu, chọn đúng tài khoản và trao mật khẩu mới qua kênh phù hợp. Người dùng có thể tự bật xác thực hai bước trong Hồ sơ."
+        ]
+      },
+      {
+        "title": "Ngăn Phân quyền và lịch sử phiên",
+        "paragraphs": [
+          "Trong Phân quyền, chỉnh từng tính năng và hành động theo công việc. Khi áp bộ quyền mẫu, xem lại các quyền riêng với tiền, xuất dữ liệu, in hoặc cập nhật. Lưu rồi thử bằng tài khoản đúng vai trò để xác minh.",
+          "Mở lịch sử phiên để xem phiên đang mở và Nhật ký 5 sự kiện gần nhất khi được quyền. Chỉ thu hồi khi đã xác nhận đúng tài khoản. Sau thu hồi, tài khoản phải đăng nhập lại. Nếu chỉ báo thiếu quyền, rà ma trận thay vì yêu cầu đổi mật khẩu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "store-settings",
+    "kind": "module",
+    "title": "Cài đặt Cửa hàng",
+    "summary": "Thiết lập thông tin, giao diện, nội dung, mẫu phiếu và cấu hình vận hành áp dụng cho quán.",
+    "sections": [
+      {
+        "title": "Quyền và phạm vi thay đổi",
+        "paragraphs": [
+          "Mở Cài đặt Cửa hàng từ sidebar hoặc Trung tâm Quản lý. Quyền xem và quyền cập nhật được cấp riêng. Cài đặt lưu tại đây có thể đổi giao diện của nhiều thiết bị. Cấu hình máy in thiết bị được đặt tại màn máy in của quầy.",
+          "Trước khi lưu, xem lại bản xem trước và tác động. Thay một nhóm cấu hình tại một thời điểm giúp xác định nguyên nhân nếu kết quả khác mong đợi."
+        ],
+        "images": [
+          {
+            "file": "office-store-settings.png",
+            "alt": "Các thẻ cài đặt từ Thông tin quán đến Thông báo",
+            "caption": "Chọn đúng thẻ trước khi sửa. Ảnh không hiển thị cấu hình của hệ thống thật."
+          }
+        ]
+      },
+      {
+        "title": "Thông tin quán, Logo & Favicon, Giao diện",
+        "paragraphs": [
+          "Thông tin quán quản lý tên, phụ đề, mô tả và cách hiển thị số đơn Mang về. Tên quán tối đa 60 ký tự, phụ đề tối đa 80 ký tự. Kiểm tra màn đăng nhập, thanh bên và thiết bị dùng để xem nhãn mới.",
+          "Logo & Favicon quản lý ảnh đại diện thương hiệu trên ứng dụng, tab trình duyệt và trang QR theo từng trường. Giao diện điều khiển bộ màu, chế độ Theo thiết bị, Sáng hoặc Tối và các thiết lập mặc định. Nhân viên có thể có lựa chọn riêng trong hồ sơ hoặc nút giao diện."
+        ]
+      },
+      {
+        "title": "Trang khách QR và kiểm soát ghi chú",
+        "paragraphs": [
+          "Chọn bố cục mặc định Mở rộng, Cuộn ngang 2 hàng hoặc Danh mục cột trái theo cách muốn hiển thị thực đơn. Kiểm tên, màu và bố cục trên một mã bàn thử. Khách có thể thay bố cục trên thiết bị của họ.",
+          "Nếu cấu hình gợi ý chế biến hoặc từ đồng nghĩa, dùng bộ thử nghiệm nhanh với một món đã biết. Rà trường hợp ghi chú thuần chế biến và ghi tên tuỳ chọn trả phí. Kiểm tra điều kiện Wi-Fi hoặc vị trí theo quyền và cấu hình QR đang áp dụng."
+        ]
+      },
+      {
+        "title": "Phiếu in, Menu & Tiêu đề trang, Thông báo",
+        "paragraphs": [
+          "Phiếu in có các mẫu tạm tính, thanh toán, tách bếp, hủy món và đổi bàn. Chọn mẫu, chỉnh tiêu đề, cỡ chữ hoặc các khối cần hiện, sau đó xem trước. Khi cần xác minh giấy thật, in thử bằng máy tương ứng.",
+          "Menu & Tiêu đề trang dùng để đổi nhãn và thứ tự. Kiểm cả sidebar và các màn liên quan sau lưu. Thông báo dùng để chỉnh nội dung và các tùy chọn giọng nói hoặc nhắc đơn theo cấu hình. Khi thay biến trong mẫu tin, dùng kiểm tra hợp lệ trước khi lưu.",
+          "Trong Thông tin quán, Bật Trợ lý AI Lona trên Web POS điều khiển cả nút mở Lona và phím Ctrl+J. Khi chỉnh AI Local hoặc AI Gemini, thử lại bằng tài khoản nhân viên có quyền phù hợp. Nếu một máy vẫn hiện màu hay nhãn cũ, kiểm cài đặt cá nhân và tải lại màn hình trước khi sửa cấu hình quán lần nữa."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "profile",
+    "kind": "module",
+    "title": "Hồ sơ cá nhân và đăng nhập",
+    "summary": "Quản lý liên hệ, ảnh đại diện, mật khẩu, quyền đang có và xác thực hai bước.",
+    "sections": [
+      {
+        "title": "Đăng nhập và hiểu thông báo phiên",
+        "paragraphs": [
+          "Mở POS và điền Tên đăng nhập, Mật khẩu, rồi bấm Đăng nhập Quầy POS. Nếu tài khoản đã bật xác thực hai bước, nhập Mã xác thực 6 chữ số từ ứng dụng hoặc dùng Mã dự phòng khi cần.",
+          "Mỗi tài khoản chỉ có một phiên hoạt động. Khi hộp thoại báo tài khoản đang dùng ở thiết bị khác, chọn Huỷ, giữ nguyên máy kia nếu chưa sẵn sàng chuyển. Việc xác nhận đăng nhập trên máy này sẽ đóng phiên máy kia."
+        ]
+      },
+      {
+        "title": "Hồ sơ, tài khoản ngân hàng và quyền",
+        "paragraphs": [
+          "Hồ sơ Cá nhân có Thông tin Cá nhân & Liên hệ, Tài khoản Ngân hàng Nhận lương, Phiên đăng nhập & Quyền hạn của tôi và Đổi mật khẩu. Đọc tên, chức vụ, số điện thoại và địa chỉ của đúng hồ sơ. Dữ liệu nhận lương thuộc hồ sơ cá nhân.",
+          "Dùng Chọn ảnh đại diện mới nếu cần thay ảnh. Các định dạng PNG, JPEG, WebP được hỗ trợ. Căn ảnh trong hộp thoại, thu phóng để vừa khung rồi áp dụng. Kiểm ảnh mới ở hồ sơ sau thao tác.",
+          "Mục Phiên đăng nhập & Quyền hạn của tôi cho biết tài khoản và phạm vi hiện có. Khi thiếu quyền, báo quản lý với tên màn, thao tác và thời điểm phát sinh."
+        ],
+        "images": [
+          {
+            "file": "office-profile.png",
+            "alt": "Màn hình Hồ sơ Cá nhân với các nhóm thông tin của tài khoản đào tạo",
+            "caption": "Kiểm tên và quyền của đúng hồ sơ trước khi sửa thông tin hoặc đổi bảo mật."
+          }
+        ]
+      },
+      {
+        "title": "Đổi mật khẩu và thiết lập xác thực hai bước",
+        "paragraphs": [
+          "Trong Đổi mật khẩu, nhập Mật khẩu hiện tại, Mật khẩu mới và Xác nhận mật khẩu mới. Kiểm hai lần nhập trùng nhau và yêu cầu độ dài trên màn hình. Giữ thông tin đăng nhập riêng.",
+          "Tại Bảo mật · Xác thực hai bước, bắt đầu thiết lập, xác minh mật khẩu rồi quét mã bằng ứng dụng xác thực. Dùng mã mới đang hiển thị để hoàn tất. Cất bộ mã dự phòng ở nơi riêng và chọn Đã lưu mã khi xong.",
+          "Khi phải đăng nhập bằng mã dự phòng, làm theo hướng dẫn trên màn hình để thiết lập lại ứng dụng xác thực. Nếu phiên đã bị thu hồi, đăng nhập lại để tiếp tục."
+        ]
+      },
+      {
+        "title": "Giao diện cá nhân và đăng xuất",
+        "paragraphs": [
+          "Dùng nút Giao diện để chọn chế độ hiển thị hoặc áp dụng giao diện cửa hàng. Thiết lập cá nhân như giao diện hay tùy chỉnh hiển thị được giữ theo cơ chế đồng bộ của POS.",
+          "Kết thúc ca, dùng Đăng xuất. Khi vào lại, chọn đúng tài khoản. Nếu tài khoản vẫn đọc được cẩm nang nhưng thiếu nút nghiệp vụ, đối chiếu quyền trong hồ sơ."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "start-staff-shift",
+    "kind": "workflow",
+    "title": "Vào ca và bảo vệ tài khoản",
+    "summary": "Cho nhân viên mới hoặc khi đổi thiết bị. Kiểm tra phiên, quyền và bảo mật trước khi thao tác.",
+    "sections": [
+      {
+        "title": "Vào đúng tài khoản",
+        "paragraphs": [
+          "Chuẩn bị tài khoản nội bộ của chính mình. Nếu thông báo ghi phiên đang hoạt động ở nơi khác, trao đổi với người đang sử dụng trước khi chuyển phiên."
+        ],
+        "steps": [
+          "Mở trang đăng nhập, nhập Tên đăng nhập và Mật khẩu. Bấm Đăng nhập Quầy POS.",
+          "Nếu được hỏi, nhập mã 6 chữ số mới từ ứng dụng xác thực.",
+          "Mở Hồ sơ Cá nhân, tìm Phiên đăng nhập & Quyền hạn của tôi và kiểm tên tài khoản cùng các quyền cần cho ca.",
+          "Mở màn cần dùng theo vai trò. Khi thiếu quyền, cung cấp tên màn và thao tác cho quản lý."
+        ]
+      },
+      {
+        "title": "Dùng mã dự phòng và kết thúc ca",
+        "paragraphs": [
+          "Nếu mất ứng dụng xác thực, chọn Mã dự phòng trên màn đăng nhập và dùng một mã chưa dùng. Sau khi vào được, mở Hồ sơ để thiết lập lại trong thời hạn màn hình nêu. Cất bộ mã mới ở nơi riêng.",
+          "Nếu bị đăng xuất do phiên đổi thiết bị, đọc cảnh báo và xác minh trước khi đăng nhập lại. Khi bàn giao máy cho người khác, dùng Đăng xuất để họ vào bằng tài khoản riêng."
+        ]
+      }
+    ],
+    "related": [
+      "profile",
+      "rbac"
+    ]
+  },
+  {
+    "id": "opening-and-closing-cash",
+    "kind": "workflow",
+    "title": "Từ ngân sách đầu ca đến bàn giao tiền két",
+    "summary": "Cho thu ngân và người đối soát. Theo dõi tiền mặt trong ca, lập biên bản và giải thích chênh lệch.",
+    "sections": [
+      {
+        "title": "Đầu ca và trong ca",
+        "paragraphs": [
+          "Xác định ngày và ca đang làm. Người có quyền cấu hình kiểm ngân sách đầu ca. Các khoản chi được nhập đúng nguồn tiền theo chứng từ.",
+          "Nếu khách trả kết hợp, ghi rõ tiền mặt và chuyển khoản trong hộp thoại thanh toán. Nếu thu ngân thấy phương thức đã ghi sai sau khi đóng đơn, thực hiện quy trình yêu cầu chỉnh ở Hoá đơn."
+        ],
+        "steps": [
+          "Kiểm số tiền lẻ để lại đầu ca theo thông tin bàn giao.",
+          "Nhập phiếu chi trong ca với nguồn Tiền két hoặc Quỹ ngoài đúng thực tế.",
+          "Đối chiếu các hóa đơn chuyển khoản ở đúng tài khoản nhận trước khi chốt."
+        ]
+      },
+      {
+        "title": "Đếm tiền và bàn giao",
+        "paragraphs": [
+          "Người chốt ca cần quyền tương ứng. Người đối soát đối chiếu biên bản với dữ liệu có quyền xem. Trong chế độ ẩn, thu ngân nhập tiền thực đếm theo từng mệnh giá."
+        ],
+        "steps": [
+          "Kiểm ngày chốt hệ thống đang hiển thị rồi nhập số tờ thực tế từng mệnh giá.",
+          "Kiểm tổng tiền thực đếm trước khi chọn Xác nhận Kết ca & Chốt sổ Dòng tiền.",
+          "Khi hệ thống yêu cầu, nhập lý do chênh lệch và hoàn thành xác nhận.",
+          "Mở Lịch sử, kiểm ngày, ca, tiền thực đếm, chênh lệch và tiền bàn giao. Nếu lệch, đếm lại và rà phiếu chi hay hóa đơn đổi phương thức."
+        ]
+      }
+    ],
+    "related": [
+      "cashflow",
+      "inventory",
+      "invoices",
+      "payment-qr"
+    ]
+  },
+  {
+    "id": "correct-paid-invoice",
+    "kind": "workflow",
+    "title": "Sửa phương thức của một hóa đơn đã trả",
+    "summary": "Cho thu ngân gửi đề nghị và quản lý duyệt. Kiểm tra lại cả hóa đơn lẫn dữ liệu theo ca.",
+    "sections": [
+      {
+        "title": "Gửi yêu cầu có căn cứ",
+        "paragraphs": [
+          "Tình huống thường gặp là khách đã chuyển khoản nhưng đơn ghi thu tiền mặt. Người gửi cần quyền chỉnh sửa hóa đơn và bằng chứng số tiền thực thu."
+        ],
+        "steps": [
+          "Vào Quản lý Hoá đơn, lọc đúng ngày rồi tìm Mã HĐ.",
+          "Mở chi tiết, kiểm số tiền và trạng thái, rồi chọn Chỉnh sửa phương thức thanh toán.",
+          "Chọn phương thức đúng, nhập lý do và các khoản khi dùng kết hợp.",
+          "Gửi yêu cầu rồi kiểm tra trạng thái chờ trên đúng hóa đơn."
+        ]
+      },
+      {
+        "title": "Duyệt và kiểm lại số liệu",
+        "paragraphs": [
+          "Người duyệt cần quyền tương ứng. Khi hai số tiền hoặc người nhận không khớp, đối chiếu chứng từ và ghi lý do nếu từ chối. Nếu yêu cầu đã được xử lý, tải lại chi tiết trước khi thao tác tiếp."
+        ],
+        "steps": [
+          "Mở Duyệt hoặc từ chối yêu cầu sửa PTTT trên đúng dòng.",
+          "Đối chiếu phương thức trước và sau, số tiền và lý do.",
+          "Sau khi duyệt, mở lại hóa đơn, kiểm tra phần tiền két và phần chuyển khoản ở báo cáo phù hợp."
+        ]
+      }
+    ],
+    "related": [
+      "invoices",
+      "cashflow",
+      "payment-qr"
+    ]
+  },
+  {
+    "id": "record-supplier-purchase",
+    "kind": "workflow",
+    "title": "Ghi phiếu nhập và phân loại nguồn tiền",
+    "summary": "Cho người nhận hàng và thu ngân. Nhập một phiếu có thể đối chiếu được với chứng từ và kết ca.",
+    "sections": [
+      {
+        "title": "Nhập theo chứng từ",
+        "paragraphs": [
+          "Ví dụ nhập 2 kg nguyên liệu, đơn giá 50.000 đ/kg, tổng 100.000 đ. Chọn quỹ đã thực trả theo chứng từ để số liệu két phản ánh đúng."
+        ],
+        "steps": [
+          "Mở Nhập hàng Kho, chọn nhà cung cấp và ngày nhập.",
+          "Chọn nguyên liệu, kiểm ĐVT, nhập đơn giá 50.000 đ và số lượng 2.",
+          "Chọn Tiền két nếu sử dụng tiền trong ngăn két. Chọn Quỹ ngoài nếu thanh toán từ nguồn ngoài.",
+          "Lưu phiếu, tìm lại theo ngày, nguyên liệu và nguồn tiền rồi đối chiếu tổng 100.000 đ."
+        ]
+      },
+      {
+        "title": "Xử lý chênh lệch",
+        "paragraphs": [
+          "Nếu đơn giá gợi ý không giống hóa đơn, dùng giá thực trả. Nếu tên chỉ khác dấu hoặc viết tắt, tìm mục chuẩn trước khi thêm. Khi phiếu đã xuất hiện nhưng nguồn tiền sai, người có quyền sửa kiểm biên bản ca và sửa đúng dòng nếu hệ thống cho phép."
+        ]
+      }
+    ],
+    "related": [
+      "inventory",
+      "master-data",
+      "cashflow"
+    ]
+  },
+  {
+    "id": "update-stock-during-service",
+    "kind": "workflow",
+    "title": "Báo hết và mở bán lại trong ca",
+    "summary": "Cho người quản lý thực đơn và nhân viên có quyền. Ngăn quầy nhận món hoặc topping vừa hết.",
+    "sections": [
+      {
+        "title": "Báo hết và kiểm quầy nhận đơn",
+        "paragraphs": [
+          "Xác định hết cả món hay chỉ hết một lựa chọn. Trường hợp hết topping, kiểm các món dùng lựa chọn đó. Trên máy cảm ứng, mở Trung tâm Quản lý rồi chọn màn Báo hết món khi được cấp quyền."
+        ],
+        "steps": [
+          "Tìm đúng tên món và phân biệt món trùng tên theo danh mục hoặc trạm.",
+          "Chuyển món hoặc lựa chọn sang Tạm hết.",
+          "Kiểm tra cách hiển thị trên POS và trang QR thử. Với nhóm bắt buộc, thử mở món để xem còn lựa chọn đủ điều kiện không.",
+          "Khi bán lại, chuyển đúng món hoặc lựa chọn sang còn hàng. Mở lại món để kiểm tra."
+        ]
+      }
+    ],
+    "related": [
+      "menu",
+      "store-settings"
+    ]
+  },
+  {
+    "id": "hire-and-calculate-payroll",
+    "kind": "workflow",
+    "title": "Từ hồ sơ nhân viên đến bảng lương",
+    "summary": "Cho quản lý nhân sự. Xác minh loại nhân viên, dữ liệu ngày công và điều chỉnh lương theo cùng kỳ.",
+    "sections": [
+      {
+        "title": "Hồ sơ và ngày công",
+        "paragraphs": [
+          "Mỗi giai đoạn có quyền riêng. Một nhân viên có thể có hồ sơ làm việc trước khi cấp tài khoản đăng nhập."
+        ],
+        "steps": [
+          "Tạo hồ sơ với chức vụ, chuyên môn và loại nhân viên phù hợp. Cấp tài khoản nếu người đó cần thao tác POS.",
+          "Mở Bảng tính ngày công, chọn đúng tuần và ghi Đủ ca hoặc Giờ lẻ của nhân viên.",
+          "Lưu thay đổi. Đối chiếu lại các ca đã lưu và tuần đứng giữa hai tháng nếu có."
+        ]
+      },
+      {
+        "title": "Tính, đối chiếu và bàn giao",
+        "paragraphs": [
+          "Trước khi ghi đè dữ liệu, đối chiếu quy tắc tính công tại quán với lịch đã lưu. Khi cần điều chỉnh, ghi lý do để người duyệt lần lại."
+        ],
+        "steps": [
+          "Chọn khoảng ngày trong Bảng tính lương và tìm đúng nhân viên.",
+          "So Full ca và Giờ lẻ với lịch. Kiểm định mức, lương riêng và thưởng hoặc điều chỉnh.",
+          "Lưu và đối chiếu tổng thực nhận. Xuất Excel cùng kỳ nếu có quyền."
+        ]
+      }
+    ],
+    "related": [
+      "employees",
+      "schedules",
+      "payroll",
+      "master-data",
+      "rbac"
+    ]
+  },
+  {
+    "id": "audit-and-export",
+    "kind": "workflow",
+    "title": "Tra lịch sử thay đổi và xuất dữ liệu",
+    "summary": "Cho nhân viên nội bộ tra nguyên nhân sai lệch từ dữ liệu trước và sau, rồi xuất đúng phạm vi cần bàn giao.",
+    "sections": [
+      {
+        "title": "Lịch sử thay đổi",
+        "paragraphs": [
+          "Mở Lịch sử ở màn nghiệp vụ hoặc mở một dòng trong Nhật ký Hệ thống gần đây trên Tổng quan khi tài khoản có quyền. Ngăn lịch sử cho biết người thực hiện, thời gian, hành động và số trường đã thay đổi."
+        ],
+        "steps": [
+          "Lọc theo thời gian hoặc nội dung của sự kiện khi cần.",
+          "Chọn Xem chi tiết và đọc nhóm trường Trước → Sau, lý do và ngữ cảnh.",
+          "Dùng Xem đầy đủ / Thu gọn khi danh sách dài. Đóng chi tiết để quay về lịch sử."
+        ]
+      },
+      {
+        "title": "Quyền và giới hạn dữ liệu",
+        "paragraphs": [
+          "IP và thiết bị thuộc phạm vi Super Admin. Chi tiết thay đổi nhân sự cần quyền tương ứng. Với dữ liệu cũ thiếu ảnh chụp trước hoặc sau, thực hiện đối chiếu bằng chứng tại màn nghiệp vụ.",
+          "Nếu cần xuất Excel, lọc đúng kỳ và phạm vi trước khi bấm xuất. Mở file vừa tải để kiểm tra cột, số lượng dòng và tổng quan trọng trước khi bàn giao."
+        ]
+      }
+    ],
+    "related": [
+      "dashboard",
+      "rbac",
+      "invoices",
+      "cashflow"
+    ]
+  },
+  {
+    "id": "use-lona",
+    "kind": "workflow",
+    "title": "Hỏi trợ lý Lona trong ca làm",
+    "summary": "Cho nhân viên tra hướng dẫn hoặc số liệu theo quyền đang có.",
+    "sections": [
+      {
+        "title": "Mở Lona và đặt câu hỏi",
+        "paragraphs": [
+          "Khi cửa hàng bật trợ lý, mở Lona và chọn câu gợi ý hoặc nhập câu hỏi có tên màn hình, công việc hoặc kỳ. Ví dụ hỏi cách đọc tiền mặt lý thuyết trong Kết ca. Kết quả phụ thuộc quyền của tài khoản và chế độ xử lý cửa hàng bật."
+        ],
+        "steps": [
+          "Mở khung Lona từ màn hình nhân viên.",
+          "Chọn câu gợi ý hoặc nhập câu hỏi. Nêu đúng ngày hay ca nếu hỏi số liệu.",
+          "Đối chiếu kết quả với màn hình liên quan trước khi thao tác, nhất là đơn và báo cáo tiền."
+        ]
+      },
+      {
+        "title": "Đổi chủ đề hoặc xử lý kết quả thiếu",
+        "paragraphs": [
+          "Dùng Xóa ngữ cảnh hội thoại khi bắt đầu chủ đề mới và nút Mở rộng khung chat khi cần đọc dài. Nếu Lona báo thiếu dữ liệu, kiểm tra kỳ, quyền hoặc hỏi người phụ trách. Không đưa mật khẩu, mã xác thực hoặc thông tin trả lương vào câu hỏi."
+        ]
+      }
+    ],
+    "related": [
+      "dashboard",
+      "profile",
+      "store-settings"
+    ]
+  }
+]

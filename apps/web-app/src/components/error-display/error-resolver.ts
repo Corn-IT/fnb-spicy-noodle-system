@@ -300,7 +300,7 @@ export function resolveStaffHomeDestination(
   }
 
   const firstPermitted = APP_NAVIGATION_ROUTES.find(
-    (r) => r.path !== '/profile' && canViewRoute(r.module),
+    (r) => r.module && canViewRoute(r.module),
   );
   if (firstPermitted) {
     return {

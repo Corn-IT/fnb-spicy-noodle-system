@@ -9,6 +9,7 @@ import * as React from 'react';
 import { z } from 'zod';
 
 import { apiClient } from '@/lib/api-client';
+import { HANDBOOK_PATH } from '@/lib/app-navigation';
 import { queryClient } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -47,6 +48,10 @@ export const loadLoginPage = createMemoizedLoader(
 export const loadProfilePage = createMemoizedLoader(
   () => import('@/features/profile'),
   (m) => m.ProfilePage,
+);
+export const loadHandbookPage = createMemoizedLoader(
+  () => import('@/features/handbook'),
+  (m) => m.HandbookPage,
 );
 export const loadDashboardPage = createMemoizedLoader(
   () => import('@/features/dashboard'),
@@ -126,6 +131,7 @@ export const loadStoreSettingsPage = createMemoizedLoader(
 );
 
 const STAFF_ROUTE_CHUNK_LOADERS: Record<string, RouteChunkLoader> = {
+  [HANDBOOK_PATH]: loadHandbookPage,
   '/dashboard': loadDashboardPage,
   '/pos': loadPosUnifiedPage,
   '/pos/printer': loadDesktopPrinterPage,

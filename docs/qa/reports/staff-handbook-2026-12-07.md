@@ -1,0 +1,46 @@
+# Đối chiếu cẩm nang POS nội bộ
+
+Mốc nguồn `7810d9ff0ae448b45d3b4b5e60ba8135c5b9e4e2` trên `origin/main`. Ngày 07/12/2026, các đường dẫn dưới đây mở được bằng phiên nhân viên có quyền trên VPS. Phần đối chiếu ghi nhận đường dẫn và tên màn hình. Mã bản dựng web và API đang phục vụ trên VPS chưa được xác nhận từ hồ sơ phát hành.
+
+## Các màn hình và bài cần đối chiếu
+
+| Màn hình | Đường dẫn đã mở trên VPS | Bài theo phân hệ | Kết quả cần ghi khi thử nghiệp vụ |
+| --- | --- | --- | --- |
+| Tổng quan | `/dashboard`, `/pos/touch/dashboard` | `dashboard` | Phạm vi kỳ báo cáo, cách đọc doanh thu và cảnh báo. |
+| Bán hàng POS | `/pos`, `/pos/touch`, `/pos/touch/hub` | `pos-counter`, `qr-order` | Đơn tại bàn và mang về, giỏ tạm, thay đổi bàn, lượt gửi bếp, tạm tính và thanh toán. |
+| Máy in thiết bị | `/pos/printer`, `/pos/touch/printer` | `pos-printer` | Chế độ in đang chọn, phiếu đúng trạm, kết quả giấy và mở két. |
+| Thực đơn | `/menu`, `/pos/touch/menu`, `/pos/touch/stock-status` | `menu` | Nhóm tùy chọn, giới hạn số lượng và trạng thái hết món tại POS và QR. |
+| Mã giảm giá | `/discounts`, `/pos/touch/discounts` | `discounts` | Điều kiện áp dụng, tổng sau giảm giá và xử lý khi hết lượt. |
+| Hóa đơn | `/invoices`, `/pos/touch/invoices` | `invoices` | Tìm chi tiết, in lại, yêu cầu điều chỉnh và kết quả duyệt. |
+| Nhập hàng | `/inventory`, `/pos/touch/inventory` | `inventory` | Tổng, nguồn tiền và ảnh hưởng tới tiền két. |
+| Ngân sách và kết ca | `/cashflow`, `/pos/touch/cashflow` | `cashflow` | Đếm theo mệnh giá, số dự kiến theo quyền, giải trình khi lệch. |
+| Mã QR thanh toán | `/payment-qr`, `/pos/touch/payment-qr` | `payment-qr` | Thứ tự nhận tiền, hạn mức và tài khoản trên phiếu. |
+| Nhân sự | `/employees` | `employees` | Trạng thái nhân viên, liên kết tài khoản và lịch sử thay đổi theo quyền. |
+| Ngày công | `/schedules` | `schedules` | Tuần, ca, giờ lẻ, cảnh báo chưa lưu và kết quả sao chép. |
+| Lương | `/payroll` | `payroll` | Kỳ, dữ liệu nguồn và tiền lương sau điều chỉnh. |
+| Master Data | `/master-data` | `master-data` | Danh mục dùng lại, tên trùng và dữ liệu ngừng sử dụng. |
+| Phân quyền | `/rbac` | `rbac` | Quyền thao tác, tác động khi đổi quyền, phiên được thu hồi. |
+| Cài đặt cửa hàng | `/settings`, `/pos/touch/settings` | `store-settings` | Cài đặt dùng chung, ảnh hưởng lên quầy, QR và mẫu phiếu. |
+| Hồ sơ cá nhân | `/profile`, `/pos/touch/profile` | `profile` | Hồ sơ, đăng nhập lại, thiết lập bảo mật và tuỳ chọn cá nhân. |
+
+Tên bài, thao tác và ảnh được lưu theo [nội dung quầy](../../../apps/api-server/src/modules/handbook/content/pos.json) và [nội dung quản lý](../../../apps/api-server/src/modules/handbook/content/office.json). Khi cập nhật, đối chiếu cả thao tác lặp ở nhiều màn hình như lọc cột, xuất Excel, xem lịch sử và sử dụng Lona.
+
+## Kết quả trên môi trường kiểm thử
+
+- Có 17 bài theo phân hệ, 12 bài theo công việc, 89 mục và 25 ảnh từ dữ liệu đào tạo. Các bài theo phân hệ đều có ảnh và chú thích. Từng ảnh có tệp tương ứng được đóng gói vào backend. API yêu cầu phiên hợp lệ cho cả bài và ảnh.
+- Luồng mẫu trên Bàn 03 nhận hai Coca từ QR, duyệt riêng rồi gửi bếp, nhận thêm một Coca và kiểm tra hai lượt bếp. Phiếu tạm tính giữ bàn đang phục vụ. Checkout chặn tổng tiền kết hợp nhập sai. Khi thu đúng 20.000 đ tiền mặt và 25.000 đ chuyển khoản, hóa đơn đã thanh toán và bàn trở về trống. [Kịch bản và cách chụp lại ảnh mẫu](../../../apps/web-app/e2e/handbook-pilot.spec.ts)
+- Bàn 04 gửi bếp trực tiếp từ đơn QR chờ. Đóng hộp thoại thanh toán toàn bộ giữ nguyên đơn 30.000 đ. Tách một Coca tạo hóa đơn 15.000 đ và giữ bàn đang phục vụ với một Coca còn lại. Tách hết phần còn lại chốt hóa đơn gốc và trả bàn về trống.
+- Chromium và WebKit kiểm tra mở bài trực tiếp, quyền đọc của nhân viên, hai mục lục, phóng to ảnh và lối vào Hub theo kích thước thiết bị được hỗ trợ. Lượt đối chiếu hai tab đã mở POS trên VPS và bài QR đến thanh toán trên bản thử. Cả bảy ảnh của bài mẫu tải được và mở được chế độ phóng to.
+- `pnpm -r typecheck` và `pnpm -r test` đạt trên nhánh triển khai. Vitest chạy 1.575 kiểm thử trên shared, API và web.
+- Smoke test trên bản build web và API với PostgreSQL đào tạo đã đạt. Kiểm tra mở bài trực tiếp khi chưa đăng nhập, đăng nhập, mở bài từ sidebar, tải và phóng to ảnh, rồi đăng xuất. API từ chối đọc bài và ảnh khi thiếu phiên hợp lệ. Hai kịch bản nghiệp vụ Bàn 03 và Bàn 04 cũng chạy đạt trên cùng bản build.
+
+## Bằng chứng để duyệt tại quán
+
+Lần kiểm tra trước phát hành mở lại POS, máy in, Hub cảm ứng, hóa đơn, kết ca, thực đơn và hồ sơ qua phiên nhân viên. `/api/v1/health` trả HTTP 200, báo API hoạt động và PostgreSQL kết nối. Trình duyệt tải điểm vào web `/assets/index-Bxij3TEw.js`. HTTP health không công bố commit. Đối chiếu commit, image ID và hồ sơ phát hành của Caddy và API từ console VPS vẫn đang chờ thực hiện.
+
+- Ghi mã bản dựng web và API, vai trò, thiết bị và cấu hình liên quan. Mở cẩm nang và POS song song. Với mỗi thao tác, ghi kết quả mong đợi, kết quả thực tế, mục liên quan và ảnh đối chiếu.
+- Chọn dữ liệu dành cho kiểm thử. Kiểm tra trên màn hình bằng dữ liệu thử và dùng ảnh chụp từ môi trường đào tạo khi cần tái lập. Ghi kết quả riêng cho máy in theo trạm, phiếu giấy và két tiền.
+- Cho nhân viên thử dùng cả hai mục lục mà không được chỉ trước. Bài đủ điều kiện khi người thử tìm được thao tác và nhận biết kết quả. Ghi lại điểm chưa rõ và kết quả sau khi sửa.
+- Ghi riêng các biến thể theo quyền, thiết bị, cấu hình và trạng thái đơn. Mục chưa có bằng chứng vẫn nằm trong đối chiếu đợt. Chỉ xác nhận nghiệm thu khi mọi mục trong phạm vi đều đạt.
+
+[Kịch bản đường dẫn và quyền đọc](../../../apps/web-app/e2e/handbook-responsive.spec.ts) · [Checklist thiết bị thực](../preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md) · [Quy trình đối chiếu phiên bản VPS](../../operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git)

@@ -23,6 +23,7 @@ import { DiscountsModule } from './modules/discounts/discounts.module';
 import { StoreSettingsModule } from './modules/store-settings/store-settings.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
+import { HandbookModule } from './modules/handbook/handbook.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
     StoreSettingsModule,
     DashboardModule,
     AiAssistantModule,
+    HandbookModule,
     InternalBizModule,
   ],
   providers: [

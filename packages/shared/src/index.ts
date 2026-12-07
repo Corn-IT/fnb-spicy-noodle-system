@@ -24,6 +24,7 @@ export * from './schemas/inventory.schema';
 export * from './schemas/cashflow.schema';
 export * from './schemas/hr-schedule.schema';
 export * from './schemas/profile.schema';
+export * from './schemas/handbook.schema';
 export * from './schemas/password.schema';
 export * from './schemas/audit-log.schema';
 export * from './utils/audit-diff.util';

@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "prisma generate && tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('src/modules/handbook/content', 'dist/modules/handbook/content', { recursive: true })\"",
     "start": "node --import tsx dist/main.js",
     "start:dev": "tsx watch src/main.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.spec.json --noEmit",

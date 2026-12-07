@@ -77,11 +77,12 @@ describe('app-navigation registry & RBAC filtering', () => {
       navOrder: ['/inventory', '/cashflow'],
     });
 
-    expect(sections.map((s) => s.key)).toEqual(['hr', 'finance']);
+    expect(sections.map((s) => s.key)).toEqual(['hr', 'finance', 'system']);
     expect(sections[0]!.label).toBe('Nhân sự Quán');
     expect(sections[0]!.defaultLabel).toBe(
       APP_NAVIGATION_GROUPS.find((g) => g.key === 'hr')!.label,
     );
     expect(sections[1]!.items.map((r) => r.path)).toEqual(['/inventory', '/cashflow']);
+    expect(sections[2]!.items.map((r) => r.path)).toEqual(['/handbook']);
   });
 });

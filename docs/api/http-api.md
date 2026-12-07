@@ -160,6 +160,15 @@ Mỗi bản ghi mới trả `metadata.schemaVersion = 2` (`operationType`, `subj
 | `PUT /api/v1/schedules/bulk-save` | `Body` [BulkSaveScheduleRequestSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L112) | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'schedules', action: 'create' }, { module: 'schedules', action: 'update' }, { module: 'schedules', action: 'delete' }, )` | HTTP 200 · `weekStartDate`, `savedCells` | [bulkSave](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L29) |
 | `POST /api/v1/schedules/copy-previous-week` | `Body` [CopyPreviousWeekRequestSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L130) | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'schedules', action: 'create' }, { module: 'schedules', action: 'update' }, )` | HTTP 201 · `sourceWeekStartDate`, `targetWeekStartDate`, `copiedCells` | [copyPreviousWeek](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L42) |
 
+## HandbookController
+
+| Method | URL | Đầu vào | Truy cập | Kết quả |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/handbook` | — | Phiên nhân viên | Danh mục và nội dung bài theo phân hệ, bài theo công việc và bài liên quan. |
+| GET | `/api/v1/handbook/images/:file` | Tên ảnh đã được một bài sử dụng | Phiên nhân viên | Nội dung ảnh với đúng loại MIME. Trả 404 nếu tên ảnh không nằm trong danh mục. |
+
+Client gửi access token cho cả bài và ảnh. Hai endpoint đọc trả `Cache-Control: private, no-store` khi thành công. [Controller](../../apps/api-server/src/modules/handbook/handbook.controller.ts) · [Mô hình dữ liệu](../../packages/shared/src/schemas/handbook.schema.ts)
+
 ## IamController
 
 [Controller](../../apps/api-server/src/modules/iam/iam.controller.ts)

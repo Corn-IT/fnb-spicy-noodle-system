@@ -187,7 +187,7 @@ export function ResizableSidebar() {
   const visibleMenuRoutes = React.useMemo(
     () =>
       APP_NAVIGATION_ROUTES.filter(
-        (route) => route.module && canUserAccessRoute(user, route),
+        (route) => (route.module || route.group) && canUserAccessRoute(user, route),
       ),
     [user],
   );
@@ -354,7 +354,7 @@ export function TabletIconRail({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const visibleMenuRoutes = React.useMemo(
     () =>
       APP_NAVIGATION_ROUTES.filter(
-        (route) => route.module && canUserAccessRoute(user, route),
+        (route) => (route.module || route.group) && canUserAccessRoute(user, route),
       ),
     [user],
   );
@@ -417,7 +417,7 @@ export function MobileSidebarNav({
   const visibleMenuRoutes = React.useMemo(
     () =>
       APP_NAVIGATION_ROUTES.filter(
-        (route) => route.module && canUserAccessRoute(user, route),
+        (route) => (route.module || route.group) && canUserAccessRoute(user, route),
       ),
     [user],
   );
