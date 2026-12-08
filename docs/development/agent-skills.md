@@ -2,7 +2,7 @@
 
 Tra [8 quy tắc dự án theo chủ đề](../../AGENTS.md#quy-tac-du-an) khi chọn skill cho một thay đổi.
 
-Repo chứa 31 skill có thể sử dụng và hai bản ghi module BMAD trong `.agents/skills/`. Bảng dưới mô tả khi nào chọn mỗi skill. Việc một skill có trong Git cho biết nó có sẵn cho người làm dự án. Lịch sử gọi từng skill trong một đợt làm việc cần bằng chứng từ phiên đó.
+Repo chứa 32 skill có thể sử dụng và hai bản ghi module BMAD trong `.agents/skills/`. Bảng dưới mô tả khi nào chọn mỗi skill. Việc một skill có trong Git cho biết nó có sẵn cho người làm dự án. Lịch sử gọi từng skill trong một đợt làm việc cần bằng chứng từ phiên đó.
 
 ## Chọn quy trình, thiết lập và tuỳ chỉnh
 
@@ -39,6 +39,7 @@ Repo chứa 31 skill có thể sử dụng và hai bản ghi module BMAD trong `
 | [bmad-code-review](../../.agents/skills/bmad-code-review/SKILL.md) | Rà soát thay đổi mã và tổng hợp phát hiện. |
 | [bmad-review](../../.agents/skills/bmad-review/SKILL.md) | Đánh giá tài liệu hoặc diff theo góc nhìn được chọn. |
 | [security-audit](../../.agents/skills/security-audit/SKILL.md) | Rà soát bảo mật và ghi nhận phát hiện theo phạm vi công việc. |
+| [handbook-sync](../../.agents/skills/handbook-sync/SKILL.md) | Phát hiện module `/handbook` bị ảnh hưởng sau thay đổi hệ thống và đồng bộ ảnh + nội dung theo phần. |
 | [bmad-walkthrough](../../.agents/skills/bmad-walkthrough/SKILL.md) | Hướng dẫn người phụ trách đọc và kiểm một thay đổi. |
 | [bmad-correct-course](../../.agents/skills/bmad-correct-course/SKILL.md) | Đề xuất điều chỉnh khi thay đổi ảnh hưởng sprint. |
 | [bmad-retrospective](../../.agents/skills/bmad-retrospective/SKILL.md) | Tổng kết epic theo bằng chứng. |

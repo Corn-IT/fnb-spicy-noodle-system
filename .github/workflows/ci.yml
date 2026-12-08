@@ -56,6 +56,18 @@ jobs:
       - name: Run Vitest unit & integration tests
         run: pnpm -r --workspace-concurrency=1 test
 
+      - name: Verify handbook catalog & route integrity
+        run: node scripts/handbook/check-integrity.mjs
+
+      - name: Check handbook impact (soft warning)
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            git fetch --depth=1 origin "${{ github.base_ref }}" || true
+            node scripts/handbook/check-impact.mjs --base "origin/${{ github.base_ref }}" --ci-summary
+          else
+            node scripts/handbook/check-impact.mjs --ci-summary
+          fi
+
       - name: Build all packages & apps
         run: pnpm -r build
 

@@ -919,7 +919,7 @@ test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and t
   }
 });
 
-test('verifies core POS flows and all management module screens & permissions across the 30 handbook articles @real', async ({
+test('verifies core POS flows and all management module screens & permissions across all handbook articles @real', async ({
   page,
   browser,
 }) => {

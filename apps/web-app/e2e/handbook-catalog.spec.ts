@@ -10,6 +10,11 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { apiLoginContext, uiLogin } from './utils/real-stack-helpers';
 
+const manifest = JSON.parse(
+  readFileSync(new URL('../../../scripts/handbook/manifest.json', import.meta.url), 'utf8'),
+) as { expectedCounts: { articles: number } };
+const expectedArticleCount = manifest.expectedCounts.articles;
+
 const sources = ['pos.json', 'office.json'].flatMap((file) =>
   JSON.parse(
     readFileSync(
@@ -26,7 +31,7 @@ const ALL_SURFACES: readonly HandbookSurfaceValue[] = [
 ];
 
 for (const mode of ['light', 'dark'] as const) {
-  test(`opens and decodes all 30 handbook articles and surface variants as Super Admin in ${mode} mode @real`, async ({
+  test(`opens and decodes all handbook articles and surface variants as Super Admin in ${mode} mode @real`, async ({
     page,
     request,
   }) => {
@@ -309,7 +314,7 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
     const superCatalogRes = await superAdminCtx.request.get('/api/v1/handbook', { headers: superHeaders });
     expect(superCatalogRes.status()).toBe(200);
     const superCatalog = (await superCatalogRes.json()) as HandbookArticle[];
-    expect(superCatalog).toHaveLength(30);
+    expect(superCatalog).toHaveLength(expectedArticleCount);
     const superRbac = superCatalog.find((a) => a.id === 'rbac');
     expect(superRbac?.sections).toHaveLength(6);
     expect((await superAdminCtx.request.get(`/api/v1/handbook/images/${rbacSuperAdminLightFile}`, { headers: superHeaders })).status()).toBe(200);
@@ -319,7 +324,7 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
     const managerCatalogRes = await managerCtx.request.get('/api/v1/handbook', { headers: managerHeaders });
     expect(managerCatalogRes.status()).toBe(200);
     const managerCatalog = (await managerCatalogRes.json()) as HandbookArticle[];
-    expect(managerCatalog.length).toBe(30);
+    expect(managerCatalog.length).toBe(expectedArticleCount);
     const managerRbac = managerCatalog.find((a) => a.id === 'rbac');
     expect(managerRbac?.sections).toHaveLength(1);
     expect(managerCatalog.some((a) => a.id === 'payroll')).toBe(true);

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -16,6 +17,73 @@ import { PrismaService } from '../../../common/prisma/prisma.service';
 import { StoreSettingsService } from '../../store-settings/store-settings.service';
 import { handbookContentRoot, loadHandbookCatalog, readImageDimensions } from '../handbook-catalog';
 import { HandbookController } from '../handbook.controller';
+
+const HANDBOOK_MANIFEST = JSON.parse(
+  readFileSync(new URL('../../../../../../scripts/handbook/manifest.json', import.meta.url), 'utf8'),
+) as {
+  expectedCounts: { articles: number; sections: number; imageFiles: number };
+  modules: Record<string, { articles: string[] }>;
+};
+
+const routerSource = readFileSync(
+  new URL('../../../../../../apps/web-app/src/router.tsx', import.meta.url),
+  'utf8',
+);
+
+function extractRegisteredRoutes(source: string): string[] {
+  const routes = new Set<string>();
+  const touchIdx = source.indexOf("path: 'pos/touch'");
+  let touchChildrenStart = -1;
+  let touchChildrenEnd = -1;
+  if (touchIdx !== -1) {
+    const chIdx = source.indexOf('children:', touchIdx);
+    const bracketStart = source.indexOf('[', chIdx);
+    if (bracketStart !== -1) {
+      let depth = 0;
+      for (let i = bracketStart; i < source.length; i++) {
+        if (source[i] === '[') depth++;
+        else if (source[i] === ']') {
+          depth--;
+          if (depth === 0) {
+            touchChildrenStart = bracketStart;
+            touchChildrenEnd = i;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  for (const m of source.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g)) {
+    const idx = m.index ?? 0;
+    const raw = m[2];
+    if (raw === '${HANDBOOK_PATH.slice(1)}/:articleId?') {
+      routes.add('/handbook');
+      routes.add('/handbook/:articleId');
+      continue;
+    }
+    if (raw === '*' || raw === '/q/*' || raw === '/qr/*') continue;
+
+    if (touchChildrenStart !== -1 && idx > touchChildrenStart && idx < touchChildrenEnd) {
+      routes.add(`/pos/touch/${raw.startsWith('/') ? raw.slice(1) : raw}`);
+    } else {
+      routes.add(raw.startsWith('/') ? raw : `/${raw}`);
+    }
+  }
+  return [...routes];
+}
+
+function matchRegisteredRoute(route: string, patterns: string[]): boolean {
+  const clean = route.replace(/[.,;:!?)]+$/, '');
+  return patterns.some((pattern) => {
+    if (pattern === clean) return true;
+    const regexStr = pattern
+      .split('/')
+      .map((seg) => (seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      .join('/');
+    return new RegExp(`^${regexStr}$`).test(clean);
+  });
+}
 
 function permissions(modules: Record<string, Record<string, boolean>> = {}): UserPermissions {
   return UserPermissionsSchema.parse({ ...defaultUserPermissions, ...modules });
@@ -119,7 +187,7 @@ describe('Handbook staff access', () => {
 
   it('lists every article and valid WebP illustration pair across all surfaces for Super Admin with no orphan files', async () => {
     const articles = await list(2);
-    expect(articles).toHaveLength(30);
+    expect(articles).toHaveLength(HANDBOOK_MANIFEST.expectedCounts.articles);
     expect(articles.find(({ id }) => id === 'qr-den-thanh-toan')?.sections)
       .toContainEqual(expect.objectContaining({ anchor: 'muc-3-xu-li-goi-them-hoac-doi-i' }));
     expect(articles.find(({ id }) => id === 'correct-paid-invoice')?.sections)
@@ -154,11 +222,11 @@ describe('Handbook staff access', () => {
     expect(orphaned).toEqual([]);
   });
 
-  it('enforces 176-section surface parity, valid aspect ratios, and Light/Dark pixel parity across all surfaces', async () => {
+  it('enforces manifest section count, surface parity, valid aspect ratios, and Light/Dark pixel parity across all surfaces', async () => {
     const articles = await list(2);
-    expect(articles).toHaveLength(30);
+    expect(articles).toHaveLength(HANDBOOK_MANIFEST.expectedCounts.articles);
     const sectionCount = articles.reduce((sum, article) => sum + article.sections.length, 0);
-    expect(sectionCount).toBe(176);
+    expect(sectionCount).toBe(HANDBOOK_MANIFEST.expectedCounts.sections);
 
     for (const article of articles) {
       for (const section of article.sections) {
@@ -383,5 +451,36 @@ describe('Handbook staff access', () => {
       expect((await fetch(url, { headers: { authorization: 'Bearer expired' } })).status).toBe(401);
     }
     expect(await imageStatus('unreferenced-file.webp', 3)).toBe(404);
+  });
+
+  it('keeps handbook manifest module coverage, image counts, and in-app routes synced with router.tsx', async () => {
+    const articles = await list(2);
+    const imageFiles = (await readdir(new URL('images', handbookContentRoot))).filter((name) => name.endsWith('.webp'));
+    expect(imageFiles).toHaveLength(HANDBOOK_MANIFEST.expectedCounts.imageFiles);
+
+    const mappedArticles = new Set(Object.values(HANDBOOK_MANIFEST.modules).flatMap((m) => m.articles));
+    const catalogIds = new Set(articles.map((a) => a.id));
+    expect([...catalogIds].filter((id) => !mappedArticles.has(id))).toEqual([]);
+    expect([...mappedArticles].filter((id) => !catalogIds.has(id))).toEqual([]);
+
+    const registeredRoutes = extractRegisteredRoutes(routerSource);
+    const routeRegex =
+      /(?<![A-Za-z0-9_.:/-])\/(?:pos(?:\/(?:touch(?:\/[a-z0-9:-]+)?|printer))?|dashboard|menu|discounts|invoices|inventory|cashflow|payment-qr|employees|schedules|payroll|master-data|rbac|settings|profile|handbook|login|q\/:token)\b/g;
+    const mentionedRoutes = new Set<string>();
+    for (const article of articles) {
+      for (const hit of `${article.summary} ${article.intro ?? ''}`.matchAll(routeRegex)) {
+        mentionedRoutes.add(hit[0]);
+      }
+      for (const sec of article.sections) {
+        const text = [sec.summary, ...(sec.steps ?? []), ...(sec.tips ?? []), ...(sec.commonMistakes ?? [])].join(' ');
+        for (const hit of text.matchAll(routeRegex)) {
+          mentionedRoutes.add(hit[0]);
+        }
+      }
+    }
+    expect(mentionedRoutes.size).toBeGreaterThan(0);
+    for (const route of mentionedRoutes) {
+      expect(matchRegisteredRoute(route, registeredRoutes), `Missing route in router.tsx: ${route}`).toBe(true);
+    }
   });
 });
