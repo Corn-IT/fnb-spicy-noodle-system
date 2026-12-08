@@ -1,72 +1,252 @@
 {
   "schemaVersion": 1,
-  "lastSyncedCommit": "90d1770fadf517bdb90b97331c93b7de32a401a5",
+  "lastSyncedCommit": "f033e81ed901cc465f99b2578d28dde6bba7e6dd",
   "expectedCounts": {
     "articles": 30,
     "sections": 176,
     "imageFiles": 994
   },
   "rbacAliases": [
-    ["guide-a-invoice-export-control.webp", "guide-a-invoice-list-view.webp"],
-    ["guide-t-invoice-export.webp", "guide-t-invoices-list.webp"],
-    ["guide-a-invoice-cashflow-view.webp", "guide-a-invoice-detail-view.webp"],
-    ["guide-m-invoice-cashflow-view.webp", "guide-m-invoices-list.webp"],
-    ["guide-t-invoice-cashflow-view.webp", "guide-t-invoice-detail.webp"],
-    ["guide-a-inventory-cashflow-view.webp", "guide-a-inventory-list-view.webp"],
-    ["guide-m-inventory-cashflow-view.webp", "guide-m-inventory-list.webp"],
-    ["guide-t-inventory-cashflow-view.webp", "guide-t-inventory-list.webp"],
-    ["guide-m-menu-category-manage.webp", "guide-a-menu-mobile-stock.webp"],
-    ["guide-t-menu-category-manage.webp", "guide-t-menu-list.webp"],
-    ["guide-a-menu-category-view.webp", "guide-a-menu-list-view.webp"],
-    ["guide-a-menu-troubleshoot.webp", "guide-a-menu-list-view.webp"],
-    ["guide-m-menu-troubleshoot.webp", "guide-a-menu-mobile-stock.webp"],
-    ["guide-t-menu-troubleshoot.webp", "guide-t-menu-list.webp"],
-    ["guide-a-employees-update-view.webp", "guide-a-employee-list-view.webp"],
-    ["guide-m-employees-update-view.webp", "guide-m-employees-list.webp"],
-    ["guide-a-employees-delete-view.webp", "guide-a-employee-list-view.webp"],
-    ["guide-m-employees-delete-view.webp", "guide-m-employees-list.webp"],
-    ["guide-a-schedule-delete-view.webp", "guide-a-schedule-table-view.webp"],
-    ["guide-m-schedule-delete-view.webp", "guide-a-schedules-mobile-day.webp"],
-    ["guide-a-payroll-schedule-view.webp", "guide-a-schedule-table-view.webp"],
-    ["guide-m-payroll-schedule-view.webp", "guide-a-schedules-mobile-day.webp"],
-    ["guide-a-mdm-update-view.webp", "guide-a-mdm-list-view.webp"],
-    ["guide-m-mdm-update-view.webp", "guide-m-mdm-list.webp"],
-    ["guide-a-payment-delete-view.webp", "guide-a-payment-accounts-view.webp"],
-    ["guide-m-payment-delete-view.webp", "guide-m-payment-accounts.webp"],
-    ["guide-t-payment-delete-view.webp", "guide-t-payment-accounts.webp"],
-    ["guide-a-pos-update-item-options.webp", "guide-pos-item-options.webp"],
-    ["guide-m-pos-update-item-options.webp", "guide-pos-m-item-options.webp"],
-    ["guide-t-pos-update-item-options.webp", "guide-pos-touch-item-options.webp"],
-    ["guide-a-qr-batches-kitchen.webp", "guide-pos-additional-item-batches.webp"],
-    ["guide-m-qr-batches-kitchen.webp", "guide-pos-m-additional-batches.webp"],
-    ["guide-t-qr-batches-kitchen.webp", "guide-pos-touch-cart-tall.webp"],
-    ["guide-a-audit-dashboard-export.webp", "guide-a-dashboard-export-control.webp"],
-    ["guide-m-audit-dashboard-export.webp", "guide-m-dashboard-export.webp"],
-    ["guide-t-audit-dashboard-export.webp", "guide-t-dashboard-export.webp"],
-    ["guide-a-audit-menu-export.webp", "guide-a-menu-export-control.webp"],
-    ["guide-m-audit-menu-export.webp", "guide-m-menu-export.webp"],
-    ["guide-t-audit-menu-export.webp", "guide-t-menu-export.webp"],
-    ["guide-a-audit-inventory-export.webp", "guide-a-inventory-export-control.webp"],
-    ["guide-m-audit-inventory-export.webp", "guide-m-inventory-export.webp"],
-    ["guide-t-audit-inventory-export.webp", "guide-t-inventory-export.webp"],
-    ["guide-a-audit-cashflow-export.webp", "guide-a-cashflow-export-control.webp"],
-    ["guide-m-audit-cashflow-export.webp", "guide-m-cashflow-export.webp"],
-    ["guide-t-audit-cashflow-export.webp", "guide-t-cashflow-export.webp"],
-    ["guide-a-audit-schedule-export.webp", "guide-a-schedule-export-control.webp"],
-    ["guide-m-audit-schedule-export.webp", "guide-m-schedules-export.webp"],
-    ["guide-a-audit-payroll-export.webp", "guide-a-payroll-export-control.webp"],
-    ["guide-m-audit-payroll-export.webp", "guide-m-payroll-export.webp"],
-    ["guide-a-audit-invoices-export.webp", "guide-a-invoice-list-view.webp"],
-    ["guide-m-audit-invoices-export.webp", "guide-m-invoices-list.webp"],
-    ["guide-t-audit-invoices-export.webp", "guide-t-invoices-list.webp"],
-    ["guide-a-correct-cashflow-view.webp", "guide-a-cashflow-history-result.webp"],
-    ["guide-m-correct-cashflow-view.webp", "guide-m-cashflow-history.webp"],
-    ["guide-t-correct-cashflow-view.webp", "guide-t-cashflow-history.webp"],
-    ["guide-a-correct-payment-orders.webp", "guide-a-payment-orders-result.webp"],
-    ["guide-m-correct-payment-orders.webp", "guide-m-payment-orders.webp"],
-    ["guide-t-correct-payment-orders.webp", "guide-t-payment-orders-result.webp"],
-    ["guide-a-audit-session-logs.webp", "guide-b-rbac-sessions.webp"],
-    ["guide-m-audit-session-logs.webp", "guide-m-rbac-sessions.webp"]
+    [
+      "guide-a-invoice-export-control.webp",
+      "guide-a-invoice-list-view.webp"
+    ],
+    [
+      "guide-t-invoice-export.webp",
+      "guide-t-invoices-list.webp"
+    ],
+    [
+      "guide-a-invoice-cashflow-view.webp",
+      "guide-a-invoice-detail-view.webp"
+    ],
+    [
+      "guide-m-invoice-cashflow-view.webp",
+      "guide-m-invoices-list.webp"
+    ],
+    [
+      "guide-t-invoice-cashflow-view.webp",
+      "guide-t-invoice-detail.webp"
+    ],
+    [
+      "guide-a-inventory-cashflow-view.webp",
+      "guide-a-inventory-list-view.webp"
+    ],
+    [
+      "guide-m-inventory-cashflow-view.webp",
+      "guide-m-inventory-list.webp"
+    ],
+    [
+      "guide-t-inventory-cashflow-view.webp",
+      "guide-t-inventory-list.webp"
+    ],
+    [
+      "guide-m-menu-category-manage.webp",
+      "guide-a-menu-mobile-stock.webp"
+    ],
+    [
+      "guide-t-menu-category-manage.webp",
+      "guide-t-menu-list.webp"
+    ],
+    [
+      "guide-a-menu-category-view.webp",
+      "guide-a-menu-list-view.webp"
+    ],
+    [
+      "guide-a-menu-troubleshoot.webp",
+      "guide-a-menu-list-view.webp"
+    ],
+    [
+      "guide-m-menu-troubleshoot.webp",
+      "guide-a-menu-mobile-stock.webp"
+    ],
+    [
+      "guide-t-menu-troubleshoot.webp",
+      "guide-t-menu-list.webp"
+    ],
+    [
+      "guide-a-employees-update-view.webp",
+      "guide-a-employee-list-view.webp"
+    ],
+    [
+      "guide-m-employees-update-view.webp",
+      "guide-m-employees-list.webp"
+    ],
+    [
+      "guide-a-employees-delete-view.webp",
+      "guide-a-employee-list-view.webp"
+    ],
+    [
+      "guide-m-employees-delete-view.webp",
+      "guide-m-employees-list.webp"
+    ],
+    [
+      "guide-a-schedule-delete-view.webp",
+      "guide-a-schedule-table-view.webp"
+    ],
+    [
+      "guide-m-schedule-delete-view.webp",
+      "guide-a-schedules-mobile-day.webp"
+    ],
+    [
+      "guide-a-payroll-schedule-view.webp",
+      "guide-a-schedule-table-view.webp"
+    ],
+    [
+      "guide-m-payroll-schedule-view.webp",
+      "guide-a-schedules-mobile-day.webp"
+    ],
+    [
+      "guide-a-mdm-update-view.webp",
+      "guide-a-mdm-list-view.webp"
+    ],
+    [
+      "guide-m-mdm-update-view.webp",
+      "guide-m-mdm-list.webp"
+    ],
+    [
+      "guide-a-payment-delete-view.webp",
+      "guide-a-payment-accounts-view.webp"
+    ],
+    [
+      "guide-m-payment-delete-view.webp",
+      "guide-m-payment-accounts.webp"
+    ],
+    [
+      "guide-t-payment-delete-view.webp",
+      "guide-t-payment-accounts.webp"
+    ],
+    [
+      "guide-a-pos-update-item-options.webp",
+      "guide-pos-item-options.webp"
+    ],
+    [
+      "guide-m-pos-update-item-options.webp",
+      "guide-pos-m-item-options.webp"
+    ],
+    [
+      "guide-t-pos-update-item-options.webp",
+      "guide-pos-touch-item-options.webp"
+    ],
+    [
+      "guide-a-qr-batches-kitchen.webp",
+      "guide-pos-additional-item-batches.webp"
+    ],
+    [
+      "guide-m-qr-batches-kitchen.webp",
+      "guide-pos-m-additional-batches.webp"
+    ],
+    [
+      "guide-t-qr-batches-kitchen.webp",
+      "guide-pos-touch-cart-tall.webp"
+    ],
+    [
+      "guide-a-audit-dashboard-export.webp",
+      "guide-a-dashboard-export-control.webp"
+    ],
+    [
+      "guide-m-audit-dashboard-export.webp",
+      "guide-m-dashboard-export.webp"
+    ],
+    [
+      "guide-t-audit-dashboard-export.webp",
+      "guide-t-dashboard-export.webp"
+    ],
+    [
+      "guide-a-audit-menu-export.webp",
+      "guide-a-menu-export-control.webp"
+    ],
+    [
+      "guide-m-audit-menu-export.webp",
+      "guide-m-menu-export.webp"
+    ],
+    [
+      "guide-t-audit-menu-export.webp",
+      "guide-t-menu-export.webp"
+    ],
+    [
+      "guide-a-audit-inventory-export.webp",
+      "guide-a-inventory-export-control.webp"
+    ],
+    [
+      "guide-m-audit-inventory-export.webp",
+      "guide-m-inventory-export.webp"
+    ],
+    [
+      "guide-t-audit-inventory-export.webp",
+      "guide-t-inventory-export.webp"
+    ],
+    [
+      "guide-a-audit-cashflow-export.webp",
+      "guide-a-cashflow-export-control.webp"
+    ],
+    [
+      "guide-m-audit-cashflow-export.webp",
+      "guide-m-cashflow-export.webp"
+    ],
+    [
+      "guide-t-audit-cashflow-export.webp",
+      "guide-t-cashflow-export.webp"
+    ],
+    [
+      "guide-a-audit-schedule-export.webp",
+      "guide-a-schedule-export-control.webp"
+    ],
+    [
+      "guide-m-audit-schedule-export.webp",
+      "guide-m-schedules-export.webp"
+    ],
+    [
+      "guide-a-audit-payroll-export.webp",
+      "guide-a-payroll-export-control.webp"
+    ],
+    [
+      "guide-m-audit-payroll-export.webp",
+      "guide-m-payroll-export.webp"
+    ],
+    [
+      "guide-a-audit-invoices-export.webp",
+      "guide-a-invoice-list-view.webp"
+    ],
+    [
+      "guide-m-audit-invoices-export.webp",
+      "guide-m-invoices-list.webp"
+    ],
+    [
+      "guide-t-audit-invoices-export.webp",
+      "guide-t-invoices-list.webp"
+    ],
+    [
+      "guide-a-correct-cashflow-view.webp",
+      "guide-a-cashflow-history-result.webp"
+    ],
+    [
+      "guide-m-correct-cashflow-view.webp",
+      "guide-m-cashflow-history.webp"
+    ],
+    [
+      "guide-t-correct-cashflow-view.webp",
+      "guide-t-cashflow-history.webp"
+    ],
+    [
+      "guide-a-correct-payment-orders.webp",
+      "guide-a-payment-orders-result.webp"
+    ],
+    [
+      "guide-m-correct-payment-orders.webp",
+      "guide-m-payment-orders.webp"
+    ],
+    [
+      "guide-t-correct-payment-orders.webp",
+      "guide-t-payment-orders-result.webp"
+    ],
+    [
+      "guide-a-audit-session-logs.webp",
+      "guide-b-rbac-sessions.webp"
+    ],
+    [
+      "guide-m-audit-session-logs.webp",
+      "guide-m-rbac-sessions.webp"
+    ]
   ],
   "modules": {
     "auth": {
@@ -75,8 +255,14 @@
         "apps/web-app/src/components/layout/**",
         "apps/api-server/src/modules/iam/**"
       ],
-      "articles": ["start-staff-shift"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "start-staff-shift"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "profile": {
@@ -85,8 +271,15 @@
         "apps/web-app/src/components/theme/**",
         "apps/api-server/src/modules/iam/**"
       ],
-      "articles": ["profile", "start-staff-shift"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "profile",
+        "start-staff-shift"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "lona": {
@@ -95,8 +288,14 @@
         "apps/api-server/src/modules/ai-assistant/**",
         "packages/shared/src/schemas/ai-assistant*"
       ],
-      "articles": ["use-lona"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "use-lona"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "dashboard": {
@@ -104,8 +303,14 @@
         "apps/web-app/src/features/dashboard/**",
         "apps/api-server/src/modules/dashboard/**"
       ],
-      "articles": ["dashboard"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "dashboard"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "menu": {
@@ -114,8 +319,15 @@
         "apps/api-server/src/modules/menu/**",
         "packages/shared/src/schemas/menu*"
       ],
-      "articles": ["menu", "update-stock-during-service"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "menu",
+        "update-stock-during-service"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": true
     },
     "discounts": {
@@ -124,8 +336,14 @@
         "apps/api-server/src/modules/discounts/**",
         "packages/shared/src/schemas/discount*"
       ],
-      "articles": ["discounts"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "discounts"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "invoices": {
@@ -133,8 +351,15 @@
         "apps/web-app/src/features/invoices/**",
         "apps/api-server/src/modules/pos/invoices*"
       ],
-      "articles": ["invoices", "correct-paid-invoice"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "invoices",
+        "correct-paid-invoice"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "inventory": {
@@ -143,8 +368,15 @@
         "apps/api-server/src/modules/inventory/**",
         "packages/shared/src/schemas/inventory*"
       ],
-      "articles": ["inventory", "record-supplier-purchase"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "inventory",
+        "record-supplier-purchase"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "cashflow": {
@@ -153,8 +385,15 @@
         "apps/api-server/src/modules/cashflow/**",
         "packages/shared/src/schemas/cashflow*"
       ],
-      "articles": ["cashflow", "opening-and-closing-cash"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "cashflow",
+        "opening-and-closing-cash"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "payment-qr": {
@@ -163,8 +402,14 @@
         "apps/api-server/src/modules/payment-qr/**",
         "packages/shared/src/schemas/payment-qr*"
       ],
-      "articles": ["payment-qr"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "payment-qr"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "employees": {
@@ -172,8 +417,14 @@
         "apps/web-app/src/features/employees/**",
         "apps/api-server/src/modules/hr-schedule/employees*"
       ],
-      "articles": ["employees", "hire-and-calculate-payroll"],
-      "surfaces": ["desktop", "mobile"],
+      "articles": [
+        "employees",
+        "hire-and-calculate-payroll"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": false
     },
     "audit": {
@@ -181,8 +432,13 @@
         "apps/web-app/src/components/audit-history-drawer/**",
         "apps/api-server/src/common/audit/**"
       ],
-      "articles": ["audit-and-export"],
-      "surfaces": ["desktop", "mobile"],
+      "articles": [
+        "audit-and-export"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": false
     },
     "schedules": {
@@ -191,8 +447,14 @@
         "apps/api-server/src/modules/hr-schedule/schedules*",
         "packages/shared/src/schemas/hr-schedule*"
       ],
-      "articles": ["schedules", "hire-and-calculate-payroll"],
-      "surfaces": ["desktop", "mobile"],
+      "articles": [
+        "schedules",
+        "hire-and-calculate-payroll"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": false
     },
     "payroll": {
@@ -200,8 +462,14 @@
         "apps/web-app/src/features/payroll/**",
         "apps/api-server/src/modules/hr-schedule/payroll*"
       ],
-      "articles": ["payroll", "hire-and-calculate-payroll"],
-      "surfaces": ["desktop", "mobile"],
+      "articles": [
+        "payroll",
+        "hire-and-calculate-payroll"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": false
     },
     "master-data": {
@@ -209,8 +477,13 @@
         "apps/web-app/src/features/master-data/**",
         "apps/api-server/src/modules/mdm/**"
       ],
-      "articles": ["master-data"],
-      "surfaces": ["desktop", "mobile"],
+      "articles": [
+        "master-data"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": false
     },
     "rbac": {
@@ -218,8 +491,14 @@
         "apps/web-app/src/features/rbac/**",
         "apps/api-server/src/modules/iam/**"
       ],
-      "articles": ["rbac", "audit-and-export"],
-      "surfaces": ["desktop", "mobile"],
+      "articles": [
+        "rbac",
+        "audit-and-export"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": false
     },
     "store-settings": {
@@ -228,8 +507,14 @@
         "apps/api-server/src/modules/store-settings/**",
         "packages/shared/src/schemas/store-settings*"
       ],
-      "articles": ["store-settings"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "store-settings"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "pos-printer": {
@@ -237,8 +522,14 @@
         "apps/web-app/src/features/store-settings/components/printer*",
         "apps/web-app/src/components/print-slips/**"
       ],
-      "articles": ["pos-printer"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "articles": [
+        "pos-printer"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile",
+        "touch"
+      ],
       "mutatesDb": false
     },
     "qr-order": {
@@ -248,8 +539,13 @@
         "apps/api-server/src/modules/pos/helpers/pos-qr*",
         "apps/api-server/src/modules/pos/qr-*"
       ],
-      "articles": ["qr-order", "qr-den-thanh-toan"],
-      "surfaces": ["desktop"],
+      "articles": [
+        "qr-order",
+        "qr-den-thanh-toan"
+      ],
+      "surfaces": [
+        "desktop"
+      ],
       "mutatesDb": true
     },
     "pos": {
@@ -266,7 +562,10 @@
         "chuyen-ghep-doi-ban",
         "tam-tinh-va-thanh-toan-tach-mon"
       ],
-      "surfaces": ["desktop", "mobile"],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
       "mutatesDb": true
     },
     "pos-touch": {
@@ -282,7 +581,9 @@
         "chuyen-ghep-doi-ban",
         "tam-tinh-va-thanh-toan-tach-mon"
       ],
-      "surfaces": ["touch"],
+      "surfaces": [
+        "touch"
+      ],
       "mutatesDb": true
     }
   }
