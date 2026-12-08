@@ -31,6 +31,9 @@ export const HandbookImageSchema = z.object({
   alt: HandbookTextSchema,
   caption: HandbookTextSchema,
   afterStep: z.number().int().positive().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  sourceSurface: HandbookSurfaceSchema.optional(),
 });
 
 export const HandbookSectionVariantSchema = z.object({
@@ -38,6 +41,7 @@ export const HandbookSectionVariantSchema = z.object({
   steps: z.array(HandbookTextSchema).optional(),
   images: z.array(HandbookImageSchema).optional(),
   availabilityNote: HandbookTextSchema.optional(),
+  supportedSurface: HandbookSurfaceSchema.optional(),
 });
 
 export const HandbookSectionVariantsSchema = z
@@ -55,6 +59,7 @@ export const HandbookSectionBaseSchema = z.object({
   steps: z.array(HandbookTextSchema).optional(),
   images: z.array(HandbookImageSchema).optional(),
   availabilityNote: HandbookTextSchema.optional(),
+  supportedSurface: HandbookSurfaceSchema.optional(),
   variants: HandbookSectionVariantsSchema.optional(),
 });
 
@@ -145,6 +150,7 @@ export interface ResolvedHandbookSection {
   steps?: string[];
   images?: HandbookImage[];
   availabilityNote?: string;
+  supportedSurface?: HandbookSurface;
   hasVariant: boolean;
 }
 
@@ -160,6 +166,7 @@ export function resolveHandbookSection(
     steps: variant?.steps ?? section.steps,
     images: variant?.images ?? section.images,
     availabilityNote: variant?.availabilityNote ?? section.availabilityNote,
+    supportedSurface: variant?.supportedSurface ?? section.supportedSurface,
     hasVariant: Boolean(variant),
   };
 }

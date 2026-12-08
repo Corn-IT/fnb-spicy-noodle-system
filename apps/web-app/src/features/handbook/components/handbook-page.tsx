@@ -10,7 +10,7 @@ import {
   type HandbookSurfaceChoice as HandbookSurfaceChoiceValue,
 } from '@fnb/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, BookOpen, Info, ListChecks, MonitorSmartphone, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Info, ListChecks, MonitorSmartphone, Search, X, ZoomIn } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
@@ -125,16 +125,88 @@ function SurfaceSelectorBar({
   );
 }
 
-function SectionImage({ image, dark }: { image: HandbookImage; dark: boolean }) {
+function StickySurfaceBar({
+  choice,
+  activeSurface,
+  onChange,
+}: {
+  choice: HandbookSurfaceChoiceValue;
+  activeSurface: HandbookSurfaceValue;
+  onChange: (next: HandbookSurfaceChoiceValue) => void;
+}) {
+  const activeLabel = HANDBOOK_SURFACE_LABELS[activeSurface];
+  return (
+    <div
+      role="region"
+      aria-label="Chuyển nhanh giao diện đang xem"
+      data-testid="handbook-sticky-surface-bar"
+      className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background/95 px-3 py-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85"
+    >
+      <span className="truncate text-xs font-semibold text-foreground">
+        {choice === HandbookSurfaceChoice.AUTO ? `Tự động: ${activeLabel}` : activeLabel}
+      </span>
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chọn nhanh giao diện">
+        {HANDBOOK_SURFACE_OPTIONS.map((option) => {
+          const selected = choice === option.id;
+          return (
+            <Button
+              key={option.id}
+              type="button"
+              size="sm"
+              variant={selected ? 'default' : 'outline'}
+              aria-pressed={selected}
+              data-testid={`handbook-sticky-option-${option.id}`}
+              onClick={() => onChange(option.id)}
+              className="h-8 px-2.5 text-xs font-semibold"
+            >
+              {option.shortLabel}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function getFigureSizeClass(width?: number, height?: number, inStep?: boolean): string {
+  const isCompactPhone =
+    width !== undefined &&
+    (width <= 460 || (height !== undefined && height > width * 1.15 && width <= 560));
+  if (isCompactPhone) {
+    return inStep ? 'sm:max-w-[27rem]' : 'max-w-[27rem]';
+  }
+  if (width !== undefined && width <= 780) {
+    return inStep ? 'sm:max-w-2xl' : 'max-w-2xl';
+  }
+  return inStep ? 'sm:max-w-4xl' : 'max-w-4xl';
+}
+
+function SectionImage({
+  image,
+  dark,
+  activeSurface,
+  inStep = false,
+}: {
+  image: HandbookImage;
+  dark: boolean;
+  activeSurface: HandbookSurfaceValue;
+  inStep?: boolean;
+}) {
   const file = dark && image.darkFile ? image.darkFile : image.file;
   const figure = useRef<HTMLElement>(null);
   const illustrationHeight = useRef<number>(undefined);
   const [inRange, setInRange] = useState(false);
   const [loaded, setLoaded] = useState<{ file: string; url: string }>();
+  const [loadedDims, setLoadedDims] = useState<{ w: number; h: number }>();
   const [failedFile, setFailedFile] = useState<string>();
   const src = loaded?.file === file ? loaded.url : undefined;
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  const naturalW = image.width ?? loadedDims?.w;
+  const naturalH = image.height ?? loadedDims?.h;
+  const sizeClass = getFigureSizeClass(naturalW, naturalH, inStep);
+  const showSourceBadge = Boolean(image.sourceSurface && image.sourceSurface !== activeSurface);
 
   useEffect(() => {
     const target = figure.current;
@@ -179,28 +251,47 @@ function SectionImage({ image, dark }: { image: HandbookImage; dark: boolean }) 
     <figure
       ref={figure}
       data-image-file={file}
-      className="mx-auto my-4 w-full max-w-5xl overflow-hidden rounded-xl border bg-card sm:my-5"
+      className={cn(
+        'my-4 overflow-hidden rounded-xl border bg-card sm:my-5',
+        inStep
+          ? 'max-sm:-ml-6 max-sm:mr-0 max-sm:w-[calc(100%+1.5rem)] max-sm:max-w-[calc(100%+1.5rem)] sm:mx-auto sm:w-full'
+          : 'mx-auto w-full',
+        sizeClass,
+      )}
     >
       {src ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Phóng to ảnh. ${image.alt}`}
-          className="block w-full cursor-zoom-in bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full cursor-zoom-in flex-col items-center bg-muted/45 p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-2.5"
         >
           <img
             src={src}
             alt={image.alt}
-            className="mx-auto max-h-[36rem] max-w-full object-contain"
+            className="mx-auto h-auto max-h-[34rem] max-w-full rounded-sm object-contain"
             onLoad={(event) => {
               illustrationHeight.current = event.currentTarget.clientHeight;
+              if (event.currentTarget.naturalWidth > 1 && event.currentTarget.naturalHeight > 1) {
+                setLoadedDims({
+                  w: event.currentTarget.naturalWidth,
+                  h: event.currentTarget.naturalHeight,
+                });
+              }
             }}
           />
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border bg-background/90 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <ZoomIn className="h-3 w-3 shrink-0" aria-hidden="true" />
+            Phóng to
+          </span>
         </button>
       ) : (
         <div
-          className="flex min-h-28 items-center justify-center gap-2 p-4 text-sm text-muted-foreground"
-          style={{ minHeight: illustrationHeight.current }}
+          className="flex min-h-28 max-h-[34rem] w-full items-center justify-center gap-2 bg-muted/30 p-4 text-sm text-muted-foreground"
+          style={{
+            minHeight: illustrationHeight.current,
+            aspectRatio: naturalW && naturalH ? `${naturalW} / ${naturalH}` : undefined,
+          }}
           role="status"
         >
           {failedFile === file ? (
@@ -222,6 +313,14 @@ function SectionImage({ image, dark }: { image: HandbookImage; dark: boolean }) 
         </div>
       )}
       <figcaption className="border-t px-3 py-3 text-center sm:px-6 sm:py-4">
+        {showSourceBadge && image.sourceSurface ? (
+          <p
+            data-testid="handbook-image-source-badge"
+            className="mb-1.5 inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200"
+          >
+            Minh hoạ từ {HANDBOOK_SURFACE_LABELS[image.sourceSurface]}
+          </p>
+        ) : null}
         <p className="break-words text-sm font-semibold leading-snug text-card-foreground sm:text-base">
           {image.alt}
         </p>
@@ -237,16 +336,24 @@ function SectionImage({ image, dark }: { image: HandbookImage; dark: boolean }) 
 function ArticleView({
   article,
   articles,
+  surfaceChoice,
   activeSurface,
+  viewportHeight,
+  onSurfaceChoiceChange,
   surfaceBar,
 }: {
   article: HandbookArticle;
   articles: HandbookArticle[];
+  surfaceChoice: HandbookSurfaceChoiceValue;
   activeSurface: HandbookSurfaceValue;
+  viewportHeight: number;
+  onSurfaceChoiceChange: (next: HandbookSurfaceChoiceValue) => void;
   surfaceBar: React.ReactNode;
 }) {
   const { hash, state } = useLocation();
   const dark = useContext(ThemeModeContext) === 'dark';
+  const surfaceBarWrapRef = useRef<HTMLDivElement>(null);
+  const [showStickyBar, setShowStickyBar] = useState(false);
 
   const sections = useMemo(() => {
     const sectionCounts = new Map<string, number>();
@@ -268,6 +375,22 @@ function ArticleView({
     const target = hash ? document.getElementById(hash.slice(1)) : null;
     (target ?? document.getElementById('handbook-article'))?.scrollIntoView({ block: 'start' });
   }, [hash, article.id]);
+
+  useEffect(() => {
+    const el = surfaceBarWrapRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const scrollRoot = el.closest('main');
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const rootTop = entry.rootBounds?.top ?? 0;
+        setShowStickyBar(!entry.isIntersecting && entry.boundingClientRect.bottom <= rootTop + 12);
+      },
+      { root: scrollRoot, threshold: 0 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [article.id]);
 
   return (
     <article
@@ -291,7 +414,15 @@ function ArticleView({
         </p>
       </header>
 
-      {surfaceBar}
+      <div ref={surfaceBarWrapRef}>{surfaceBar}</div>
+
+      {showStickyBar && viewportHeight > 440 ? (
+        <StickySurfaceBar
+          choice={surfaceChoice}
+          activeSurface={activeSurface}
+          onChange={onSurfaceChoiceChange}
+        />
+      ) : null}
 
       {sections.length > 1 ? (
         <nav aria-label="Các mục trong bài" className="rounded-xl border bg-card p-3.5 sm:p-4">
@@ -327,7 +458,21 @@ function ArticleView({
               className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm leading-relaxed text-amber-950 dark:text-amber-100"
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <p className="min-w-0 break-words">{section.availabilityNote}</p>
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="min-w-0 break-words">{section.availabilityNote}</p>
+                {section.supportedSurface && section.supportedSurface !== activeSurface ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="handbook-switch-supported-surface"
+                    onClick={() => onSurfaceChoiceChange(section.supportedSurface!)}
+                    className="h-auto min-h-9 whitespace-normal border-amber-600/40 bg-background/85 px-3 py-1.5 text-left text-xs font-semibold text-amber-950 hover:bg-amber-500/15 dark:text-amber-100"
+                  >
+                    Chuyển sang {HANDBOOK_SURFACE_LABELS[section.supportedSurface]}
+                  </Button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {section.paragraphs.map((paragraph, index) => (
@@ -341,7 +486,12 @@ function ArticleView({
           {section.images
             ?.filter((image) => image.afterStep === undefined)
             .map((image, idx) => (
-              <SectionImage key={`${section.id}-top-${image.file}-${idx}`} image={image} dark={dark} />
+              <SectionImage
+                key={`${section.id}-top-${image.file}-${idx}`}
+                image={image}
+                dark={dark}
+                activeSurface={activeSurface}
+              />
             ))}
           {section.steps?.length ? (
             <ol className="mt-3 list-decimal space-y-3 pl-5 marker:font-semibold marker:text-primary-text sm:pl-6">
@@ -358,6 +508,8 @@ function ArticleView({
                         key={`${section.id}-step-${index + 1}-${image.file}-${imgIdx}`}
                         image={image}
                         dark={dark}
+                        activeSurface={activeSurface}
+                        inStep
                       />
                     ))}
                 </li>
@@ -478,7 +630,10 @@ export function HandbookPage() {
           key={article.id}
           article={article}
           articles={data}
+          surfaceChoice={surfaceChoice}
           activeSurface={activeSurface}
+          viewportHeight={viewport.height}
+          onSurfaceChoiceChange={handleSurfaceChoiceChange}
           surfaceBar={surfaceBar}
         />
       ) : articleId ? (

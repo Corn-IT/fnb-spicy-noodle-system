@@ -105,8 +105,19 @@ for (const mode of ['light', 'dark'] as const) {
               message: `${id} / ${section.title} / ${i}`,
             })
             .toBeGreaterThan(0);
+          const figBox = await figure.boundingBox();
+          expect(figBox?.height ?? 0, `${id} / ${section.title} / ${i} rendered height`).toBeGreaterThanOrEqual(48);
+          await expect(figure.locator('figcaption')).toHaveCSS('text-align', 'center');
           figures++;
         }
+        const narrowOverflow = await page.evaluate(() => {
+          const main = document.querySelector('main');
+          return Math.max(
+            document.documentElement.scrollWidth - window.innerWidth,
+            main ? main.scrollWidth - main.clientWidth : 0,
+          );
+        });
+        expect(narrowOverflow, `${id} / ${section.title} mobile overflow`).toBeLessThanOrEqual(1);
         for (const ref of cited) {
           expect(servedFiles.has(mode === 'dark' ? (ref.darkFile ?? ref.file) : ref.file), ref.file).toBe(true);
         }
@@ -126,9 +137,15 @@ for (const mode of ['light', 'dark'] as const) {
       expect(requestedFiles.every((f) => f.endsWith('-dark.webp'))).toBe(true);
     }
 
-    // 2. Also decode desktop-wide (where narrow overrode base) and touch variant images
+    // 2. Also decode desktop-wide (where narrow overrode base) and touch variant images at their real viewports
+    const initialViewport = page.viewportSize() ?? { width: 390, height: 844 };
     let variantFigures = 0;
     for (const surface of [HandbookSurface.DESKTOP_WIDE, HandbookSurface.TOUCH] as const) {
+      await page.setViewportSize(
+        surface === HandbookSurface.DESKTOP_WIDE
+          ? { width: 1440, height: 900 }
+          : { width: 1024, height: 768 },
+      );
       const shouldCheckSection = (section: HandbookArticle['sections'][number]) =>
         surface === HandbookSurface.DESKTOP_WIDE
           ? Boolean(section.variants?.['desktop-narrow']?.images?.length || section.variants?.['desktop-wide']?.images?.length)
@@ -163,8 +180,18 @@ for (const mode of ['light', 'dark'] as const) {
                 { message: `${surface} / ${article.id} / ${section.title} / ${i}` },
               )
               .toBeGreaterThan(0);
+            const figBox = await figure.boundingBox();
+            expect(figBox?.height ?? 0, `${surface} / ${article.id} / ${section.title} / ${i} height`).toBeGreaterThanOrEqual(48);
             variantFigures++;
           }
+          const surfaceOverflow = await page.evaluate(() => {
+            const main = document.querySelector('main');
+            return Math.max(
+              document.documentElement.scrollWidth - window.innerWidth,
+              main ? main.scrollWidth - main.clientWidth : 0,
+            );
+          });
+          expect(surfaceOverflow, `${surface} / ${article.id} overflow`).toBeLessThanOrEqual(1);
           for (const ref of cited) {
             expect(
               servedFiles.has(mode === 'dark' ? (ref.darkFile ?? ref.file) : ref.file),
@@ -174,6 +201,7 @@ for (const mode of ['light', 'dark'] as const) {
         }
       }
     }
+    await page.setViewportSize(initialViewport);
 
     // Reset manual surface selector back to Auto
     await page.getByTestId('handbook-surface-option-auto').click();

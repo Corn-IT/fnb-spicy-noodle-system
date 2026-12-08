@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { StoreSettingsService } from '../../store-settings/store-settings.service';
-import { handbookContentRoot, loadHandbookCatalog } from '../handbook-catalog';
+import { handbookContentRoot, loadHandbookCatalog, readImageDimensions } from '../handbook-catalog';
 import { HandbookController } from '../handbook.controller';
 
 function permissions(modules: Record<string, Record<string, boolean>> = {}): UserPermissions {
@@ -152,6 +152,63 @@ describe('Handbook staff access', () => {
     const onDisk = (await readdir(new URL('../content/images/', import.meta.url))).filter((name) => !name.startsWith('.'));
     const orphaned = onDisk.filter((name) => !files.has(name));
     expect(orphaned).toEqual([]);
+  });
+
+  it('enforces 165-section surface parity, valid aspect ratios, and Light/Dark pixel parity across all surfaces', async () => {
+    const articles = await list(2);
+    expect(articles).toHaveLength(29);
+    const sectionCount = articles.reduce((sum, article) => sum + article.sections.length, 0);
+    expect(sectionCount).toBe(165);
+
+    for (const article of articles) {
+      for (const section of article.sections) {
+        for (const surface of HANDBOOK_SURFACES) {
+          const resolved = resolveHandbookSection(section, surface);
+          const imgs = resolved.images ?? [];
+          expect(imgs.length, `${article.id}#${section.title} [${surface}] must have images`).toBeGreaterThan(0);
+
+          if (resolved.availabilityNote) {
+            expect(
+              resolved.supportedSurface,
+              `${article.id}#${section.title} [${surface}] availabilityNote must declare supportedSurface`,
+            ).toBeDefined();
+          }
+
+          for (const im of imgs) {
+            const lightDims = readImageDimensions(im.file);
+            const darkDims = readImageDimensions(im.darkFile ?? '');
+            expect(lightDims, `${im.file} dimensions`).toBeDefined();
+            expect(darkDims, `${im.darkFile} dimensions`).toBeDefined();
+            expect(im.width).toBe(lightDims!.width);
+            expect(im.height).toBe(lightDims!.height);
+            expect(darkDims, `L/D pixel mismatch on ${im.file}`).toEqual(lightDims);
+
+            const ratio = lightDims!.width / lightDims!.height;
+            expect(ratio, `Strip aspect on ${im.file} (${lightDims!.width}x${lightDims!.height})`).toBeLessThanOrEqual(4.2);
+            expect(lightDims!.height, `Short height on ${im.file}`).toBeGreaterThanOrEqual(120);
+
+            if (surface === 'desktop-narrow' && !resolved.availabilityNote) {
+              expect(
+                lightDims!.width,
+                `${article.id}#${section.title} [desktop-narrow] wide image ${im.file}`,
+              ).toBeLessThanOrEqual(460);
+            }
+            if (surface === 'touch' && !resolved.availabilityNote) {
+              expect(
+                lightDims!.width,
+                `${article.id}#${section.title} [touch] oversized image ${im.file}`,
+              ).toBeLessThanOrEqual(1040);
+              if (lightDims!.width >= 820) {
+                expect(
+                  im.file.startsWith('guide-pos-touch-') || im.file.startsWith('guide-t-'),
+                  `${article.id}#${section.title} [touch] unmapped desktop image ${im.file}`,
+                ).toBe(true);
+              }
+            }
+          }
+        }
+      }
+    }
   });
 
   it('retains an illustration for every section and every surface under minimum grants', async () => {

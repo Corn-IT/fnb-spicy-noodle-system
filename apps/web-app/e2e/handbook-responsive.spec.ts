@@ -708,3 +708,97 @@ test('centers the caption and uses the active theme for both inline and zoomed i
   await expect(figure.getByRole('img')).not.toHaveAttribute('src', darkSrc!);
   await expect(figure.getByRole('img')).toHaveJSProperty('naturalWidth', 1);
 });
+
+test('supports portrait sizing, flush step alignment, sticky surface bar, source badge, and 1-tap surface switch', async ({
+  page,
+}) => {
+  const richArticle: HandbookArticle = {
+    id: 'portrait-and-notes',
+    kind: 'workflow',
+    title: 'Bài kiểm thử hiển thị responsive',
+    summary: 'Kiểm tra thẻ ảnh hẹp, chú thích chéo và thanh chọn nổi.',
+    sections: [
+      {
+        title: 'Bước có ảnh dọc',
+        paragraphs: Array.from({ length: 10 }, (_, idx) => `Đoạn mở rộng ${idx + 1} giúp bài đủ dài để kiểm tra thanh chọn nổi khi cuộn trang.`),
+        steps: ['Mở màn hình thao tác.'],
+        images: [
+          {
+            file: 'portrait-step.webp',
+            darkFile: 'portrait-step-dark.webp',
+            width: 390,
+            height: 760,
+            alt: 'Màn di động hẹp',
+            caption: 'Ảnh dọc thu gọn khung theo bề rộng tự nhiên',
+            afterStep: 1,
+          },
+        ],
+      },
+      {
+        title: 'Mục chỉ có trên POS thường',
+        paragraphs: Array.from({ length: 10 }, (_, idx) => `Nội dung mô tả thêm ${idx + 1} để cuộn sâu xuống cuối bài.`),
+        images: [
+          {
+            file: 'desktop-only.webp',
+            darkFile: 'desktop-only-dark.webp',
+            width: 1120,
+            height: 620,
+            alt: 'Màn POS thường',
+            caption: 'Minh hoạ thao tác trên POS thường',
+          },
+        ],
+        variants: {
+          touch: {
+            availabilityNote: 'Thao tác này chỉ có trên POS thường – màn hình rộng.',
+            supportedSurface: HandbookSurface.DESKTOP_WIDE,
+            images: [
+              {
+                file: 'desktop-only.webp',
+                darkFile: 'desktop-only-dark.webp',
+                width: 1120,
+                height: 620,
+                sourceSurface: HandbookSurface.DESKTOP_WIDE,
+                alt: 'Màn POS thường',
+                caption: 'Minh hoạ thao tác trên POS thường',
+              },
+            ],
+          },
+        },
+      },
+    ],
+    related: [],
+  };
+
+  await setupMockApi(page);
+  await mockCatalog(page, () => [richArticle]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/handbook/portrait-and-notes');
+
+  const portraitFigure = page.locator('ol > li figure').first();
+  await portraitFigure.scrollIntoViewIfNeeded();
+  await expect(portraitFigure).toBeVisible();
+  await expect(portraitFigure).toHaveClass(/max-sm:-ml-6/);
+  await expect(portraitFigure.getByRole('button', { name: /Phóng to ảnh/ })).toBeVisible();
+  await expect(portraitFigure.getByText('Phóng to', { exact: true })).toBeVisible();
+
+  const figureBox = await portraitFigure.boundingBox();
+  expect(figureBox?.width ?? 0).toBeLessThanOrEqual(440);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  await page.getByTestId(`handbook-surface-option-${HandbookSurface.TOUCH}`).click();
+  await page.getByTestId('handbook-switch-supported-surface').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('handbook-image-source-badge')).toContainText('POS thường');
+  await expect(page.getByTestId('handbook-switch-supported-surface')).toBeVisible();
+  await expect(page.getByTestId('handbook-sticky-surface-bar')).toBeVisible();
+
+  await page.getByTestId('handbook-switch-supported-surface').click();
+  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute(
+    'data-active-surface',
+    HandbookSurface.DESKTOP_WIDE,
+  );
+  await expect(page.getByTestId('handbook-image-source-badge')).toHaveCount(0);
+});

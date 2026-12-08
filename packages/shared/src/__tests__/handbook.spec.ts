@@ -43,8 +43,9 @@ describe('Handbook image placement and surface variants', () => {
     const parsed = HandbookArticlesSchema.parse(article({ afterStep: 2 }, {
       touch: {
         steps: ['Mở Thêm… và chọn Thanh toán tách món.', 'Xác nhận thu tiền.'],
-        images: [touchImage],
+        images: [{ ...touchImage, width: 1024, height: 768, sourceSurface: HandbookSurface.TOUCH }],
         availabilityNote: 'Trên màn cảm ứng thấp (≤ 640px), một số nút nằm trong Thêm…',
+        supportedSurface: HandbookSurface.TOUCH,
       },
     }));
     const section = parsed[0]!.sections[0]!;
@@ -59,7 +60,10 @@ describe('Handbook image placement and surface variants', () => {
     expect(touch.paragraphs).toEqual(['Đơn đang phục vụ.']);
     expect(touch.steps?.[0]).toContain('Thêm…');
     expect(touch.images?.[0]?.file).toBe('split-touch.webp');
+    expect(touch.images?.[0]?.width).toBe(1024);
+    expect(touch.images?.[0]?.sourceSurface).toBe(HandbookSurface.TOUCH);
     expect(touch.availabilityNote).toContain('640px');
+    expect(touch.supportedSurface).toBe(HandbookSurface.TOUCH);
 
     const searchable = collectHandbookArticleSearchFields(parsed[0]!, HandbookSurface.DESKTOP_WIDE).join(' ');
     expect(searchable).toContain('Thanh toán tách món');

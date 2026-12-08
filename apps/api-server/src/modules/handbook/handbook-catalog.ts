@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   HANDBOOK_SURFACES,
   HandbookArticleSchema,
@@ -55,6 +55,41 @@ const sourceArticleSchema = HandbookArticleSchema.extend({
 });
 const sourceCatalogSchema = z.array(sourceArticleSchema).min(1);
 
+type ImageDimensions = { readonly width: number; readonly height: number };
+
+export function readImageDimensions(file: string): ImageDimensions | undefined {
+  const url = new URL(`images/${file}`, handbookContentRoot);
+  if (!existsSync(url)) return undefined;
+  const buf = readFileSync(url);
+  if (buf.length >= 24 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  }
+  if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') {
+    return undefined;
+  }
+  let offset = 12;
+  while (offset + 8 <= buf.length) {
+    const chunk = buf.toString('ascii', offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    const data = offset + 8;
+    if (chunk === 'VP8X' && data + 10 <= buf.length) {
+      return {
+        width: 1 + (buf[data + 4]! | (buf[data + 5]! << 8) | (buf[data + 6]! << 16)),
+        height: 1 + (buf[data + 7]! | (buf[data + 8]! << 8) | (buf[data + 9]! << 16)),
+      };
+    }
+    if (chunk === 'VP8L' && data + 5 <= buf.length && buf[data] === 0x2f) {
+      const bits = buf.readUInt32LE(data + 1);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    if (chunk === 'VP8 ' && data + 10 <= buf.length && buf[data + 3] === 0x9d && buf[data + 4] === 0x01 && buf[data + 5] === 0x2a) {
+      return { width: buf.readUInt16LE(data + 6) & 0x3fff, height: buf.readUInt16LE(data + 8) & 0x3fff };
+    }
+    offset = data + size + (size % 2);
+  }
+  return undefined;
+}
+
 type HandbookAccess = z.output<typeof accessSchema>;
 type SourceImage = z.output<typeof sourceImageSchema>;
 type SourceSection = z.output<typeof sourceSectionSchema>;
@@ -62,6 +97,7 @@ type SourceSection = z.output<typeof sourceSectionSchema>;
 type HandbookImageAccess = {
   readonly lightFile: string;
   readonly darkFile?: string;
+  readonly dimensions?: ImageDimensions;
   readonly references: HandbookAccess[];
   readonly restrictions: HandbookAccess[];
 };
@@ -112,7 +148,13 @@ function registerImages(
       throw new Error(`Ảnh cẩm nang có cặp sáng tối không nhất quán: ${file}`);
     }
 
-    const image = known ?? { lightFile: file, darkFile, references: [], restrictions: [] };
+    const image = known ?? {
+      lightFile: file,
+      darkFile,
+      dimensions: readImageDimensions(file),
+      references: [],
+      restrictions: [],
+    };
     imageAccess.set(file, image);
     if (darkFile) {
       const knownDark = imageAccess.get(darkFile);
@@ -135,7 +177,12 @@ function filterVisibleImages(
   if (!images) return undefined;
   return images.flatMap((image) => {
     const rule = imageAccess.get(image.file);
-    return rule && canReadImage(rule, user, lonaEnabled) ? [HandbookImageSchema.parse(image)] : [];
+    if (!rule || !canReadImage(rule, user, lonaEnabled)) return [];
+    const enriched =
+      rule.dimensions && (image.width === undefined || image.height === undefined)
+        ? { ...image, width: rule.dimensions.width, height: rule.dimensions.height }
+        : image;
+    return [HandbookImageSchema.parse(enriched)];
   });
 }
 
@@ -194,6 +241,7 @@ export function loadHandbookCatalog() {
                 ...(variant.steps ? { steps: variant.steps } : {}),
                 ...(variantImages ? { images: variantImages } : {}),
                 ...(variant.availabilityNote ? { availabilityNote: variant.availabilityNote } : {}),
+                ...(variant.supportedSurface ? { supportedSurface: variant.supportedSurface } : {}),
               };
             }
             if (Object.keys(entriesOut).length > 0) {
