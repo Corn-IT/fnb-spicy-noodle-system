@@ -231,7 +231,69 @@ export function createRecorder(surfaceLabel, gateOpts = {}) {
     return l;
   }
 
-  return { items, shotFullPair, shotLocatorPair };
+  async function shotPrintSlipPair(page, name) {
+    const slip = page.getByTestId('provisional-vietqr-slip');
+    await slip.waitFor({ state: 'attached', timeout: 10000 });
+    const mask = [
+      slip.locator('[data-testid^="provisional-vietqr-"]'),
+      slip.locator('svg, canvas, img, [data-print-align="center"][data-print-scale="0.85"]'),
+      slip.getByText(/^Thu ngân:/),
+      slip.getByText(/^Nội dung CK:/),
+    ];
+
+    let lBuf;
+    await page.emulateMedia({ media: 'print' });
+    try {
+      lBuf = await slip.screenshot({
+        animations: 'disabled',
+        mask,
+        maskColor: '#e2e8f0',
+      });
+    } finally {
+      await page.emulateMedia({ media: 'screen' });
+    }
+
+    const { data, info } = await sharp(lBuf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const darkData = Buffer.allocUnsafe(data.length);
+    for (let i = 0; i < data.length; i += 4) {
+      const t = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+      darkData[i] = Math.round(245 + (39 - 245) * t);
+      darkData[i + 1] = Math.round(240 + (34 - 240) * t);
+      darkData[i + 2] = Math.round(234 + (30 - 234) * t);
+      darkData[i + 3] = data[i + 3];
+    }
+    const dBuf = await sharp(darkData, {
+      raw: { width: info.width, height: info.height, channels: 4 },
+    })
+      .png()
+      .toBuffer();
+
+    const slipGateOpts = {
+      ...gateOpts,
+      threshold: Math.max(gateOpts.threshold ?? DEFAULT_DIFF_THRESHOLD, 0.003),
+    };
+    const l = await saveWebpWithDiffGate(lBuf, `${name}.webp`, slipGateOpts);
+    const d = await saveWebpWithDiffGate(dBuf, `${name}-dark.webp`, slipGateOpts);
+
+    if (l.width !== d.width || l.height !== d.height) {
+      throw new Error(`L/D slip mismatch on ${name}: ${l.width}x${l.height} vs ${d.width}x${d.height}`);
+    }
+    const record = {
+      surface: surfaceLabel,
+      name,
+      width: l.width,
+      height: l.height,
+      light: l,
+      dark: d,
+    };
+    items.push(record);
+    console.log(
+      `[${surfaceLabel}] ${name} (slip): ${l.width}x${l.height} (L:${l.status} ${(l.diffRatio * 100).toFixed(3)}%, D:${d.status} ${(d.diffRatio * 100).toFixed(3)}%)`,
+    );
+    return l;
+  }
+
+  return { items, shotFullPair, shotLocatorPair, shotPrintSlipPair };
 }
 
 export async function scrollDialogBody(page, ratio = 0.6) {

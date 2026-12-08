@@ -249,12 +249,13 @@
         "apps/api-server/src/modules/pos/qr-*"
       ],
       "articles": ["qr-order", "qr-den-thanh-toan"],
-      "surfaces": ["desktop", "mobile", "touch"],
+      "surfaces": ["desktop"],
       "mutatesDb": true
     },
     "pos": {
       "paths": [
         "apps/web-app/src/features/pos-counter/**",
+        "apps/web-app/src/components/print-slips/**",
         "apps/api-server/src/modules/pos/**",
         "packages/shared/src/schemas/order*"
       ],

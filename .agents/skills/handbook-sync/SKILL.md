@@ -16,7 +16,7 @@ pnpm handbook:impact --base origin/main
 ```
 
 This prints:
-- `Impacted modules`: module keys from `scripts/handbook/manifest.json` whose `watchPaths` matched changed files.
+- `Impacted modules`: module keys from `scripts/handbook/manifest.json` whose `paths` matched changed files.
 - `Impacted articles`: `/handbook` article IDs owned by those modules.
 - `Suggested command`: exact selective `pnpm handbook:sync --modules ...` command.
 

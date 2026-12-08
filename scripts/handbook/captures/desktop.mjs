@@ -694,6 +694,9 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
 
     if (wants('pos')) {
       await page.goto(`${BASE_URL}/pos`, { waitUntil: 'networkidle' });
+      await page.evaluate(() => {
+        window.print = () => {};
+      });
       await page.waitForTimeout(500);
       await dismissToasts(page);
 
@@ -799,7 +802,18 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
       await page.locator('[data-testid^="split-item-toggle-"]').first().click();
       await page.waitForTimeout(180);
       await rec.shotFullPair(page, 'guide-pos-split-provisional-dialog');
-      await page.keyboard.press('Escape');
+      await page.getByTestId('confirm-split-provisional-btn').click();
+      await page.getByTestId('split-order-items-dialog').waitFor({ state: 'hidden', timeout: 5000 });
+      await page.waitForTimeout(300);
+      await rec.shotPrintSlipPair(page, 'guide-pos-split-provisional-preview');
+      await dismissToasts(page);
+
+      await page.getByTestId('btn-provisional-bill').click();
+      await page.waitForTimeout(200);
+      await page.getByTestId('provisional-option-all').click();
+      await page.waitForTimeout(300);
+      await rec.shotPrintSlipPair(page, 'pilot-provisional');
+      await dismissToasts(page);
 
       await page.getByTestId('btn-quick-cancel-order').click();
       await page.getByTestId('cancel-order-confirm-dialog').waitFor({ state: 'visible', timeout: 5000 });

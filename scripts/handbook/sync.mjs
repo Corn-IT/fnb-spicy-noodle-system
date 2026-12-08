@@ -22,7 +22,6 @@ import {
   REPO_ROOT,
   loadManifest,
 } from './lib/paths.mjs';
-import { seedFixtures } from './lib/seed-fixtures.mjs';
 
 const VALID_SURFACES = ['desktop', 'mobile', 'touch'];
 
@@ -154,7 +153,7 @@ async function main() {
     if (stack) {
       console.log(`Starting ephemeral stack (DB=${stack.dbName})...`);
       await stack.start();
-      fixtures = await seedFixtures();
+      fixtures = await stack.seedAndStabilizeFixtures();
     } else {
       fixtures = await seedExistingStack();
     }

@@ -52,6 +52,37 @@ export function createEphemeralStack() {
   let webProc = null;
   let cleaned = false;
 
+  function runTmpSql(sql) {
+    execFileSync('psql', pgArgs(['-d', DB_NAME, '-v', 'ON_ERROR_STOP=1', '-c', sql]), {
+      stdio: 'pipe',
+    });
+  }
+
+  function stabilizeQrTokens() {
+    runTmpSql(`
+      UPDATE dining_tables
+      SET qr_token = md5('handbook-table-a-' || name) || md5('handbook-table-b-' || name);
+
+      INSERT INTO master_data (category, name, normalized_name, metadata, is_active)
+      VALUES (
+        'SYSTEM_CONFIG',
+        'Cấu hình Mã QR Mang về',
+        'takeaway_qr_config',
+        jsonb_build_object('qrToken', md5('handbook-takeaway-a') || md5('handbook-takeaway-b')),
+        true
+      )
+      ON CONFLICT (category, normalized_name)
+      DO UPDATE SET metadata = EXCLUDED.metadata, is_active = true;
+    `);
+  }
+
+  function stabilizeSeededTimestamps() {
+    runTmpSql(`
+      UPDATE pos_drafts
+      SET updated_at = ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '20 hours 30 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh');
+    `);
+  }
+
   async function resetSeedOnly() {
     execFileSync('npx', ['tsx', 'prisma/seed.ts', '--demo', '--reset-all'], {
       cwd: apiDir,
@@ -64,6 +95,7 @@ export function createEphemeralStack() {
         FNB_DATABASE_URL: DATABASE_URL,
       },
     });
+    stabilizeQrTokens();
   }
 
   async function stop() {
@@ -137,12 +169,18 @@ export function createEphemeralStack() {
     );
   }
 
-  async function resetAndSeedFixtures() {
-    await resetSeedOnly();
-    return seedFixtures();
+  async function seedAndStabilizeFixtures() {
+    const fx = await seedFixtures();
+    stabilizeSeededTimestamps();
+    return fx;
   }
 
-  return { dbName: DB_NAME, start, resetAndSeedFixtures, stop };
+  async function resetAndSeedFixtures() {
+    await resetSeedOnly();
+    return seedAndStabilizeFixtures();
+  }
+
+  return { dbName: DB_NAME, start, seedAndStabilizeFixtures, resetAndSeedFixtures, stop };
 }
 
 export async function seedExistingStack() {
