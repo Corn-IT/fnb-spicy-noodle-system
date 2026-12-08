@@ -119,7 +119,7 @@ describe('Handbook staff access', () => {
 
   it('lists every article and valid WebP illustration pair across all surfaces for Super Admin with no orphan files', async () => {
     const articles = await list(2);
-    expect(articles).toHaveLength(29);
+    expect(articles).toHaveLength(30);
     expect(articles.find(({ id }) => id === 'qr-den-thanh-toan')?.sections)
       .toContainEqual(expect.objectContaining({ anchor: 'muc-3-xu-li-goi-them-hoac-doi-i' }));
     expect(articles.find(({ id }) => id === 'correct-paid-invoice')?.sections)
@@ -154,24 +154,24 @@ describe('Handbook staff access', () => {
     expect(orphaned).toEqual([]);
   });
 
-  it('enforces 165-section surface parity, valid aspect ratios, and Light/Dark pixel parity across all surfaces', async () => {
+  it('enforces 176-section surface parity, valid aspect ratios, and Light/Dark pixel parity across all surfaces', async () => {
     const articles = await list(2);
-    expect(articles).toHaveLength(29);
+    expect(articles).toHaveLength(30);
     const sectionCount = articles.reduce((sum, article) => sum + article.sections.length, 0);
-    expect(sectionCount).toBe(165);
+    expect(sectionCount).toBe(176);
 
     for (const article of articles) {
       for (const section of article.sections) {
         for (const surface of HANDBOOK_SURFACES) {
-          const resolved = resolveHandbookSection(section, surface);
+          const resolved = resolveHandbookSection(section, article.fixedSurface ?? surface);
           const imgs = resolved.images ?? [];
           expect(imgs.length, `${article.id}#${section.title} [${surface}] must have images`).toBeGreaterThan(0);
 
           if (resolved.availabilityNote) {
             expect(
-              resolved.supportedSurface,
-              `${article.id}#${section.title} [${surface}] availabilityNote must declare supportedSurface`,
-            ).toBeDefined();
+              imgs.some((im) => Boolean(im.sourceSurface)),
+              `${article.id}#${section.title} [${surface}] availabilityNote must include at least one sourceSurface-tagged image`,
+            ).toBe(true);
           }
 
           for (const im of imgs) {
@@ -187,20 +187,25 @@ describe('Handbook staff access', () => {
             expect(ratio, `Strip aspect on ${im.file} (${lightDims!.width}x${lightDims!.height})`).toBeLessThanOrEqual(4.2);
             expect(lightDims!.height, `Short height on ${im.file}`).toBeGreaterThanOrEqual(120);
 
-            if (surface === 'desktop-narrow' && !resolved.availabilityNote) {
+            if (resolved.resolvedSurface === 'desktop-narrow' && !resolved.availabilityNote) {
               expect(
                 lightDims!.width,
                 `${article.id}#${section.title} [desktop-narrow] wide image ${im.file}`,
               ).toBeLessThanOrEqual(460);
             }
-            if (surface === 'touch' && !resolved.availabilityNote) {
+            if (resolved.resolvedSurface === 'touch' && !resolved.availabilityNote && !im.sourceSurface) {
               expect(
                 lightDims!.width,
                 `${article.id}#${section.title} [touch] oversized image ${im.file}`,
               ).toBeLessThanOrEqual(1040);
               if (lightDims!.width >= 820) {
+                const isGenuineTouchFile =
+                  im.file.startsWith('guide-pos-touch-') ||
+                  im.file.startsWith('guide-t-') ||
+                  im.file.startsWith('guide-pos-provisional-touch-') ||
+                  im.file.startsWith('guide-pos-checkout-touch-');
                 expect(
-                  im.file.startsWith('guide-pos-touch-') || im.file.startsWith('guide-t-'),
+                  isGenuineTouchFile,
                   `${article.id}#${section.title} [touch] unmapped desktop image ${im.file}`,
                 ).toBe(true);
               }

@@ -26,7 +26,7 @@ const ALL_SURFACES: readonly HandbookSurfaceValue[] = [
 ];
 
 for (const mode of ['light', 'dark'] as const) {
-  test(`opens and decodes all 29 handbook articles and surface variants as Super Admin in ${mode} mode @real`, async ({
+  test(`opens and decodes all 30 handbook articles and surface variants as Super Admin in ${mode} mode @real`, async ({
     page,
     request,
   }) => {
@@ -68,7 +68,7 @@ for (const mode of ['light', 'dark'] as const) {
       }
     });
 
-    // 1. Decode all 29 articles on mobile viewport (auto = desktop-narrow)
+    // 1. Decode all 30 articles on mobile viewport (auto = desktop-narrow, fixedSurface overrides to touch)
     let figures = 0;
     await page.goto('/handbook/' + sources[0]!.id);
     for (const [articleIndex, article] of sources.entries()) {
@@ -87,7 +87,7 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(sectionsLocator).toHaveCount(sections.length);
 
       for (const [index, section] of sections.entries()) {
-        const resolved = resolveHandbookSection(section, HandbookSurface.DESKTOP_NARROW);
+        const resolved = resolveHandbookSection(section, article.fixedSurface ?? HandbookSurface.DESKTOP_NARROW);
         const visibleSection = sectionsLocator.nth(index);
         const cited = resolved.images ?? [];
         expect(cited.length, `${id} / ${section.title}`).toBeGreaterThan(0);
@@ -130,43 +130,55 @@ for (const mode of ['light', 'dark'] as const) {
       }
     }
 
-    // Ensure opposite theme was NEVER requested during the entire 29-article sweep
+    // Ensure opposite theme was NEVER requested during the entire 30-article sweep
     if (mode === 'light') {
       expect(requestedFiles.some((f) => f.endsWith('-dark.webp'))).toBe(false);
     } else {
       expect(requestedFiles.every((f) => f.endsWith('-dark.webp'))).toBe(true);
     }
 
-    // 2. Also decode desktop-wide (where narrow overrode base) and touch variant images at their real viewports
+    // 2. Also decode desktop-wide (where narrow overrode base) and touch variant images at their real viewports / entry points
     const initialViewport = page.viewportSize() ?? { width: 390, height: 844 };
     let variantFigures = 0;
     for (const surface of [HandbookSurface.DESKTOP_WIDE, HandbookSurface.TOUCH] as const) {
-      await page.setViewportSize(
-        surface === HandbookSurface.DESKTOP_WIDE
-          ? { width: 1440, height: 900 }
-          : { width: 1024, height: 768 },
-      );
+      await page.evaluate(async () => {
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      });
+      if (surface === HandbookSurface.DESKTOP_WIDE) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.evaluate(() => localStorage.removeItem('fnb-pos-device-mode'));
+      } else {
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await page.goto('/pos/touch/hub');
+        await page.getByRole('link', { name: 'Hướng dẫn sử dụng', exact: true }).click();
+        await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
+      }
       const shouldCheckSection = (section: HandbookArticle['sections'][number]) =>
         surface === HandbookSurface.DESKTOP_WIDE
           ? Boolean(section.variants?.['desktop-narrow']?.images?.length || section.variants?.['desktop-wide']?.images?.length)
           : Boolean(section.variants?.touch?.images?.length);
 
+      let firstTouchArticle = true;
       for (const article of sources) {
         if (!article.sections.some(shouldCheckSection)) continue;
-        await page.getByRole('link', { name: 'Về mục lục' }).click();
+        if (surface === HandbookSurface.TOUCH && firstTouchArticle) {
+          firstTouchArticle = false;
+        } else {
+          await page.getByRole('link', { name: 'Về mục lục' }).click();
+        }
         await page
           .getByRole('button', { name: article.kind === 'module' ? 'Theo phân hệ' : 'Theo công việc' })
           .click();
         await page.locator(`a[href="/handbook/${article.id}"]`).click();
-        await page.getByTestId(`handbook-surface-option-${surface}`).click();
-        await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute(
+        const expectedSurface = article.fixedSurface ?? surface;
+        await expect(page.getByTestId('handbook-root')).toHaveAttribute(
           'data-active-surface',
-          surface,
+          expectedSurface,
         );
         const sectionsLocator = page.locator('article > section[id^="muc-"]');
         for (const [idx, section] of article.sections.entries()) {
           if (!shouldCheckSection(section)) continue;
-          const resolved = resolveHandbookSection(section, surface);
+          const resolved = resolveHandbookSection(section, expectedSurface);
           const visibleSection = sectionsLocator.nth(idx);
           const cited = resolved.images ?? [];
           const sectionFigures = visibleSection.locator('figure');
@@ -201,12 +213,13 @@ for (const mode of ['light', 'dark'] as const) {
         }
       }
     }
+    await page.evaluate(async () => {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    });
     await page.setViewportSize(initialViewport);
 
-    // Reset manual surface selector back to Auto
-    await page.getByTestId('handbook-surface-option-auto').click();
     console.log(
-      `Handbook 29-article smoke (${mode}): ${sources.length} articles, ${figures} mobile placements + ${variantFigures} wide/touch variant placements decoded, ${ALL_SURFACES.length} surfaces verified.`,
+      `Handbook 30-article smoke (${mode}): ${sources.length} articles, ${figures} mobile placements + ${variantFigures} wide/touch variant placements decoded, ${ALL_SURFACES.length} surfaces verified.`,
     );
   });
 }
@@ -236,6 +249,10 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
   const protectedCheckoutImage = checkoutSection.images!.find(
     ({ file }) => file === 'guide-pos-split-checkout-one.webp',
   )!;
+  const protectedNarrowCheckoutImage = resolveHandbookSection(
+    checkoutSection,
+    HandbookSurface.DESKTOP_NARROW,
+  ).images![0]!;
   const protectedNarrowCheckoutFile = 'guide-pos-narrow-split-checkout-entry.webp';
   const protectedTouchRemainingFile = 'guide-pos-touch-split-remaining.webp';
   const provisionalSection = splitArticle.sections.find(({ images }) =>
@@ -288,11 +305,11 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
     const managerHeaders = { Authorization: `Bearer ${managerAuth.accessToken}` };
     const cashierHeaders = { Authorization: `Bearer ${cashierAuth.accessToken}` };
 
-    // 2. Role 4: Super Admin sees all 29 articles including all 6 sections of rbac + superAdmin images return 200
+    // 2. Role 4: Super Admin sees all 30 articles including all 6 sections of rbac + superAdmin images return 200
     const superCatalogRes = await superAdminCtx.request.get('/api/v1/handbook', { headers: superHeaders });
     expect(superCatalogRes.status()).toBe(200);
     const superCatalog = (await superCatalogRes.json()) as HandbookArticle[];
-    expect(superCatalog).toHaveLength(29);
+    expect(superCatalog).toHaveLength(30);
     const superRbac = superCatalog.find((a) => a.id === 'rbac');
     expect(superRbac?.sections).toHaveLength(6);
     expect((await superAdminCtx.request.get(`/api/v1/handbook/images/${rbacSuperAdminLightFile}`, { headers: superHeaders })).status()).toBe(200);
@@ -302,7 +319,7 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
     const managerCatalogRes = await managerCtx.request.get('/api/v1/handbook', { headers: managerHeaders });
     expect(managerCatalogRes.status()).toBe(200);
     const managerCatalog = (await managerCatalogRes.json()) as HandbookArticle[];
-    expect(managerCatalog.length).toBe(29);
+    expect(managerCatalog.length).toBe(30);
     const managerRbac = managerCatalog.find((a) => a.id === 'rbac');
     expect(managerRbac?.sections).toHaveLength(1);
     expect(managerCatalog.some((a) => a.id === 'payroll')).toBe(true);
@@ -394,13 +411,13 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
       await expect(page.getByRole('heading', { name: checkoutSection.title, exact: true })).toBeVisible();
       await checkCheckoutVariantImages(200);
 
-      // Zoom the protected checkout figure
+      // Zoom the protected checkout figure (cashier context is 390x844 mobile -> narrow variant)
       const figure = page.locator('figure').filter({
-        has: page.getByText(protectedCheckoutImage.alt, { exact: true }),
+        has: page.getByText(protectedNarrowCheckoutImage.alt, { exact: true }),
       });
       await figure.scrollIntoViewIfNeeded();
-      await figure.getByRole('button', { name: `Phóng to ảnh. ${protectedCheckoutImage.alt}`, exact: true }).click();
-      const zoomed = page.getByRole('dialog', { name: protectedCheckoutImage.alt, exact: true });
+      await figure.getByRole('button', { name: `Phóng to ảnh. ${protectedNarrowCheckoutImage.alt}`, exact: true }).click();
+      const zoomed = page.getByRole('dialog', { name: protectedNarrowCheckoutImage.alt, exact: true });
       await expect(zoomed).toBeVisible();
 
       // Revoke pos.checkout live while article & zoomed lightbox are open -> immediately closes & hides!

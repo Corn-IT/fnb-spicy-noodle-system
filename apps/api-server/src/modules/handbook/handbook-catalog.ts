@@ -241,7 +241,6 @@ export function loadHandbookCatalog() {
                 ...(variant.steps ? { steps: variant.steps } : {}),
                 ...(variantImages ? { images: variantImages } : {}),
                 ...(variant.availabilityNote ? { availabilityNote: variant.availabilityNote } : {}),
-                ...(variant.supportedSurface ? { supportedSurface: variant.supportedSurface } : {}),
               };
             }
             if (Object.keys(entriesOut).length > 0) {

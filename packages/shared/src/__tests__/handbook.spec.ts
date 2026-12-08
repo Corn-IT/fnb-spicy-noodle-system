@@ -39,31 +39,36 @@ describe('Handbook image placement and surface variants', () => {
     expect(HandbookArticlesSchema.safeParse(article({ afterStep })).success).toBe(false);
   });
 
-  it('resolves surface-specific variants and falls back cleanly when a surface has no override', () => {
+  it('resolves surface-specific variants and honors fixedSurface overrides', () => {
     const parsed = HandbookArticlesSchema.parse(article({ afterStep: 2 }, {
       touch: {
         steps: ['Mở Thêm… và chọn Thanh toán tách món.', 'Xác nhận thu tiền.'],
         images: [{ ...touchImage, width: 1024, height: 768, sourceSurface: HandbookSurface.TOUCH }],
         availabilityNote: 'Trên màn cảm ứng thấp (≤ 640px), một số nút nằm trong Thêm…',
-        supportedSurface: HandbookSurface.TOUCH,
       },
     }));
     const section = parsed[0]!.sections[0]!;
 
     const wide = resolveHandbookSection(section, HandbookSurface.DESKTOP_WIDE);
     expect(wide.hasVariant).toBe(false);
+    expect(wide.resolvedSurface).toBe(HandbookSurface.DESKTOP_WIDE);
     expect(wide.steps).toEqual(['Chọn món.', 'Xác nhận thanh toán.']);
     expect(wide.images?.[0]?.file).toBe('split-checkout.webp');
 
     const touch = resolveHandbookSection(section, HandbookSurface.TOUCH);
     expect(touch.hasVariant).toBe(true);
+    expect(touch.resolvedSurface).toBe(HandbookSurface.TOUCH);
     expect(touch.paragraphs).toEqual(['Đơn đang phục vụ.']);
     expect(touch.steps?.[0]).toContain('Thêm…');
     expect(touch.images?.[0]?.file).toBe('split-touch.webp');
     expect(touch.images?.[0]?.width).toBe(1024);
     expect(touch.images?.[0]?.sourceSurface).toBe(HandbookSurface.TOUCH);
     expect(touch.availabilityNote).toContain('640px');
-    expect(touch.supportedSurface).toBe(HandbookSurface.TOUCH);
+
+    const fixedSection = { ...section, fixedSurface: HandbookSurface.TOUCH };
+    const fixedOnNarrow = resolveHandbookSection(fixedSection, HandbookSurface.DESKTOP_NARROW);
+    expect(fixedOnNarrow.resolvedSurface).toBe(HandbookSurface.TOUCH);
+    expect(fixedOnNarrow.images?.[0]?.file).toBe('split-touch.webp');
 
     const searchable = collectHandbookArticleSearchFields(parsed[0]!, HandbookSurface.DESKTOP_WIDE).join(' ');
     expect(searchable).toContain('Thanh toán tách món');

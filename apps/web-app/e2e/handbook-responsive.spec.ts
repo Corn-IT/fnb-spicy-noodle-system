@@ -284,15 +284,16 @@ test('responsive matrix across all 12 phone/tablet/desktop viewports in light an
         await page.goto('/handbook');
         await setTheme(page, theme);
         await expect(page.getByRole('heading', { name: 'Hướng dẫn sử dụng' })).toBeVisible();
-        const indexSelector = page.getByTestId('handbook-surface-selector');
-        await expect(indexSelector).toHaveAttribute('data-active-surface', vp.expectedAuto);
-        await expect(indexSelector.getByRole('button')).toHaveCount(4);
+        await expect(page.getByTestId('handbook-surface-selector')).toHaveCount(0);
+        await expect(page.getByTestId('handbook-sticky-surface-bar')).toHaveCount(0);
+        await expect(page.getByTestId('handbook-switch-supported-surface')).toHaveCount(0);
+        await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', vp.expectedAuto);
         await expect(page.getByRole('textbox', { name: 'Tìm trong hướng dẫn' })).toBeVisible();
         await assertNoHorizontalOverflow(page, `${vp.name}/${theme}/index`);
 
         await page.goto('/handbook/tam-tinh-va-thanh-toan-tach-mon');
         await expect(page.getByRole('heading', { name: 'Xử lý đơn theo phần món', level: 1 })).toBeVisible();
-        await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', vp.expectedAuto);
+        await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', vp.expectedAuto);
         await expect(page.locator('article ol > li > p').first()).toBeVisible();
         const firstFigure = page.locator('article figure').first();
         await firstFigure.scrollIntoViewIfNeeded();
@@ -313,30 +314,29 @@ test('verifies exact 767/768, 819/820 width boundaries and 640/641 Touch POS hei
   // 1. Desktop POS boundary: 819px (narrow) vs 820px (wide)
   await page.setViewportSize({ width: 819, height: 800 });
   await page.goto('/handbook/tam-tinh-va-thanh-toan-tach-mon');
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
   await expect(page.locator('article ol > li > p').getByText(/Trên màn hẹp.*Tạm tính QR/)).toBeVisible();
 
   await page.setViewportSize({ width: 820, height: 800 });
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_WIDE);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_WIDE);
   await expect(page.locator('article ol > li > p').getByText(/Trên màn rộng, bấm In tạm tính/)).toBeVisible();
 
   // 2. Touch device-mode boundary: 767px (falls back to narrow because Touch Shell blocks < 768px) vs 768px (touch)
   await page.evaluate(() => localStorage.setItem('fnb-pos-device-mode', 'touch'));
   await page.setViewportSize({ width: 767, height: 800 });
   await page.reload();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
 
   await page.setViewportSize({ width: 768, height: 800 });
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
   await expect(page.locator('article ol > li > p').getByText(/Trên POS cảm ứng, bấm Thêm… rồi chọn Tạm tính tách món/)).toBeVisible();
 
-  // 3. Touch short-screen height boundary: 640px (short) vs 641px (tall) on handbook indicator
+  // 3. Touch short-screen height boundary: 640px (short) vs 641px (tall) on handbook root attribute
   await page.setViewportSize({ width: 1024, height: 640 });
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-touch-short', 'true');
-  await expect(page.getByTestId('handbook-surface-hint')).toContainText('≤ 640 px');
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-touch-short', 'true');
 
   await page.setViewportSize({ width: 1024, height: 641 });
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-touch-short', 'false');
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-touch-short', 'false');
 
   // 4. Verify REAL Touch POS screen action bar at 640px vs 641px height (via mocked serving order on /pos/touch)
   await page.goto('/pos/touch');
@@ -373,11 +373,11 @@ test('handles rotation while reading and mobile soft-keyboard search cleanly', a
   // Start portrait phone (390x844) -> auto = desktop-narrow
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/handbook/tam-tinh-va-thanh-toan-tach-mon');
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
 
   // Rotate to landscape phone (844x390) while reading -> auto switches to desktop-wide cleanly
   await page.setViewportSize({ width: 844, height: 390 });
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_WIDE);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_WIDE);
   await assertNoHorizontalOverflow(page, 'rotated-844x390');
 
   // Rotate back to portrait & test mobile keyboard open during search (height shrinks to 440px)
@@ -395,32 +395,54 @@ test('handles rotation while reading and mobile soft-keyboard search cleanly', a
   await expect(searchInput).toHaveValue('');
 });
 
-test('persists manual surface choice across articles, resets to Auto, and zooms/pans images on mobile', async ({ page }) => {
+test('renders fixedSurface touch articles at touch size on mobile without overflow and zooms/pans images', async ({ page }) => {
   await setupMockApi(page);
-  await mockCatalog(page);
+  const touchOnlyArticle: HandbookArticle = {
+    id: 'pos-touch',
+    kind: 'module',
+    title: 'POS cảm ứng',
+    fixedSurface: HandbookSurface.TOUCH,
+    summary: 'Tài liệu riêng cho màn POS cảm ứng luôn giữ kích thước chuẩn cảm ứng.',
+    sections: [
+      {
+        title: 'Sơ đồ 4 thẻ trên POS cảm ứng',
+        fixedSurface: HandbookSurface.TOUCH,
+        paragraphs: ['Màn POS cảm ứng dùng bố cục chạm tối ưu >= 768 px.'],
+        images: [
+          {
+            file: 'touch-fixed.webp',
+            darkFile: 'touch-fixed-dark.webp',
+            width: 1024,
+            height: 768,
+            alt: 'Màn POS cảm ứng 1024x768',
+            caption: 'Hiển thị đầy đủ kích thước POS cảm ứng ngay cả khi đọc từ điện thoại.',
+          },
+        ],
+      },
+    ],
+    related: ['in-tam-tinh'],
+  };
+  await mockCatalog(page, () => [article, workflow, splitPilotArticle, touchOnlyArticle]);
   await page.setViewportSize({ width: 390, height: 844 });
 
-  // Open direct anchor URL
+  // Open direct anchor URL on mobile -> auto desktop-narrow, no manual surface switcher
   await page.goto('/handbook/tam-tinh-va-thanh-toan-tach-mon#muc-thu-tien-cho-phan-da-chon');
   await expect(page.locator('#muc-thu-tien-cho-phan-da-chon')).toBeVisible();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
+  await expect(page.getByTestId('handbook-surface-selector')).toHaveCount(0);
 
-  // Choose manual surface -> POS cảm ứng (does not change URL or app device mode)
-  await page.getByTestId('handbook-surface-option-touch').click();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-surface-choice', 'touch');
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
-  await expect(page).toHaveURL(/\/handbook\/tam-tinh-va-thanh-toan-tach-mon#muc-thu-tien-cho-phan-da-chon$/);
-  expect(await page.evaluate(() => localStorage.getItem('fnb-pos-device-mode'))).toBeNull();
+  // Open fixedSurface=touch article on 390x844 mobile -> stays at Touch without horizontal overflow!
+  await page.goto('/handbook/pos-touch');
+  await expect(page.getByRole('heading', { name: 'POS cảm ứng', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
+  await expect(page.locator('#handbook-article')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
+  await expect(page.locator('[data-image-file="touch-fixed.webp"]')).toBeVisible();
+  await assertNoHorizontalOverflow(page, 'mobile-pos-touch-fixed-surface');
 
-  // Navigate to related article -> manual choice persists!
+  // Navigate back to regular article -> automatically returns to desktop-narrow at 390px
   await page.getByRole('link', { name: 'In tạm tính' }).click();
   await expect(page.getByRole('heading', { name: 'In tạm tính', level: 1 })).toBeVisible();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-surface-choice', 'touch');
-  await expect(page.getByTestId('handbook-availability-note')).toContainText('chỉ có trên POS thường');
-
-  // Switch back to Auto -> returns to desktop-narrow at 390px
-  await page.getByTestId('handbook-surface-option-auto').click();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.DESKTOP_NARROW);
   await expect(page.getByTestId('handbook-availability-note')).toHaveCount(0);
 
   // Open image zoom dialog on mobile, zoom in, drag/pan, reset, and close
@@ -500,8 +522,11 @@ test('never preloads off-screen, opposite-theme, or unselected-surface images', 
   expect(requested).not.toContain('wide-checkout-below-dark.webp');
   expect(requested).not.toContain('touch-checkout-below.webp');
 
-  // Switch surface to Touch -> loads touch image without loading narrow
-  await page.getByTestId('handbook-surface-option-touch').click();
+  // Switch device mode automatically to Touch at 1024x768 -> loads touch image without loading narrow
+  await page.evaluate(() => localStorage.setItem('fnb-pos-device-mode', 'touch'));
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.reload();
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
   const touchFigure = page.locator('#muc-thu-tien-cho-phan-da-chon figure').first();
   await touchFigure.scrollIntoViewIfNeeded();
   await expect(touchFigure.locator('img')).toHaveJSProperty('naturalWidth', 1);
@@ -669,7 +694,7 @@ test('POS Touch Hub opens the handbook in Touch auto mode and offers a return li
   await page.goto('/pos/touch/hub');
   await page.getByRole('link', { name: 'Hướng dẫn sử dụng', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hướng dẫn sử dụng' })).toBeVisible();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
   await page.getByRole('link', { name: 'Trung tâm Quản lý', exact: true }).click();
   await expect(page).toHaveURL(/\/pos\/touch\/hub$/);
 });
@@ -709,7 +734,7 @@ test('centers the caption and uses the active theme for both inline and zoomed i
   await expect(figure.getByRole('img')).toHaveJSProperty('naturalWidth', 1);
 });
 
-test('supports portrait sizing, flush step alignment, sticky surface bar, source badge, and 1-tap surface switch', async ({
+test('supports portrait sizing, flush step alignment, source badge, and automatic surface detection', async ({
   page,
 }) => {
   const richArticle: HandbookArticle = {
@@ -750,7 +775,6 @@ test('supports portrait sizing, flush step alignment, sticky surface bar, source
         variants: {
           touch: {
             availabilityNote: 'Thao tác này chỉ có trên POS thường – màn hình rộng.',
-            supportedSurface: HandbookSurface.DESKTOP_WIDE,
             images: [
               {
                 file: 'desktop-only.webp',
@@ -789,14 +813,21 @@ test('supports portrait sizing, flush step alignment, sticky surface bar, source
   );
   expect(overflow).toBeLessThanOrEqual(1);
 
-  await page.getByTestId(`handbook-surface-option-${HandbookSurface.TOUCH}`).click();
-  await page.getByTestId('handbook-switch-supported-surface').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('handbook-image-source-badge')).toContainText('POS thường');
-  await expect(page.getByTestId('handbook-switch-supported-surface')).toBeVisible();
-  await expect(page.getByTestId('handbook-sticky-surface-bar')).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('fnb-pos-device-mode', 'touch'));
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.reload();
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute('data-active-surface', HandbookSurface.TOUCH);
+  const badge = page.getByTestId('handbook-image-source-badge');
+  await badge.scrollIntoViewIfNeeded();
+  await expect(badge).toContainText('Bản đầy đủ');
+  await expect(page.getByTestId('handbook-surface-selector')).toHaveCount(0);
+  await expect(page.getByTestId('handbook-switch-supported-surface')).toHaveCount(0);
+  await expect(page.getByTestId('handbook-sticky-surface-bar')).toHaveCount(0);
 
-  await page.getByTestId('handbook-switch-supported-surface').click();
-  await expect(page.getByTestId('handbook-surface-selector')).toHaveAttribute(
+  await page.evaluate(() => localStorage.removeItem('fnb-pos-device-mode'));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.reload();
+  await expect(page.getByTestId('handbook-root')).toHaveAttribute(
     'data-active-surface',
     HandbookSurface.DESKTOP_WIDE,
   );

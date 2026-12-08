@@ -15,16 +15,6 @@ export const HandbookSurface = {
 export type HandbookSurface = (typeof HandbookSurface)[keyof typeof HandbookSurface];
 export const HandbookSurfaceSchema = z.enum(HANDBOOK_SURFACES);
 
-export const HandbookSurfaceChoice = {
-  AUTO: 'auto',
-  DESKTOP_WIDE: 'desktop-wide',
-  DESKTOP_NARROW: 'desktop-narrow',
-  TOUCH: 'touch',
-} as const;
-export type HandbookSurfaceChoice =
-  (typeof HandbookSurfaceChoice)[keyof typeof HandbookSurfaceChoice];
-export const HandbookSurfaceChoiceSchema = z.enum(['auto', ...HANDBOOK_SURFACES]);
-
 export const HandbookImageSchema = z.object({
   file: HandbookImageFileSchema,
   darkFile: HandbookImageFileSchema.optional(),
@@ -41,7 +31,6 @@ export const HandbookSectionVariantSchema = z.object({
   steps: z.array(HandbookTextSchema).optional(),
   images: z.array(HandbookImageSchema).optional(),
   availabilityNote: HandbookTextSchema.optional(),
-  supportedSurface: HandbookSurfaceSchema.optional(),
 });
 
 export const HandbookSectionVariantsSchema = z
@@ -59,7 +48,7 @@ export const HandbookSectionBaseSchema = z.object({
   steps: z.array(HandbookTextSchema).optional(),
   images: z.array(HandbookImageSchema).optional(),
   availabilityNote: HandbookTextSchema.optional(),
-  supportedSurface: HandbookSurfaceSchema.optional(),
+  fixedSurface: HandbookSurfaceSchema.optional(),
   variants: HandbookSectionVariantsSchema.optional(),
 });
 
@@ -118,6 +107,7 @@ export const HandbookArticleSchema = z.object({
   kind: z.enum(['module', 'workflow']),
   title: HandbookTextSchema,
   summary: HandbookTextSchema,
+  fixedSurface: HandbookSurfaceSchema.optional(),
   sections: z.array(HandbookSectionSchema).min(1),
   related: z.array(HandbookIdSchema).optional(),
 });
@@ -150,7 +140,8 @@ export interface ResolvedHandbookSection {
   steps?: string[];
   images?: HandbookImage[];
   availabilityNote?: string;
-  supportedSurface?: HandbookSurface;
+  fixedSurface?: HandbookSurface;
+  resolvedSurface: HandbookSurface;
   hasVariant: boolean;
 }
 
@@ -158,7 +149,8 @@ export function resolveHandbookSection(
   section: HandbookSection,
   surface: HandbookSurface,
 ): ResolvedHandbookSection {
-  const variant = section.variants?.[surface];
+  const targetSurface = section.fixedSurface ?? surface;
+  const variant = section.variants?.[targetSurface];
   return {
     anchor: section.anchor,
     title: section.title,
@@ -166,7 +158,8 @@ export function resolveHandbookSection(
     steps: variant?.steps ?? section.steps,
     images: variant?.images ?? section.images,
     availabilityNote: variant?.availabilityNote ?? section.availabilityNote,
-    supportedSurface: variant?.supportedSurface ?? section.supportedSurface,
+    fixedSurface: section.fixedSurface,
+    resolvedSurface: targetSurface,
     hasVariant: Boolean(variant),
   };
 }
@@ -175,11 +168,12 @@ export function collectHandbookArticleSearchFields(
   article: HandbookArticle,
   surface?: HandbookSurface,
 ): string[] {
+  const activeSurface = article.fixedSurface ?? surface;
   const fields: string[] = [article.title, article.summary];
   for (const section of article.sections) {
     fields.push(section.title);
-    if (surface) {
-      const resolved = resolveHandbookSection(section, surface);
+    if (activeSurface) {
+      const resolved = resolveHandbookSection(section, activeSurface);
       fields.push(...resolved.paragraphs, ...(resolved.steps ?? []));
       if (resolved.availabilityNote) fields.push(resolved.availabilityNote);
       for (const image of resolved.images ?? []) {
@@ -189,7 +183,7 @@ export function collectHandbookArticleSearchFields(
     fields.push(...section.paragraphs, ...(section.steps ?? []));
     if (section.availabilityNote) fields.push(section.availabilityNote);
     for (const candidate of HANDBOOK_SURFACES) {
-      if (candidate === surface) continue;
+      if (candidate === (section.fixedSurface ?? activeSurface)) continue;
       const variant = section.variants?.[candidate];
       if (!variant) continue;
       if (variant.paragraphs) fields.push(...variant.paragraphs);

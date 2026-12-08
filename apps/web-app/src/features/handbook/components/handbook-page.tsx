@@ -1,16 +1,14 @@
 import {
   HandbookSurface,
-  HandbookSurfaceChoice,
   collectHandbookArticleSearchFields,
   handbookSectionSlug,
   resolveHandbookSection,
   type HandbookArticle,
   type HandbookImage,
   type HandbookSurface as HandbookSurfaceValue,
-  type HandbookSurfaceChoice as HandbookSurfaceChoiceValue,
 } from '@fnb/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, BookOpen, Info, ListChecks, MonitorSmartphone, Search, X, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Info, ListChecks, Search, X, ZoomIn } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
@@ -26,15 +24,10 @@ import { matchesVietnameseQuery } from '@/utils/search';
 import { getHandbook, getHandbookImage } from '../api/handbook.api';
 import {
   HANDBOOK_SURFACE_LABELS,
-  HANDBOOK_SURFACE_OPTIONS,
-  POS_DESKTOP_WIDE_MIN_WIDTH,
-  POS_TOUCH_MIN_WIDTH,
-  POS_TOUCH_SHORT_MAX_HEIGHT,
   isTouchShortViewport,
-  readStoredHandbookSurfaceChoice,
-  resolveActiveHandbookSurface,
+  resolveArticleEffectiveSurface,
+  resolveAutoHandbookSurface,
   useHandbookViewport,
-  writeStoredHandbookSurfaceChoice,
 } from '../utils/handbook-surface';
 import { HandbookImageDialog } from './handbook-image-dialog';
 
@@ -42,131 +35,6 @@ const modes = [
   { id: 'module', label: 'Theo phân hệ', Icon: BookOpen },
   { id: 'workflow', label: 'Theo công việc', Icon: ListChecks },
 ] as const;
-
-function SurfaceSelectorBar({
-  choice,
-  activeSurface,
-  isShortTouchScreen,
-  onChange,
-}: {
-  choice: HandbookSurfaceChoiceValue;
-  activeSurface: HandbookSurfaceValue;
-  isShortTouchScreen: boolean;
-  onChange: (next: HandbookSurfaceChoiceValue) => void;
-}) {
-  const activeLabel = HANDBOOK_SURFACE_LABELS[activeSurface];
-  const detailHint =
-    activeSurface === HandbookSurface.TOUCH
-      ? isShortTouchScreen
-        ? `Màn cảm ứng thấp (≤ ${POS_TOUCH_SHORT_MAX_HEIGHT} px): Đổi/Gộp bàn và Giảm giá nằm trong “Thêm…”.`
-        : `POS cảm ứng hỗ trợ từ ${POS_TOUCH_MIN_WIDTH} px; màn thấp ≤ ${POS_TOUCH_SHORT_MAX_HEIGHT} px gom thêm nút vào “Thêm…”.`
-      : activeSurface === HandbookSurface.DESKTOP_NARROW
-        ? `POS thường dưới ${POS_DESKTOP_WIDE_MIN_WIDTH} px chia 3 thẻ Bàn · Món · Đơn.`
-        : `POS thường từ ${POS_DESKTOP_WIDE_MIN_WIDTH} px hiển thị sơ đồ bàn song song khung đơn.`;
-
-  return (
-    <section
-      aria-label="Giao diện đang thao tác"
-      data-testid="handbook-surface-selector"
-      data-surface-choice={choice}
-      data-active-surface={activeSurface}
-      data-touch-short={activeSurface === HandbookSurface.TOUCH && isShortTouchScreen ? 'true' : 'false'}
-      className="mb-4 rounded-xl border bg-card p-3 sm:p-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
-          <MonitorSmartphone className="h-4 w-4 shrink-0 text-primary-text" aria-hidden="true" />
-          <span>Giao diện đang thao tác</span>
-        </div>
-        <p
-          data-testid="handbook-active-surface-badge"
-          className="text-xs font-medium text-muted-foreground"
-        >
-          {choice === HandbookSurfaceChoice.AUTO
-            ? `Đang áp dụng tự động: ${activeLabel}`
-            : `Đang xem hướng dẫn: ${activeLabel}`}
-        </p>
-      </div>
-
-      <div
-        role="group"
-        aria-label="Giao diện đang thao tác"
-        className="mt-2.5 grid grid-cols-1 gap-1.5 min-[420px]:grid-cols-2 lg:flex lg:flex-wrap"
-      >
-        {HANDBOOK_SURFACE_OPTIONS.map((option) => {
-          const selected = choice === option.id;
-          return (
-            <Button
-              key={option.id}
-              type="button"
-              size="sm"
-              variant={selected ? 'default' : 'outline'}
-              aria-pressed={selected}
-              data-testid={`handbook-surface-option-${option.id}`}
-              onClick={() => onChange(option.id)}
-              className={cn(
-                'h-auto min-h-11 justify-start whitespace-normal px-3 py-2 text-left text-xs font-semibold leading-snug sm:justify-center sm:text-center sm:text-sm',
-                'lg:min-h-10',
-              )}
-            >
-              {option.label}
-            </Button>
-          );
-        })}
-      </div>
-
-      <p
-        data-testid="handbook-surface-hint"
-        className="mt-2 text-xs leading-relaxed text-muted-foreground"
-      >
-        {detailHint}
-      </p>
-    </section>
-  );
-}
-
-function StickySurfaceBar({
-  choice,
-  activeSurface,
-  onChange,
-}: {
-  choice: HandbookSurfaceChoiceValue;
-  activeSurface: HandbookSurfaceValue;
-  onChange: (next: HandbookSurfaceChoiceValue) => void;
-}) {
-  const activeLabel = HANDBOOK_SURFACE_LABELS[activeSurface];
-  return (
-    <div
-      role="region"
-      aria-label="Chuyển nhanh giao diện đang xem"
-      data-testid="handbook-sticky-surface-bar"
-      className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background/95 px-3 py-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85"
-    >
-      <span className="truncate text-xs font-semibold text-foreground">
-        {choice === HandbookSurfaceChoice.AUTO ? `Tự động: ${activeLabel}` : activeLabel}
-      </span>
-      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chọn nhanh giao diện">
-        {HANDBOOK_SURFACE_OPTIONS.map((option) => {
-          const selected = choice === option.id;
-          return (
-            <Button
-              key={option.id}
-              type="button"
-              size="sm"
-              variant={selected ? 'default' : 'outline'}
-              aria-pressed={selected}
-              data-testid={`handbook-sticky-option-${option.id}`}
-              onClick={() => onChange(option.id)}
-              className="h-8 px-2.5 text-xs font-semibold"
-            >
-              {option.shortLabel}
-            </Button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 function getFigureSizeClass(width?: number, height?: number, inStep?: boolean): string {
   const isCompactPhone =
@@ -336,24 +204,15 @@ function SectionImage({
 function ArticleView({
   article,
   articles,
-  surfaceChoice,
   activeSurface,
-  viewportHeight,
-  onSurfaceChoiceChange,
-  surfaceBar,
 }: {
   article: HandbookArticle;
   articles: HandbookArticle[];
-  surfaceChoice: HandbookSurfaceChoiceValue;
   activeSurface: HandbookSurfaceValue;
-  viewportHeight: number;
-  onSurfaceChoiceChange: (next: HandbookSurfaceChoiceValue) => void;
-  surfaceBar: React.ReactNode;
 }) {
   const { hash, state } = useLocation();
   const dark = useContext(ThemeModeContext) === 'dark';
-  const surfaceBarWrapRef = useRef<HTMLDivElement>(null);
-  const [showStickyBar, setShowStickyBar] = useState(false);
+  const effectiveSurface = resolveArticleEffectiveSurface(article.fixedSurface, activeSurface);
 
   const sections = useMemo(() => {
     const sectionCounts = new Map<string, number>();
@@ -361,13 +220,13 @@ function ArticleView({
       const key = handbookSectionSlug(section.title);
       const count = (sectionCounts.get(key) ?? 0) + 1;
       sectionCounts.set(key, count);
-      const resolved = resolveHandbookSection(section, activeSurface);
+      const resolved = resolveHandbookSection(section, effectiveSurface);
       return {
         ...resolved,
         id: section.anchor ?? (count === 1 ? `muc-${key}` : `muc-${key}-${count}`),
       };
     });
-  }, [article.sections, activeSurface]);
+  }, [article.sections, effectiveSurface]);
 
   const related = (article.related ?? []).flatMap((id) => articles.filter((item) => item.id === id));
 
@@ -376,26 +235,10 @@ function ArticleView({
     (target ?? document.getElementById('handbook-article'))?.scrollIntoView({ block: 'start' });
   }, [hash, article.id]);
 
-  useEffect(() => {
-    const el = surfaceBarWrapRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const scrollRoot = el.closest('main');
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry) return;
-        const rootTop = entry.rootBounds?.top ?? 0;
-        setShowStickyBar(!entry.isIntersecting && entry.boundingClientRect.bottom <= rootTop + 12);
-      },
-      { root: scrollRoot, threshold: 0 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [article.id]);
-
   return (
     <article
       id="handbook-article"
-      data-active-surface={activeSurface}
+      data-active-surface={effectiveSurface}
       className="min-w-0 scroll-mt-4 space-y-5 sm:space-y-6"
     >
       <header className="min-w-0">
@@ -413,16 +256,6 @@ function ArticleView({
           {article.summary}
         </p>
       </header>
-
-      <div ref={surfaceBarWrapRef}>{surfaceBar}</div>
-
-      {showStickyBar && viewportHeight > 440 ? (
-        <StickySurfaceBar
-          choice={surfaceChoice}
-          activeSurface={activeSurface}
-          onChange={onSurfaceChoiceChange}
-        />
-      ) : null}
 
       {sections.length > 1 ? (
         <nav aria-label="Các mục trong bài" className="rounded-xl border bg-card p-3.5 sm:p-4">
@@ -458,21 +291,7 @@ function ArticleView({
               className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm leading-relaxed text-amber-950 dark:text-amber-100"
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <p className="min-w-0 break-words">{section.availabilityNote}</p>
-                {section.supportedSurface && section.supportedSurface !== activeSurface ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    data-testid="handbook-switch-supported-surface"
-                    onClick={() => onSurfaceChoiceChange(section.supportedSurface!)}
-                    className="h-auto min-h-9 whitespace-normal border-amber-600/40 bg-background/85 px-3 py-1.5 text-left text-xs font-semibold text-amber-950 hover:bg-amber-500/15 dark:text-amber-100"
-                  >
-                    Chuyển sang {HANDBOOK_SURFACE_LABELS[section.supportedSurface]}
-                  </Button>
-                ) : null}
-              </div>
+              <p className="min-w-0 flex-1 break-words">{section.availabilityNote}</p>
             </div>
           ) : null}
           {section.paragraphs.map((paragraph, index) => (
@@ -490,7 +309,7 @@ function ArticleView({
                 key={`${section.id}-top-${image.file}-${idx}`}
                 image={image}
                 dark={dark}
-                activeSurface={activeSurface}
+                activeSurface={section.resolvedSurface}
               />
             ))}
           {section.steps?.length ? (
@@ -508,7 +327,7 @@ function ArticleView({
                         key={`${section.id}-step-${index + 1}-${image.file}-${imgIdx}`}
                         image={image}
                         dark={dark}
-                        activeSurface={activeSurface}
+                        activeSurface={section.resolvedSurface}
                         inStep
                       />
                     ))}
@@ -546,9 +365,6 @@ export function HandbookPage() {
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [surfaceChoice, setSurfaceChoice] = useState<HandbookSurfaceChoiceValue>(
-    readStoredHandbookSurfaceChoice,
-  );
   const [posDeviceMode] = usePosDeviceMode();
   const viewport = useHandbookViewport();
   const user = useAuthStore((value) => value.user);
@@ -556,18 +372,12 @@ export function HandbookPage() {
   const { settings } = useStoreSettings();
 
   const enteredFromTouchHub = Boolean((state as { fromTouchHub?: boolean } | null)?.fromTouchHub);
-  const activeSurface = resolveActiveHandbookSurface({
-    choice: surfaceChoice,
+  const activeSurface = resolveAutoHandbookSurface({
     enteredFromTouchHub,
     posDeviceMode,
     viewportWidth: viewport.width,
   });
   const isShortTouchScreen = isTouchShortViewport(viewport.height);
-
-  const handleSurfaceChoiceChange = (next: HandbookSurfaceChoiceValue) => {
-    setSurfaceChoice(next);
-    writeStoredHandbookSurfaceChoice(next);
-  };
 
   const mode = params.get('muc') === 'workflow' ? 'workflow' : 'module';
   const { data, isPending, isError, refetch } = useQuery({
@@ -598,16 +408,8 @@ export function HandbookPage() {
     );
   }
 
-  const surfaceBar = (
-    <SurfaceSelectorBar
-      choice={surfaceChoice}
-      activeSurface={activeSurface}
-      isShortTouchScreen={isShortTouchScreen}
-      onChange={handleSurfaceChoiceChange}
-    />
-  );
-
   const article = data.find((item) => item.id === articleId);
+  const rootSurface = resolveArticleEffectiveSurface(article?.fixedSurface, activeSurface);
   const entries = data.filter(
     (item) =>
       item.kind === mode &&
@@ -615,7 +417,12 @@ export function HandbookPage() {
   );
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl px-1.5 py-3 sm:px-5 sm:py-6 md:px-7 md:py-8">
+    <div
+      data-testid="handbook-root"
+      data-active-surface={rootSurface}
+      data-touch-short={rootSurface === HandbookSurface.TOUCH && isShortTouchScreen ? 'true' : 'false'}
+      className="mx-auto w-full min-w-0 max-w-5xl px-1.5 py-3 sm:px-5 sm:py-6 md:px-7 md:py-8"
+    >
       {enteredFromTouchHub ? (
         <Link
           to="/pos/touch/hub"
@@ -630,11 +437,7 @@ export function HandbookPage() {
           key={article.id}
           article={article}
           articles={data}
-          surfaceChoice={surfaceChoice}
           activeSurface={activeSurface}
-          viewportHeight={viewport.height}
-          onSurfaceChoiceChange={handleSurfaceChoiceChange}
-          surfaceBar={surfaceBar}
         />
       ) : articleId ? (
         <section className="min-w-0">
@@ -652,8 +455,6 @@ export function HandbookPage() {
           <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
             {HANDBOOK_LABEL}
           </h1>
-
-          <div className="mt-4">{surfaceBar}</div>
 
           <div
             className="mt-4 flex flex-wrap items-center gap-2"

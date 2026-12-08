@@ -919,7 +919,7 @@ test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and t
   }
 });
 
-test('verifies core POS flows and all management module screens & permissions across the 29 handbook articles @real', async ({
+test('verifies core POS flows and all management module screens & permissions across the 30 handbook articles @real', async ({
   page,
   browser,
 }) => {
@@ -1099,7 +1099,7 @@ test('verifies core POS flows and all management module screens & permissions ac
       await expect(page.getByRole('heading', { name: /403 — Không đủ quyền truy cập/ })).toBeVisible();
     }
 
-    // === PART 2: All management & Touch Hub screens verified against the 29 handbook articles (as superadmin) ===
+    // === PART 2: All management & Touch Hub screens verified against the 30 handbook articles (as superadmin) ===
     const superPage = await manager.newPage();
     await superPage.goto('/dashboard');
     await expect(superPage.locator('main')).toContainText(/Tổng quan|Doanh thu/i);
