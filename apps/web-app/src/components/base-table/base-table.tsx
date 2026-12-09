@@ -39,6 +39,15 @@ function isSttColumnId(id: string, header: unknown): boolean {
   return false;
 }
 
+function isFlexColumn<TData>(
+  columnDef: ColumnDef<TData, unknown>,
+  columnSizing: ColumnSizingState,
+  columnId: string,
+): boolean {
+  const meta = columnDef.meta as { flex?: boolean } | undefined;
+  return Boolean(meta?.flex) && columnSizing[columnId] === undefined;
+}
+
 export interface BaseTablePaginationProps {
   page: number;
   limit: number;
@@ -104,12 +113,21 @@ function TableBodyInner<TData>({
           >
             {visibleCells.map((cell, cellIdx) => {
               const isStickyAction = stickyActionLastCol && cellIdx === visibleCells.length - 1;
+              const isFlex = isFlexColumn(
+                cell.column.columnDef,
+                table.getState().columnSizing,
+                cell.column.id,
+              );
               return (
                 <td
                   key={cell.id}
-                  style={{
-                    width: `calc(var(--col-${cell.column.id}-size) * 1px)`,
-                  }}
+                  style={
+                    isFlex
+                      ? undefined
+                      : {
+                          width: `calc(var(--col-${cell.column.id}-size) * 1px)`,
+                        }
+                  }
                   className={cn(
                     'px-3 py-2.5 text-sm text-foreground align-middle touch-ui:px-3.5 touch-ui:py-3.5 touch-ui:text-[15px]',
                     isStickyAction &&
@@ -512,12 +530,21 @@ export function BaseTable<TData>({
                   {headerGroup.headers.map((header, headerIdx) => {
                     const isStickyAction =
                       stickyActionLastCol && headerIdx === headerGroup.headers.length - 1;
+                    const isFlex = isFlexColumn(
+                      header.column.columnDef,
+                      table.getState().columnSizing,
+                      header.column.id,
+                    );
                     return (
                       <th
                         key={header.id}
-                        style={{
-                          width: `calc(var(--header-${header.id}-size) * 1px)`,
-                        }}
+                        style={
+                          isFlex
+                            ? undefined
+                            : {
+                                width: `calc(var(--header-${header.id}-size) * 1px)`,
+                              }
+                        }
                         className={cn(
                           'relative select-none whitespace-nowrap px-2.5 sm:px-3 py-2.5 sm:py-3 font-semibold text-xs touch-ui:px-3.5 touch-ui:py-3.5',
                           isStickyAction &&

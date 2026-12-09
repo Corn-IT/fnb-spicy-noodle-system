@@ -2,6 +2,7 @@ import { type ColumnDef } from '@tanstack/react-table';
 import {
   getProductAvailabilityStatus,
   type ImportMenuExcelItem,
+  type ModifierGroup,
   type Product,
   type ProductAvailabilityStatus,
   type ProductStation,
@@ -34,6 +35,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { SearchableFilterDropdown } from '@/components/ui/searchable-filter-dropdown';
+import { Tooltip } from '@/components/ui/tooltip';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { exportToExcel, parseExcelFile } from '@/lib/excel-export';
 import { getStationBadgeClassName, parseStationOptions, useMenuSyncListener } from '@/lib/menu-sync';
@@ -61,6 +63,69 @@ function parseExcelPrice(raw: string | undefined): number {
   const cleaned = raw.replace(/[^\d.-]/g, '');
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : 0;
+}
+
+const MAX_TOOLTIP_MODIFIERS = 12;
+
+function renderModifierGroupTooltipContent(group: ModifierGroup): React.ReactNode {
+  const visibleModifiers = group.modifiers.slice(0, MAX_TOOLTIP_MODIFIERS);
+  const remainingCount = group.modifiers.length - visibleModifiers.length;
+  const rules: string[] = [
+    group.isRequired ? 'Bắt buộc' : 'Tuỳ chọn',
+    group.maxSelect === 1 ? 'Chọn 1' : `Tối đa ${group.maxSelect}`,
+  ];
+  if (group.allowSubstitution) rules.push('Cho đổi món');
+  if (group.allowQuantity) rules.push('Nhập SL');
+
+  return (
+    <div className="min-w-[180px] space-y-1.5 text-left">
+      <div className="border-b border-border/70 pb-1">
+        <div className="font-semibold text-foreground">{group.name}</div>
+        <div className="text-[11px] font-normal text-muted-foreground">{rules.join(' · ')}</div>
+      </div>
+      <ul className="space-y-0.5 text-[11px]">
+        {visibleModifiers.map((mod) => {
+          const isUnavailable = mod.isAvailable === false;
+          return (
+            <li
+              key={mod.id}
+              className="flex items-baseline justify-between gap-3 leading-snug"
+            >
+              <span
+                className={
+                  isUnavailable
+                    ? 'line-through text-muted-foreground'
+                    : 'text-foreground'
+                }
+              >
+                {mod.name}
+                {mod.isDefaultChecked ? (
+                  <span className="ml-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                    (Mặc định)
+                  </span>
+                ) : null}
+                {isUnavailable ? (
+                  <span className="ml-1 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                    (Hết)
+                  </span>
+                ) : null}
+              </span>
+              <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                {mod.extraPrice > 0
+                  ? `+${mod.extraPrice.toLocaleString('vi-VN')} đ`
+                  : '0 đ'}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {remainingCount > 0 ? (
+        <div className="pt-0.5 text-[10px] italic text-muted-foreground">
+          + {remainingCount} tuỳ chọn khác...
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function MenuManagementPage() {
@@ -322,8 +387,9 @@ export function MenuManagementPage() {
       {
         accessorKey: 'name',
         header: 'Sản phẩm (Tầng 3)',
-        size: 168,
-        minSize: 162,
+        size: 172,
+        minSize: 150,
+        meta: { flex: true },
         cell: ({ row }) => {
           const item = row.original;
           const status = getProductAvailabilityStatus(item);
@@ -359,8 +425,9 @@ export function MenuManagementPage() {
       {
         id: 'category',
         header: 'Danh mục',
-        size: 126,
-        minSize: 100,
+        size: 168,
+        minSize: 140,
+        meta: { flex: true },
         cell: ({ row }) => {
           const catObj = categories.find((c) => c.id === row.original.categoryId);
           const catName = row.original.categoryName ?? catObj?.name;
@@ -398,7 +465,7 @@ export function MenuManagementPage() {
       {
         accessorKey: 'price',
         header: 'Đơn giá',
-        size: 88,
+        size: 90,
         minSize: 84,
         cell: ({ row }) => (
           <span className="font-mono font-bold text-price whitespace-nowrap">
@@ -409,8 +476,9 @@ export function MenuManagementPage() {
       {
         id: 'modifiers',
         header: 'Nhóm tuỳ chọn',
-        size: 146,
-        minSize: 136,
+        size: 178,
+        minSize: 150,
+        meta: { flex: true },
         cell: ({ row }) => {
           const groups = row.original.modifierGroups;
           if (groups.length === 0) {
@@ -419,18 +487,24 @@ export function MenuManagementPage() {
           return (
             <div className="flex flex-wrap items-center gap-1.5">
               {groups.map((g) => (
-                <Badge
+                <Tooltip
                   key={g.id}
-                  variant="secondary"
-                  className="text-[11px] font-semibold flex items-center gap-1"
+                  content={renderModifierGroupTooltipContent(g)}
                 >
-                  <span>
-                    {g.name} ({g.modifiers.length})
-                  </span>
-                  {g.allowSubstitution ? (
-                    <RefreshCw className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
-                  ) : null}
-                </Badge>
+                  <Badge
+                    tabIndex={0}
+                    data-testid={`product-modifier-badge-${row.original.id}-${g.id}`}
+                    variant="secondary"
+                    className="cursor-help text-[11px] font-semibold flex items-center gap-1 transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <span>
+                      {g.name} ({g.modifiers.length})
+                    </span>
+                    {g.allowSubstitution ? (
+                      <RefreshCw className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                    ) : null}
+                  </Badge>
+                </Tooltip>
               ))}
             </div>
           );
@@ -439,8 +513,8 @@ export function MenuManagementPage() {
       {
         id: 'status',
         header: 'Trạng thái',
-        size: 96,
-        minSize: 94,
+        size: 102,
+        minSize: 98,
         cell: ({ row }) => renderAvailabilityControl(row.original),
       },
       ...(canUpdateMenu || canDeleteMenu
@@ -448,8 +522,8 @@ export function MenuManagementPage() {
             {
               id: 'actions',
               header: 'Thao tác',
-              size: 92,
-              minSize: 92,
+              size: 88,
+              minSize: 88,
               enableResizing: false,
               cell: ({ row }: { row: { original: Product } }) => renderProductActions(row.original),
             } as ColumnDef<Product, unknown>,

@@ -21,7 +21,20 @@ const sampleProducts: Product[] = [
     isHidden: false,
     sortOrder: 1,
     imageUrl: null,
-    modifierGroups: [],
+    modifierGroups: [
+      {
+        id: 101,
+        name: 'Cấp độ cay',
+        isRequired: true,
+        maxSelect: 1,
+        allowSubstitution: false,
+        allowQuantity: false,
+        modifiers: [
+          { id: 1001, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          { id: 1002, name: 'Cấp 7', extraPrice: 5000, isDefaultChecked: false, isAvailable: false },
+        ],
+      },
+    ],
     comboItems: [],
   },
   {
@@ -284,5 +297,24 @@ describe('MenuManagementPage regressions', () => {
       fireEvent.click(screen.getByTestId('confirm-delete-product-btn'));
     });
     expect(deleteProductMutateAsync).toHaveBeenCalledWith(1);
+  });
+
+  it('shows modifier group options and rules in a tooltip when hovering a modifier pill', () => {
+    renderMenuPage();
+
+    const pill = screen.getByTestId('product-modifier-badge-1-101');
+    fireEvent.mouseEnter(pill.parentElement!);
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Cấp độ cay');
+    expect(tooltip).toHaveTextContent('Bắt buộc · Chọn 1');
+    expect(tooltip).toHaveTextContent('Cấp 0');
+    expect(tooltip).toHaveTextContent('(Mặc định)');
+    expect(tooltip).toHaveTextContent('Cấp 7');
+    expect(tooltip).toHaveTextContent('(Hết)');
+    expect(tooltip).toHaveTextContent('+5.000 đ');
+
+    fireEvent.mouseLeave(pill.parentElement!);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });

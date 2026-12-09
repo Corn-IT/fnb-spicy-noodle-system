@@ -48,7 +48,32 @@ function buildThreeStateMenuCatalog(): Product[] {
       sortOrder: 1,
       imageUrl: null,
       comboItems: [],
-      modifierGroups: [],
+      modifierGroups: [
+        {
+          id: 501,
+          name: 'Cấp độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 5001, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 5002, name: 'Cấp 1', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+            { id: 5003, name: 'Cấp 7', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 502,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 3,
+          allowSubstitution: true,
+          allowQuantity: true,
+          modifiers: [
+            { id: 5004, name: 'Xúc xích', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
     },
     {
       id: 2,
@@ -148,18 +173,47 @@ test.describe('Full-Size Responsive Matrix — Contiguous Sort Order & Temporary
       for (const checkVp of [
         { width: 1280, height: 720 },
         { width: 1366, height: 768 },
+        { width: 1440, height: 900 },
+        { width: 1920, height: 1080 },
       ]) {
         await page.setViewportSize(checkVp);
-        const tableOverflow = await page.evaluate(() => {
+        const layoutCheck = await page.evaluate(() => {
           const table = document.querySelector('[data-testid="menu-management-page"] table');
           const scroller = table?.closest('[data-scroll-intended]') ?? table?.parentElement;
+          const ths = Array.from(table?.querySelectorAll('thead th') ?? []);
+          const byHeader = Object.fromEntries(
+            ths.map((th) => [th.textContent?.trim() ?? '', th.getBoundingClientRect().width]),
+          );
           if (!scroller) return null;
-          return { scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth };
+          return {
+            scrollWidth: scroller.scrollWidth,
+            clientWidth: scroller.clientWidth,
+            byHeader,
+          };
         });
-        if (tableOverflow) {
-          expect(tableOverflow.scrollWidth).toBeLessThanOrEqual(tableOverflow.clientWidth + 2);
+        if (layoutCheck) {
+          expect(layoutCheck.scrollWidth).toBeLessThanOrEqual(layoutCheck.clientWidth + 2);
+          // Compact fixed columns never bloat on wider viewports; flexible columns absorb remaining width
+          expect(layoutCheck.byHeader['Trạng thái']).toBeLessThanOrEqual(110);
+          expect(layoutCheck.byHeader['Danh mục']).toBeGreaterThanOrEqual(165);
+          if (checkVp.width >= 1440) {
+            expect(layoutCheck.byHeader['Danh mục']).toBeGreaterThanOrEqual(200);
+          }
         }
       }
+
+      // Hovering a modifier pill opens a readable tooltip listing the group's options
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const modPill = page.getByTestId('product-modifier-badge-1-501');
+      await modPill.hover();
+      const tooltip = page.getByRole('tooltip');
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toContainText('Cấp độ cay');
+      await expect(tooltip).toContainText('Cấp 0');
+      await expect(tooltip).toContainText('Cấp 7');
+      await expect(tooltip).toContainText('+5.000 đ');
+      await page.mouse.move(0, 0);
+      await expect(tooltip).toHaveCount(0);
 
       for (const vp of FULL_RESPONSIVE_VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
