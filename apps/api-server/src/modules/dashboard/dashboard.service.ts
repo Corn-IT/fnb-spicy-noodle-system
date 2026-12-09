@@ -54,6 +54,14 @@ import {
   resolveScope,
   type ComboPartRow,
 } from './helpers/dashboard-daily-sales.helper';
+import {
+  buildCashDrawerKpiFromSummary,
+  buildKitchenAndTopFromSql,
+  buildPaymentAggregatesFromRollups,
+  buildRevenueSeriesFromSql,
+  hasRawSqlSupport,
+  loadOverviewSqlBundle,
+} from './helpers/dashboard-sql-agg.helper';
 
 @Injectable()
 export class DashboardService {
@@ -78,12 +86,17 @@ export class DashboardService {
 
     const canSeeSales = scope.canInvoices || scope.canCashflow || scope.canViewProfit || scope.canPos;
     const canSeePayments = scope.canInvoices || scope.canCashflow || scope.canViewProfit;
+    const useSqlAgg = hasRawSqlSupport(this.prisma);
+    const needRiskOrders =
+      canSeeSales && (scope.canDiscounts || scope.canInvoices || scope.canPos || scope.canViewProfit);
+    const needRecentInvoices = !blindMode && (scope.canInvoices || scope.canViewProfit);
 
     const [
       tableGrid,
       openingBudget,
       paymentQrList,
       paidOrders,
+      sqlBundle,
       prevPaidAggregate,
       voidAggregate,
       cancelledItems,
@@ -103,7 +116,17 @@ export class DashboardService {
       (scope.canPaymentQr || scope.canPos || scope.canCashflow || scope.canViewProfit) && this.paymentQrService
         ? this.paymentQrService.list(now).catch(() => [])
         : Promise.resolve([]),
-      canSeeSales ? loadPaidOrders(this.prisma, period.startUtc, period.endUtc) : Promise.resolve([]),
+      canSeeSales && !useSqlAgg ? loadPaidOrders(this.prisma, period.startUtc, period.endUtc) : Promise.resolve([]),
+      useSqlAgg
+        ? loadOverviewSqlBundle(
+            this.prisma,
+            period,
+            canSeeSales,
+            canSeePayments,
+            needRiskOrders,
+            needRecentInvoices,
+          )
+        : Promise.resolve(null),
       canSeeSales ? this.loadPaidTotalSum(period.prevStartUtc, period.prevEndUtc) : Promise.resolve(0),
       canSeeSales ? this.loadVoidSummary(period.startUtc, period.endUtc) : Promise.resolve({ count: 0, amount: 0 }),
       canSeeSales ? this.loadCancelledItems(period.startUtc, period.endUtc) : Promise.resolve([]),
@@ -127,12 +150,14 @@ export class DashboardService {
       this.loadRecentAuditLogs(user),
     ]);
 
-    const orderItems = canSeeSales && paidOrders.length > 0
+    const orderItems = canSeeSales && !sqlBundle && paidOrders.length > 0
       ? await loadPaidOrderItems(this.prisma, paidOrders.map((o) => o.id))
       : [];
 
     const comboIds = [...new Set([
-      ...orderItems.filter((it) => it.product.station === 'COMBO').map((it) => it.productId),
+      ...(sqlBundle
+        ? sqlBundle.productStats.filter((p) => p.station === 'COMBO').map((p) => p.productId)
+        : orderItems.filter((it) => it.product.station === 'COMBO').map((it) => it.productId)),
       ...openNewItems.filter((it) => it.product.station === 'COMBO').map((it) => it.productId),
       ...cancelledItems.filter((it) => it.product.station === 'COMBO').map((it) => it.productId),
     ])];
@@ -140,18 +165,38 @@ export class DashboardService {
     const cancelledItemCount = cancelledItems.reduce((sum, it) => sum + it.quantity, 0);
 
     const alerts = buildAlerts(tableGrid, pendingEditOrders, paymentQrList, now, scope);
-    const revenueKpi = canSeePayments ? buildRevenueKpi(paidOrders, prevPaidAggregate) : null;
-    const cashDrawerKpi = scope.canCashflow || scope.canViewProfit
-      ? await buildCashDrawerKpi(
-          this.prisma,
-          period,
-          openingBudget,
-          paidOrders,
-          latestSettlement,
-          blindMode,
-        )
+    const sqlPayments = sqlBundle && canSeePayments
+      ? buildPaymentAggregatesFromRollups(sqlBundle.orderRollups, prevPaidAggregate)
       : null;
-    const transferKpi = canSeePayments && !blindMode ? buildTransferKpi(paidOrders, revenueKpi?.netPaidAmount ?? 0) : null;
+    const revenueKpi = sqlPayments
+      ? sqlPayments.revenueKpi
+      : canSeePayments
+        ? buildRevenueKpi(paidOrders, prevPaidAggregate)
+        : null;
+    const cashDrawerKpi = scope.canCashflow || scope.canViewProfit
+      ? sqlPayments
+        ? await buildCashDrawerKpiFromSummary(
+            this.prisma,
+            period,
+            openingBudget,
+            sqlPayments.cashSalesSummary,
+            latestSettlement,
+            blindMode,
+          )
+        : await buildCashDrawerKpi(
+            this.prisma,
+            period,
+            openingBudget,
+            paidOrders,
+            latestSettlement,
+            blindMode,
+          )
+      : null;
+    const transferKpi = canSeePayments && !blindMode
+      ? sqlPayments
+        ? sqlPayments.transferKpi
+        : buildTransferKpi(paidOrders, revenueKpi?.netPaidAmount ?? 0)
+      : null;
     const inventorySummary = scope.canInventory || scope.canViewProfit
       ? buildInventoryKpi(inventoryRows, revenueKpi?.netPaidAmount ?? null)
       : null;
@@ -167,20 +212,45 @@ export class DashboardService {
       : null;
 
     const revenueSeries = canSeePayments && !blindMode
-      ? buildRevenueSeries(period, paidOrders)
+      ? sqlBundle
+        ? buildRevenueSeriesFromSql(period, sqlBundle.seriesRows)
+        : buildRevenueSeries(period, paidOrders)
       : null;
     const paymentBreakdown = canSeePayments && !blindMode
-      ? buildPaymentBreakdown(paidOrders, revenueKpi?.netPaidAmount ?? 0)
+      ? sqlPayments
+        ? sqlPayments.paymentBreakdown
+        : buildPaymentBreakdown(paidOrders, revenueKpi?.netPaidAmount ?? 0)
       : [];
 
-    const kitchenStations = canSeeSales
-      ? buildKitchenStats(paidOrders, orderItems, openNewItems, comboParts, cancelledItems, blindMode)
+    const sqlKitchenAndTop = canSeeSales && sqlBundle
+      ? buildKitchenAndTopFromSql(
+          sqlBundle.productStats,
+          sqlBundle.modifierStats,
+          openNewItems,
+          comboParts,
+          cancelledItems,
+          blindMode,
+        )
       : null;
-    const topProducts = canSeeSales
-      ? buildTopProducts(orderItems, blindMode)
-      : null;
-    const discountsAndRisk = canSeeSales && (scope.canDiscounts || scope.canInvoices || scope.canPos || scope.canViewProfit)
-      ? await buildDiscountsAndRisk(this.prisma, paidOrders, voidAggregate, cancelledItemCount, period, blindMode)
+    const kitchenStations = sqlKitchenAndTop
+      ? sqlKitchenAndTop.kitchenStations
+      : canSeeSales
+        ? buildKitchenStats(paidOrders, orderItems, openNewItems, comboParts, cancelledItems, blindMode)
+        : null;
+    const topProducts = sqlKitchenAndTop
+      ? sqlKitchenAndTop.topProducts
+      : canSeeSales
+        ? buildTopProducts(orderItems, blindMode)
+        : null;
+    const discountsAndRisk = needRiskOrders
+      ? await buildDiscountsAndRisk(
+          this.prisma,
+          sqlBundle ? sqlBundle.riskOrders : paidOrders,
+          voidAggregate,
+          cancelledItemCount,
+          period,
+          blindMode,
+        )
       : null;
 
     const recentInventoryImports = scope.canInventory || scope.canViewProfit
@@ -198,8 +268,8 @@ export class DashboardService {
       : [];
 
     const staffing = buildStaffing(period.todayDate, scheduleWeek, payrollMonthSummary, period.toDate, scope);
-    const recentInvoices = !blindMode && (scope.canInvoices || scope.canViewProfit)
-      ? buildRecentInvoices(paidOrders.slice(0, 6))
+    const recentInvoices = needRecentInvoices
+      ? buildRecentInvoices(sqlBundle ? sqlBundle.recentOrders : paidOrders.slice(0, 6))
       : [];
 
     return DashboardOverviewResponseSchema.parse({

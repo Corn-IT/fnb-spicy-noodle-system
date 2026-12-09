@@ -22,6 +22,7 @@ import {
 } from '../../../common/utils/business-date.util';
 import { normalizeSearchTerm } from '../../../common/utils/search-normalize.util';
 import { formatOrderTakeawayLabel } from '../../../common/utils/takeaway-format.util';
+import { getDailyItemSalesViaSql, hasRawSqlSupport } from './dashboard-sql-agg.helper';
 
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -325,6 +326,10 @@ export async function getDailyItemSalesHelper(
       stations: [],
       items: [],
     });
+  }
+
+  if (hasRawSqlSupport(prisma)) {
+    return getDailyItemSalesViaSql(prisma, period, query, scope, blindMode, now);
   }
 
   const paidOrders = await loadPaidOrders(prisma, period.startUtc, period.endUtc);
