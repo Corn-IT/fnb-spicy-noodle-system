@@ -719,9 +719,14 @@ export function buildTopProducts(orderItems: PaidOrderItemRow[], blindMode: bool
   return { items, topModifiers };
 }
 
+export type RiskOrderRow = Pick<
+  PaidOrderRow,
+  'discountAmount' | 'discountSnapshot' | 'tableTransferLogs'
+>;
+
 export async function buildDiscountsAndRisk(
   prisma: PrismaService,
-  paidOrders: PaidOrderRow[],
+  paidOrders: RiskOrderRow[],
   voidAggregate: { count: number; amount: number },
   cancelledPrintedItemCount: number,
   period: ResolvedPeriod,

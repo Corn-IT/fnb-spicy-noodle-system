@@ -87,6 +87,7 @@ export class DashboardService {
     const canSeeSales = scope.canInvoices || scope.canCashflow || scope.canViewProfit || scope.canPos;
     const canSeePayments = scope.canInvoices || scope.canCashflow || scope.canViewProfit;
     const useSqlAgg = hasRawSqlSupport(this.prisma);
+    const needRevenueSeries = canSeePayments && !blindMode;
     const needRiskOrders =
       canSeeSales && (scope.canDiscounts || scope.canInvoices || scope.canPos || scope.canViewProfit);
     const needRecentInvoices = !blindMode && (scope.canInvoices || scope.canViewProfit);
@@ -123,6 +124,7 @@ export class DashboardService {
             period,
             canSeeSales,
             canSeePayments,
+            needRevenueSeries,
             needRiskOrders,
             needRecentInvoices,
           )

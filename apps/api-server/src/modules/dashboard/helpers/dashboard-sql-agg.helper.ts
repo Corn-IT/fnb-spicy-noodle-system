@@ -14,7 +14,7 @@ import {
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { businessDateString } from '../../../common/utils/business-date.util';
 import { normalizeSearchTerm } from '../../../common/utils/search-normalize.util';
-import type { LatestSettlementRow } from './dashboard-builders.helper';
+import type { LatestSettlementRow, RiskOrderRow } from './dashboard-builders.helper';
 import {
   HOUR_SLOTS,
   STATION_META,
@@ -49,6 +49,7 @@ interface SqlOrderRollupRow {
   accountLabel: string | null;
   accountBankCode: string | null;
   orderCount: number;
+  transferAccountOrderCount?: number;
   netPaidSum: string;
   subtotalSum: string;
   discountSum: string;
@@ -56,6 +57,12 @@ interface SqlOrderRollupRow {
   splitCashSum: string;
   transferOnlySum: string;
   splitTransferSum: string;
+}
+
+interface SqlRiskOrderRow {
+  discountAmount: string;
+  discountSnapshot: Prisma.JsonValue | null;
+  tableTransferLogs: Prisma.JsonValue | null;
 }
 
 interface SqlSeriesBucketRow {
@@ -226,7 +233,7 @@ export interface OverviewSqlBundle {
   seriesRows: SqlSeriesBucketRow[];
   productStats: SqlProductStatRow[];
   modifierStats: SqlModifierStatRow[];
-  riskOrders: PaidOrderRow[];
+  riskOrders: RiskOrderRow[];
   recentOrders: PaidOrderRow[];
 }
 
@@ -235,6 +242,7 @@ export async function loadOverviewSqlBundle(
   period: ResolvedPeriod,
   canSeeSales: boolean,
   canSeePayments: boolean,
+  needRevenueSeries: boolean,
   needRiskOrders: boolean,
   needRecentInvoices: boolean,
 ): Promise<OverviewSqlBundle> {
@@ -285,6 +293,10 @@ export async function loadOverviewSqlBundle(
               pa.label AS "accountLabel",
               pa.bank_code AS "accountBankCode",
               COUNT(*)::int AS "orderCount",
+              COUNT(*) FILTER (
+                WHERE (o.payment_method = 'TRANSFER' AND o.total_amount > 0)
+                   OR (o.payment_method = 'SPLIT' AND o.transfer_amount > 0)
+              )::int AS "transferAccountOrderCount",
               COALESCE(SUM(o.total_amount), 0)::text AS "netPaidSum",
               COALESCE(SUM(o.subtotal_amount), 0)::text AS "subtotalSum",
               COALESCE(SUM(o.discount_amount), 0)::text AS "discountSum",
@@ -300,7 +312,7 @@ export async function loadOverviewSqlBundle(
             GROUP BY o.order_type, o.order_source, o.payment_method, o.payment_account_id, pa.label, pa.bank_code
           `
         : Promise.resolve([]),
-      canSeePayments
+      needRevenueSeries
         ? isSingleDay
           ? prisma.$queryRaw<SqlSeriesBucketRow[]>`
               SELECT
@@ -383,8 +395,11 @@ export async function loadOverviewSqlBundle(
         GROUP BY 1, 2, 3
       `,
       needRiskOrders
-        ? prisma.$queryRaw<Array<{ id: number }>>`
-            SELECT o.id
+        ? prisma.$queryRaw<SqlRiskOrderRow[]>`
+            SELECT
+              o.discount_amount::text AS "discountAmount",
+              o.discount_snapshot AS "discountSnapshot",
+              o.table_transfer_logs AS "tableTransferLogs"
             FROM orders o
             WHERE o.status = 'PAID'
               AND o.paid_at >= ${period.startUtc}
@@ -396,13 +411,12 @@ export async function loadOverviewSqlBundle(
                   AND jsonb_array_length(o.table_transfer_logs) > 0
                 )
               )
-          `.then((ids) =>
-            ids.length > 0 && typeof prisma.order?.findMany === 'function'
-              ? prisma.order.findMany({
-                  where: { id: { in: ids.map((r) => r.id) } },
-                  select: orderSelect,
-                })
-              : [],
+          `.then((rows): RiskOrderRow[] =>
+            rows.map((row) => ({
+              discountAmount: new Prisma.Decimal(row.discountAmount || '0'),
+              discountSnapshot: row.discountSnapshot,
+              tableTransferLogs: row.tableTransferLogs ?? [],
+            })),
           )
         : Promise.resolve([]),
       needRecentInvoices && typeof prisma.order?.findMany === 'function'
@@ -420,7 +434,7 @@ export async function loadOverviewSqlBundle(
     seriesRows,
     productStats,
     modifierStats,
-    riskOrders: riskOrders as unknown as PaidOrderRow[],
+    riskOrders,
     recentOrders: recentOrders as unknown as PaidOrderRow[],
   };
 }
@@ -484,17 +498,20 @@ export function buildPaymentAggregatesFromRollups(
 
     const transferPortion = method === 'TRANSFER' ? rowNet : method === 'SPLIT' ? rowSplitTransfer : 0;
     if (transferPortion > 0) {
-      const key = row.paymentAccountId ? `acc_${row.paymentAccountId}` : 'unassigned';
-      const prev = accountMap.get(key) ?? {
-        accountId: row.paymentAccountId,
-        label: row.accountLabel ?? 'Chuyển khoản khác',
-        bankCode: row.accountBankCode ?? null,
-        amount: 0,
-        orderCount: 0,
-      };
-      prev.amount = roundMoney(prev.amount + transferPortion);
-      prev.orderCount += cnt;
-      accountMap.set(key, prev);
+      const positiveAccountOrders = Number(row.transferAccountOrderCount ?? cnt);
+      if (positiveAccountOrders > 0) {
+        const key = row.paymentAccountId ? `acc_${row.paymentAccountId}` : 'unassigned';
+        const prev = accountMap.get(key) ?? {
+          accountId: row.paymentAccountId,
+          label: row.accountLabel ?? 'Chuyển khoản khác',
+          bankCode: row.accountBankCode ?? null,
+          amount: 0,
+          orderCount: 0,
+        };
+        prev.amount = roundMoney(prev.amount + transferPortion);
+        prev.orderCount += positiveAccountOrders;
+        accountMap.set(key, prev);
+      }
     }
 
     if (method && breakdownMap.has(method)) {
