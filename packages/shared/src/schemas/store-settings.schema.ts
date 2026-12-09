@@ -359,6 +359,79 @@ export const ALLOWED_STORE_NAV_GROUP_KEYS = [
 export type AllowedStoreNavGroupKey = (typeof ALLOWED_STORE_NAV_GROUP_KEYS)[number];
 const ALLOWED_STORE_NAV_GROUP_KEY_SET = new Set<string>(ALLOWED_STORE_NAV_GROUP_KEYS);
 
+export const ALLOWED_TOUCH_BOTTOM_NAV_PATHS = [
+  '/pos/touch/hub',
+  '/pos/touch/invoices',
+  '/pos/touch/cashflow',
+  '/pos/touch/stock-status',
+  '/pos/touch/printer',
+  '/pos/touch/inventory',
+  '/pos/touch/menu',
+  '/pos/touch/dashboard',
+  '/pos/touch/discounts',
+  '/pos/touch/payment-qr',
+  '/pos/touch/settings',
+  '/pos/touch/profile',
+] as const;
+
+export type AllowedTouchBottomNavPath = (typeof ALLOWED_TOUCH_BOTTOM_NAV_PATHS)[number];
+export const ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET = new Set<string>(ALLOWED_TOUCH_BOTTOM_NAV_PATHS);
+
+export const DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS: readonly AllowedTouchBottomNavPath[] = [
+  '/pos/touch/invoices',
+  '/pos/touch/cashflow',
+  '/pos/touch/hub',
+];
+
+export const MAX_TOUCH_BOTTOM_NAV_EXTRA_TABS = 5;
+export const TOUCH_BOTTOM_NAV_LABEL_MAX_LENGTH = 20;
+
+const TouchBottomNavPathSchema = z
+  .string()
+  .trim()
+  .refine((path): path is AllowedTouchBottomNavPath => ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET.has(path), {
+    message: 'Đường dẫn tab đáy POS cảm ứng không hợp lệ',
+  });
+
+export const TouchBottomNavSettingsSchema = z
+  .object({
+    extraPaths: z
+      .array(TouchBottomNavPathSchema)
+      .max(
+        MAX_TOUCH_BOTTOM_NAV_EXTRA_TABS,
+        `Tối đa ${MAX_TOUCH_BOTTOM_NAV_EXTRA_TABS} tab phụ trên thanh đáy`,
+      )
+      .refine((paths) => new Set(paths).size === paths.length, {
+        message: 'Danh sách tab đáy không được trùng lặp',
+      }),
+    labels: z
+      .record(
+        z.string(),
+        PlainText(TOUCH_BOTTOM_NAV_LABEL_MAX_LENGTH).min(1, 'Nhãn tab không được để trống'),
+      )
+      .superRefine((map, ctx) => {
+        for (const key of Object.keys(map)) {
+          if (!ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET.has(key)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [key],
+              message: `Đường dẫn tab đáy ${key} không hợp lệ`,
+            });
+          }
+        }
+      }),
+  })
+  .strict();
+
+export type TouchBottomNavSettings = z.infer<typeof TouchBottomNavSettingsSchema>;
+
+export function cloneDefaultTouchBottomNav(): TouchBottomNavSettings {
+  return {
+    extraPaths: [...DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS],
+    labels: {},
+  };
+}
+
 export const QrCardSettingsSchema = z
   .object({
     tableHeadline: PlainText(60),
@@ -530,6 +603,7 @@ export const StoreSettingsSchema = z.object({
   ),
   navGroupOrder: z.array(NavGroupKeySchema).max(16),
   navOrder: z.array(NavPathSchema).max(64),
+  touchBottomNav: TouchBottomNavSettingsSchema.default(cloneDefaultTouchBottomNav()),
   pageHeaders: z.record(NavPathSchema, PageHeaderOverrideSchema),
   printTemplates: PrintTemplatesSchema,
   takeawayLabelFormat: TakeawayLabelFormatSchema,
@@ -655,6 +729,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   navGroupLabels: {},
   navGroupOrder: [],
   navOrder: [],
+  touchBottomNav: cloneDefaultTouchBottomNav(),
   pageHeaders: {},
   printTemplates: cloneDefaultPrintTemplates(),
   takeawayLabelFormat: TakeawayLabelFormat.NUMBER,
@@ -692,6 +767,7 @@ export const NEUTRAL_STORE_SETTINGS: PublicStoreSettingsResponse = {
   navGroupLabels: {},
   navGroupOrder: [],
   navOrder: [],
+  touchBottomNav: cloneDefaultTouchBottomNav(),
   pageHeaders: {},
   printTemplates: cloneDefaultPrintTemplates(),
   takeawayLabelFormat: TakeawayLabelFormat.NUMBER,
@@ -810,6 +886,58 @@ export function sanitizeNavOrder(
     navOrder,
     ALLOWED_STORE_NAV_PATH_SET,
   );
+}
+
+/**
+ * Sanitizes `touchBottomNav`: deduplicates & whitelists up to 5 extra tab paths (preserving `[]`),
+ * and keeps trimmed non-empty labels within max length for whitelisted paths.
+ */
+export function sanitizeTouchBottomNav(
+  raw:
+    | {
+        extraPaths?: readonly string[] | null;
+        labels?: Record<string, string | undefined> | null;
+      }
+    | undefined
+    | null,
+): TouchBottomNavSettings {
+  if (!raw) {
+    return cloneDefaultTouchBottomNav();
+  }
+  const extraPaths =
+    raw.extraPaths === undefined || raw.extraPaths === null
+      ? [...DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS]
+      : sanitizeUniqueWhitelistOrder<AllowedTouchBottomNavPath>(
+          raw.extraPaths,
+          ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET,
+        ).slice(0, MAX_TOUCH_BOTTOM_NAV_EXTRA_TABS);
+
+  const rawLabels = sanitizeWhitelistLabels(raw.labels, ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET);
+  const labels: Record<string, string> = {};
+  for (const [key, val] of Object.entries(rawLabels)) {
+    const clipped = val.slice(0, TOUCH_BOTTOM_NAV_LABEL_MAX_LENGTH).trim();
+    if (clipped.length > 0) {
+      labels[key] = clipped;
+    }
+  }
+  return { extraPaths, labels };
+}
+
+function mergeTouchBottomNavDefaults(hasKey: boolean, candidateValue: unknown): unknown {
+  if (!hasKey) {
+    return cloneDefaultTouchBottomNav();
+  }
+  if (!isPlainObjectRecord(candidateValue)) {
+    return candidateValue;
+  }
+  const definedEntries = pickDefinedEntries(candidateValue);
+  return {
+    extraPaths:
+      'extraPaths' in definedEntries
+        ? definedEntries.extraPaths
+        : [...DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS],
+    labels: 'labels' in definedEntries ? definedEntries.labels : {},
+  };
 }
 
 /**
@@ -989,6 +1117,10 @@ export function mergeStoreSettingsWithDefaults(rawCandidate: unknown): unknown {
     navGroupLabels: 'navGroupLabels' in definedEntries ? definedEntries.navGroupLabels : {},
     navGroupOrder: 'navGroupOrder' in definedEntries ? definedEntries.navGroupOrder : [],
     navOrder: 'navOrder' in definedEntries ? definedEntries.navOrder : [],
+    touchBottomNav: mergeTouchBottomNavDefaults(
+      'touchBottomNav' in definedEntries,
+      definedEntries.touchBottomNav,
+    ),
     pageHeaders: 'pageHeaders' in definedEntries ? definedEntries.pageHeaders : {},
     printTemplates: mergePrintTemplatesDefaults(
       'printTemplates' in definedEntries,

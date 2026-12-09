@@ -8,6 +8,7 @@ import {
   LogOut,
   Monitor,
   MonitorSmartphone,
+  PanelBottom,
   RefreshCw,
   Shrink,
   Sparkles,
@@ -22,7 +23,7 @@ import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
-import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
+import { useFullscreen } from '@/hooks/use-fullscreen';
 import {
   buildStoreAssetUrl,
   resolveNavLabel,
@@ -36,6 +37,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { resolvePublicAssetUrl } from '@/utils/asset-url';
 import { cn } from '@/utils/cn';
 import { formatClockTime, useNowTick } from './elapsed-time';
+import { transitionBetweenPosModes } from './pos-mode-transition';
 import { useTouchLayoutPrefs } from './touch-layout';
 import { describeColumnChoice, TouchLayoutDialog } from './touch-layout-dialog';
 import {
@@ -135,8 +137,11 @@ export function TouchHubPage() {
   };
 
   const handleExitToDesktop = () => {
-    void exitAppFullscreen();
-    navigate(POS_DEFAULT_PATH);
+    void transitionBetweenPosModes({
+      direction: 'exit-touch',
+      targetPath: POS_DEFAULT_PATH,
+      navigate,
+    });
   };
 
   const handleLogout = async () => {
@@ -159,6 +164,7 @@ export function TouchHubPage() {
     route.navLabelPath
       ? resolveNavLabel(route.navLabelPath, route.label, settings.navLabels)
       : route.label;
+  const canViewSettings = Boolean(user?.isSuperAdmin || user?.permissions?.settings?.view);
   const { enabled: wallpaperEnabled } = useFoodWallpaper();
 
   return (
@@ -167,7 +173,7 @@ export function TouchHubPage() {
       data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
       className={cn(
         'flex min-h-full w-full flex-col',
-        wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
+        wallpaperEnabled ? 'bg-transparent' : 'bg-background',
       )}
     >
       {/* Thanh đầu trang kiểu iPOS: thông tin tài khoản + nút thao tác hệ thống */}
@@ -238,6 +244,8 @@ export function TouchHubPage() {
             type="button"
             variant="ghost"
             data-testid="touch-hub-exit-desktop"
+            onPointerEnter={() => void prefetchRouteChunk(POS_DEFAULT_PATH)}
+            onFocus={() => void prefetchRouteChunk(POS_DEFAULT_PATH)}
             onClick={handleExitToDesktop}
             className="h-11 gap-2 rounded-xl border border-sky-400/40 bg-sky-500/20 px-3 text-sm font-bold text-sky-100 hover:bg-sky-500/35 hover:text-white"
           >
@@ -307,6 +315,24 @@ export function TouchHubPage() {
               Luôn mở cảm ứng trên máy này: {deviceMode === 'touch' ? 'ĐANG BẬT' : 'TẮT'}
             </span>
           </Button>
+
+          {canViewSettings ? (
+            <Button
+              type="button"
+              variant="outline"
+              data-testid="touch-hub-bottom-nav-btn"
+              onPointerDown={() => void prefetchRouteChunk(TOUCH_PATHS.SETTINGS)}
+              onClick={() =>
+                navigate(`${TOUCH_PATHS.SETTINGS}?tab=nav&section=touch-bottom-nav`, {
+                  state: { from: TOUCH_PATHS.HUB },
+                })
+              }
+              className="h-12 gap-2 rounded-xl px-4 text-sm font-bold min-[1100px]:text-base"
+            >
+              <PanelBottom className="h-5 w-5 text-accent-text" />
+              <span>Tuỳ chỉnh thanh đáy</span>
+            </Button>
+          ) : null}
 
           {settings.aiAssistant.enabled ? (
             <Button

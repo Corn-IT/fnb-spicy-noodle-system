@@ -85,10 +85,17 @@ export function buildAlerts(
   scope: DashboardScope,
 ) {
   const pendingQrTables = scope.canPos && tableGrid
-    ? tableGrid.tables
-        .filter((table) => Boolean(table.activeOrder && (table.status === 'PENDING' || table.activeOrder.pendingQrKind)))
-        .map((table) => {
-          const order = table.activeOrder!;
+    ? tableGrid.tables.flatMap((table) => {
+        const tablePendingOrders = [
+          table.activeOrder && (table.status === 'PENDING' || table.activeOrder.pendingQrKind)
+            ? table.activeOrder
+            : null,
+          table.queuedOrder && (table.queuedOrder.status === 'PENDING' || table.queuedOrder.pendingQrKind)
+            ? table.queuedOrder
+            : null,
+        ].filter((candidate): candidate is NonNullable<typeof table.activeOrder> => Boolean(candidate));
+
+        return tablePendingOrders.map((order) => {
           const sinceIso = order.pendingQrSince ?? order.createdAt;
           const waitSeconds = Math.max(0, Math.floor((now.getTime() - new Date(sinceIso).getTime()) / 1000));
           return {
@@ -96,13 +103,14 @@ export function buildAlerts(
             orderCode: order.orderCode,
             tableId: table.id,
             tableLabel: table.name,
-            kind: order.pendingQrKind ?? (table.status === 'PENDING' ? 'NEW' : 'ADDON'),
+            kind: order.pendingQrKind ?? (order.status === 'PENDING' ? 'NEW' : 'ADDON'),
             totalAmount: order.totalAmount,
             pendingSince: sinceIso,
             waitSeconds,
             isOverdue: waitSeconds >= OVERDUE_QR_SECONDS,
           };
-        })
+        });
+      })
     : [];
 
   const pendingPaymentEdits = (scope.canInvoices || scope.canViewProfit)

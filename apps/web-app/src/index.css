@@ -175,6 +175,17 @@
   .animate-sheet-overlay-in {
     animation: sheet-overlay-fade-in 200ms ease-out;
   }
+  @keyframes pos-shell-enter {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .animate-pos-shell-enter {
+    animation: pos-shell-enter 140ms ease-out;
+  }
 }
 
 /* Per-screen display zoom (80%–150%): only apply CSS zoom when != 100% to avoid WebKit/Safari hit-test drift at 100% */
@@ -356,7 +367,8 @@ html[data-pos-touch] [contenteditable='true'] {
   .gemini-border-btn:hover,
   .gemini-border-btn:focus-visible,
   .gemini-drawer-border--spinning,
-  .lona-pet-float {
+  .lona-pet-float,
+  .animate-pos-shell-enter {
     animation: none;
   }
 }

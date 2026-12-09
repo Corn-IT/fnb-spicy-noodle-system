@@ -102,23 +102,39 @@ export function resolveColumns(kind: GridKind, choice: ColumnChoice, width: numb
   return { columns, clamped: choice !== 'auto' && columns < wanted };
 }
 
-/** Đo bề rộng thực tế của lưới và trả số cột cần dùng. */
+/** Đo bề rộng thực tế của lưới và trả số cột cần dùng (coalesce theo animation frame để tránh giật cột khi resize). */
 export function useGridColumns(kind: GridKind, choice: ColumnChoice) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = React.useState(0);
   React.useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
-    measure();
-    window.addEventListener('resize', measure);
+    let frameId: number | null = null;
+    const commitWidth = () => {
+      frameId = null;
+      const nextWidth = el.clientWidth;
+      setWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+    };
+    const scheduleMeasure = () => {
+      if (frameId !== null || typeof window.requestAnimationFrame !== 'function') {
+        if (typeof window.requestAnimationFrame !== 'function') commitWidth();
+        return;
+      }
+      frameId = window.requestAnimationFrame(commitWidth);
+    };
+    commitWidth();
+    window.addEventListener('resize', scheduleMeasure);
     if (typeof ResizeObserver === 'undefined') {
-      return () => window.removeEventListener('resize', measure);
+      return () => {
+        if (frameId !== null) window.cancelAnimationFrame(frameId);
+        window.removeEventListener('resize', scheduleMeasure);
+      };
     }
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(el);
     return () => {
-      window.removeEventListener('resize', measure);
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', scheduleMeasure);
       observer.disconnect();
     };
   }, []);

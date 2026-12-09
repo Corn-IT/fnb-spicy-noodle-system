@@ -7,6 +7,7 @@ import {
   normalizeQrToken,
   type Product,
   type PublicMenuActiveOrder,
+  type QrGuestIntent,
   type QrMenuLayoutMode,
 } from '@fnb/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,7 +28,13 @@ import {
   writeStoredDraftCart,
   type CartLineItem,
 } from '@/lib/qr-draft-storage';
-import { usePublicMenuQuery, useSubmitQrOrderMutation, type GuestQrCoordinates } from '../api/qr-order.api';
+import {
+  fetchPublicMenu,
+  qrOrderQueryKeys,
+  usePublicMenuQuery,
+  useSubmitQrOrderMutation,
+  type GuestQrCoordinates,
+} from '../api/qr-order.api';
 import { useQrOrderMenuFilters } from '../hooks/use-qr-order-menu-filters';
 import { useQrOrderSecurity } from '../hooks/use-qr-order-security';
 import {
@@ -49,8 +56,10 @@ import {
   type ModifierSelectorConfirmPayload,
 } from './modifier-selector-sheet';
 import { QrCartSheet, QrFloatingActionBars } from './qr-cart-sheet';
+import { QrDetachedCheckoutBanner } from './qr-detached-checkout-banner';
 import { QrRotatedLockScreen, QrSecurityLockScreen } from './qr-lock-screens';
 import { QrMenuBrowser } from './qr-menu-browser';
+import { QrOccupiedTableChoiceSheet } from './qr-occupied-table-choice-sheet';
 import { QrOrderHeader } from './qr-order-header';
 import { QrPlacedOrdersSheet, QrTakeawayTicketCard } from './qr-placed-orders-sheet';
 
@@ -170,6 +179,7 @@ function QrOrderSession({ token }: { token: string }) {
   } = useQrSessionSocket(token, undefined, undefined, {
     onRedirectToTarget: handleSocketRedirect,
     initialNotice: navState?.qrRedirectNotice ?? null,
+    hasCartItems: cart.length > 0,
   });
 
   const submitMutation = useSubmitQrOrderMutation();
@@ -243,9 +253,10 @@ function QrOrderSession({ token }: { token: string }) {
       guestSessionToken: menuData.guestSessionToken ?? null,
       hasKitchenPrinted,
       queriedOrderId,
+      hasCartItems: cart.length > 0,
       orderMode: menuData.orderMode,
     });
-  }, [syncTableSnapshot, isPlaceholderData, menuData, queriedOrderId]);
+  }, [syncTableSnapshot, isPlaceholderData, menuData, queriedOrderId, cart.length]);
 
   const [takeawayNote, setTakeawayNote] = React.useState('');
   const [addonIsTakeawayBatch, setAddonIsTakeawayBatch] = React.useState(false);
@@ -261,6 +272,8 @@ function QrOrderSession({ token }: { token: string }) {
   }, [token, cart]);
 
   const [placedOrdersSheetOpen, setPlacedOrdersSheetOpen] = React.useState(false);
+  const [occupiedChoiceOpen, setOccupiedChoiceOpen] = React.useState(false);
+  const [isJoiningCurrent, setIsJoiningCurrent] = React.useState(false);
   const [selectingProduct, setSelectingProduct] = React.useState<Product | null>(null);
   const [guestMenuLayoutPref, setGuestMenuLayoutPref] = React.useState<QrMenuLayoutMode | null>(
     () => readQrGuestMenuLayoutPreference(),
@@ -296,6 +309,10 @@ function QrOrderSession({ token }: { token: string }) {
 
   const isAddonForDineIn = !isTakeaway && Boolean(resolvedActiveOrderId || activeOrder);
   const isPaidLocked = endedState?.kind === 'PAID';
+  const isDetachedReadOnly = activeOrder?.tableSeatState === 'DETACHED';
+  const isJoinCurrentAvailable = Boolean(
+    !isTakeaway && !endedState && !activeOrder && menuData?.table.isJoinCurrentAvailable,
+  );
 
   const productById = React.useMemo(
     () => new Map((menuData?.products ?? []).map((p) => [p.id, p])),
@@ -435,6 +452,10 @@ function QrOrderSession({ token }: { token: string }) {
   };
 
   const handleProductClick = (product: Product) => {
+    if (isDetachedReadOnly) {
+      notify('qr.status.orderDetached', { variant: 'warning' });
+      return;
+    }
     if (!getProductOrderability(product).orderable) return;
     setEditingCartKey(null);
     setReopenCartAfterEdit(false);
@@ -566,8 +587,46 @@ function QrOrderSession({ token }: { token: string }) {
     });
   };
 
-  const handleSubmitOrder = async () => {
-    if (cart.length === 0 || submitMutation.isPending || isPaidLocked) return;
+  const handleJoinCurrentOrder = async (openPlacedAfterJoin = true) => {
+    if (isJoiningCurrent || isTakeaway) return;
+    setIsJoiningCurrent(true);
+    try {
+      const joined = await fetchPublicMenu(token, coordsForQuery, { joinCurrentOrder: true });
+      queryClient.setQueryData(qrOrderQueryKeys.publicMenu(token, coordsForQuery), joined);
+      void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
+      if (joined.activeOrder && joined.guestSessionToken) {
+        registerSubmittedOrder({
+          activeOrderId: joined.activeOrder.orderId,
+          currentTableLabel: joined.activeOrder.tableLabel ?? joined.table.tableName,
+          status: joined.activeOrder.status,
+          guestSessionToken: joined.guestSessionToken,
+        });
+        setOccupiedChoiceOpen(false);
+        if (openPlacedAfterJoin) {
+          setPlacedOrdersSheetOpen(true);
+        }
+      } else {
+        setOccupiedChoiceOpen(false);
+        notify('qr.order.submitError', {
+          variant: 'warning',
+          vars: {
+            reason: 'Bàn vừa in tạm tính hoặc đổi trạng thái. Bạn vui lòng tạo đơn mới riêng.',
+          },
+        });
+      }
+    } catch (err) {
+      const resolvedErr = resolveErrorMessage('qr.order.submitError', err);
+      notify('qr.order.submitError', {
+        variant: 'destructive',
+        vars: { reason: resolvedErr.description ?? 'Không thể tải hoá đơn hiện tại của bàn.' },
+      });
+    } finally {
+      setIsJoiningCurrent(false);
+    }
+  };
+
+  const handleSubmitOrder = async (explicitIntent?: QrGuestIntent) => {
+    if (cart.length === 0 || submitMutation.isPending || isPaidLocked || isDetachedReadOnly) return;
     setNoteErrorCartKeys(new Set());
     setNoteErrorMessagesByKey(new Map());
     if (hasUnavailableCartItem) {
@@ -583,12 +642,26 @@ function QrOrderSession({ token }: { token: string }) {
       return;
     }
 
+    let resolvedGuestIntent: QrGuestIntent | undefined = explicitIntent;
+    if (!isTakeaway && !resolvedActiveOrderId && menuData && menuData.table.status !== 'AVAILABLE') {
+      if (!resolvedGuestIntent) {
+        if (menuData.table.provisionalPrinted) {
+          resolvedGuestIntent = 'NEW_GUEST';
+        } else {
+          setCartSheetOpen(false);
+          setOccupiedChoiceOpen(true);
+          return;
+        }
+      }
+    }
+
     try {
       markSubmittingAddon(resolvedActiveOrderId);
       const response = await submitMutation.mutateAsync({
         qrToken: token,
         ...(resolvedActiveOrderId ? { activeOrderId: resolvedActiveOrderId } : {}),
         ...(resolvedActiveOrderId && guestSessionToken ? { guestSessionToken } : {}),
+        ...(resolvedGuestIntent ? { guestIntent: resolvedGuestIntent } : {}),
         ...(isTakeaway && !resolvedActiveOrderId && takeawayNote.trim()
           ? { note: takeawayNote.trim() }
           : {}),
@@ -603,6 +676,7 @@ function QrOrderSession({ token }: { token: string }) {
         })),
       });
 
+      setOccupiedChoiceOpen(false);
       registerSubmittedOrder({
         activeOrderId: response.activeOrderId,
         currentTableLabel: response.currentTableLabel,
@@ -655,6 +729,15 @@ function QrOrderSession({ token }: { token: string }) {
           apiErr.statusCode === 422)
       ) {
         void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
+      }
+      if (apiErr?.code === ErrorCodes.QR_TABLE_OCCUPIED_MODE_REQUIRED) {
+        setCartSheetOpen(false);
+        setOccupiedChoiceOpen(true);
+        return;
+      }
+      if (apiErr?.code === ErrorCodes.POS_ORDER_DETACHED_FOR_CHECKOUT) {
+        notify('qr.status.orderDetached', { variant: 'warning' });
+        return;
       }
       if (apiErr?.code === ErrorCodes.QR_NOTE_CONTAINS_PAID_MODIFIER) {
         const errDetails = (
@@ -781,6 +864,8 @@ function QrOrderSession({ token }: { token: string }) {
         activeOrder={activeOrder}
         activeOrderId={activeOrderId}
         orderStatus={orderStatus}
+        isJoinCurrentAvailable={isJoinCurrentAvailable}
+        isJoiningCurrent={isJoiningCurrent}
         effectiveQrPreference={effectiveQrPreference}
         effectiveQrTheme={effectiveQrTheme}
         systemMode={systemMode}
@@ -788,9 +873,19 @@ function QrOrderSession({ token }: { token: string }) {
         onDismissEphemeralNotice={dismissEphemeralNotice}
         onStartNewOrderSession={() => startNewOrderSession(isTakeaway ? 'Mang về' : menuData.table.tableName)}
         onDismissAddonAutoCancelNotice={dismissAddonAutoCancelNotice}
+        onJoinCurrentOrder={() => void handleJoinCurrentOrder(true)}
       />
 
       <main className="space-y-3 p-3 sm:p-4">
+        {!isTakeaway && activeOrder && isDetachedReadOnly ? (
+          <QrDetachedCheckoutBanner
+            activeOrder={activeOrder}
+            resolvedTableName={resolvedTableName}
+            onOpenPlacedOrders={() => setPlacedOrdersSheetOpen(true)}
+            onStartNewOrderSession={() => startNewOrderSession(menuData.table.tableName)}
+          />
+        ) : null}
+
         {isTakeaway && activeOrder ? (
           <QrTakeawayTicketCard
             activeOrder={activeOrder}
@@ -836,6 +931,7 @@ function QrOrderSession({ token }: { token: string }) {
         resolvedActiveOrderId={resolvedActiveOrderId}
         isSubmitting={submitMutation.isPending}
         isPaidLocked={isPaidLocked}
+        isDetachedReadOnly={isDetachedReadOnly}
         onAddonModeChange={setAddonIsTakeawayBatch}
         onOpenPlacedOrders={() => setPlacedOrdersSheetOpen(true)}
         onOpenCart={() => setCartSheetOpen(true)}
@@ -870,6 +966,7 @@ function QrOrderSession({ token }: { token: string }) {
         addonIsTakeawayBatch={addonIsTakeawayBatch}
         isSubmitting={submitMutation.isPending}
         isPaidLocked={isPaidLocked}
+        isDetachedReadOnly={isDetachedReadOnly}
         onClearCart={() => setCart([])}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
@@ -882,6 +979,19 @@ function QrOrderSession({ token }: { token: string }) {
         onEditItem={handleEditCartItem}
         noteErrorCartKeys={noteErrorCartKeys}
         noteErrorMessagesByKey={noteErrorMessagesByKey}
+      />
+
+      <QrOccupiedTableChoiceSheet
+        open={occupiedChoiceOpen}
+        onOpenChange={setOccupiedChoiceOpen}
+        tableName={menuData.table.tableName}
+        cartCount={cartCount}
+        isSubmitting={submitMutation.isPending}
+        isJoining={isJoiningCurrent}
+        canJoinCurrent={isJoinCurrentAvailable}
+        onSelectNewGuest={() => void handleSubmitOrder('NEW_GUEST')}
+        onSelectJoinCurrent={() => void handleSubmitOrder('JOIN_CURRENT')}
+        onInspectCurrentOrder={() => void handleJoinCurrentOrder(true)}
       />
 
       <ModifierSelectorSheet

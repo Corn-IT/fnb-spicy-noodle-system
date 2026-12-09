@@ -83,13 +83,13 @@ export function DenominationCounterGrid({
             return (
               <div
                 key={tier.key}
-                className="grid grid-cols-12 items-center gap-2 py-2 text-xs"
+                className="grid grid-cols-12 items-center gap-1.5 sm:gap-2 py-2 text-xs"
               >
-                <div className="col-span-4 font-mono text-sm font-bold text-foreground">
+                <div className="col-span-5 sm:col-span-4 font-mono text-xs sm:text-sm font-bold text-foreground whitespace-nowrap">
                   {tier.label}
                 </div>
-                <div className="col-span-4 flex items-center gap-1.5">
-                  <span className="text-muted-foreground">×</span>
+                <div className="col-span-4 flex items-center gap-1 sm:gap-1.5 min-w-0">
+                  <span className="text-muted-foreground shrink-0">×</span>
                   <Input
                     type="number"
                     min={0}
@@ -102,13 +102,13 @@ export function DenominationCounterGrid({
                       const parsed = raw === '' ? 0 : Math.max(0, Math.floor(Number(raw) || 0));
                       onChangeCount(tier.key, parsed);
                     }}
-                    className="h-8 text-center font-semibold"
+                    className="h-8 min-w-0 text-center font-semibold"
                   />
-                  <span className="text-muted-foreground">tờ</span>
+                  <span className="text-muted-foreground shrink-0">tờ</span>
                 </div>
                 <div
                   data-testid={`denom-subtotal-${tier.key}`}
-                  className="col-span-4 text-right font-mono font-semibold text-foreground"
+                  className="col-span-3 sm:col-span-4 text-right font-mono font-semibold text-foreground whitespace-nowrap"
                 >
                   {subtotal.toLocaleString('vi-VN')} đ
                 </div>

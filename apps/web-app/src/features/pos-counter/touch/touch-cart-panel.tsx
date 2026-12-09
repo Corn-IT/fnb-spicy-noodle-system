@@ -1,5 +1,6 @@
 import {
   analyzePosOrderNoteFlags,
+  canSplitOrderItems,
   formatProductNameWithSize,
   type OrderDetailResponse,
   type PosOrderNoteItemFlag,
@@ -10,6 +11,8 @@ import {
   CheckCircle,
   ChefHat,
   CreditCard,
+  GitMerge,
+  HandCoins,
   Loader2,
   Minus,
   MoreHorizontal,
@@ -17,6 +20,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  RotateCcw,
   ShoppingBag,
   Split,
   Tag,
@@ -251,6 +255,7 @@ function LiveOrderCart({
     .filter((item) => item.kitchenStatus === 'NEW')
     .reduce((sum, item) => sum + item.quantity, 0);
   const hasPrintedItems = order.items.some((item) => item.kitchenStatus === 'PRINTED');
+  const canSplitByItems = canSplitOrderItems(order.items);
   const hasDiscount = Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0;
   const discountAmount = order.discountAmount ?? 0;
   const subtotalAmount = order.subtotalAmount ?? order.totalAmount + discountAmount;
@@ -260,7 +265,13 @@ function LiveOrderCart({
       : (order.discountSnapshot?.name ?? 'Giảm tay');
   const canUseDiscount = canCheckout && isServing && order.items.length > 0;
   const cancelOrderLabel =
-    order.orderType === 'TAKEAWAY' ? 'Huỷ đơn mang về' : 'Huỷ đơn & giải phóng bàn';
+    order.tableSeatState === 'DETACHED'
+      ? 'Huỷ đơn chờ thanh toán'
+      : order.tableSeatState === 'QUEUED'
+        ? 'Huỷ đơn hàng chờ'
+        : order.orderType === 'TAKEAWAY'
+          ? 'Huỷ đơn mang về'
+          : 'Huỷ đơn & giải phóng bàn';
 
   const batches = React.useMemo(() => {
     const map = new Map<number, OrderItem[]>();
@@ -272,7 +283,7 @@ function LiveOrderCart({
     return [...map.entries()].sort((a, b) => a[0] - b[0]);
   }, [order.items]);
 
-  const tableActionDisabled = !canTableAction || !isOrderActive;
+  const tableActionDisabled = !canTableAction || !isOrderActive || order.tableSeatState === 'QUEUED';
   const discountDisabled = !canUseDiscount || pending.isDiscountPending;
 
   const moreActions: TouchSheetAction[] = [
@@ -309,9 +320,13 @@ function LiveOrderCart({
     {
       key: 'split-provisional',
       label: 'Tạm tính tách món',
-      hint: hasDiscount ? 'Không tách được khi đơn đang giảm giá' : 'Chọn từng món để in tạm tính',
+      hint: hasDiscount
+        ? 'Không tách được khi đơn đang giảm giá'
+        : !canSplitByItems
+          ? 'Đơn cần từ 2 phần món trở lên để tách'
+          : 'Chọn từng món để in tạm tính',
       icon: Split,
-      disabled: !isServing || hasDiscount,
+      disabled: !isServing || hasDiscount || !canSplitByItems,
       onSelect: () => dialogs.setSplitDialogMode('PROVISIONAL'),
     },
     ...(canCheckout
@@ -321,11 +336,63 @@ function LiveOrderCart({
             label: 'Thanh toán tách món',
             hint: hasDiscount
               ? 'Không tách được khi đơn đang giảm giá'
-              : 'Khách trả riêng một phần món',
+              : !canSplitByItems
+                ? 'Đơn cần từ 2 phần món trở lên để tách'
+                : 'Khách trả riêng một phần món',
             icon: Split,
             tone: 'success' as const,
-            disabled: !isServing || hasDiscount,
+            disabled: !isServing || hasDiscount || !canSplitByItems,
             onSelect: () => dialogs.setSplitDialogMode('CHECKOUT'),
+          },
+        ]
+      : []),
+    ...(order.orderType === 'DINE_IN' &&
+    isServing &&
+    order.tableSeatState === 'SEATED' &&
+    (canTableAction || canCheckout)
+      ? [
+          {
+            key: 'release-table',
+            label: 'Giải phóng bàn (Chờ thu)',
+            hint: 'Mở bàn cho khách mới, giữ đơn tại khu Chờ thu',
+            icon: HandCoins,
+            disabled: pending.isReleaseTablePending,
+            onSelect: () => void actions.releaseTableForCheckout(),
+          },
+          {
+            key: 'provisional-and-release',
+            label: 'In tạm tính & Giải phóng bàn',
+            hint: 'In QR tạm tính và giải phóng bàn ngay',
+            icon: QrCode,
+            disabled: pending.isProvisionalPending,
+            onSelect: () => void actions.provisionalAndReleaseTable(),
+          },
+        ]
+      : []),
+    ...(order.orderType === 'DINE_IN' &&
+    isServing &&
+    order.tableSeatState === 'DETACHED' &&
+    (canTableAction || canCheckout)
+      ? [
+          {
+            key: 'restore-table',
+            label: 'Đưa lại vào bàn',
+            hint: 'Gán đơn chờ thu trở lại bàn trống',
+            icon: RotateCcw,
+            disabled: pending.isRestoreTablePending,
+            onSelect: () => void actions.restoreDetachedOrder(),
+          },
+        ]
+      : []),
+    ...(order.orderType === 'DINE_IN' && order.tableSeatState === 'QUEUED' && canTableAction
+      ? [
+          {
+            key: 'merge-queued-into-table',
+            label: 'Gộp vào đơn hiện tại của bàn',
+            hint: 'Khách ngồi chung nhóm đang phục vụ',
+            icon: GitMerge,
+            disabled: pending.isMergeQueuedPending,
+            onSelect: () => void actions.mergeQueuedOrder(),
           },
         ]
       : []),
@@ -370,6 +437,55 @@ function LiveOrderCart({
 
   return (
     <>
+      {order.tableSeatState === 'DETACHED' ? (
+        <div
+          data-testid="touch-detached-banner"
+          className="mx-3 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-950 dark:text-amber-100"
+        >
+          <span>Đang chờ thanh toán tại quầy (bàn đã giải phóng)</span>
+          {canTableAction || canCheckout ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="touch-restore-detached-btn"
+              disabled={pending.isRestoreTablePending}
+              onClick={() => void actions.restoreDetachedOrder()}
+              className="h-8 text-xs font-bold gap-1"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Đưa lại bàn
+            </Button>
+          ) : null}
+        </div>
+      ) : order.tableSeatState === 'QUEUED' ? (
+        <div
+          data-testid="touch-queued-banner"
+          className="mx-3 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/50 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-950 dark:text-sky-100"
+        >
+          <span>
+            Hàng chờ khách mới
+            {order.tableCurrentActiveOrder
+              ? ` • Bàn đang giữ #${order.tableCurrentActiveOrder.orderCode}`
+              : ''}
+          </span>
+          {canTableAction ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="touch-merge-queued-btn"
+              disabled={pending.isMergeQueuedPending}
+              onClick={() => void actions.mergeQueuedOrder()}
+              className="h-8 text-xs font-bold gap-1"
+            >
+              <GitMerge className="h-3.5 w-3.5" />
+              Gộp vào đơn bàn
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {canUpdateOrder && order.status === 'PENDING' && order.orderSource === 'QR_CODE' ? (
         <div className="shrink-0 border-b p-3">
           <Button

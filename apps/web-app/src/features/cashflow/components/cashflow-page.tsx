@@ -2,6 +2,7 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { type DenominationsDetail, type SettlementResponse } from '@fnb/shared';
 import { FileSpreadsheet, Pencil, RotateCcw, Search, Settings2, Wallet, X } from 'lucide-react';
 import * as React from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
 import { BaseTable } from '@/components/base-table/base-table';
@@ -40,10 +41,12 @@ import { useCommitSearch } from '@/lib/use-commit-search';
 import { useAuthStore } from '@/stores/auth.store';
 
 export function CashflowPage() {
+  const navigate = useNavigate();
   const { notify, resolveMessage, resolveErrorMessage } = useAppMessages();
   const [counts, setCounts] = React.useState<DenominationsDetail>(INITIAL_DENOMINATIONS);
   const [note, setNote] = React.useState<string>('');
   const [blindNoteRequired, setBlindNoteRequired] = React.useState<boolean>(false);
+  const [acknowledgedDetached, setAcknowledgedDetached] = React.useState<boolean>(false);
   const [budgetDialogOpen, setBudgetDialogOpen] = React.useState(false);
   const [compensateTarget, setCompensateTarget] = React.useState<SettlementResponse | null>(null);
   const [compensateAmount, setCompensateAmount] = React.useState<number | null>(null);
@@ -82,6 +85,13 @@ export function CashflowPage() {
 
   const previewQuery = useCashflowPreviewQuery();
   const preview = previewQuery.data;
+  const detachedCount = preview?.counterSettlingSummary?.count ?? 0;
+
+  React.useEffect(() => {
+    if (detachedCount === 0) {
+      setAcknowledgedDetached(false);
+    }
+  }, [detachedCount]);
   const settlementsQuery = useCashflowSettlementsQuery(settlementsFilter);
   const { data: settlementsData, isLoading: isLoadingHistory } = settlementsQuery;
 
@@ -115,6 +125,7 @@ export function CashflowPage() {
       });
       setNote('');
       setBlindNoteRequired(false);
+      setAcknowledgedDetached(false);
     } catch (err) {
       const errCode = (err as { code?: string })?.code;
       if (errCode === 'CASHFLOW_DISCREPANCY_NOTE_REQUIRED') {
@@ -478,7 +489,7 @@ export function CashflowPage() {
                 size="sm"
                 data-testid="open-default-budget-btn"
                 onClick={() => setBudgetDialogOpen(true)}
-                className="font-semibold"
+                className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 font-semibold"
               >
                 <Settings2 className="h-4 w-4 shrink-0" />
                 <span>Sửa Ngân sách đầu ngày</span>
@@ -492,7 +503,7 @@ export function CashflowPage() {
                 data-testid="export-cashflow-excel-btn"
                 disabled={isExporting}
                 onClick={handleExportExcel}
-                className="font-semibold"
+                className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 font-semibold"
               >
                 <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>{isExporting ? 'Đang xuất...' : 'Xuất file Excel'}</span>
@@ -520,6 +531,10 @@ export function CashflowPage() {
           actualCountedCash={actualCountedCash}
           blindMode={isBlindMode}
           blindNoteRequired={blindNoteRequired}
+          counterSettlingSummary={preview?.counterSettlingSummary}
+          acknowledgedDetached={acknowledgedDetached}
+          onAcknowledgedDetachedChange={setAcknowledgedDetached}
+          onOpenPos={() => void navigate('/pos')}
           note={note}
           onNoteChange={setNote}
           onSubmitSettlement={handleSubmitSettlement}

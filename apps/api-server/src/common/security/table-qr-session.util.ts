@@ -6,7 +6,13 @@ const EPHEMERAL_FALLBACK_SECRET = randomBytes(32).toString('hex');
 
 type TableQrGrant = { tableId: number; qrRevision: number };
 type TableQrIdentity = { id: number; qrRevision: number; activeOrderId: number | null };
-type TableQrOrder = { id: number; tableId: number | null; status: string; qrTransferGrants?: unknown };
+type TableQrOrder = {
+  id: number;
+  tableId: number | null;
+  status: string;
+  tableSeatState?: string | null;
+  qrTransferGrants?: unknown;
+};
 
 export type ResolvedTableQrOrderTarget = {
   id: number;
@@ -15,6 +21,7 @@ export type ResolvedTableQrOrderTarget = {
   tableId: number | null;
   takeawayNumber: number | null;
   takeawayLabelFormat?: string | null;
+  tableSeatState?: string | null;
   status: string;
   mergedIntoOrderId: number | null;
   qrTransferGrants?: unknown;
@@ -77,7 +84,15 @@ export function mergeTableQrGrants(...sources: unknown[]): TableQrGrant[] {
 
 export function mayAccessOrderFromTableQr(order: TableQrOrder, table: TableQrIdentity): boolean {
   if (order.status !== 'PENDING' && order.status !== 'SERVING' && order.status !== 'MERGED') return false;
-  if (order.status !== 'MERGED' && order.tableId === table.id && order.id === table.activeOrderId) return true;
+  if (
+    order.status !== 'MERGED' &&
+    order.tableId === table.id &&
+    (order.id === table.activeOrderId ||
+      order.tableSeatState === 'QUEUED' ||
+      order.tableSeatState === 'DETACHED')
+  ) {
+    return true;
+  }
   return readGrants(order.qrTransferGrants).some(({ tableId, qrRevision }) => (
     tableId === table.id && qrRevision === table.qrRevision
   ));
@@ -101,6 +116,7 @@ export async function resolveTableQrOrderTarget(
         tableId: true,
         takeawayNumber: true,
         takeawayLabelFormat: true,
+        tableSeatState: true,
         status: true,
         mergedIntoOrderId: true,
         qrTransferGrants: true,

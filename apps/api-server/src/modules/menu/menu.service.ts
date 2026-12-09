@@ -220,7 +220,7 @@ export class MenuService {
 
   async getPublicMenu(
     token: string,
-    options?: { activeOrderId?: number; guestSessionToken?: string },
+    options?: { activeOrderId?: number; guestSessionToken?: string; joinCurrentOrder?: boolean },
   ) {
     const parsedToken = QrTokenSchema.safeParse(token);
     if (!parsedToken.success) throw new NotFoundException({ message: 'Mã QR bàn không hợp lệ' });
@@ -276,60 +276,105 @@ export class MenuService {
 
     const catalog = await this.getCachedPublicMenuCatalog();
     const tableRevision = table.qrRevision ?? 1;
-    const hasVerifiedTableGuest = Boolean(
+    const hasVerifiedSameOrderToken = Boolean(
+      options?.activeOrderId &&
+        table.activeOrderId !== null &&
+        options.activeOrderId === table.activeOrderId &&
+        verifyTableGuestSessionToken(options.guestSessionToken, options.activeOrderId, table.id, tableRevision),
+    );
+    const hasVerifiedNonActiveToken = Boolean(
       options?.activeOrderId &&
         options.activeOrderId !== table.activeOrderId &&
         verifyTableGuestSessionToken(options.guestSessionToken, options.activeOrderId, table.id, tableRevision),
     );
-    const redirectTarget =
-      hasVerifiedTableGuest && options?.activeOrderId
+    const resolvedTarget =
+      hasVerifiedNonActiveToken && options?.activeOrderId
         ? await resolveTableQrOrderTarget(this.prisma, { ...table, qrRevision: tableRevision }, options.activeOrderId)
         : null;
 
     let redirect: PublicMenuRedirect | null = null;
-    if (redirectTarget) {
-      if (redirectTarget.orderType === 'TAKEAWAY') {
+    let sameTableOwnOrderId: number | null = null;
+    if (resolvedTarget) {
+      if (resolvedTarget.orderType === 'TAKEAWAY') {
         const takeawayQrToken = await getOrCreateTakeawayQrToken(this.prisma);
         if (takeawayQrToken && QrTokenSchema.safeParse(takeawayQrToken).success) {
           redirect = {
             targetQrToken: takeawayQrToken,
             targetOrderMode: 'TAKEAWAY',
-            targetOrderId: redirectTarget.id,
+            targetOrderId: resolvedTarget.id,
             targetTableLabel: formatOrderTakeawayLabel(
-              redirectTarget.takeawayNumber,
-              redirectTarget.takeawayLabelFormat,
+              resolvedTarget.takeawayNumber,
+              resolvedTarget.takeawayLabelFormat,
             ),
-            guestSessionToken: signTakeawayGuestSessionToken(redirectTarget.id, redirectTarget.orderCode),
+            guestSessionToken: signTakeawayGuestSessionToken(resolvedTarget.id, resolvedTarget.orderCode),
           };
         }
       } else if (
-        redirectTarget.orderType === 'DINE_IN' &&
-        redirectTarget.tableId !== table.id &&
-        redirectTarget.table?.qrToken &&
-        QrTokenSchema.safeParse(redirectTarget.table.qrToken).success
+        resolvedTarget.orderType === 'DINE_IN' &&
+        resolvedTarget.tableId !== table.id &&
+        resolvedTarget.table?.qrToken &&
+        QrTokenSchema.safeParse(resolvedTarget.table.qrToken).success
       ) {
         redirect = {
-          targetQrToken: redirectTarget.table.qrToken,
+          targetQrToken: resolvedTarget.table.qrToken,
           targetOrderMode: 'DINE_IN',
-          targetOrderId: redirectTarget.id,
-          targetTableLabel: redirectTarget.table.name,
+          targetOrderId: resolvedTarget.id,
+          targetTableLabel: resolvedTarget.table.name,
           guestSessionToken: signTableGuestSessionToken(
-            redirectTarget.id,
-            redirectTarget.table.id,
-            redirectTarget.table.qrRevision ?? 1,
+            resolvedTarget.id,
+            resolvedTarget.table.id,
+            resolvedTarget.table.qrRevision ?? 1,
           ),
         };
+      } else if (resolvedTarget.orderType === 'DINE_IN' && resolvedTarget.tableId === table.id) {
+        // Guest A holding DETACHED counter-settling session OR Guest B holding QUEUED session on the same table.
+        sameTableOwnOrderId = resolvedTarget.id;
       }
     }
 
-    const loadedTableOrder =
-      !redirect && table.activeOrderId !== null
-        ? await this.loadPublicActiveOrder(table.activeOrderId)
-        : null;
-    const activeGuestSessionToken =
-      !redirect && loadedTableOrder?.activeOrder
-        ? signTableGuestSessionToken(loadedTableOrder.activeOrder.orderId, table.id, tableRevision)
-        : undefined;
+    const orderIdToInspect = redirect
+      ? null
+      : sameTableOwnOrderId ?? (table.activeOrderId !== null ? table.activeOrderId : null);
+    const loadedOrderResult =
+      orderIdToInspect !== null ? await this.loadPublicActiveOrder(orderIdToInspect) : null;
+
+    const provisionalPrinted = Boolean(loadedOrderResult?.provisionalPrintedAt);
+    const hasQueuedOrder =
+      typeof (this.prisma.order as { findFirst?: unknown })?.findFirst === 'function'
+        ? Boolean(
+            await this.prisma.order.findFirst({
+              where: {
+                tableId: table.id,
+                orderType: 'DINE_IN',
+                status: { in: ['PENDING', 'SERVING'] },
+                tableSeatState: 'QUEUED',
+              },
+              select: { id: true },
+            }),
+          )
+        : false;
+    const isJoinCurrentAvailable =
+      !redirect &&
+      table.status === 'OCCUPIED' &&
+      table.activeOrderId !== null &&
+      !provisionalPrinted &&
+      !hasQueuedOrder;
+
+    const canExposeOrder = Boolean(
+      loadedOrderResult?.activeOrder &&
+        !redirect &&
+        (sameTableOwnOrderId !== null ||
+          hasVerifiedSameOrderToken ||
+          (options?.joinCurrentOrder === true &&
+            table.status === 'OCCUPIED' &&
+            !provisionalPrinted &&
+            !hasQueuedOrder)),
+    );
+    const exposedActiveOrder = canExposeOrder ? (loadedOrderResult?.activeOrder ?? null) : null;
+    const exposedOrderId = exposedActiveOrder ? exposedActiveOrder.orderId : null;
+    const activeGuestSessionToken = exposedActiveOrder
+      ? signTableGuestSessionToken(exposedActiveOrder.orderId, table.id, tableRevision)
+      : undefined;
 
     return PublicMenuResponseSchema.parse({
       orderMode: 'DINE_IN',
@@ -337,11 +382,14 @@ export class MenuService {
         tableId: table.id,
         tableName: table.name,
         status: table.status,
-        activeOrderId: redirect ? table.activeOrderId : (loadedTableOrder?.activeOrder?.orderId ?? table.activeOrderId),
+        activeOrderId: exposedOrderId,
+        isJoinCurrentAvailable,
+        hasQueuedOrder,
+        provisionalPrinted: sameTableOwnOrderId !== null ? false : provisionalPrinted,
       },
       stations: catalog.stations,
       categories: catalog.categories,
-      activeOrder: redirect ? null : (loadedTableOrder?.activeOrder ?? null),
+      activeOrder: exposedActiveOrder,
       ...(activeGuestSessionToken ? { guestSessionToken: activeGuestSessionToken } : {}),
       ...(redirect ? { redirect } : {}),
       products: catalog.products,
@@ -424,6 +472,9 @@ export class MenuService {
         orderSource: true,
         takeawayNumber: true,
         takeawayLabelFormat: true,
+        tableSeatState: true,
+        tableReleasedAt: true,
+        provisionalPrintedAt: true,
         note: true,
         status: true,
         subtotalAmount: true,
@@ -462,10 +513,18 @@ export class MenuService {
       }
     }
 
+    const rawSeatState = (order as { tableSeatState?: string | null }).tableSeatState;
+    const rawReleasedAt = (order as { tableReleasedAt?: Date | null }).tableReleasedAt;
+    const rawProvisionalPrintedAt = (order as { provisionalPrintedAt?: Date | null }).provisionalPrintedAt;
+
     const activeOrder = {
       orderId: order.id,
       orderCode: order.orderCode,
       status: order.status,
+      ...(rawSeatState ? { tableSeatState: rawSeatState } : {}),
+      ...(rawReleasedAt !== undefined
+        ? { tableReleasedAt: rawReleasedAt ? rawReleasedAt.toISOString() : null }
+        : {}),
       ...(order.subtotalAmount !== undefined
         ? { subtotalAmount: order.subtotalAmount.toNumber() }
         : {}),
@@ -515,6 +574,7 @@ export class MenuService {
     return {
       takeawayNumber: order.takeawayNumber ?? null,
       takeawayLabelFormat: normalizeTakeawayLabelFormat((order as { takeawayLabelFormat?: unknown }).takeawayLabelFormat),
+      provisionalPrintedAt: rawProvisionalPrintedAt ?? null,
       activeOrder,
     };
   }

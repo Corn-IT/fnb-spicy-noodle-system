@@ -7,8 +7,9 @@ import { SystemErrorView } from '@/components/error-display';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { requestAppFullscreen } from '@/hooks/use-fullscreen';
+import { transitionBetweenPosModes } from '@/components/touch-shell';
 import { POS_TOUCH_PATH } from '@/lib/pos-device-mode';
+import { prefetchRouteChunk } from '@/lib/route-prefetch';
 import { cn } from '@/utils/cn';
 import { usePosWorkspace } from '../hooks/use-pos-workspace';
 import { LiveInvoicePanel } from './live-invoice-panel';
@@ -85,9 +86,11 @@ export function PosUnifiedPage() {
   }, [deepLinkOrderIdParam, gridData]);
 
   const handleEnterTouchMode = () => {
-    // Fullscreen phải được gọi trong chính lần bấm của người dùng (quy định của trình duyệt).
-    void requestAppFullscreen();
-    navigate(POS_TOUCH_PATH);
+    void transitionBetweenPosModes({
+      direction: 'enter-touch',
+      targetPath: POS_TOUCH_PATH,
+      navigate,
+    });
   };
 
   if (!gridData && tableGridQuery.isError) {
@@ -120,9 +123,9 @@ export function PosUnifiedPage() {
         <Tabs
           value={posTab === 'invoice' ? 'tables' : posTab}
           onValueChange={(v) => setPosTab(v as 'tables' | 'menu' | 'invoice')}
-          className="flex flex-1 min-h-0 h-full flex-col"
+          className="flex flex-1 min-w-0 min-h-0 h-full w-full flex-col overflow-hidden"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-2.5 sm:px-4 py-2 sm:py-2.5 shrink-0">
+          <div className="flex min-w-0 w-full flex-wrap items-center justify-between gap-2 border-b px-2.5 sm:px-4 py-2 sm:py-2.5 shrink-0">
             <TabsList className="grid w-full min-w-0 max-w-full flex-auto min-[820px]:basis-full 2xl:basis-auto 2xl:w-auto 2xl:flex-1 grid-cols-3 min-[820px]:grid-cols-2 h-auto p-1">
               <TabsTrigger
                 value="tables"
@@ -183,6 +186,8 @@ export function PosUnifiedPage() {
                 variant="outline"
                 size="sm"
                 data-testid="pos-enter-touch-mode-btn"
+                onPointerEnter={() => void prefetchRouteChunk(POS_TOUCH_PATH)}
+                onFocus={() => void prefetchRouteChunk(POS_TOUCH_PATH)}
                 onClick={handleEnterTouchMode}
                 aria-label="Chế độ cảm ứng"
                 title="Chế độ cảm ứng"
@@ -195,10 +200,11 @@ export function PosUnifiedPage() {
             </div>
           </div>
 
-          <TabsContent value="tables" className="mt-0 flex-1 min-h-0 h-full overflow-hidden flex flex-col data-[state=inactive]:hidden">
+          <TabsContent value="tables" className="mt-0 flex-1 min-w-0 min-h-0 h-full w-full overflow-hidden flex flex-col data-[state=inactive]:hidden">
             <TableGridPanel
               tables={gridData?.tables ?? []}
               takeaways={gridData?.takeaways ?? []}
+              counterSettlingOrders={workspace.counterSettlingOrders}
               drafts={workspace.parkedDrafts}
               activeDraftId={workspace.activeDraftId}
               isDraftPending={pending.isDraftPending}
@@ -208,6 +214,7 @@ export function PosUnifiedPage() {
               addonBadgesByOrderId={addonBadgesByOrderId}
               onSelectTable={actions.selectTable}
               onSelectTakeawayOrder={actions.selectTakeawayOrder}
+              onSelectCounterSettlingOrder={actions.selectSummaryOrder}
               onStartNewTakeaway={actions.startNewTakeaway}
               onStartUntargetedDraft={actions.startUntargetedDraft}
               onResumeDraft={actions.resumeDraft}
@@ -215,7 +222,7 @@ export function PosUnifiedPage() {
             />
           </TabsContent>
 
-          <TabsContent value="menu" className="mt-0 flex-1 min-h-0 h-full overflow-hidden flex flex-col data-[state=inactive]:hidden">
+          <TabsContent value="menu" className="mt-0 flex-1 min-w-0 min-h-0 h-full w-full overflow-hidden flex flex-col data-[state=inactive]:hidden">
             <PosMenuPanel
               products={products}
               onAddItem={actions.addItemFromMenu}
@@ -289,6 +296,9 @@ export function PosUnifiedPage() {
           isCancellingOrder={pending.isCancellingOrder}
           isReprintPending={pending.isReprintPending}
           isDiscountPending={pending.isDiscountPending}
+          isReleaseTablePending={pending.isReleaseTablePending}
+          isRestoreTablePending={pending.isRestoreTablePending}
+          isMergeQueuedPending={pending.isMergeQueuedPending}
           pendingAlert={selectedPendingAlert}
           onUpdateDraftQty={actions.updateDraftQty}
           onRemoveDraftItem={actions.removeDraftItem}
@@ -307,6 +317,10 @@ export function PosUnifiedPage() {
           onSplitKitchen={actions.splitKitchen}
           onReprintKitchen={actions.reprintKitchen}
           onPrintProvisionalBill={actions.printProvisionalBill}
+          onPrintProvisionalAndRelease={actions.provisionalAndReleaseTable}
+          onReleaseTableForCheckout={actions.releaseTableForCheckout}
+          onRestoreDetachedOrder={() => void actions.restoreDetachedOrder()}
+          onMergeQueuedOrder={() => void actions.mergeQueuedOrder()}
           onOpenSplitProvisionalBill={() => dialogs.setSplitDialogMode('PROVISIONAL')}
           onOpenCheckout={() => dialogs.setCheckoutOpen(true)}
           onOpenSplitCheckout={() => dialogs.setSplitDialogMode('CHECKOUT')}

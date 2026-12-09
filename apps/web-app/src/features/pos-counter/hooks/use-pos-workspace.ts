@@ -72,6 +72,10 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
 
   const [selectedOrderId, setSelectedOrderId] = React.useState<number | null>(null);
   const [addonIsTakeaway, setAddonIsTakeaway] = React.useState(false);
+  const [dualOrderTable, setDualOrderTable] = React.useState<
+    PosTableGridResponse['tables'][number] | null
+  >(null);
+  const queuedConfirmTriggerRef = React.useRef<() => void>(() => undefined);
 
   const { addonBadgesByOrderId, clearAddonBadge } = usePosCashierSocket({
     onQrAutoCancelled: (payload) => {
@@ -137,6 +141,7 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
     isDraftOperationBusy: () => drafts.draftOperationRef.current,
     onAddDraftMenuItem: drafts.addDraftMenuItem,
     onReplaceDraftItem: drafts.replaceDraftItem,
+    onRequireApproveReleaseConfirm: () => queuedConfirmTriggerRef.current(),
     notifyErr,
   });
 
@@ -160,10 +165,18 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
     notifyErr,
   });
 
+  queuedConfirmTriggerRef.current = () => {
+    billing.dialogs.setQueuedConfirmAction('approve');
+  };
+
   const selectedTableRow = React.useMemo(
     () =>
       selectedOrderId !== null
-        ? gridData?.tables.find((table) => table.activeOrderId === selectedOrderId) ?? null
+        ? gridData?.tables.find(
+            (table) =>
+              table.activeOrderId === selectedOrderId ||
+              table.queuedOrder?.orderId === selectedOrderId,
+          ) ?? null
         : null,
     [gridData?.tables, selectedOrderId],
   );
@@ -174,8 +187,21 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
         : null,
     [gridData?.takeaways, selectedOrderId],
   );
+  const selectedCounterSettlingRow = React.useMemo(
+    () =>
+      selectedOrderId !== null
+        ? gridData?.counterSettlingOrders?.find((order) => order.orderId === selectedOrderId) ??
+          null
+        : null,
+    [gridData?.counterSettlingOrders, selectedOrderId],
+  );
   const selectedActivePendingOrder =
-    selectedTableRow?.activeOrder ?? selectedTakeawayRow ?? null;
+    (selectedTableRow?.queuedOrder?.orderId === selectedOrderId
+      ? selectedTableRow.queuedOrder
+      : selectedTableRow?.activeOrder) ??
+    selectedTakeawayRow ??
+    selectedCounterSettlingRow ??
+    null;
 
   const [alertClockMs, setAlertClockMs] = React.useState<number>(() => Date.now());
   React.useEffect(() => {
@@ -191,18 +217,40 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
 
   const selectedPendingAlert = React.useMemo(() => {
     if (!selectedActivePendingOrder) return null;
-    const statusHint = selectedTableRow
-      ? selectedTableRow.status
-      : selectedTakeawayRow?.status === 'PENDING'
+    const statusHint =
+      selectedTableRow?.queuedOrder?.orderId === selectedOrderId
         ? 'PENDING'
-        : 'OCCUPIED';
+        : selectedTableRow
+          ? selectedTableRow.status
+          : selectedTakeawayRow?.status === 'PENDING' || selectedCounterSettlingRow?.status === 'PENDING'
+            ? 'PENDING'
+            : 'OCCUPIED';
     return evaluateOrderPendingAlert(
       selectedActivePendingOrder,
       statusHint,
       alertClockMs,
       getActiveQrReminderConfig(),
     );
-  }, [selectedActivePendingOrder, selectedTableRow, selectedTakeawayRow?.status, alertClockMs]);
+  }, [
+    selectedActivePendingOrder,
+    selectedTableRow,
+    selectedOrderId,
+    selectedTakeawayRow?.status,
+    selectedCounterSettlingRow?.status,
+    alertClockMs,
+  ]);
+
+  const handleSelectSummaryOrder = (order: PosOrderSummary) => {
+    if (drafts.draftOperationRef.current) return;
+    if (drafts.draftTarget && drafts.draftIsDirty && drafts.draftItems.length > 0) {
+      notify('pos.draft.saveBeforeSwitch', { variant: 'warning' });
+      return;
+    }
+    drafts.detachDraftOnOpenOrder();
+    setSelectedOrderId(order.orderId);
+    clearAddonBadge(order.orderId);
+    emitViewChange('order-opened');
+  };
 
   const handleSelectTable = (table: PosTableGridResponse['tables'][number]) => {
     if (drafts.draftOperationRef.current) return;
@@ -210,7 +258,11 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       notify('pos.draft.saveBeforeSwitch', { variant: 'warning' });
       return;
     }
-    if (table.status === 'AVAILABLE' || !table.activeOrderId) {
+    if (table.activeOrder && table.queuedOrder) {
+      setDualOrderTable(table);
+      return;
+    }
+    if (table.status === 'AVAILABLE' || (!table.activeOrderId && !table.queuedOrder)) {
       if (!canCreateOrder) {
         setSelectedOrderId(null);
         drafts.setDraftTarget(null);
@@ -229,30 +281,39 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       return;
     }
 
+    const targetOrderId = table.activeOrderId ?? table.queuedOrder?.orderId ?? null;
+    if (!targetOrderId) return;
     drafts.setDraftTarget(null);
     drafts.setDraftItems([]);
-    setSelectedOrderId(table.activeOrderId);
-    clearAddonBadge(table.activeOrderId);
+    setSelectedOrderId(targetOrderId);
+    clearAddonBadge(targetOrderId);
     emitViewChange('order-opened');
   };
 
   const handleSelectTakeawayOrder = (order: PosOrderSummary) => {
-    if (drafts.draftOperationRef.current) return;
-    if (drafts.draftTarget && drafts.draftIsDirty && drafts.draftItems.length > 0) {
-      notify('pos.draft.saveBeforeSwitch', { variant: 'warning' });
-      return;
-    }
-    drafts.detachDraftOnOpenOrder();
-    setSelectedOrderId(order.orderId);
-    clearAddonBadge(order.orderId);
-    emitViewChange('order-opened');
+    handleSelectSummaryOrder(order);
   };
 
   const handleSelectOrderById = (orderId: number): boolean => {
     if (!gridData || !Number.isInteger(orderId) || orderId <= 0) return false;
-    const matchedTable = gridData.tables.find((table) => table.activeOrderId === orderId);
+    const matchedTable = gridData.tables.find(
+      (table) => table.activeOrderId === orderId || table.queuedOrder?.orderId === orderId,
+    );
     if (matchedTable) {
-      handleSelectTable(matchedTable);
+      const picked =
+        matchedTable.queuedOrder?.orderId === orderId
+          ? matchedTable.queuedOrder
+          : matchedTable.activeOrder;
+      if (picked) {
+        handleSelectSummaryOrder(picked);
+        return true;
+      }
+    }
+    const matchedCounter = gridData.counterSettlingOrders?.find(
+      (order) => order.orderId === orderId,
+    );
+    if (matchedCounter) {
+      handleSelectSummaryOrder(matchedCounter);
       return true;
     }
     const matchedTakeaway = gridData.takeaways.find((order) => order.orderId === orderId);
@@ -302,9 +363,21 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
     drafts.clearDraft();
   };
 
+  const confirmQueuedActionWithRelease = async () => {
+    const action = billing.dialogs.queuedConfirmAction;
+    if (!action) return;
+    if (action === 'approve') {
+      await orderItems.approveQrOrder(true);
+      billing.dialogs.setQueuedConfirmAction(null);
+    } else {
+      await billing.actions.splitKitchen(true);
+    }
+  };
+
   return {
     tableGridQuery,
     gridData,
+    counterSettlingOrders: gridData?.counterSettlingOrders ?? [],
     productsQuery,
     products,
     productsById,
@@ -314,6 +387,8 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
     currentOrder: currentOrder ?? null,
     currentUser,
     selectedOrderId,
+    dualOrderTable,
+    setDualOrderTable,
     draftTarget: drafts.draftTarget,
     draftItems: drafts.draftItems,
     draftIsDirty: drafts.draftIsDirty,
@@ -356,6 +431,7 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       clearSelection,
       selectTable: handleSelectTable,
       selectTakeawayOrder: handleSelectTakeawayOrder,
+      selectSummaryOrder: handleSelectSummaryOrder,
       selectOrderById: handleSelectOrderById,
       startNewTakeaway: handleStartNewTakeaway,
       startUntargetedDraft: handleStartUntargetedDraft,
@@ -371,13 +447,15 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       deleteDraft: drafts.handleDeleteDraft,
       discardDraft: drafts.handleDiscardDraft,
       submitDraftOrder: drafts.handleSubmitDraftOrder,
-      approveQrOrder: orderItems.approveQrOrder,
+      approveQrOrder: () => orderItems.approveQrOrder(),
       updateOrderItemQuantity: orderItems.updateOrderItemQuantity,
       toggleOrderItemTakeaway: orderItems.toggleOrderItemTakeaway,
       removeOrCancelOrderItem: orderItems.removeOrCancelOrderItem,
       openEditOrderItem: orderItems.openEditOrderItem,
       confirmEditItem: orderItems.confirmEditItem,
+      confirmQueuedActionWithRelease,
       ...billing.actions,
+      splitKitchen: () => billing.actions.splitKitchen(),
     },
   };
 }

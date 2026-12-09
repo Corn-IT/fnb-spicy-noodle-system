@@ -31,6 +31,7 @@ export * from './utils/discount-calculator';
 export * from './utils/modifier-group-rules.util';
 export * from './utils/modifier-quantity.util';
 export * from './utils/modifier-substitution.util';
+export * from './utils/order-split.util';
 export * from './utils/qr-note-guard.util';
 export * from './utils/takeaway-label.util';
 export * from './schemas/store-settings.schema';

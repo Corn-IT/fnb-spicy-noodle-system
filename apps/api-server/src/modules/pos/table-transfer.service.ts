@@ -25,6 +25,7 @@ import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { extractDiscountSnapshot, recomputeOrderTotals } from './order-totals.helper';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
 import { releaseDraftsForOccupiedTable } from './helpers/pos-drafts.helper';
+import { RetryWithLockedOrders, findQueuedOrderForTable } from './helpers/pos-shared.helper';
 import { mergeTableQrGrants, signTableGuestSessionToken } from '../../common/security/table-qr-session.util';
 
 const activeStatuses = ['PENDING', 'SERVING'];
@@ -58,6 +59,8 @@ export class TableTransferService {
     input: TableActionRequest,
     _userId?: number,
     auditCollector?: (snapshot: TableTransferAuditSnapshot) => void,
+    attempt = 0,
+    extraLockOrderIds: number[] = [],
   ): Promise<TableActionResponse> {
     const parsedInput = TableActionRequestSchema.safeParse(input);
     if (!parsedInput.success) {
@@ -69,7 +72,37 @@ export class TableTransferService {
     }
     const parsed = parsedInput.data;
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    let result: {
+      response: TableActionResponse;
+      action: TableActionRequest['action'];
+      previousOrderId: number;
+      redirectedOrderId: number;
+      sourceNoticeStatus: 'PENDING' | 'SERVING';
+      newTableId: number | null;
+      newTableLabel: string;
+      previousTableLabel: string;
+      targetQrToken: string | undefined;
+      targetOrderMode: OrderType;
+      guestSessionToken: string;
+      tableIds: number[];
+      sourceAvailabilityEvent?: {
+        tableId: number;
+        reason: 'MOVED' | 'MERGED' | 'QUEUED_PROMOTED';
+        availableForNewGuest: boolean;
+      };
+      secondRedirect: {
+        orderId: number;
+        fromTable: string;
+        toTable: string;
+        orderStatus: 'PENDING' | 'SERVING';
+        targetQrToken?: string;
+        targetOrderMode: OrderType;
+        guestSessionToken: string;
+      } | undefined;
+      auditSnapshot: TableTransferAuditSnapshot;
+    };
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
       const sourceSnapshot = await tx.order.findUnique({
         where: { id: orderId },
         select: { id: true, orderType: true, tableId: true, takeawayNumber: true },
@@ -85,14 +118,21 @@ export class TableTransferService {
       if (parsed.action !== 'TO_TAKEAWAY' && !targetSnapshot) {
         throw new NotFoundException({ message: 'Không tìm thấy bàn đích' });
       }
+      const sourceQueuedSnapshot =
+        parsed.action !== 'SWAP' && sourceSnapshot.tableId !== null
+          ? await findQueuedOrderForTable(tx, sourceSnapshot.tableId, orderId)
+          : null;
 
-      const relatedOrderIds = [
+      const relatedOrderIds = [...new Set([
         orderId,
         ...(parsed.action === 'MOVE' || parsed.action === 'TO_TAKEAWAY' || !targetSnapshot || targetSnapshot.activeOrderId === null
           ? []
           : [targetSnapshot.activeOrderId]),
-      ];
+        ...(sourceQueuedSnapshot ? [sourceQueuedSnapshot.id] : []),
+        ...extraLockOrderIds,
+      ])];
       await this.lockOrders(tx, relatedOrderIds);
+      const lockedSet = new Set(relatedOrderIds);
       await this.lockTables(tx, [sourceSnapshot.tableId, targetSnapshot?.id ?? null]);
 
       const source = await tx.order.findUnique({
@@ -111,6 +151,20 @@ export class TableTransferService {
       if (!activeStatuses.includes(source.status)) {
         throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn hàng không còn mở để chuyển bàn');
       }
+      const sourceSeatState = (source as { tableSeatState?: string }).tableSeatState;
+      if (sourceSeatState === 'QUEUED') {
+        throw this.conflict(
+          ErrorCodes.POS_ORDER_NOT_ACTIVE,
+          'Đơn khách mới đang ở hàng chờ cần duyệt hoặc gộp trước khi thao tác bàn',
+        );
+      }
+      const isSourceDetached = sourceSeatState === 'DETACHED';
+      if (isSourceDetached && (parsed.action === 'MERGE' || parsed.action === 'SWAP')) {
+        throw this.conflict(
+          ErrorCodes.POS_ORDER_NOT_ACTIVE,
+          'Đơn đang chờ thanh toán tại quầy không thể gộp bàn hoặc đổi bàn',
+        );
+      }
 
       const sourceTable = source.tableId === null
         ? null
@@ -118,9 +172,44 @@ export class TableTransferService {
       if (source.tableId !== null && !sourceTable) {
         throw new NotFoundException({ message: 'Không tìm thấy bàn nguồn' });
       }
-      if (sourceTable && sourceTable.activeOrderId !== source.id) {
+      if (!isSourceDetached && sourceTable && sourceTable.activeOrderId !== source.id) {
         throw this.conflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Bàn nguồn không còn trỏ tới đơn này, vui lòng tải lại sơ đồ bàn');
       }
+
+      const promoteSourceTableQueuedOrRelease = async (reason: 'MOVED' | 'MERGED') => {
+        if (!sourceTable || isSourceDetached) return undefined;
+        const queuedNext = await findQueuedOrderForTable(tx, sourceTable.id, source.id);
+        if (queuedNext) {
+          if (!lockedSet.has(queuedNext.id)) {
+            throw new RetryWithLockedOrders([queuedNext.id]);
+          }
+          await tx.order.update({
+            where: { id: queuedNext.id },
+            data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+          });
+          await tx.diningTable.update({
+            where: { id: sourceTable.id },
+            data: {
+              status: queuedNext.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
+              activeOrderId: queuedNext.id,
+            },
+          });
+          return {
+            tableId: sourceTable.id,
+            reason: 'QUEUED_PROMOTED' as const,
+            availableForNewGuest: false,
+          };
+        }
+        await tx.diningTable.update({
+          where: { id: sourceTable.id },
+          data: { status: 'AVAILABLE', activeOrderId: null },
+        });
+        return {
+          tableId: sourceTable.id,
+          reason,
+          availableForNewGuest: true,
+        };
+      };
 
       const sourceStations = this.printedStations(source.items);
       const sourceDiscountSnapshot = extractDiscountSnapshot((source as { discountSnapshot?: unknown }).discountSnapshot);
@@ -171,14 +260,13 @@ export class TableTransferService {
             tableId: null,
             takeawayNumber,
             takeawayLabelFormat,
+            tableSeatState: 'NONE',
+            tableReleasedAt: null,
             tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
             qrTransferGrants: sourceQrGrants,
           },
         });
-        await tx.diningTable.update({
-          where: { id: sourceTable.id },
-          data: { status: 'AVAILABLE', activeOrderId: null },
-        });
+        const sourceAvailabilityEvent = await promoteSourceTableQueuedOrRelease('MOVED');
 
         const kitchenTransferSlip = sourceStations.length > 0 ? {
           orderCode: source.orderCode,
@@ -207,7 +295,8 @@ export class TableTransferService {
           targetQrToken: validTakeawayQrToken,
           targetOrderMode: 'TAKEAWAY' as OrderType,
           guestSessionToken,
-          tableIds: [sourceTable.id],
+          tableIds: isSourceDetached ? [] : [sourceTable.id],
+          sourceAvailabilityEvent,
           secondRedirect: undefined,
           auditSnapshot: {
             action: parsed.action,
@@ -252,6 +341,9 @@ export class TableTransferService {
       let targetOrderCodeForAudit: string | null = null;
       let targetTotalBeforeAudit: number | null = null;
       let targetTotalAfterAudit: number | null = null;
+      let sourceAvailabilityEvent:
+        | { tableId: number; reason: 'MOVED' | 'MERGED' | 'QUEUED_PROMOTED'; availableForNewGuest: boolean }
+        | undefined;
       let secondRedirect: {
         orderId: number;
         fromTable: string;
@@ -281,6 +373,8 @@ export class TableTransferService {
               tableId: targetTable.id,
               takeawayNumber: null,
               takeawayLabelFormat: null,
+              tableSeatState: 'SEATED',
+              tableReleasedAt: null,
               tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
               qrTransferGrants: sourceQrGrants,
             },
@@ -288,14 +382,15 @@ export class TableTransferService {
         } else {
           await tx.order.update({
             where: { id: source.id },
-            data: { tableId: targetTable.id, tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry), qrTransferGrants: sourceQrGrants },
+            data: {
+              tableId: targetTable.id,
+              tableSeatState: 'SEATED',
+              tableReleasedAt: null,
+              tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
+              qrTransferGrants: sourceQrGrants,
+            },
           });
-          if (sourceTable) {
-            await tx.diningTable.update({
-              where: { id: sourceTable.id },
-              data: { status: 'AVAILABLE', activeOrderId: null },
-            });
-          }
+          sourceAvailabilityEvent = await promoteSourceTableQueuedOrRelease('MOVED');
         }
         await tx.diningTable.update({
           where: { id: targetTable.id },
@@ -367,12 +462,7 @@ export class TableTransferService {
             },
           });
         }
-        if (sourceTable) {
-          await tx.diningTable.update({
-            where: { id: sourceTable.id },
-            data: { status: 'AVAILABLE', activeOrderId: null },
-          });
-        }
+        sourceAvailabilityEvent = await promoteSourceTableQueuedOrRelease('MERGED');
         redirectedOrderId = targetOrder.id;
       } else {
         // SWAP requires both orders to be DINE_IN at OCCUPIED tables
@@ -483,7 +573,8 @@ export class TableTransferService {
         targetQrToken: validTargetQrToken,
         targetOrderMode: 'DINE_IN' as OrderType,
         guestSessionToken,
-        tableIds: [sourceTable?.id ?? null, targetTable.id].filter((id): id is number => id !== null),
+        tableIds: [isSourceDetached ? null : (sourceTable?.id ?? null), targetTable.id].filter((id): id is number => id !== null),
+        sourceAvailabilityEvent,
         secondRedirect,
         auditSnapshot: {
           action: parsed.action,
@@ -500,9 +591,29 @@ export class TableTransferService {
           affectedStations,
         } satisfies TableTransferAuditSnapshot,
       };
-    });
+      });
+    } catch (error) {
+      if (error instanceof RetryWithLockedOrders && attempt < 15) {
+        return this.executeTableAction(
+          orderId,
+          input,
+          _userId,
+          auditCollector,
+          attempt + 1,
+          [...new Set([...extraLockOrderIds, ...error.extraLockOrderIds])],
+        );
+      }
+      throw error;
+    }
 
     auditCollector?.(result.auditSnapshot);
+
+    if (result.sourceAvailabilityEvent) {
+      this.gateway.emitTableAvailabilityChanged?.({
+        ...result.sourceAvailabilityEvent,
+        timestamp: new Date().toISOString(),
+      });
+    }
 
     this.emitRedirect(
       result.previousOrderId,

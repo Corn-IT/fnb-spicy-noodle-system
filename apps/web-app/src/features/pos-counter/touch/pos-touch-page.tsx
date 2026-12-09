@@ -20,12 +20,17 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageSkeleton } from '@/components/loading';
 import { SystemErrorView } from '@/components/error-display';
 import { executeCleanLogout } from '@/components/layout/top-navbar';
-import { TOUCH_PATHS, TouchCashDrawerButton, useTouchShell } from '@/components/touch-shell';
+import {
+  TOUCH_PATHS,
+  TouchCashDrawerButton,
+  transitionBetweenPosModes,
+  useTouchShell,
+} from '@/components/touch-shell';
 import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
-import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
+import { useFullscreen } from '@/hooks/use-fullscreen';
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { POS_DEFAULT_PATH, usePosDeviceMode } from '@/lib/pos-device-mode';
 import { useAiAssistantStore } from '@/stores/ai-assistant.store';
@@ -142,17 +147,6 @@ export function PosTouchPage() {
     }
   }, [screen, selectedOrderId, draftTarget]);
 
-  // Trình duyệt chỉ cho bật toàn màn hình trong một lần chạm: thử ở lần chạm đầu tiên khi chạy độc lập.
-  React.useEffect(() => {
-    if (isInTouchShell || !fullscreen.isSupported) return;
-    const handleFirstTouch = () => {
-      void fullscreen.enter();
-    };
-    window.addEventListener('pointerdown', handleFirstTouch, { once: true, capture: true });
-    // Chỉ thử một lần khi vào màn; về sau dùng nút trong menu ⋮.
-    return () => window.removeEventListener('pointerdown', handleFirstTouch, { capture: true });
-  }, [isInTouchShell, fullscreen.isSupported, fullscreen.enter]);
-
   const tables = gridData?.tables ?? [];
   const takeaways = gridData?.takeaways ?? [];
   const availableCount = tables.filter((table) => table.status === 'AVAILABLE').length;
@@ -168,8 +162,11 @@ export function PosTouchPage() {
   };
 
   const handleExitTouchMode = () => {
-    void exitAppFullscreen();
-    navigate(POS_DEFAULT_PATH);
+    void transitionBetweenPosModes({
+      direction: 'exit-touch',
+      targetPath: POS_DEFAULT_PATH,
+      navigate,
+    });
   };
 
   const handleLogout = async () => {
@@ -481,6 +478,7 @@ export function PosTouchPage() {
               tab={boardTab}
               tables={tables}
               takeaways={takeaways}
+              counterSettlingOrders={workspace.counterSettlingOrders}
               drafts={workspace.parkedDrafts}
               draftsLoaded={workspace.draftsQuery.data !== undefined}
               draftsLoading={workspace.draftsQuery.isPending}
@@ -494,6 +492,7 @@ export function PosTouchPage() {
               addonBadgesByOrderId={workspace.addonBadgesByOrderId}
               onSelectTable={workspace.actions.selectTable}
               onSelectTakeaway={workspace.actions.selectTakeawayOrder}
+              onSelectCounterSettlingOrder={workspace.actions.selectSummaryOrder}
               onStartNewTakeaway={workspace.actions.startNewTakeaway}
               onStartUntargetedDraft={workspace.actions.startUntargetedDraft}
               onResumeDraft={workspace.actions.resumeDraft}

@@ -18,6 +18,7 @@ import { getActiveQrReminderConfig } from '@/lib/qr-voice-announcer';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
 import { useQrVoiceToggle } from '../hooks/use-qr-voice-toggle';
+import { CounterSettlingStrip } from './counter-settling-strip';
 import { QrSecurityConfigDialog } from './qr-security-config-dialog';
 import { TableManageDialog } from './table-manage-dialog';
 import { PosDraftsPanel } from './pos-drafts-panel';
@@ -25,6 +26,7 @@ import { PosDraftsPanel } from './pos-drafts-panel';
 export interface TableGridPanelProps {
   tables: PosTableGridResponse['tables'];
   takeaways: PosOrderSummary[];
+  counterSettlingOrders?: PosOrderSummary[];
   takeawayQrToken?: string;
   selectedOrderId: number | null;
   draftTarget:
@@ -38,6 +40,7 @@ export interface TableGridPanelProps {
   addonBadgesByOrderId: Record<number, number>;
   onSelectTable: (table: PosTableGridResponse['tables'][number]) => void;
   onSelectTakeawayOrder: (order: PosOrderSummary) => void;
+  onSelectCounterSettlingOrder?: (order: PosOrderSummary) => void;
   onStartNewTakeaway: () => void;
   onStartUntargetedDraft: () => void;
   onResumeDraft: (draft: PosDraftResponse) => void;
@@ -47,6 +50,7 @@ export interface TableGridPanelProps {
 export function TableGridPanel({
   tables,
   takeaways,
+  counterSettlingOrders = [],
   takeawayQrToken,
   selectedOrderId,
   draftTarget,
@@ -56,6 +60,7 @@ export function TableGridPanel({
   addonBadgesByOrderId,
   onSelectTable,
   onSelectTakeawayOrder,
+  onSelectCounterSettlingOrder,
   onStartNewTakeaway,
   onStartUntargetedDraft,
   onResumeDraft,
@@ -73,9 +78,11 @@ export function TableGridPanel({
 
   const hasAnyPendingQr = React.useMemo(
     () =>
+      counterSettlingOrders.length > 0 ||
       tables.some(
         (table) =>
           table.status === 'PENDING' ||
+          Boolean(table.queuedOrder) ||
           Boolean(table.activeOrder?.pendingQrKind) ||
           Boolean(table.activeOrder?.hasUnprintedAddon),
       ) ||
@@ -85,7 +92,7 @@ export function TableGridPanel({
           Boolean(order.pendingQrKind) ||
           Boolean(order.hasUnprintedAddon),
       ),
-    [tables, takeaways],
+    [counterSettlingOrders.length, tables, takeaways],
   );
 
   React.useEffect(() => {
@@ -95,7 +102,7 @@ export function TableGridPanel({
       setNowMs(Date.now());
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [hasAnyPendingQr, tables, takeaways]);
+  }, [hasAnyPendingQr, tables, takeaways, counterSettlingOrders]);
 
   const reminderConfig = getActiveQrReminderConfig();
 
@@ -136,6 +143,14 @@ export function TableGridPanel({
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4 overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-4 pb-28 sm:pb-6">
       <div>
+        <CounterSettlingStrip
+          orders={counterSettlingOrders}
+          selectedOrderId={selectedOrderId}
+          nowMs={nowMs}
+          variant="desktop"
+          onSelectOrder={(order) => (onSelectCounterSettlingOrder ?? onSelectTakeawayOrder)(order)}
+        />
+
         <div className="mb-2 sm:mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider text-muted-foreground">
@@ -256,7 +271,11 @@ export function TableGridPanel({
         <div className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2">
           {tableAlertStates.map(({ table, alert }) => {
             const isSelectedOrder =
-              table.activeOrderId !== null && table.activeOrderId === selectedOrderId;
+              (table.activeOrderId !== null && table.activeOrderId === selectedOrderId) ||
+              (table.queuedOrder !== null &&
+                table.queuedOrder !== undefined &&
+                table.queuedOrder.orderId === selectedOrderId);
+            const hasQueuedGuest = Boolean(table.queuedOrder);
             const isDraftSelected =
               draftTarget?.orderType === 'DINE_IN' && draftTarget.tableId === table.id;
             const addonBatch =
@@ -319,7 +338,16 @@ export function TableGridPanel({
                   ) : null}
                 </div>
 
-                {isOverdue ? (
+                  {hasQueuedGuest ? (
+                    <Badge
+                      data-testid={`table-queued-badge-${table.id}`}
+                      className="mt-1 animate-pulse border border-amber-300 bg-amber-600 text-[9px] sm:text-[10px] font-extrabold text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                    >
+                      Khách mới (+1)
+                    </Badge>
+                  ) : null}
+
+                  {isOverdue ? (
                   <Badge
                     data-testid={`table-overdue-badge-${table.id}`}
                     className="mt-1 border border-white/60 bg-red-950/90 text-[9px] sm:text-[10px] font-extrabold text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
@@ -451,7 +479,7 @@ export function TableGridPanel({
                     <span className="text-xs sm:text-sm font-bold whitespace-nowrap leading-tight">
                       {label}
                     </span>
-                    {isOverdue ? (
+                  {isOverdue ? (
                       <AlertTriangle className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-red-600 dark:text-red-400 animate-bounce" />
                     ) : order.status === 'PENDING' ? (
                       <BellRing className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-amber-600 dark:text-amber-300" />

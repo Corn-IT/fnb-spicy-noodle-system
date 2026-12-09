@@ -8,6 +8,7 @@ export const SocketEvents = {
   ORDER_STATUS_UPDATED: 'order:status_updated',
   QR_ORDER_NOTICE: 'qr:order_notice',
   TABLE_QR_ROTATED: 'table:qr_rotated',
+  TABLE_AVAILABILITY_CHANGED: 'table:availability_changed',
   TABLE_GRID_SYNC: 'table:grid_sync',
   POS_DRAFTS_UPDATED: 'pos:drafts_updated',
   MENU_UPDATED: 'menu:updated',

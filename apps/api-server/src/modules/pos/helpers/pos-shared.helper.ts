@@ -92,6 +92,9 @@ export type OrderRow = {
   tableId: number | null;
   takeawayNumber: number | null;
   takeawayLabelFormat?: string | null;
+  tableSeatState?: string | null;
+  tableReleasedAt?: Date | null;
+  provisionalPrintedAt?: Date | null;
   status: string;
   paymentMethod?: string | null;
   paymentAccountId?: number | null;
@@ -151,6 +154,122 @@ export class RetryQrOrderWithActiveSession extends Error {
   ) {
     super('Retry QR order after discovering an active table session');
   }
+}
+
+export class RetryWithLockedOrders extends Error {
+  constructor(readonly extraLockOrderIds: number[]) {
+    super('Retry transaction after acquiring additional order locks in canonical order');
+  }
+}
+
+export interface TableLeavingResult {
+  tableBecameAvailable: boolean;
+  promotedOrderId: number | null;
+  promotedOrderStatus: string | null;
+}
+
+export type QueuedOrderSnapshot = {
+  id: number;
+  orderCode: string;
+  status: string;
+  tableId: number | null;
+  tableSeatState: string;
+};
+
+export async function findQueuedOrderForTable(
+  tx: Prisma.TransactionClient,
+  tableId: number,
+  excludeOrderId?: number,
+): Promise<QueuedOrderSnapshot | null> {
+  if (typeof (tx.order as { findFirst?: unknown })?.findFirst !== 'function') {
+    return null;
+  }
+  const found = await tx.order.findFirst({
+    where: {
+      tableId,
+      orderType: 'DINE_IN',
+      status: { in: ['PENDING', 'SERVING'] },
+      tableSeatState: 'QUEUED',
+      ...(excludeOrderId !== undefined ? { id: { not: excludeOrderId } } : {}),
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      orderCode: true,
+      status: true,
+      tableId: true,
+      tableSeatState: true,
+    },
+  });
+  return found ?? null;
+}
+
+export async function ensureQueuedOrderLockedForLeave(
+  tx: Prisma.TransactionClient,
+  tableId: number | null,
+  leavingOrder: { id: number; tableSeatState?: string | null },
+  lockedOrderIds?: ReadonlySet<number>,
+): Promise<void> {
+  if (
+    tableId === null ||
+    leavingOrder.tableSeatState === 'DETACHED' ||
+    leavingOrder.tableSeatState === 'QUEUED'
+  ) {
+    return;
+  }
+  const queuedOrder = await findQueuedOrderForTable(tx, tableId, leavingOrder.id);
+  if (queuedOrder && lockedOrderIds && !lockedOrderIds.has(queuedOrder.id)) {
+    throw new RetryWithLockedOrders([queuedOrder.id]);
+  }
+}
+
+export async function releaseOrPromoteTable(
+  tx: Prisma.TransactionClient,
+  tableId: number,
+  leavingOrder: { id: number; tableSeatState?: string | null },
+  lockedOrderIds?: ReadonlySet<number>,
+): Promise<TableLeavingResult> {
+  if (leavingOrder.tableSeatState === 'DETACHED' || leavingOrder.tableSeatState === 'QUEUED') {
+    return {
+      tableBecameAvailable: false,
+      promotedOrderId: null,
+      promotedOrderStatus: null,
+    };
+  }
+
+  const queuedOrder = await findQueuedOrderForTable(tx, tableId, leavingOrder.id);
+  if (queuedOrder) {
+    if (lockedOrderIds && !lockedOrderIds.has(queuedOrder.id)) {
+      throw new RetryWithLockedOrders([queuedOrder.id]);
+    }
+    await tx.order.update({
+      where: { id: queuedOrder.id },
+      data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+    });
+    const nextTableStatus = queuedOrder.status === 'PENDING' ? 'PENDING' : 'OCCUPIED';
+    const { count } = await tx.diningTable.updateMany({
+      where: { id: tableId, activeOrderId: leavingOrder.id },
+      data: { status: nextTableStatus, activeOrderId: queuedOrder.id },
+    });
+    if (count !== 1) {
+      throw posConflict(
+        ErrorCodes.POS_CONCURRENT_MODIFICATION,
+        'Bàn không còn trỏ tới đơn này, vui lòng tải lại sơ đồ bàn',
+      );
+    }
+    return {
+      tableBecameAvailable: false,
+      promotedOrderId: queuedOrder.id,
+      promotedOrderStatus: queuedOrder.status,
+    };
+  }
+
+  await releaseActiveOrderTable(tx, tableId, leavingOrder.id);
+  return {
+    tableBecameAvailable: true,
+    promotedOrderId: null,
+    promotedOrderStatus: null,
+  };
 }
 
 export function posConflict(code: string, message: string): ConflictException {
@@ -341,6 +460,13 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
     tableLabel: resolvedTableLabel,
     takeawayNumber: order.takeawayNumber ?? null,
     takeawayLabelFormat,
+    ...(order.tableSeatState ? { tableSeatState: order.tableSeatState } : {}),
+    ...(order.tableReleasedAt !== undefined
+      ? { tableReleasedAt: order.tableReleasedAt ? order.tableReleasedAt.toISOString() : null }
+      : {}),
+    ...(order.provisionalPrintedAt !== undefined
+      ? { provisionalPrintedAt: order.provisionalPrintedAt ? order.provisionalPrintedAt.toISOString() : null }
+      : {}),
     status: order.status,
     subtotalAmount: order.subtotalAmount !== undefined ? order.subtotalAmount.toNumber() : order.totalAmount.toNumber(),
     discountAmount: order.discountAmount !== undefined ? order.discountAmount.toNumber() : 0,
@@ -354,7 +480,7 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
   };
 }
 
-export function orderDetail(order: OrderRow) {
+export function orderDetail(order: OrderRow, tableCurrentActiveOrder?: Record<string, unknown> | null) {
   const takeawayLabelFormat = order.orderType === 'TAKEAWAY'
     ? (normalizeTakeawayLabelFormat(order.takeawayLabelFormat) ?? 'NUMBER')
     : null;
@@ -371,6 +497,14 @@ export function orderDetail(order: OrderRow) {
     tableLabel,
     takeawayNumber: order.takeawayNumber ?? null,
     takeawayLabelFormat,
+    ...(order.tableSeatState ? { tableSeatState: order.tableSeatState } : {}),
+    ...(order.tableReleasedAt !== undefined
+      ? { tableReleasedAt: order.tableReleasedAt ? order.tableReleasedAt.toISOString() : null }
+      : {}),
+    ...(order.provisionalPrintedAt !== undefined
+      ? { provisionalPrintedAt: order.provisionalPrintedAt ? order.provisionalPrintedAt.toISOString() : null }
+      : {}),
+    ...(tableCurrentActiveOrder !== undefined ? { tableCurrentActiveOrder } : {}),
     status: order.status,
     paymentMethod: order.paymentMethod ?? null,
     cashAmount: (order.cashAmount ?? new Prisma.Decimal(0)).toNumber(),

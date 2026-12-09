@@ -21,6 +21,7 @@ import {
   type AuthPrincipal,
   type CashflowSettlementFilterQuery,
   type CompensateSettlementRequest,
+  type CounterSettlingSummary,
   type CreateSettlementRequest,
   type UpdateDefaultBudgetInput,
 } from '@fnb/shared';
@@ -97,7 +98,10 @@ export class CashflowService {
     const date = businessDateString(now);
     const { shiftName, start, end } = this.getCurrentShiftRange(now, date);
     if (!canViewExpectedCash) {
-      const openingBudget = await this.getOpeningBudget(this.prisma);
+      const [openingBudget, counterSettlingSummary] = await Promise.all([
+        this.getOpeningBudget(this.prisma),
+        this.getCounterSettlingSummary(),
+      ]);
       return {
         settlementDate: date,
         shiftName,
@@ -107,13 +111,15 @@ export class CashflowService {
         totalTransferSales: null,
         totalCashImports: null,
         expectedCashInDrawer: null,
+        counterSettlingSummary,
       };
     }
 
-    const [openingBudget, totals, imports] = await Promise.all([
+    const [openingBudget, totals, imports, counterSettlingSummary] = await Promise.all([
       this.getOpeningBudget(this.prisma),
       this.getSalesTotals(this.prisma, start, end),
       this.getCashImports(this.prisma, start, end),
+      this.getCounterSettlingSummary(),
     ]);
     const expectedCashInDrawer = openingBudget.plus(totals.totalCashSales).minus(imports);
     return {
@@ -125,6 +131,48 @@ export class CashflowService {
       totalTransferSales: totals.totalTransferSales.toNumber(),
       totalCashImports: imports.toNumber(),
       expectedCashInDrawer: expectedCashInDrawer.toNumber(),
+      counterSettlingSummary,
+    };
+  }
+
+  private async getCounterSettlingSummary(): Promise<CounterSettlingSummary> {
+    if (typeof (this.prisma.order as { findMany?: unknown })?.findMany !== 'function') {
+      return { count: 0, totalAmount: 0, orders: [] };
+    }
+    const rows = await this.prisma.order.findMany({
+      where: {
+        orderType: 'DINE_IN',
+        status: { in: ['PENDING', 'SERVING'] },
+        tableSeatState: 'DETACHED',
+      },
+      orderBy: [{ tableReleasedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        orderCode: true,
+        tableId: true,
+        totalAmount: true,
+        tableReleasedAt: true,
+        table: { select: { name: true } },
+      },
+    });
+    const list = Array.isArray(rows) ? rows : [];
+    let totalDecimal = ZERO;
+    const orders = list.map((row) => {
+      const amountDec = row.totalAmount ?? ZERO;
+      totalDecimal = totalDecimal.plus(amountDec);
+      return {
+        orderId: row.id,
+        orderCode: row.orderCode,
+        tableId: row.tableId,
+        tableLabel: row.table?.name ?? (row.tableId ? `Bàn #${row.tableId}` : null),
+        totalAmount: amountDec.toNumber(),
+        tableReleasedAt: row.tableReleasedAt ? row.tableReleasedAt.toISOString() : null,
+      };
+    });
+    return {
+      count: orders.length,
+      totalAmount: totalDecimal.toNumber(),
+      orders,
     };
   }
 

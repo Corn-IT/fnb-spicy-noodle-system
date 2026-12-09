@@ -1,5 +1,6 @@
 import {
   analyzePosOrderNoteFlags,
+  canSplitOrderItems,
   formatProductNameWithSize,
   formatTakeawayLabel,
   type OrderDetailResponse,
@@ -11,6 +12,8 @@ import {
   ArrowLeftRight,
   CheckCircle,
   CreditCard,
+  GitMerge,
+  HandCoins,
   Layers,
   Loader2,
   Maximize2,
@@ -19,6 +22,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  RotateCcw,
   ShoppingBag,
   Split,
   Tag,
@@ -80,6 +84,9 @@ export interface LiveInvoicePanelProps {
   isCancellingOrder?: boolean;
   isDiscountPending?: boolean;
   isReprintPending?: boolean;
+  isReleaseTablePending?: boolean;
+  isRestoreTablePending?: boolean;
+  isMergeQueuedPending?: boolean;
   pendingAlert?: OrderPendingAlertState | null;
   onUpdateDraftQty: (index: number, delta: number) => void;
   onRemoveDraftItem: (index: number) => void;
@@ -98,6 +105,10 @@ export interface LiveInvoicePanelProps {
   onSplitKitchen: () => void;
   onReprintKitchen?: (batchNo?: number) => void;
   onPrintProvisionalBill: () => void;
+  onPrintProvisionalAndRelease?: () => void;
+  onReleaseTableForCheckout?: () => void;
+  onRestoreDetachedOrder?: () => void;
+  onMergeQueuedOrder?: () => void;
   onOpenSplitProvisionalBill?: () => void;
   onOpenCheckout: () => void;
   onOpenSplitCheckout?: () => void;
@@ -129,6 +140,9 @@ export function LiveInvoicePanel({
   isCancellingOrder = false,
   isDiscountPending = false,
   isReprintPending = false,
+  isReleaseTablePending = false,
+  isRestoreTablePending = false,
+  isMergeQueuedPending = false,
   pendingAlert = null,
   onUpdateDraftQty,
   onRemoveDraftItem,
@@ -147,6 +161,10 @@ export function LiveInvoicePanel({
   onSplitKitchen,
   onReprintKitchen,
   onPrintProvisionalBill,
+  onPrintProvisionalAndRelease,
+  onReleaseTableForCheckout,
+  onRestoreDetachedOrder,
+  onMergeQueuedOrder,
   onOpenSplitProvisionalBill,
   onOpenCheckout,
   onOpenSplitCheckout,
@@ -409,6 +427,12 @@ export function LiveInvoicePanel({
   const isAllCancelled = order.items.length > 0 && activeItems.length === 0;
   const hasNewItems = order.items.some((item) => item.kitchenStatus === 'NEW');
   const hasPrintedItems = order.items.some((item) => item.kitchenStatus === 'PRINTED');
+  const canSplitByItems = canSplitOrderItems(order.items);
+  const hasDiscount = Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0;
+  const hasProvisionalReleaseOption =
+    order.orderType === 'DINE_IN' &&
+    order.tableSeatState === 'SEATED' &&
+    Boolean(onPrintProvisionalAndRelease);
   const isSplitDisabled = isSplitPending || !hasNewItems || !isOrderActive;
 
   // Group items by batchNo
@@ -469,6 +493,23 @@ export function LiveInvoicePanel({
             >
               {resolvedStatusLabel}
             </Badge>
+            {order.tableSeatState === 'DETACHED' ? (
+              <Badge
+                data-testid="invoice-detached-badge"
+                variant="outline"
+                className="shrink-0 border-amber-500/70 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200"
+              >
+                Chờ thu tại quầy
+              </Badge>
+            ) : order.tableSeatState === 'QUEUED' ? (
+              <Badge
+                data-testid="invoice-queued-badge"
+                variant="outline"
+                className="shrink-0 border-sky-500/70 bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-900 dark:text-sky-200"
+              >
+                Hàng chờ bàn
+              </Badge>
+            ) : null}
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {canUpdate && isOrderActive && onCancelOrder ? (
@@ -540,6 +581,40 @@ export function LiveInvoicePanel({
             className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-900 dark:text-amber-200 break-words"
           >
             {order.note}
+          </div>
+        ) : null}
+
+        {order.tableSeatState === 'QUEUED' ? (
+          <div
+            data-testid="invoice-queued-conflict-box"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/50 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-950 dark:text-sky-100"
+          >
+            <div className="min-w-0 flex-1 leading-snug">
+              <p className="font-bold">Đơn khách mới — Hàng chờ {resolvedHeaderLabel}</p>
+              {order.tableCurrentActiveOrder ? (
+                <p className="text-[11px] opacity-90">
+                  Bàn đang giữ đơn{' '}
+                  <span className="font-mono font-semibold">
+                    #{order.tableCurrentActiveOrder.orderCode}
+                  </span>{' '}
+                  ({order.tableCurrentActiveOrder.totalAmount.toLocaleString('vi-VN')} đ).
+                </p>
+              ) : null}
+            </div>
+            {canTableAction && onMergeQueuedOrder ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="btn-merge-queued-order"
+                disabled={isMergeQueuedPending}
+                onClick={onMergeQueuedOrder}
+                className="h-8 px-2.5 text-[11px] font-bold gap-1 shrink-0"
+              >
+                <GitMerge className="h-3.5 w-3.5" />
+                <span>Gộp vào đơn bàn</span>
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -1037,7 +1112,15 @@ export function LiveInvoicePanel({
                 ) : (
                   <Trash2 className="h-4 w-4 shrink-0" />
                 )}
-                <span>{order.orderType === 'TAKEAWAY' ? 'Huỷ đơn mang về' : 'Huỷ đơn & Giải phóng bàn'}</span>
+                <span>
+                  {order.tableSeatState === 'DETACHED'
+                    ? 'Huỷ đơn chờ thanh toán'
+                    : order.tableSeatState === 'QUEUED'
+                      ? 'Huỷ đơn hàng chờ'
+                      : order.orderType === 'TAKEAWAY'
+                        ? 'Huỷ đơn mang về'
+                        : 'Huỷ đơn & Giải phóng bàn'}
+                </span>
               </Button>
             ) : null}
           </div>
@@ -1061,7 +1144,15 @@ export function LiveInvoicePanel({
                 ) : (
                   <Trash2 className="h-4 w-4 shrink-0" />
                 )}
-                <span>{order.orderType === 'TAKEAWAY' ? 'Huỷ đơn mang về' : 'Huỷ đơn & Giải phóng bàn'}</span>
+                <span>
+                  {order.tableSeatState === 'DETACHED'
+                    ? 'Huỷ đơn chờ thanh toán'
+                    : order.tableSeatState === 'QUEUED'
+                      ? 'Huỷ đơn hàng chờ'
+                      : order.orderType === 'TAKEAWAY'
+                        ? 'Huỷ đơn mang về'
+                        : 'Huỷ đơn & Giải phóng bàn'}
+                </span>
               </Button>
             ) : null}
           </div>
@@ -1073,9 +1164,9 @@ export function LiveInvoicePanel({
                   type="button"
                   variant="outline"
                   data-testid="btn-table-action"
-                  disabled={!isOrderActive}
+                  disabled={!isOrderActive || order.tableSeatState === 'QUEUED'}
                   onClick={onOpenTableAction}
-                  className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm font-semibold touch-manipulation active:scale-[0.98]"
+                  className="h-auto min-h-11 lg:min-h-10 min-w-0 px-2 py-1.5 sm:px-3 text-xs xl:text-sm font-semibold whitespace-normal text-center leading-tight touch-manipulation active:scale-[0.98]"
                 >
                   <ArrowLeftRight className="h-4 w-4 shrink-0" />
                   <span className="sm:hidden">{order.orderType === 'TAKEAWAY' ? 'Gán bàn' : 'Đổi bàn'}</span>
@@ -1089,7 +1180,7 @@ export function LiveInvoicePanel({
                   data-testid="btn-split-kitchen"
                   disabled={isSplitDisabled}
                   onClick={onSplitKitchen}
-                  className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm bg-amber-700 font-bold text-white hover:bg-amber-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
+                  className="h-auto min-h-11 lg:min-h-10 min-w-0 px-2 py-1.5 sm:px-3 text-xs xl:text-sm bg-amber-700 font-bold text-white whitespace-normal text-center leading-tight hover:bg-amber-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
                 >
                   {isSplitPending ? (
                     <Loader2 className="h-4 w-4 animate-spin shrink-0" />
@@ -1100,127 +1191,220 @@ export function LiveInvoicePanel({
                 </Button>
               ) : null}
 
-              {/* In tạm tính (QR): Bấm hiển thị lựa chọn Tất cả / Tách đơn */}
-              <Popover open={provisionalMenuOpen} onOpenChange={setProvisionalMenuOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    data-testid="btn-provisional-bill"
-                    disabled={isProvisionalPending || order.status !== 'SERVING'}
-                    className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm font-semibold touch-manipulation active:scale-[0.98]"
-                  >
-                    <QrCode className="h-4 w-4 shrink-0" />
-                    <span className="sm:hidden">Tạm tính QR</span>
-                    <span className="hidden sm:inline">In tạm tính (QR)</span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  side="top"
-                  align="start"
-                  sideOffset={6}
-                  className="w-52 p-2 space-y-1.5 shadow-xl border bg-popover text-popover-foreground"
+              {/* In tạm tính (QR): Chỉ mở Popover khi có từ 2 lựa chọn hợp lệ trở lên */}
+              {!canSplitByItems && !hasProvisionalReleaseOption ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  data-testid="btn-provisional-bill"
+                  disabled={isProvisionalPending || order.status !== 'SERVING'}
+                  onClick={onPrintProvisionalBill}
+                  className="h-auto min-h-11 lg:min-h-10 min-w-0 px-2 py-1.5 sm:px-3 text-xs xl:text-sm font-semibold whitespace-normal text-center leading-tight touch-manipulation active:scale-[0.98]"
                 >
-                  <p className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Chọn chế độ In tạm tính
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="default"
-                    data-testid="provisional-option-all"
-                    onClick={() => {
-                      setProvisionalMenuOpen(false);
-                      onPrintProvisionalBill();
-                    }}
-                    className="w-full justify-start gap-2 font-bold text-xs"
-                  >
-                    <Layers className="h-3.5 w-3.5 shrink-0" />
-                    <span>Tất cả ({order.totalAmount.toLocaleString('vi-VN')} đ)</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    data-testid="provisional-option-split"
-                    disabled={Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0}
-                    title={
-                      Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0
-                        ? 'Không thể tách món khi đơn đang áp dụng giảm giá'
-                        : undefined
-                    }
-                    onClick={() => {
-                      setProvisionalMenuOpen(false);
-                      onOpenSplitProvisionalBill?.();
-                    }}
-                    className="w-full justify-start gap-2 font-semibold text-xs"
-                  >
-                    <Split className="h-3.5 w-3.5 shrink-0 text-accent-text" />
-                    <span>Tách đơn (Chọn từng món)</span>
-                  </Button>
-                </PopoverContent>
-              </Popover>
-
-              {/* Thanh toán: Bấm hiển thị lựa chọn Tất cả / Tách đơn */}
-              {canCheckout ? (
-                <Popover open={checkoutMenuOpen} onOpenChange={setCheckoutMenuOpen}>
+                  <QrCode className="h-4 w-4 shrink-0" />
+                  <span className="sm:hidden">Tạm tính QR</span>
+                  <span className="hidden sm:inline">In tạm tính (QR)</span>
+                </Button>
+              ) : (
+                <Popover open={provisionalMenuOpen} onOpenChange={setProvisionalMenuOpen}>
                   <PopoverTrigger asChild>
                     <Button
                       type="button"
-                      data-testid="btn-checkout"
-                      disabled={order.status !== 'SERVING'}
-                      className="min-h-11 lg:min-h-10 min-w-0 px-2 sm:px-3 text-xs xl:text-sm bg-emerald-700 font-bold text-white hover:bg-emerald-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
+                      variant="secondary"
+                      data-testid="btn-provisional-bill"
+                      disabled={isProvisionalPending || order.status !== 'SERVING'}
+                      className="h-auto min-h-11 lg:min-h-10 min-w-0 px-2 py-1.5 sm:px-3 text-xs xl:text-sm font-semibold whitespace-normal text-center leading-tight touch-manipulation active:scale-[0.98]"
                     >
-                      <CreditCard className="h-4 w-4 shrink-0" />
-                      <span>Thanh toán</span>
+                      <QrCode className="h-4 w-4 shrink-0" />
+                      <span className="sm:hidden">Tạm tính QR</span>
+                      <span className="hidden sm:inline">In tạm tính (QR)</span>
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
                     side="top"
-                    align="end"
+                    align="start"
                     sideOffset={6}
                     className="w-52 p-2 space-y-1.5 shadow-xl border bg-popover text-popover-foreground"
                   >
                     <p className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Chọn chế độ Thanh toán
+                      Chọn chế độ In tạm tính
                     </p>
                     <Button
                       type="button"
                       size="sm"
-                      data-testid="checkout-option-all"
+                      variant="default"
+                      data-testid="provisional-option-all"
                       onClick={() => {
-                        setCheckoutMenuOpen(false);
-                        onOpenCheckout();
+                        setProvisionalMenuOpen(false);
+                        onPrintProvisionalBill();
                       }}
-                      className="w-full justify-start gap-2 bg-emerald-700 text-white hover:bg-emerald-800 font-bold text-xs"
+                      className="w-full justify-start gap-2 font-bold text-xs"
                     >
                       <Layers className="h-3.5 w-3.5 shrink-0" />
                       <span>Tất cả ({order.totalAmount.toLocaleString('vi-VN')} đ)</span>
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      data-testid="checkout-option-split"
-                      disabled={Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0}
-                      title={
-                        Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0
-                          ? 'Không thể tách món khi đơn đang áp dụng giảm giá'
-                          : undefined
-                      }
-                      onClick={() => {
-                        setCheckoutMenuOpen(false);
-                        onOpenSplitCheckout?.();
-                      }}
-                      className="w-full justify-start gap-2 font-semibold text-xs"
-                    >
-                      <Split className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>Tách đơn (Chọn từng món)</span>
-                    </Button>
+                    {hasProvisionalReleaseOption ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        data-testid="provisional-option-release"
+                        disabled={isProvisionalPending}
+                        onClick={() => {
+                          setProvisionalMenuOpen(false);
+                          onPrintProvisionalAndRelease?.();
+                        }}
+                        className="w-full justify-start gap-2 font-bold text-xs text-amber-900 dark:text-amber-200"
+                      >
+                        <HandCoins className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+                        <span>Tạm tính &amp; Giải phóng bàn</span>
+                      </Button>
+                    ) : null}
+                    {canSplitByItems ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid="provisional-option-split"
+                        disabled={hasDiscount}
+                        title={
+                          hasDiscount
+                            ? 'Không thể tách món khi đơn đang áp dụng giảm giá'
+                            : undefined
+                        }
+                        onClick={() => {
+                          setProvisionalMenuOpen(false);
+                          onOpenSplitProvisionalBill?.();
+                        }}
+                        className="w-full justify-start gap-2 font-semibold text-xs"
+                      >
+                        <Split className="h-3.5 w-3.5 shrink-0 text-accent-text" />
+                        <span>Tách đơn (Chọn từng món)</span>
+                      </Button>
+                    ) : null}
                   </PopoverContent>
                 </Popover>
+              )}
+
+              {/* Thanh toán: Mở thẳng khi chỉ còn <= 1 phần món; từ 2 phần trở lên mở Popover Tất cả / Tách đơn */}
+              {canCheckout ? (
+                !canSplitByItems ? (
+                  <Button
+                    type="button"
+                    data-testid="btn-checkout"
+                    disabled={order.status !== 'SERVING'}
+                    onClick={onOpenCheckout}
+                    className="h-auto min-h-11 lg:min-h-10 min-w-0 px-2 py-1.5 sm:px-3 text-xs xl:text-sm bg-emerald-700 font-bold text-white whitespace-normal text-center leading-tight hover:bg-emerald-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
+                  >
+                    <CreditCard className="h-4 w-4 shrink-0" />
+                    <span>Thanh toán</span>
+                  </Button>
+                ) : (
+                  <Popover open={checkoutMenuOpen} onOpenChange={setCheckoutMenuOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        data-testid="btn-checkout"
+                        disabled={order.status !== 'SERVING'}
+                        className="h-auto min-h-11 lg:min-h-10 min-w-0 px-2 py-1.5 sm:px-3 text-xs xl:text-sm bg-emerald-700 font-bold text-white whitespace-normal text-center leading-tight hover:bg-emerald-800 disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:opacity-100 disabled:shadow-none touch-manipulation active:scale-[0.98] shadow-xs"
+                      >
+                        <CreditCard className="h-4 w-4 shrink-0" />
+                        <span>Thanh toán</span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      side="top"
+                      align="end"
+                      sideOffset={6}
+                      className="w-52 p-2 space-y-1.5 shadow-xl border bg-popover text-popover-foreground"
+                    >
+                      <p className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Chọn chế độ Thanh toán
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid="checkout-option-all"
+                        onClick={() => {
+                          setCheckoutMenuOpen(false);
+                          onOpenCheckout();
+                        }}
+                        className="w-full justify-start gap-2 bg-emerald-700 text-white hover:bg-emerald-800 font-bold text-xs"
+                      >
+                        <Layers className="h-3.5 w-3.5 shrink-0" />
+                        <span>Tất cả ({order.totalAmount.toLocaleString('vi-VN')} đ)</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid="checkout-option-split"
+                        disabled={hasDiscount}
+                        title={
+                          hasDiscount
+                            ? 'Không thể tách món khi đơn đang áp dụng giảm giá'
+                            : undefined
+                        }
+                        onClick={() => {
+                          setCheckoutMenuOpen(false);
+                          onOpenSplitCheckout?.();
+                        }}
+                        className="w-full justify-start gap-2 font-semibold text-xs"
+                      >
+                        <Split className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span>Tách đơn (Chọn từng món)</span>
+                      </Button>
+                    </PopoverContent>
+                  </Popover>
+                )
               ) : null}
             </div>
+
+            {order.orderType === 'DINE_IN' &&
+            order.status === 'SERVING' &&
+            order.tableSeatState === 'SEATED' &&
+            (canTableAction || canCheckout) &&
+            onReleaseTableForCheckout ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="btn-release-table-for-checkout"
+                disabled={isReleaseTablePending}
+                onClick={onReleaseTableForCheckout}
+                className="w-full h-auto min-h-9 px-2.5 py-1.5 text-xs font-bold whitespace-normal text-center leading-tight border-amber-500/60 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:text-amber-200 gap-1.5"
+              >
+                {isReleaseTablePending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                ) : (
+                  <HandCoins className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>Giải phóng bàn (Chờ thu tại quầy)</span>
+              </Button>
+            ) : null}
+
+            {order.orderType === 'DINE_IN' &&
+            order.status === 'SERVING' &&
+            order.tableSeatState === 'DETACHED' &&
+            (canTableAction || canCheckout) &&
+            onRestoreDetachedOrder ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="btn-restore-detached-table"
+                disabled={isRestoreTablePending}
+                onClick={onRestoreDetachedOrder}
+                className="w-full h-auto min-h-9 px-2.5 py-1.5 text-xs font-bold whitespace-normal text-center leading-tight gap-1.5"
+              >
+                {isRestoreTablePending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>Đưa lại vào bàn</span>
+              </Button>
+            ) : null}
 
             {canSplitKitchen && hasPrintedItems ? (
               <Button
@@ -1230,7 +1414,7 @@ export function LiveInvoicePanel({
                 data-testid="btn-reprint-kitchen"
                 disabled={isReprintPending}
                 onClick={() => onReprintKitchen?.()}
-                className="w-full h-8 text-xs font-semibold gap-1.5"
+                className="w-full h-auto min-h-8 px-2.5 py-1 text-xs font-semibold whitespace-normal text-center leading-tight gap-1.5"
                 title="In lại toàn bộ phiếu bếp của đơn"
               >
                 {isReprintPending ? (

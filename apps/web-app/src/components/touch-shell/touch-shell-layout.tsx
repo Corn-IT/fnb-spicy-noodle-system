@@ -4,9 +4,9 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
-import { exitAppFullscreen, useFullscreen } from '@/hooks/use-fullscreen';
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { cn } from '@/utils/cn';
+import { transitionBetweenPosModes } from './pos-mode-transition';
 import { TouchBottomNav } from './touch-bottom-nav';
 import {
   resolveDesktopFallbackPath,
@@ -27,7 +27,6 @@ function TouchShellInner() {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const fullscreen = useFullscreen();
   const { enabled: wallpaperEnabled } = useFoodWallpaper();
   const isTooNarrow = useMediaQuery(TOO_NARROW_QUERY);
   const { hideBottomNav, setHideBottomNav } = useTouchShell();
@@ -44,19 +43,12 @@ function TouchShellInner() {
     }
   }, [isPosBoard, setHideBottomNav]);
 
-  // Trình duyệt chỉ cho bật toàn màn hình trong một lần chạm: thử ở lần chạm đầu tiên vào Touch Shell.
-  React.useEffect(() => {
-    if (!fullscreen.isSupported) return;
-    const handleFirstTouch = () => {
-      void fullscreen.enter();
-    };
-    window.addEventListener('pointerdown', handleFirstTouch, { once: true, capture: true });
-    return () => window.removeEventListener('pointerdown', handleFirstTouch, { capture: true });
-  }, [fullscreen.isSupported, fullscreen.enter]);
-
   const handleExitToDesktop = () => {
-    void exitAppFullscreen();
-    navigate(resolveDesktopFallbackPath(location.pathname));
+    void transitionBetweenPosModes({
+      direction: 'exit-touch',
+      targetPath: resolveDesktopFallbackPath(location.pathname),
+      navigate,
+    });
   };
 
   if (isTooNarrow) {
@@ -82,8 +74,8 @@ function TouchShellInner() {
       data-testid="pos-touch-shell"
       data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
       className={cn(
-        'flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden',
-        wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
+        'animate-pos-shell-enter flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden',
+        wallpaperEnabled ? 'bg-transparent' : 'bg-background',
       )}
     >
       {showSubpageHeader ? <TouchSubpageHeader /> : null}

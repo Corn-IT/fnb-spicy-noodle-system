@@ -54,7 +54,8 @@ ON public.employees TO fnb_bot_ro;
 GRANT SELECT (id, name, status, active_order_id) ON public.dining_tables TO fnb_bot_ro;
 GRANT SELECT (id, name, category_id, price, station, is_available, sort_order) ON public.products TO fnb_bot_ro;
 GRANT SELECT (
-  id, order_code, order_type, order_source, status, payment_method, subtotal_amount, discount_amount,
+  id, order_code, order_type, order_source, table_seat_state, table_released_at, provisional_printed_at,
+  status, payment_method, subtotal_amount, discount_amount,
   total_amount, cash_amount, transfer_amount, void_reason, note, takeaway_number, table_id, cashier_id,
   created_at, paid_at, pending_payment_edit
 ) ON public.orders TO fnb_bot_ro;

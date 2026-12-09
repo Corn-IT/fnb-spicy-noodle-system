@@ -5,7 +5,9 @@ import {
   OrderStatusSchema,
   OrderTypeSchema,
   PaymentMethodSchema,
+  QrGuestIntentSchema,
   TableActionTypeSchema,
+  TableSeatStateSchema,
   TakeawayLabelFormatSchema,
 } from '../enums/order.enum';
 import { IdSchema, IsoDateTimeSchema, MoneyAmountSchema, PaginationFields, QrTokenSchema } from './common.schema';
@@ -51,6 +53,7 @@ export const CreateQrOrderSchema = z.object({
   qrToken: QrTokenSchema,
   activeOrderId: IdSchema.optional(),
   guestSessionToken: z.string().trim().min(16).max(256).optional(),
+  guestIntent: QrGuestIntentSchema.optional(),
   items: OrderItemsInputSchema,
   customerName: z.string().trim().max(80).optional(),
   customerPhone: z.string().trim().max(24).optional(),
@@ -173,6 +176,7 @@ export type PatchOrderItemsInput = z.infer<typeof PatchOrderItemsSchema>;
 export const ApproveQrOrderSchema = z.object({
   approved: z.boolean(),
   reason: z.string().trim().min(10).max(500).optional(),
+  releaseCurrentTableOrder: z.boolean().optional(),
 }).strict().refine((input) => input.approved || input.reason !== undefined, {
   message: 'Từ chối đơn QR phải có lý do ít nhất 10 ký tự',
   path: ['reason'],
@@ -237,6 +241,9 @@ export const PosOrderSummarySchema = z.object({
   tableLabel: z.string().min(1).nullable(),
   takeawayNumber: IdSchema.nullable(),
   takeawayLabelFormat: TakeawayLabelFormatSchema.nullable().optional(),
+  tableSeatState: TableSeatStateSchema.optional(),
+  tableReleasedAt: IsoDateTimeSchema.nullable().optional(),
+  provisionalPrintedAt: IsoDateTimeSchema.nullable().optional(),
   status: OrderStatusSchema,
   subtotalAmount: MoneyAmountSchema.optional(),
   discountAmount: MoneyAmountSchema.optional(),
@@ -309,8 +316,10 @@ export const PosTableGridResponseSchema = z.object({
     status: z.enum(['AVAILABLE', 'PENDING', 'OCCUPIED']),
     activeOrderId: IdSchema.nullable(),
     activeOrder: PosOrderSummarySchema.nullable(),
+    queuedOrder: PosOrderSummarySchema.nullable().optional(),
   }).strict()),
   takeaways: z.array(PosOrderSummarySchema),
+  counterSettlingOrders: z.array(PosOrderSummarySchema).optional(),
   takeawayQrToken: QrTokenSchema.optional(),
 }).strict();
 export type PosTableGridResponse = z.infer<typeof PosTableGridResponseSchema>;
@@ -384,6 +393,10 @@ export const OrderDetailResponseSchema = z.object({
   tableLabel: z.string().min(1).nullable(),
   takeawayNumber: IdSchema.nullable(),
   takeawayLabelFormat: TakeawayLabelFormatSchema.nullable().optional(),
+  tableSeatState: TableSeatStateSchema.optional(),
+  tableReleasedAt: IsoDateTimeSchema.nullable().optional(),
+  provisionalPrintedAt: IsoDateTimeSchema.nullable().optional(),
+  tableCurrentActiveOrder: PosOrderSummarySchema.nullable().optional(),
   status: OrderStatusSchema,
   paymentMethod: PaymentMethodSchema.nullable(),
   cashAmount: MoneyAmountSchema,
@@ -460,6 +473,11 @@ const KitchenTicketSchema = z.object({
   items: z.array(KitchenTicketItemSchema).min(1),
 }).strict();
 
+export const SplitKitchenRequestSchema = z.object({
+  releaseCurrentTableOrder: z.boolean().optional(),
+}).strict();
+export type SplitKitchenRequest = z.infer<typeof SplitKitchenRequestSchema>;
+
 export const SplitKitchenResponseSchema = z.object({
   tickets: z.array(KitchenTicketSchema).max(3),
   batchNo: z.number().int().positive().nullable().optional(),
@@ -505,6 +523,11 @@ export const TableActionResponseSchema = z.object({
 }).strict();
 export type TableActionResponse = z.infer<typeof TableActionResponseSchema>;
 
+export const ProvisionalBillRequestSchema = z.object({
+  releaseTable: z.boolean().optional(),
+}).strict();
+export type ProvisionalBillRequest = z.infer<typeof ProvisionalBillRequestSchema>;
+
 export const ProvisionalBillResponseSchema = z.object({
   orderId: IdSchema,
   openedAt: IsoDateTimeSchema.optional(),
@@ -513,6 +536,10 @@ export const ProvisionalBillResponseSchema = z.object({
   tableId: IdSchema.nullable(),
   takeawayNumber: IdSchema.nullable(),
   takeawayLabelFormat: TakeawayLabelFormatSchema.nullable().optional(),
+  releasedTable: z.boolean().optional(),
+  tableSeatState: TableSeatStateSchema.optional(),
+  tableReleasedAt: IsoDateTimeSchema.nullable().optional(),
+  provisionalPrintedAt: IsoDateTimeSchema.nullable().optional(),
   items: z.array(z.object({
     name: z.string().min(1),
     quantity: z.number().int().positive(),
@@ -777,5 +804,68 @@ export const CashDrawerReleaseResponseSchema = z.discriminatedUnion('driver', [
   z.strictObject({ driver: z.literal('RAWBT_USB') }),
 ]);
 export type CashDrawerReleaseResponse = z.infer<typeof CashDrawerReleaseResponseSchema>;
+
+export const ReleaseTableForCheckoutRequestSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+}).strict();
+export type ReleaseTableForCheckoutRequest = z.infer<typeof ReleaseTableForCheckoutRequestSchema>;
+
+export const ReleaseTableForCheckoutResponseSchema = z.object({
+  orderId: IdSchema,
+  orderCode: z.string().min(1),
+  tableId: IdSchema,
+  tableLabel: z.string().min(1),
+  tableSeatState: TableSeatStateSchema,
+  tableReleasedAt: IsoDateTimeSchema,
+  tableBecameAvailable: z.boolean(),
+  promotedOrderId: IdSchema.nullable().optional(),
+}).strict();
+export type ReleaseTableForCheckoutResponse = z.infer<typeof ReleaseTableForCheckoutResponseSchema>;
+
+export const RestoreDetachedOrderRequestSchema = z.object({
+  targetTableId: IdSchema.optional(),
+  reason: z.string().trim().max(500).optional(),
+}).strict();
+export type RestoreDetachedOrderRequest = z.infer<typeof RestoreDetachedOrderRequestSchema>;
+
+export const RestoreDetachedOrderResponseSchema = z.object({
+  orderId: IdSchema,
+  orderCode: z.string().min(1),
+  tableId: IdSchema,
+  tableLabel: z.string().min(1),
+  tableSeatState: TableSeatStateSchema,
+}).strict();
+export type RestoreDetachedOrderResponse = z.infer<typeof RestoreDetachedOrderResponseSchema>;
+
+export const MergeQueuedOrderResponseSchema = z.object({
+  mergedOrderId: IdSchema,
+  targetOrderId: IdSchema,
+  targetOrderCode: z.string().min(1),
+  tableId: IdSchema,
+  tableLabel: z.string().min(1),
+  newTotalAmount: MoneyAmountSchema,
+  addedItemCount: z.number().int().nonnegative(),
+}).strict();
+export type MergeQueuedOrderResponse = z.infer<typeof MergeQueuedOrderResponseSchema>;
+
+export const TableAvailabilityChangedReasonSchema = z.enum([
+  'PAID',
+  'DETACHED',
+  'VOIDED',
+  'QUEUED_PROMOTED',
+  'QUEUED_CREATED',
+  'RESTORED',
+  'MOVED',
+  'MERGED',
+]);
+export type TableAvailabilityChangedReason = z.infer<typeof TableAvailabilityChangedReasonSchema>;
+
+export const TableAvailabilityChangedPayloadSchema = z.object({
+  tableId: IdSchema,
+  reason: TableAvailabilityChangedReasonSchema,
+  availableForNewGuest: z.boolean(),
+  timestamp: IsoDateTimeSchema,
+}).strict();
+export type TableAvailabilityChangedPayload = z.infer<typeof TableAvailabilityChangedPayloadSchema>;
 
 

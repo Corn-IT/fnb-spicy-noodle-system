@@ -6,6 +6,13 @@ export {
 } from './elapsed-time';
 export { TouchBottomNav } from './touch-bottom-nav';
 export {
+  PosModeTransitionOverlay,
+  resetPosModeTransitionForTesting,
+  transitionBetweenPosModes,
+  type PosModeTransitionDirection,
+  type TransitionBetweenPosModesOptions,
+} from './pos-mode-transition';
+export {
   TouchCashDrawerButton,
   type TouchCashDrawerButtonProps,
 } from './touch-cash-drawer-button';
@@ -45,11 +52,14 @@ export {
   isPosTouchShellPath,
   resolveDesktopFallbackPath,
   resolveTouchAwarePath,
+  resolveTouchBottomNavItems,
   resolveTouchPrefetchDataPath,
+  TOUCH_BOTTOM_NAV_CONFIGURABLE_ROUTES,
   TOUCH_BOTTOM_NAV_PATHS,
   TOUCH_PATHS,
   TOUCH_ROUTE_BY_PATH,
   TOUCH_ROUTE_CATALOG,
+  type ResolvedTouchBottomNavItem,
   type TouchPath,
   type TouchRouteMeta,
 } from './touch-routes';

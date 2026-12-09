@@ -20,7 +20,10 @@ export interface GuestQrCoordinates {
 export interface GuestQrSessionFilter {
   activeOrderId?: number | null;
   guestSessionToken?: string | null;
+  joinCurrentOrder?: boolean;
 }
+
+const queriedOrderIdByResponse = new WeakMap<PublicMenuResponse, number | null>();
 
 export const qrOrderQueryKeys = {
   publicMenu: (qrToken: string, coords?: GuestQrCoordinates | null) =>
@@ -34,12 +37,14 @@ export async function fetchPublicMenu(
 ): Promise<PublicMenuResponse> {
   const activeOrderId = session?.activeOrderId ?? null;
   const guestSessionToken = session?.guestSessionToken ?? null;
+  const joinCurrentOrder = !activeOrderId && Boolean(session?.joinCurrentOrder);
   const raw = await apiClient.get<unknown>('/api/v1/public/menu', {
     params: {
       token: qrToken,
       lat: coords?.lat,
       lng: coords?.lng,
       ...(activeOrderId ? { activeOrderId } : {}),
+      ...(joinCurrentOrder ? { joinCurrentOrder: '1' } : {}),
     },
     ...(activeOrderId && guestSessionToken ? { headers: { [QR_GUEST_SESSION_HEADER]: guestSessionToken } } : {}),
     skipAuthRefresh: true,
@@ -68,39 +73,37 @@ export function usePublicMenuQuery(
     sessionRef.current = session;
   }
 
-  const fetchSeqRef = React.useRef(0);
-  const appliedSeqRef = React.useRef(0);
   const fetchedTokenRef = React.useRef(qrToken);
-  const fetchedOrderIdRef = React.useRef<number | null>(null);
   if (fetchedTokenRef.current !== qrToken) {
     fetchedTokenRef.current = qrToken;
-    fetchedOrderIdRef.current = null;
   }
 
   const query = useQuery({
     queryKey: qrOrderQueryKeys.publicMenu(qrToken, coords),
     queryFn: async () => {
-      const seq = ++fetchSeqRef.current;
       const filter = sessionGetter ? sessionGetter() : sessionRef.current;
       const requestedOrderId = filter?.activeOrderId ?? null;
       const result = await fetchPublicMenu(qrToken, coords, filter);
-      if (seq >= appliedSeqRef.current && fetchedTokenRef.current === qrToken) {
-        appliedSeqRef.current = seq;
-        fetchedOrderIdRef.current = requestedOrderId;
-      }
+      queriedOrderIdByResponse.set(result, requestedOrderId);
       return result;
     },
     enabled: Boolean(qrToken),
     staleTime: 0,
     retry: false,
+    structuralSharing: false,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
 
+  const queriedOrderId =
+    query.data && !query.isPlaceholderData
+      ? (queriedOrderIdByResponse.get(query.data) ?? null)
+      : null;
+
   return {
     ...query,
-    queriedOrderId: fetchedOrderIdRef.current,
+    queriedOrderId,
   };
 }
 

@@ -26,6 +26,8 @@ interface QrOrderHeaderProps {
   activeOrder: PublicMenuActiveOrder | null;
   activeOrderId: number | null;
   orderStatus: OrderStatus | null;
+  isJoinCurrentAvailable?: boolean;
+  isJoiningCurrent?: boolean;
   effectiveQrPreference?: QrGuestThemeChoice;
   effectiveQrTheme?: 'light' | 'dark';
   systemMode?: 'light' | 'dark';
@@ -33,6 +35,7 @@ interface QrOrderHeaderProps {
   onDismissEphemeralNotice: (id: string) => void;
   onStartNewOrderSession: () => void;
   onDismissAddonAutoCancelNotice: () => void;
+  onJoinCurrentOrder?: () => void;
 }
 
 const GUEST_THEME_OPTIONS: ReadonlyArray<{
@@ -59,6 +62,8 @@ export function QrOrderHeader({
   activeOrder,
   activeOrderId,
   orderStatus,
+  isJoinCurrentAvailable = false,
+  isJoiningCurrent = false,
   effectiveQrPreference = 'system',
   effectiveQrTheme = 'light',
   systemMode = 'light',
@@ -66,6 +71,7 @@ export function QrOrderHeader({
   onDismissEphemeralNotice,
   onStartNewOrderSession,
   onDismissAddonAutoCancelNotice,
+  onJoinCurrentOrder,
 }: QrOrderHeaderProps) {
   const [themeOpen, setThemeOpen] = React.useState(false);
   const { resolveMessage } = useAppMessages();
@@ -333,8 +339,38 @@ export function QrOrderHeader({
           >
             <div className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-              <span>{resolveMessage('qr.status.orderPending').title} (Mới gọi món)</span>
+              <span>
+                {activeOrder?.tableSeatState === 'QUEUED'
+                  ? 'Đơn của bạn đang chờ quầy xác nhận bàn (Hàng chờ)'
+                  : `${resolveMessage('qr.status.orderPending').title} (Mới gọi món)`}
+              </span>
             </div>
+          </div>
+        ) : null}
+
+        {!isTakeaway &&
+        !endedState &&
+        !activeOrder &&
+        isJoinCurrentAvailable &&
+        onJoinCurrentOrder ? (
+          <div
+            data-testid="qr-join-current-optin-bar"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-950 dark:border-emerald-500/35 dark:bg-emerald-950/50 dark:text-emerald-100"
+          >
+            <span className="font-semibold">
+              {resolveMessage('qr.occupied.joinHintLink').title}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="qr-join-current-btn"
+              disabled={isJoiningCurrent}
+              onClick={onJoinCurrentOrder}
+              className="min-h-10 rounded-lg border-emerald-600/50 bg-background/90 px-3 text-xs font-bold text-emerald-800 hover:bg-background dark:text-emerald-200 shrink-0"
+            >
+              {isJoiningCurrent ? 'Đang tải...' : 'Xem & gọi thêm'}
+            </Button>
           </div>
         ) : null}
       </div>

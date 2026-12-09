@@ -354,6 +354,8 @@ export async function submitPosDraftHelper(deps: PosRuntimeDeps, id: string, inp
         tableId: state.orderType === 'DINE_IN' ? state.tableId : null,
         takeawayNumber,
         takeawayLabelFormat,
+        tableSeatState: state.orderType === 'DINE_IN' ? 'SEATED' : 'NONE',
+        tableReleasedAt: null,
         status: 'SERVING',
         cashierId,
         note: state.note ?? undefined,

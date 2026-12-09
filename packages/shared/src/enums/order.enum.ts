@@ -48,6 +48,32 @@ export const TableStatusSchema = z.enum([
   TableStatus.OCCUPIED,
 ]);
 
+export const TableSeatState = {
+  SEATED: 'SEATED',
+  QUEUED: 'QUEUED',
+  DETACHED: 'DETACHED',
+  NONE: 'NONE',
+} as const;
+export type TableSeatState = (typeof TableSeatState)[keyof typeof TableSeatState];
+export const TableSeatStateSchema = z.enum([
+  TableSeatState.SEATED,
+  TableSeatState.QUEUED,
+  TableSeatState.DETACHED,
+  TableSeatState.NONE,
+]);
+
+export const QrGuestIntent = {
+  AUTO: 'AUTO',
+  NEW_GUEST: 'NEW_GUEST',
+  JOIN_CURRENT: 'JOIN_CURRENT',
+} as const;
+export type QrGuestIntent = (typeof QrGuestIntent)[keyof typeof QrGuestIntent];
+export const QrGuestIntentSchema = z.enum([
+  QrGuestIntent.AUTO,
+  QrGuestIntent.NEW_GUEST,
+  QrGuestIntent.JOIN_CURRENT,
+]);
+
 export const TableActionType = {
   MOVE: 'MOVE',
   MERGE: 'MERGE',

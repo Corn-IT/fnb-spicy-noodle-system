@@ -12,6 +12,7 @@ import { cn } from '@/utils/cn';
 import { formatElapsedSince } from './elapsed-time';
 import { type ColumnChoice, useGridColumns } from './touch-layout';
 import { PosDraftCard, PosDraftsPanel } from '../components/pos-drafts-panel';
+import { CounterSettlingStrip } from '../components/counter-settling-strip';
 
 type PosTable = PosTableGridResponse['tables'][number];
 
@@ -23,6 +24,7 @@ export interface TouchTableBoardProps {
   columns?: ColumnChoice;
   tables: PosTable[];
   takeaways: PosOrderSummary[];
+  counterSettlingOrders?: PosOrderSummary[];
   drafts: PosDraftResponse[];
   draftsLoaded: boolean;
   draftsLoading: boolean;
@@ -36,6 +38,7 @@ export interface TouchTableBoardProps {
   addonBadgesByOrderId: Record<number, number>;
   onSelectTable: (table: PosTable) => void;
   onSelectTakeaway: (order: PosOrderSummary) => void;
+  onSelectCounterSettlingOrder?: (order: PosOrderSummary) => void;
   onStartNewTakeaway: () => void;
   onStartUntargetedDraft: () => void;
   onResumeDraft: (draft: PosDraftResponse) => void;
@@ -84,6 +87,7 @@ export function TouchTableBoard({
   columns = 'auto',
   tables,
   takeaways,
+  counterSettlingOrders = [],
   drafts,
   draftsLoaded,
   draftsLoading,
@@ -97,6 +101,7 @@ export function TouchTableBoard({
   addonBadgesByOrderId,
   onSelectTable,
   onSelectTakeaway,
+  onSelectCounterSettlingOrder,
   onStartNewTakeaway,
   onStartUntargetedDraft,
   onResumeDraft,
@@ -189,7 +194,7 @@ export function TouchTableBoard({
       order?.unprintedAddonBatchNo ??
       undefined;
     const hasAddon = table.status === 'OCCUPIED' && addonBatch !== undefined && addonBatch >= 2;
-    const badge =
+    const baseBadge =
       table.status === 'AVAILABLE'
         ? null
         : resolveAlertBadge(
@@ -198,6 +203,11 @@ export function TouchTableBoard({
             table.status === 'PENDING',
             reminderConfig.reminderDelayMinutes,
           );
+    const badge = table.queuedOrder
+      ? baseBadge
+        ? `${baseBadge} • Khách mới (+1)`
+        : 'Khách mới (+1)'
+      : baseBadge;
 
     return (
       <TouchBoardCard
@@ -261,6 +271,15 @@ export function TouchTableBoard({
       data-tab={tab}
       className="min-w-0 space-y-3 p-4"
     >
+      {tab === 'all' || tab === 'tables' ? (
+        <CounterSettlingStrip
+          orders={counterSettlingOrders}
+          selectedOrderId={null}
+          nowMs={nowMs}
+          variant="touch"
+          onSelectOrder={(order) => (onSelectCounterSettlingOrder ?? onSelectTakeaway)(order)}
+        />
+      ) : null}
       {grid.clamped ? (
         <p data-testid="touch-board-columns-clamped" className="text-xs font-medium text-muted-foreground">
           Màn hình hẹp: tự giảm còn {grid.columns} thẻ mỗi hàng để dễ chạm.

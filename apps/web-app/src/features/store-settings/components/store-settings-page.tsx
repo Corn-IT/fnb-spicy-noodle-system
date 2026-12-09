@@ -7,6 +7,7 @@ import {
   TakeawayLabelFormat,
   cloneDefaultQrNoteGuardSettings,
   cloneDefaultQrQuickNoteChipsByStation,
+  cloneDefaultTouchBottomNav,
   formatTakeawayLabel,
   normalizeQrCardSettings,
   sanitizeNavGroupLabels,
@@ -15,6 +16,7 @@ import {
   sanitizeNavOrder,
   sanitizePageHeaders,
   sanitizeStoreMessages,
+  sanitizeTouchBottomNav,
   StoreAssetKind,
   StoreSettingsSchema,
   validateStoreMessagesMap,
@@ -43,6 +45,7 @@ import {
   Store,
 } from 'lucide-react';
 import * as React from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
 import { SystemErrorView } from '@/components/error-display';
@@ -74,6 +77,7 @@ import { NavCustomizationPanel } from './nav-customization-panel';
 import { PrintTemplateCustomizer } from './print-template-customizer';
 import { PrinterHardwareSettingsPanel } from './printer-hardware-settings-panel';
 import { StoreAssetsPanel } from './store-assets-panel';
+import { TouchBottomNavCustomizationPanel } from './touch-bottom-nav-customization-panel';
 import { VoiceAnnouncerSettingsCard } from './voice-announcer-settings-card';
 import {
   resolveDraftThemeVariables,
@@ -211,6 +215,12 @@ function extractFormSettings(source: StoreSettings): StoreSettings {
     navGroupLabels: { ...source.navGroupLabels },
     navGroupOrder: [...source.navGroupOrder],
     navOrder: [...source.navOrder],
+    touchBottomNav: source.touchBottomNav
+      ? {
+          extraPaths: [...source.touchBottomNav.extraPaths],
+          labels: { ...source.touchBottomNav.labels },
+        }
+      : cloneDefaultTouchBottomNav(),
     pageHeaders: Object.fromEntries(
       Object.entries(source.pageHeaders).map(([path, header]) => [path, { ...header }]),
     ),
@@ -294,6 +304,7 @@ function normalizeDraftBeforeSubmit(draft: StoreSettings): StoreSettings {
     navGroupLabels: sanitizeNavGroupLabels(draft.navGroupLabels),
     navGroupOrder: sanitizeNavGroupOrder(draft.navGroupOrder),
     navOrder: sanitizeNavOrder(draft.navOrder),
+    touchBottomNav: sanitizeTouchBottomNav(draft.touchBottomNav),
     pageHeaders: sanitizePageHeaders(draft.pageHeaders),
     printTemplates: normalizePrintTemplates(draft.printTemplates),
   };
@@ -313,7 +324,39 @@ export function StoreSettingsPage() {
   const canReadMenuProducts = Boolean(
     user?.isSuperAdmin || user?.permissions?.menu?.view || user?.permissions?.pos?.view,
   );
-  const [activeTab, setActiveTab] = React.useState('general');
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const requestedSection = searchParams.get('section');
+  const validTab =
+    requestedTab === 'general' ||
+    requestedTab === 'assets' ||
+    requestedTab === 'theme' ||
+    requestedTab === 'qr' ||
+    requestedTab === 'receipt' ||
+    requestedTab === 'nav' ||
+    requestedTab === 'messages'
+      ? requestedTab
+      : 'general';
+  const [activeTab, setActiveTab] = React.useState(validTab);
+
+  React.useEffect(() => {
+    if (requestedTab && validTab !== activeTab) {
+      setActiveTab(validTab);
+    }
+  }, [requestedTab, validTab]);
+
+  React.useEffect(() => {
+    if (activeTab !== 'nav' || requestedSection !== 'touch-bottom-nav' || typeof document === 'undefined') {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById('touch-bottom-nav');
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, requestedSection]);
 
   const settingsQuery = useAdminStoreSettingsQuery();
   const messagesQuery = useStoreMessagesQuery();
@@ -1264,6 +1307,11 @@ export function StoreSettingsPage() {
                 displayScale: updater(prev.displayScale),
               }))
             }
+          />
+          <TouchBottomNavCustomizationPanel
+            draft={draft}
+            setDraft={setDraft}
+            canUpdate={canUpdate}
           />
           <NavCustomizationPanel
             draft={draft}

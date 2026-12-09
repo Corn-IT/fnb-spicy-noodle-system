@@ -32,6 +32,7 @@ interface UsePosOrderItemsParams {
   isDraftOperationBusy: () => boolean;
   onAddDraftMenuItem: (item: PosMenuSelectedItem) => void;
   onReplaceDraftItem: (idx: number, item: PosMenuSelectedItem) => void;
+  onRequireApproveReleaseConfirm?: () => void;
   notifyErr: NotifyErrFn;
 }
 
@@ -47,6 +48,7 @@ export function usePosOrderItems({
   isDraftOperationBusy,
   onAddDraftMenuItem,
   onReplaceDraftItem,
+  onRequireApproveReleaseConfirm,
   notifyErr,
 }: UsePosOrderItemsParams) {
   const queryClient = useQueryClient();
@@ -111,15 +113,37 @@ export function usePosOrderItems({
     onAddDraftMenuItem(item);
   };
 
-  const handleApproveQrOrder = async () => {
+  const handleApproveQrOrder = async (releaseCurrentTableOrder?: boolean) => {
     if (!selectedOrderId) return;
+    if (
+      currentOrder?.tableSeatState === 'QUEUED' &&
+      currentOrder.tableCurrentActiveOrder &&
+      !releaseCurrentTableOrder &&
+      onRequireApproveReleaseConfirm
+    ) {
+      onRequireApproveReleaseConfirm();
+      return;
+    }
     try {
       await approveQrMutation.mutateAsync({
         orderId: selectedOrderId,
-        input: { approved: true },
+        input: {
+          approved: true,
+          ...(releaseCurrentTableOrder ? { releaseCurrentTableOrder: true } : {}),
+        },
       });
       notify('pos.order.approveQrSuccess', { variant: 'success' });
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        err.code === ErrorCodes.POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE &&
+        onRequireApproveReleaseConfirm
+      ) {
+        void queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(selectedOrderId) });
+        void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+        onRequireApproveReleaseConfirm();
+        return;
+      }
       notifyErr('pos.order.approveQrError', err);
     }
   };

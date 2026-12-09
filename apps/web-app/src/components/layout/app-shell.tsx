@@ -19,6 +19,7 @@ import {
   findTouchRouteMeta,
   isPosLiveBoardPath,
   isPosTouchShellPath,
+  PosModeTransitionOverlay,
   TOUCH_PATHS,
 } from '@/components/touch-shell';
 import { useMediaQuery } from '@/components/touch-shell/use-media-query';
@@ -298,8 +299,11 @@ export function AppShell() {
   React.useEffect(() => {
     if (!accessToken || !user) return;
     const accessiblePaths = getAccessibleRoutes(user).map((route) => route.path);
-    return startIdleRouteChunkWarmup(accessiblePaths);
-  }, [accessToken, user]);
+    const warmupPaths = canReceivePosAlerts
+      ? [...accessiblePaths, TOUCH_PATHS.POS, TOUCH_PATHS.HUB]
+      : accessiblePaths;
+    return startIdleRouteChunkWarmup(warmupPaths);
+  }, [accessToken, user, canReceivePosAlerts]);
 
   React.useEffect(() => {
     const touchMeta = findTouchRouteMeta(location.pathname);
@@ -599,6 +603,7 @@ export function AppShell() {
           <AiAssistantDrawer />
         </>
       ) : null}
+      <PosModeTransitionOverlay />
     </div>
   );
 }

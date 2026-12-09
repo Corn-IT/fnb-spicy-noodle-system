@@ -72,6 +72,23 @@ export const CompensateSettlementRequestSchema = z.object({
 }).strict();
 export type CompensateSettlementRequest = z.infer<typeof CompensateSettlementRequestSchema>;
 
+export const CounterSettlingOrderBriefSchema = z.object({
+  orderId: IdSchema,
+  orderCode: z.string().min(1),
+  tableId: IdSchema.nullable(),
+  tableLabel: z.string().min(1).nullable(),
+  totalAmount: MoneyAmountSchema,
+  tableReleasedAt: IsoDateTimeSchema.nullable().optional(),
+}).strict();
+export type CounterSettlingOrderBrief = z.infer<typeof CounterSettlingOrderBriefSchema>;
+
+export const CounterSettlingSummarySchema = z.object({
+  count: z.number().int().nonnegative(),
+  totalAmount: MoneyAmountSchema,
+  orders: z.array(CounterSettlingOrderBriefSchema),
+}).strict();
+export type CounterSettlingSummary = z.infer<typeof CounterSettlingSummarySchema>;
+
 export const CashflowPreviewResponseSchema = z.object({
   settlementDate: IsoDateSchema,
   shiftName: z.string().min(1),
@@ -81,6 +98,7 @@ export const CashflowPreviewResponseSchema = z.object({
   totalTransferSales: MoneyAmountSchema.nullable(),
   totalCashImports: MoneyAmountSchema.nullable(),
   expectedCashInDrawer: MoneyAmountSchema.nullable(),
+  counterSettlingSummary: CounterSettlingSummarySchema.optional(),
 }).strict();
 export type CashflowPreviewResponse = z.infer<typeof CashflowPreviewResponseSchema>;
 

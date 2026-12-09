@@ -11,16 +11,18 @@ import {
   AuthPrincipalSchema,
   type AuthPrincipal,
   type PermissionsUpdatedSocketPayload,
-  type QrAutoCancelledPayload,
-  type QrOrderNoticePayload,
-  type PosDraftInvalidationPayload,
   QrOrderNoticePayloadSchema,
   QrTableRotatedPayloadSchema,
+  TableAvailabilityChangedPayloadSchema,
   QrTokenSchema,
   SocketEvents,
   SocketNamespace,
   SocketRooms,
   normalizeQrToken,
+  type QrAutoCancelledPayload,
+  type QrOrderNoticePayload,
+  type PosDraftInvalidationPayload,
+  type TableAvailabilityChangedPayload,
   type UiPreferences,
   type UserPermissions,
   UserPermissionsSchema,
@@ -376,6 +378,13 @@ export class PosSocketGateway
     const expired = this.server?.in(qrCredentialRoom(tableId, previousQrToken));
     expired?.emit(SocketEvents.TABLE_QR_ROTATED, validated);
     expired?.disconnectSockets();
+  }
+
+  emitTableAvailabilityChanged(payload: TableAvailabilityChangedPayload): void {
+    const validated = TableAvailabilityChangedPayloadSchema.parse(payload);
+    this.server
+      ?.to(SocketRooms.tableSession(validated.tableId))
+      .emit(SocketEvents.TABLE_AVAILABILITY_CHANGED, validated);
   }
 
   emitTakeawayQrRotated(previousQrToken: string): void {

@@ -83,6 +83,8 @@ async function main() {
         orderSource: seq % 2 === 0 ? 'QR_CODE' : 'POS_COUNTER',
         tableId: isTakeaway ? null : tables[seq % tables.length]!.id,
         takeawayNumber: isTakeaway ? (seq % 200) + 1 : null,
+        tableSeatState: isTakeaway ? 'NONE' : 'SEATED',
+        tableReleasedAt: null,
         status: isVoided ? 'VOIDED' : 'PAID',
         paymentMethod,
         paymentAccountId:

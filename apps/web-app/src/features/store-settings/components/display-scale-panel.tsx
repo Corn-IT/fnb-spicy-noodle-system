@@ -184,7 +184,7 @@ export function DisplayScalePanel({
             return (
               <div
                 key={navPath}
-                className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2"
+                className="flex flex-col items-stretch justify-between gap-2 rounded-lg border bg-background px-3 py-2 xl:flex-row xl:items-center"
               >
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-semibold leading-snug text-foreground break-words">
@@ -200,7 +200,7 @@ export function DisplayScalePanel({
                   disabled={!canUpdate}
                   value={selectValue}
                   onChange={(e) => handlePerPathChange(navPath, e.target.value)}
-                  className="h-9 shrink-0 rounded-md border border-input bg-background px-2 font-mono text-xs font-semibold shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  className="h-9 w-full min-w-0 max-w-full rounded-md border border-input bg-background px-2 font-mono text-xs font-semibold shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 xl:w-auto xl:max-w-[230px] xl:shrink-0"
                 >
                   <option value="inherit">
                     Theo mức chung ({displayScale.globalPercent}%)

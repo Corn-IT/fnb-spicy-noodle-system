@@ -46,6 +46,21 @@ const NAV_GROUP_LABELS: Record<string, string> = {
   system: 'Hệ thống',
 };
 
+const TOUCH_BOTTOM_NAV_PATH_LABELS: Record<string, string> = {
+  '/pos/touch/hub': 'Quản lý',
+  '/pos/touch/invoices': 'Hoá đơn',
+  '/pos/touch/cashflow': 'Kết ca',
+  '/pos/touch/stock-status': 'Báo hết món',
+  '/pos/touch/printer': 'Máy in',
+  '/pos/touch/inventory': 'Nhập hàng',
+  '/pos/touch/menu': 'Thực đơn',
+  '/pos/touch/dashboard': 'Báo cáo',
+  '/pos/touch/discounts': 'Giảm giá',
+  '/pos/touch/payment-qr': 'Mã QR',
+  '/pos/touch/settings': 'Cài đặt',
+  '/pos/touch/profile': 'Hồ sơ',
+};
+
 const THEME_LABELS: Record<string, string> = {
   system: 'Theo thiết bị',
   light: 'Sáng',
@@ -368,6 +383,27 @@ export function diffStoreSettings(
     'Thứ tự mục menu',
     formatOrder(before.navOrder, NAV_PATH_LABELS),
     formatOrder(after.navOrder, NAV_PATH_LABELS),
+  );
+  const bTouchNav = asRec(before.touchBottomNav);
+  const aTouchNav = asRec(after.touchBottomNav);
+  const formatTouchNavOrder = (raw: unknown) => {
+    const items = asArr(raw).map((k) => TOUCH_BOTTOM_NAV_PATH_LABELS[String(k)] ?? String(k));
+    return items.length > 0 ? items.join(' → ') : 'Chỉ hiện Bán hàng';
+  };
+  pushEntry(
+    entries,
+    'Điều hướng & Tiêu đề trang',
+    'Thanh đáy POS cảm ứng (Tab phụ)',
+    formatTouchNavOrder(bTouchNav.extraPaths),
+    formatTouchNavOrder(aTouchNav.extraPaths),
+  );
+  diffMapsByUnion(
+    entries,
+    'Điều hướng & Tiêu đề trang',
+    asRec(bTouchNav.labels),
+    asRec(aTouchNav.labels),
+    (p) => `Nhãn tab đáy POS (${TOUCH_BOTTOM_NAV_PATH_LABELS[p] ?? p})`,
+    (v) => asStr(v, 'Mặc định'),
   );
   diffMapsByUnion(
     entries,

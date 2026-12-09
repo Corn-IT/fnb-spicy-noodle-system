@@ -1,4 +1,9 @@
 import {
+  ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET,
+  DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS,
+  type TouchBottomNavSettings,
+} from '@fnb/shared';
+import {
   Ban,
   FileText,
   LayoutDashboard,
@@ -325,7 +330,52 @@ export function hasAnyBackOfficeAccess(user: AuthenticatedUser | null): boolean 
 
 export const TOUCH_BOTTOM_NAV_PATHS: readonly TouchPath[] = [
   TOUCH_PATHS.POS,
-  TOUCH_PATHS.INVOICES,
-  TOUCH_PATHS.CASHFLOW,
-  TOUCH_PATHS.HUB,
+  ...DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS,
 ];
+
+/** Danh sách 12 màn Touch Shell có thể thêm/bớt/sắp xếp ở thanh đáy (trừ tab Bán hàng cố định). */
+export const TOUCH_BOTTOM_NAV_CONFIGURABLE_ROUTES: readonly TouchRouteMeta[] =
+  TOUCH_ROUTE_CATALOG.filter((route) => ALLOWED_TOUCH_BOTTOM_NAV_PATH_SET.has(route.touchPath));
+
+export interface ResolvedTouchBottomNavItem extends TouchRouteMeta {
+  displayLabel: string;
+  isPinnedFixed: boolean;
+}
+
+/**
+ * Tổng hợp danh sách tab thanh đáy hiển thị theo cấu hình StoreSettings và quyền RBAC của tài khoản.
+ * Tab "Bán hàng" luôn được giữ cố định ở vị trí đầu tiên.
+ */
+export function resolveTouchBottomNavItems(
+  user: AuthenticatedUser | null,
+  config?: Pick<TouchBottomNavSettings, 'extraPaths' | 'labels'> | null,
+): ResolvedTouchBottomNavItem[] {
+  const result: ResolvedTouchBottomNavItem[] = [];
+  const posRoute = TOUCH_ROUTE_BY_PATH.get(TOUCH_PATHS.POS);
+  if (posRoute && canUserAccessTouchRoute(user, posRoute)) {
+    result.push({
+      ...posRoute,
+      displayLabel: posRoute.shortLabel,
+      isPinnedFixed: true,
+    });
+  }
+
+  const extraPaths = config?.extraPaths ?? DEFAULT_TOUCH_BOTTOM_NAV_EXTRA_PATHS;
+  const labels = config?.labels ?? {};
+  const seen = new Set<string>([TOUCH_PATHS.POS]);
+
+  for (const path of extraPaths) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const meta = TOUCH_ROUTE_BY_PATH.get(path);
+    if (!meta || !canUserAccessTouchRoute(user, meta)) continue;
+    const customLabel = labels[path]?.trim();
+    result.push({
+      ...meta,
+      displayLabel: customLabel && customLabel.length > 0 ? customLabel : meta.shortLabel,
+      isPinnedFixed: false,
+    });
+  }
+
+  return result;
+}

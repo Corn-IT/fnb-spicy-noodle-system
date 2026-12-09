@@ -29,9 +29,13 @@ import {
   type CreatePosOrderInput,
   type CreateQrOrderInput,
   type PatchOrderItemsInput,
+  type ProvisionalBillRequest,
   type QrOrderResponse,
+  type ReleaseTableForCheckoutRequest,
   type ReprintKitchenRequest,
+  type RestoreDetachedOrderRequest,
   type SplitCheckoutOrderRequest,
+  type SplitKitchenRequest,
   type SplitProvisionalBillRequest,
   type SubmitPosDraftRequest,
   type TableActionRequest,
@@ -86,9 +90,11 @@ import {
   createQrOrderHelper,
 } from './helpers/pos-qr.helper';
 import {
+  RetryWithLockedOrders,
   businessDay,
   cancellationSlips,
   createdOrderResponse,
+  ensureQueuedOrderLockedForLeave,
   lockOrderSequence,
   lockOrders,
   lockTables,
@@ -96,9 +102,10 @@ import {
   modifierSelections,
   nextOrderCode,
   orderDetail,
+  orderSummary,
   parseRequest,
   posConflict,
-  releaseActiveOrderTable,
+  releaseOrPromoteTable,
   resolveOrderItems,
   totalForItems,
   type OrderRow,
@@ -109,6 +116,9 @@ import {
   createTableHelper,
   deleteTableHelper,
   getTableGridHelper,
+  mergeQueuedOrderIntoTableHelper,
+  releaseTableForCheckoutHelper,
+  restoreDetachedOrderHelper,
   rotateTableQrHelper,
   rotateTakeawayQrHelper,
   shortenLegacyQrTokensHelper,
@@ -183,6 +193,8 @@ export class PosService {
           tableId: parsed.orderType === 'DINE_IN' ? parsed.tableId : null,
           takeawayNumber,
           takeawayLabelFormat,
+          tableSeatState: parsed.orderType === 'DINE_IN' ? 'SEATED' : 'NONE',
+          tableReleasedAt: null,
           status: 'SERVING',
           cashierId,
           note: parsed.note,
@@ -330,103 +342,193 @@ export class PosService {
       },
     }) as OrderRow | null;
     if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-    return this.orderDetail(order);
+    let tableCurrentActiveOrder: Record<string, unknown> | null | undefined;
+    if (
+      order.tableSeatState === 'QUEUED' &&
+      order.tableId !== null &&
+      typeof (this.prisma.diningTable as { findUnique?: unknown })?.findUnique === 'function'
+    ) {
+      const tableSnap = await this.prisma.diningTable.findUnique({
+        where: { id: order.tableId },
+        select: {
+          name: true,
+          activeOrder: {
+            select: {
+              id: true,
+              orderCode: true,
+              orderType: true,
+              orderSource: true,
+              tableId: true,
+              takeawayNumber: true,
+              takeawayLabelFormat: true,
+              tableSeatState: true,
+              tableReleasedAt: true,
+              provisionalPrintedAt: true,
+              status: true,
+              subtotalAmount: true,
+              discountAmount: true,
+              totalAmount: true,
+              createdAt: true,
+              items: { select: { batchNo: true, kitchenStatus: true, itemSource: true, createdAt: true } },
+            },
+          },
+        },
+      });
+      if (tableSnap?.activeOrder && tableSnap.activeOrder.id !== order.id) {
+        tableCurrentActiveOrder = orderSummary(
+          tableSnap.activeOrder as unknown as OrderRow,
+          tableSnap.name,
+        );
+      } else {
+        tableCurrentActiveOrder = null;
+      }
+    }
+    return this.orderDetail(order, tableCurrentActiveOrder);
   }
 
   async approveQrOrder(id: number, input: ApproveQrOrderInput, cashierId: number) {
     return approveQrOrderHelper(this.deps, id, input, cashierId);
   }
 
-  async cancelOrder(id: number, input: VoidInvoiceRequest, cashierId?: number) {
+  async cancelOrder(
+    id: number,
+    input: VoidInvoiceRequest,
+    cashierId?: number,
+    attempt = 0,
+    extraLockOrderIds: number[] = [],
+  ): Promise<ReturnType<typeof CancelOrderResponseSchema.parse>> {
     const parsed = this.parseRequest(VoidInvoiceRequestSchema, input);
-    const result = await this.prisma.$transaction(async (tx) => {
-      await this.lockOrders(tx, [id]);
-      const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
-      if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-      if (snapshot.tableId !== null) await this.lockTables(tx, [snapshot.tableId]);
-      const current = await tx.order.findUnique({
-        where: { id },
-        include: {
-          table: { select: { name: true } },
-          items: {
-            where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
-            include: {
-              product: {
-                include: {
-                  comboParents: {
-                    include: { childProduct: { select: { name: true, station: true } } },
+    let result: {
+      order: OrderRow;
+      previousStatus: string;
+      wasDetached: boolean;
+      wasQueued: boolean;
+      tableOutcome: { tableBecameAvailable: boolean; promotedOrderId: number | null } | null;
+      tableId: number | null;
+      tableLabel: string | null;
+      allActiveItems: NonNullable<OrderRow['items']>;
+      prevSubtotal: number;
+      prevDiscount: number;
+      prevTotal: number;
+      discountLabel: string | null;
+      kitchenCancellationSlips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }>;
+    };
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const lockIds = [...new Set([id, ...extraLockOrderIds])];
+        await this.lockOrders(tx, lockIds);
+        const lockedSet = new Set(lockIds);
+
+        const snapshot = await tx.order.findUnique({ where: { id }, select: { id: true, tableId: true } });
+        if (!snapshot) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+        if (snapshot.tableId !== null) await this.lockTables(tx, [snapshot.tableId]);
+        const current = await tx.order.findUnique({
+          where: { id },
+          include: {
+            table: { select: { name: true } },
+            items: {
+              where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
+              include: {
+                product: {
+                  include: {
+                    comboParents: {
+                      include: { childProduct: { select: { name: true, station: true } } },
+                    },
                   },
                 },
               },
+              orderBy: { id: 'asc' },
             },
-            orderBy: { id: 'asc' },
           },
-        },
-      }) as OrderRow | null;
-      if (!current) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-      if (!['PENDING', 'SERVING'].includes(current.status)) {
-        throw this.conflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể huỷ đơn hàng đang mở hoặc đang phục vụ');
-      }
+        }) as OrderRow | null;
+        if (!current) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+        if (!['PENDING', 'SERVING'].includes(current.status)) {
+          throw this.conflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể huỷ đơn hàng đang mở hoặc đang phục vụ');
+        }
+        await ensureQueuedOrderLockedForLeave(tx, current.tableId, current, lockedSet);
 
-      const tableLabel = current.table?.name ?? (current.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(current.takeawayNumber, current.takeawayLabelFormat) : null);
-      const slipLabel = tableLabel ?? `Đơn #${current.orderCode}`;
-      const allActiveItems = (current.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
-      const printedItems = allActiveItems.filter((item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === undefined);
-      const kitchenCancellationSlips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }> = [];
-      for (const printedItem of printedItems) {
-        const itemSlips = await this.cancellationSlips(tx, printedItem, slipLabel);
-        kitchenCancellationSlips.push(...itemSlips);
-      }
+        const tableLabel = current.table?.name ?? (current.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(current.takeawayNumber, current.takeawayLabelFormat) : null);
+        const slipLabel = tableLabel ?? `Đơn #${current.orderCode}`;
+        const allActiveItems = (current.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
+        const printedItems = allActiveItems.filter((item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === undefined);
+        const kitchenCancellationSlips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }> = [];
+        for (const printedItem of printedItems) {
+          const itemSlips = await this.cancellationSlips(tx, printedItem, slipLabel);
+          kitchenCancellationSlips.push(...itemSlips);
+        }
 
-      await tx.orderItem.deleteMany({ where: { orderId: id, kitchenStatus: 'NEW' } });
-      await tx.orderItem.updateMany({ where: { orderId: id, kitchenStatus: 'PRINTED' }, data: { kitchenStatus: 'CANCELLED' } });
+        await tx.orderItem.deleteMany({ where: { orderId: id, kitchenStatus: 'NEW' } });
+        await tx.orderItem.updateMany({ where: { orderId: id, kitchenStatus: 'PRINTED' }, data: { kitchenStatus: 'CANCELLED' } });
 
-      const updated = await tx.order.update({
-        where: { id },
-        data: {
-          status: 'VOIDED',
-          voidReason: parsed.voidReason,
-          subtotalAmount: new Prisma.Decimal(0),
-          discountAmount: new Prisma.Decimal(0),
-          discountId: null,
-          discountSnapshot: Prisma.JsonNull,
-          paymentAccountId: null,
-          totalAmount: new Prisma.Decimal(0),
-          cashierId: cashierId ?? current.cashierId,
-        },
+        const updated = await tx.order.update({
+          where: { id },
+          data: {
+            status: 'VOIDED',
+            voidReason: parsed.voidReason,
+            subtotalAmount: new Prisma.Decimal(0),
+            discountAmount: new Prisma.Decimal(0),
+            discountId: null,
+            discountSnapshot: Prisma.JsonNull,
+            paymentAccountId: null,
+            totalAmount: new Prisma.Decimal(0),
+            cashierId: cashierId ?? current.cashierId,
+          },
+        });
+
+        const tableOutcome = current.tableId !== null
+          ? await releaseOrPromoteTable(tx, current.tableId, current, lockedSet)
+          : null;
+        const prevItemsTotal = allActiveItems.reduce(
+          (sum, item) => sum + toMoneyNumber(item.unitPrice) * Number(item.quantity ?? 1),
+          0,
+        );
+        const prevSubtotal = current.subtotalAmount !== undefined ? toMoneyNumber(current.subtotalAmount) : prevItemsTotal;
+        const prevDiscount = toMoneyNumber(current.discountAmount);
+        const prevTotal = current.totalAmount !== undefined
+          ? toMoneyNumber(current.totalAmount)
+          : Math.max(0, prevSubtotal - prevDiscount);
+        const discountSnap = extractDiscountSnapshot(current.discountSnapshot);
+
+        return {
+          order: updated as OrderRow,
+          previousStatus: current.status,
+          wasDetached: current.tableSeatState === 'DETACHED',
+          wasQueued: current.tableSeatState === 'QUEUED',
+          tableOutcome: tableOutcome
+            ? { tableBecameAvailable: tableOutcome.tableBecameAvailable, promotedOrderId: tableOutcome.promotedOrderId }
+            : null,
+          tableId: current.tableId,
+          tableLabel,
+          allActiveItems,
+          prevSubtotal,
+          prevDiscount,
+          prevTotal,
+          discountLabel: discountSnap ? (discountSnap.code ?? discountSnap.name) : null,
+          kitchenCancellationSlips,
+        };
       });
-
-      if (current.tableId !== null) await releaseActiveOrderTable(tx, current.tableId, current.id);
-      const prevItemsTotal = allActiveItems.reduce(
-        (sum, item) => sum + toMoneyNumber(item.unitPrice) * Number(item.quantity ?? 1),
-        0,
-      );
-      const prevSubtotal = current.subtotalAmount !== undefined ? toMoneyNumber(current.subtotalAmount) : prevItemsTotal;
-      const prevDiscount = toMoneyNumber(current.discountAmount);
-      const prevTotal = current.totalAmount !== undefined
-        ? toMoneyNumber(current.totalAmount)
-        : Math.max(0, prevSubtotal - prevDiscount);
-      const discountSnap = extractDiscountSnapshot(current.discountSnapshot);
-
-      return {
-        order: updated as OrderRow,
-        previousStatus: current.status,
-        tableId: current.tableId,
-        tableLabel,
-        allActiveItems,
-        prevSubtotal,
-        prevDiscount,
-        prevTotal,
-        discountLabel: discountSnap ? (discountSnap.code ?? discountSnap.name) : null,
-        kitchenCancellationSlips,
-      };
-    });
+    } catch (error) {
+      if (error instanceof RetryWithLockedOrders && attempt < 15) {
+        return this.cancelOrder(id, input, cashierId, attempt + 1, [
+          ...new Set([...extraLockOrderIds, ...error.extraLockOrderIds]),
+        ]);
+      }
+      throw error;
+    }
 
     this.gateway.emitOrderStatusUpdated(id, {
       status: 'VOIDED',
-      message: 'Đơn hàng đã được huỷ và giải phóng bàn',
+      message: result.wasQueued || result.wasDetached ? 'Đơn hàng đã được huỷ' : 'Đơn hàng đã được huỷ và giải phóng bàn',
       ...(parsed.voidReason ? { reason: parsed.voidReason } : {}),
     });
+    if (result.tableId !== null && result.tableOutcome && (result.tableOutcome.tableBecameAvailable || result.tableOutcome.promotedOrderId)) {
+      this.gateway.emitTableAvailabilityChanged?.({
+        tableId: result.tableId,
+        reason: result.tableOutcome.promotedOrderId ? 'QUEUED_PROMOTED' : 'VOIDED',
+        availableForNewGuest: result.tableOutcome.tableBecameAvailable,
+        timestamp: new Date().toISOString(),
+      });
+    }
     this.gateway.emitTableGridSync({ orderId: id, tableId: result.tableId, status: 'AVAILABLE' });
     if (cashierId) {
       const changes: AuditChangeEntry[] = [];
@@ -930,8 +1032,20 @@ export class PosService {
     return getProvisionalBillHelper(this.deps, id);
   }
 
-  async createProvisionalBill(id: number, userId?: number) {
-    return createProvisionalBillHelper(this.deps, id, userId);
+  async createProvisionalBill(id: number, userId?: number, options?: ProvisionalBillRequest) {
+    return createProvisionalBillHelper(this.deps, id, userId, options);
+  }
+
+  async releaseTableForCheckout(id: number, input?: ReleaseTableForCheckoutRequest, userId?: number) {
+    return releaseTableForCheckoutHelper(this.deps, id, input, userId);
+  }
+
+  async restoreDetachedOrder(id: number, input?: RestoreDetachedOrderRequest, userId?: number) {
+    return restoreDetachedOrderHelper(this.deps, id, input, userId);
+  }
+
+  async mergeQueuedOrderIntoTable(id: number, userId?: number) {
+    return mergeQueuedOrderIntoTableHelper(this.deps, id, userId);
   }
 
   async getSplitProvisionalBill(id: number, input: SplitProvisionalBillRequest, userId?: number) {
@@ -946,11 +1060,11 @@ export class PosService {
     return splitCheckoutHelper(this.deps, id, input, cashierId, sessionId);
   }
 
-  async splitKitchen(id: number, userId?: number) {
+  async splitKitchen(id: number, userId?: number, options?: SplitKitchenRequest) {
     let splitSnap: KitchenSplitAuditSnapshot | undefined;
     const res = await this.kitchenSplitService.splitKitchen(id, userId, (snap) => {
       splitSnap = snap;
-    });
+    }, options);
     if (userId && Array.isArray(res.tickets) && res.tickets.length > 0) {
       const orderMeta = typeof this.prisma.order?.findUnique === 'function'
         ? await this.prisma.order.findUnique({
@@ -970,6 +1084,15 @@ export class PosService {
           group: 'Trạng thái & Lượt tách',
           kind: 'status',
         });
+      }
+      if (splitSnap?.detachedOrderCode) {
+        addChange(
+          changes,
+          'Đơn cũ trên bàn',
+          `${splitSnap.detachedOrderCode} (Ngồi tại bàn)`,
+          `${splitSnap.detachedOrderCode} (Chờ thanh toán tại quầy)`,
+          { group: 'Trạng thái & Lượt tách', kind: 'status' },
+        );
       }
       addChange(
         changes,

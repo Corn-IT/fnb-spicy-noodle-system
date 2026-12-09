@@ -14,8 +14,10 @@ import { posQueryKeys } from '../api/pos.api';
 
 interface QrOrderSocketPayload {
   orderId?: number;
+  orderCode?: string;
   tableId?: number;
   tableLabel?: string;
+  tableSeatState?: string;
   batchNo?: number;
   totalAmount?: number;
 }
@@ -49,12 +51,16 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
     const handleQrNew = (raw: unknown) => {
       const payload = raw as QrOrderSocketPayload;
       const tableLabel = payload?.tableLabel ?? 'Bàn';
-      const dedupKey = `NEW:${tableLabel.trim().toLowerCase()}:1`;
+      const isQueued = payload?.tableSeatState === 'QUEUED';
+      const dedupKey = `${isQueued ? 'QUEUED' : 'NEW'}:${tableLabel.trim().toLowerCase()}:${payload?.orderId ?? 1}`;
       if (shouldEmitDeduplicatedOrderAlert(dedupKey)) {
-        void enqueueQrVoiceAlert({ tableLabel, kind: 'NEW' });
-        notifyRef.current('pos.socket.newQrOrder', {
+        void enqueueQrVoiceAlert({
+          tableLabel: isQueued ? `${tableLabel} (khách mới)` : tableLabel,
+          kind: 'NEW',
+        });
+        notifyRef.current(isQueued ? 'pos.socket.queuedQrOrder' : 'pos.socket.newQrOrder', {
           variant: 'warning',
-          vars: { tableLabel },
+          vars: { tableLabel, orderCode: payload?.orderCode ?? '' },
           duration: 6000,
         });
       }

@@ -3,6 +3,7 @@ import {
   getSettlementCashBreakdown,
   type CashflowSettlementFilterQuery,
   type CompensateSettlementRequest,
+  type CounterSettlingSummary,
   type CreateSettlementRequest,
   type SettlementResponse,
   type UpdateDefaultBudgetInput,
@@ -19,6 +20,7 @@ export interface CashflowPreviewResponse {
   totalTransferSales: number | null;
   totalCashImports: number | null;
   expectedCashInDrawer: number | null;
+  counterSettlingSummary?: CounterSettlingSummary;
 }
 
 export interface CashflowSettlementListResponse {

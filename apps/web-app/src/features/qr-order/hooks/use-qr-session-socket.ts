@@ -3,6 +3,7 @@ import {
   QrOrderNoticePayloadSchema,
   QrTableRotatedPayloadSchema,
   SocketEvents,
+  TableAvailabilityChangedPayloadSchema,
   normalizeQrToken,
   type OrderStatus,
 } from '@fnb/shared';
@@ -255,6 +256,7 @@ export interface ServerQrTableSnapshot {
   activeOrderTableLabel?: string | null;
   guestSessionToken?: string | null;
   hasKitchenPrinted?: boolean;
+  hasCartItems?: boolean;
   queriedOrderId?: number | null;
   orderMode?: 'DINE_IN' | 'TAKEAWAY';
 }
@@ -262,6 +264,7 @@ export interface ServerQrTableSnapshot {
 export interface UseQrSessionSocketOptions {
   onRedirectToTarget?: (redirect: QrTargetRedirect) => void;
   initialNotice?: { title: string; variant?: QrEphemeralNotice['variant'] } | null;
+  hasCartItems?: boolean;
 }
 
 export function useQrSessionSocket(
@@ -311,6 +314,10 @@ export function useQrSessionSocket(
   }
   const onRedirectToTargetRef = React.useRef(options?.onRedirectToTarget);
   onRedirectToTargetRef.current = options?.onRedirectToTarget;
+  const hasCartItemsRef = React.useRef<boolean>(Boolean(options?.hasCartItems));
+  if (options?.hasCartItems !== undefined) {
+    hasCartItemsRef.current = options.hasCartItems;
+  }
 
   React.useEffect(() => {
     const stored = readStoredSession(qrToken);
@@ -461,6 +468,9 @@ export function useQrSessionSocket(
 
   const syncTableSnapshot = React.useCallback(
     (tableName?: string, snapshot?: ServerQrTableSnapshot) => {
+      if (snapshot?.hasCartItems !== undefined) {
+        hasCartItemsRef.current = snapshot.hasCartItems;
+      }
       if (snapshot?.orderMode) {
         orderModeRef.current = snapshot.orderMode;
       }
@@ -833,6 +843,14 @@ export function useQrSessionSocket(
       if (!payload || !payload.status) return;
 
       if (payload.status === 'SERVING') {
+        const curOrderId = sessionStateRef.current.activeOrderId;
+        if (
+          curOrderId === null ||
+          (typeof payload.orderId === 'number' && payload.orderId !== curOrderId)
+        ) {
+          invalidatePublicMenu();
+          return;
+        }
         const isPreKitchenApproval =
           typeof payload.message === 'string' && payload.message.includes('chờ chuyển xuống bếp');
         if (isPreKitchenApproval) {
@@ -857,6 +875,14 @@ export function useQrSessionSocket(
       }
 
       if (payload.status === 'PAID' || payload.status === 'VOIDED') {
+        const curOrderId = sessionStateRef.current.activeOrderId;
+        if (
+          curOrderId === null ||
+          (typeof payload.orderId === 'number' && payload.orderId !== curOrderId)
+        ) {
+          invalidatePublicMenu();
+          return;
+        }
         staleCandidateOrderIdRef.current = null;
         const prev = sessionStateRef.current;
         markOrderEnded(payload.orderId ?? prev.activeOrderId);
@@ -907,6 +933,12 @@ export function useQrSessionSocket(
             { persist: true },
           );
         }
+        invalidatePublicMenu();
+        return;
+      }
+
+      const curOrderId = sessionStateRef.current.activeOrderId;
+      if (curOrderId === null || payload.orderId !== curOrderId) {
         invalidatePublicMenu();
         return;
       }
@@ -1047,6 +1079,14 @@ export function useQrSessionSocket(
     const handleQrAutoCancelled = (raw: unknown) => {
       const parsed = QrAutoCancelledPayloadSchema.safeParse(raw);
       if (!parsed.success) return;
+      const curOrderId = sessionStateRef.current.activeOrderId;
+      if (
+        (curOrderId !== null && parsed.data.orderId !== curOrderId) ||
+        (curOrderId === null && parsed.data.tableId !== null)
+      ) {
+        invalidatePublicMenu();
+        return;
+      }
       const minutes = parsed.data.autoCancelMinutes;
       const messageKey =
         parsed.data.kind === 'NEW' ? 'qr.status.orderAutoCancelled' : 'qr.status.addonAutoCancelled';
@@ -1081,6 +1121,26 @@ export function useQrSessionSocket(
         setAddonAutoCancelNotice(title);
       }
       invalidatePublicMenu();
+    };
+
+    const handleTableAvailabilityChanged = (raw: unknown) => {
+      const parsed = TableAvailabilityChangedPayloadSchema.safeParse(raw);
+      if (!parsed.success) return;
+      invalidatePublicMenu();
+      if (
+        sessionStateRef.current.activeOrderId === null &&
+        endedStateRef.current === null &&
+        parsed.data.availableForNewGuest &&
+        hasCartItemsRef.current
+      ) {
+        pushEphemeralNotice({
+          dedupeKey: `table-avail:${parsed.data.tableId}:${parsed.data.timestamp}`,
+          variant: 'info',
+          title: resolveCachedAppMessage('qr.notice.tableFreedDraftPreserved', {
+            tableName: sessionStateRef.current.currentTableLabel || 'của bạn',
+          }).title,
+        });
+      }
     };
 
     const handleConnectError = (err?: unknown) => {
@@ -1151,6 +1211,7 @@ export function useQrSessionSocket(
     socket.on(SocketEvents.ORDER_SESSION_REDIRECTED, handleSessionRedirected);
     socket.on(SocketEvents.ORDER_STATUS_UPDATED, handleStatusUpdated);
     socket.on(SocketEvents.QR_ORDER_NOTICE, handleQrOrderNotice);
+    socket.on(SocketEvents.TABLE_AVAILABILITY_CHANGED, handleTableAvailabilityChanged);
     socket.on(SocketEvents.TABLE_QR_ROTATED, handleTableQrRotated);
     socket.on(SocketEvents.ORDER_QR_AUTO_CANCELLED, handleQrAutoCancelled);
     socket.on(SocketEvents.MENU_UPDATED, handleMenuUpdated);
@@ -1174,6 +1235,7 @@ export function useQrSessionSocket(
       socket.off(SocketEvents.ORDER_SESSION_REDIRECTED, handleSessionRedirected);
       socket.off(SocketEvents.ORDER_STATUS_UPDATED, handleStatusUpdated);
       socket.off(SocketEvents.QR_ORDER_NOTICE, handleQrOrderNotice);
+      socket.off(SocketEvents.TABLE_AVAILABILITY_CHANGED, handleTableAvailabilityChanged);
       socket.off(SocketEvents.TABLE_QR_ROTATED, handleTableQrRotated);
       socket.off(SocketEvents.ORDER_QR_AUTO_CANCELLED, handleQrAutoCancelled);
       socket.off(SocketEvents.MENU_UPDATED, handleMenuUpdated);

@@ -19,6 +19,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { formatOrderTakeawayLabel } from '../../common/utils/takeaway-format.util';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { recomputeOrderTotals } from './order-totals.helper';
+import { RetryWithLockedOrders, findQueuedOrderForTable, lockOrders } from './helpers/pos-shared.helper';
 import { WebPushService, type OverdueReminderPushItem } from './web-push.service';
 
 const AUTO_CANCEL_POLL_INTERVAL_MS = 10_000;
@@ -140,30 +141,26 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async sweepExpiredPendingOrders(
+  private async cancelExpiredPendingCandidate(
+    candidateId: number,
     cutoff: Date,
     autoCancelMinutes: number,
     now: Date,
-  ): Promise<QrAutoCancelledPayload[]> {
-    if (typeof this.prisma.order?.findMany !== 'function') return [];
+    attempt = 0,
+    extraLockOrderIds: number[] = [],
+  ): Promise<{ payload: QrAutoCancelledPayload; tableId: number | null; promotedOrderId: number | null; tableBecameAvailable: boolean } | null> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const lockIds = [...new Set([candidateId, ...extraLockOrderIds])];
+        if (lockIds.length > 1) {
+          await lockOrders(tx, lockIds);
+        } else {
+          await tx.$queryRaw`SELECT id FROM orders WHERE id = ${candidateId} FOR UPDATE`;
+        }
+        const lockedSet = new Set(lockIds);
 
-    const candidates = await this.prisma.order.findMany({
-      where: {
-        status: 'PENDING',
-        orderSource: 'QR_CODE',
-        createdAt: { lte: cutoff },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: BATCH_SWEEP_LIMIT,
-    });
-
-    const events: QrAutoCancelledPayload[] = [];
-    for (const candidate of candidates) {
-      const committed = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${candidate.id} FOR UPDATE`;
         const current = await tx.order.findUnique({
-          where: { id: candidate.id },
+          where: { id: candidateId },
           include: {
             table: { select: { id: true, name: true, activeOrderId: true } },
             items: { include: { product: { select: { name: true } } }, orderBy: { id: 'asc' } },
@@ -179,6 +176,15 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           return null;
         }
 
+        const isQueuedOrder = (current as { tableSeatState?: string }).tableSeatState === 'QUEUED';
+        const queuedNext =
+          !isQueuedOrder && current.tableId !== null && current.table?.activeOrderId === current.id
+            ? await findQueuedOrderForTable(tx, current.tableId, current.id)
+            : null;
+        if (queuedNext && !lockedSet.has(queuedNext.id)) {
+          throw new RetryWithLockedOrders([queuedNext.id]);
+        }
+
         if (current.tableId !== null) {
           await tx.$queryRaw`SELECT id FROM dining_tables WHERE id = ${current.tableId} FOR UPDATE`;
         }
@@ -189,11 +195,29 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           data: { status: 'VOIDED', voidReason: reason },
         });
 
-        if (current.tableId !== null && current.table?.activeOrderId === current.id) {
-          await tx.diningTable.update({
-            where: { id: current.tableId },
-            data: { status: 'AVAILABLE', activeOrderId: null },
-          });
+        let promotedOrderId: number | null = null;
+        let tableBecameAvailable = false;
+        if (!isQueuedOrder && current.tableId !== null && current.table?.activeOrderId === current.id) {
+          if (queuedNext) {
+            await tx.order.update({
+              where: { id: queuedNext.id },
+              data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+            });
+            await tx.diningTable.update({
+              where: { id: current.tableId },
+              data: {
+                status: queuedNext.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
+                activeOrderId: queuedNext.id,
+              },
+            });
+            promotedOrderId = queuedNext.id;
+          } else {
+            await tx.diningTable.update({
+              where: { id: current.tableId },
+              data: { status: 'AVAILABLE', activeOrderId: null },
+            });
+            tableBecameAvailable = true;
+          }
         }
 
         const tableLabel =
@@ -209,11 +233,14 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           group: 'Trạng thái',
           kind: 'status',
         });
-        if (current.tableId !== null && tableLabel) {
-          addChange(changes, 'Trạng thái bàn', `${tableLabel} (Chờ duyệt QR)`, `${tableLabel} (Bàn trống)`, {
-            group: 'Trạng thái',
-            kind: 'status',
-          });
+        if (current.tableId !== null && tableLabel && !isQueuedOrder) {
+          addChange(
+            changes,
+            'Trạng thái bàn',
+            `${tableLabel} (Chờ duyệt QR)`,
+            promotedOrderId ? `${tableLabel} (Có đơn chờ kế tiếp)` : `${tableLabel} (Bàn trống)`,
+            { group: 'Trạng thái', kind: 'status' },
+          );
         }
         if (activeItems.length > 0) {
           addChange(changes, `Danh sách món QR (${activeItems.length} dòng)`, formatOrderItemsForAudit(activeItems), 'Đã huỷ quá hạn', {
@@ -264,8 +291,44 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
           reason,
         });
 
-        return { payload, tableId: current.tableId };
+        return { payload, tableId: current.tableId, promotedOrderId, tableBecameAvailable };
       });
+    } catch (error) {
+      if (error instanceof RetryWithLockedOrders && attempt < 15) {
+        return this.cancelExpiredPendingCandidate(
+          candidateId,
+          cutoff,
+          autoCancelMinutes,
+          now,
+          attempt + 1,
+          [...new Set([...extraLockOrderIds, ...error.extraLockOrderIds])],
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async sweepExpiredPendingOrders(
+    cutoff: Date,
+    autoCancelMinutes: number,
+    now: Date,
+  ): Promise<QrAutoCancelledPayload[]> {
+    if (typeof this.prisma.order?.findMany !== 'function') return [];
+
+    const candidates = await this.prisma.order.findMany({
+      where: {
+        status: 'PENDING',
+        orderSource: 'QR_CODE',
+        createdAt: { lte: cutoff },
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: BATCH_SWEEP_LIMIT,
+    });
+
+    const events: QrAutoCancelledPayload[] = [];
+    for (const candidate of candidates) {
+      const committed = await this.cancelExpiredPendingCandidate(candidate.id, cutoff, autoCancelMinutes, now);
 
       if (!committed) continue;
 
@@ -274,6 +337,14 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
         status: 'VOIDED',
         message: `Đơn gọi món của bạn đã tự động huỷ do quá ${autoCancelMinutes} phút chưa được xác nhận tại quầy.`,
       });
+      if (committed.tableId !== null && (committed.tableBecameAvailable || committed.promotedOrderId)) {
+        this.gateway.emitTableAvailabilityChanged?.({
+          tableId: committed.tableId,
+          reason: committed.promotedOrderId ? 'QUEUED_PROMOTED' : 'VOIDED',
+          availableForNewGuest: committed.tableBecameAvailable,
+          timestamp: now.toISOString(),
+        });
+      }
       this.gateway.emitTableGridSync({
         orderId: committed.payload.orderId,
         tableId: committed.tableId,

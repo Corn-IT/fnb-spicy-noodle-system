@@ -52,13 +52,15 @@ export class MenuController {
       qrToken: qrToken.data,
     });
 
-    const { activeOrderId, guestSessionToken: legacyGuestSessionToken } = query;
+    const { activeOrderId, guestSessionToken: legacyGuestSessionToken, joinCurrentOrder: rawJoinCurrent } = query;
     const rawGuestSession = guestSessionHeader ?? legacyGuestSessionToken;
     const guestSessionToken = typeof rawGuestSession === 'string' ? rawGuestSession.trim() : undefined;
-    if (activeOrderId || guestSessionToken) {
+    const joinCurrentOrder = rawJoinCurrent === '1' || rawJoinCurrent === 'true';
+    if (activeOrderId || guestSessionToken || joinCurrentOrder) {
       return this.menuService.getPublicMenu(qrToken.data, {
         ...(activeOrderId ? { activeOrderId } : {}),
         ...(guestSessionToken ? { guestSessionToken } : {}),
+        ...(joinCurrentOrder ? { joinCurrentOrder: true } : {}),
       });
     }
     return this.menuService.getPublicMenu(qrToken.data);

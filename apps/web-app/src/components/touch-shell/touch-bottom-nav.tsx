@@ -5,14 +5,15 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-grid-query';
 import { prefetchRouteChunk, prefetchRouteData } from '@/lib/route-prefetch';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
 import {
-  canUserAccessTouchRoute,
+  resolveTouchBottomNavItems,
   resolveTouchPrefetchDataPath,
-  TOUCH_BOTTOM_NAV_PATHS,
   TOUCH_PATHS,
-  TOUCH_ROUTE_BY_PATH,
+  type ResolvedTouchBottomNavItem,
+  type TouchPath,
   type TouchRouteMeta,
 } from './touch-routes';
 
@@ -22,6 +23,7 @@ function stripTrailingSlash(pathname: string): string {
 
 export function TouchBottomNav() {
   const user = useAuthStore((state) => state.user);
+  const { settings } = useStoreSettings();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -37,22 +39,21 @@ export function TouchBottomNav() {
     return tables.filter((table) => table.status === 'PENDING').length;
   }, [tableGridCache.data]);
 
-  const items = React.useMemo<TouchRouteMeta[]>(() => {
-    return TOUCH_BOTTOM_NAV_PATHS.map((path) => TOUCH_ROUTE_BY_PATH.get(path))
-      .filter((item): item is TouchRouteMeta => Boolean(item))
-      .filter((item) => canUserAccessTouchRoute(user, item));
-  }, [user]);
+  const items = React.useMemo<ResolvedTouchBottomNavItem[]>(
+    () => resolveTouchBottomNavItems(user, settings.touchBottomNav),
+    [user, settings.touchBottomNav],
+  );
+
+  const pinnedNonHubPaths = React.useMemo(
+    () => new Set(items.filter((item) => item.touchPath !== TOUCH_PATHS.HUB).map((item) => item.touchPath)),
+    [items],
+  );
 
   const currentPath = stripTrailingSlash(location.pathname);
 
-  const isItemActive = (item: TouchRouteMeta): boolean => {
+  const isItemActive = (item: ResolvedTouchBottomNavItem): boolean => {
     if (item.touchPath === TOUCH_PATHS.HUB) {
-      return (
-        currentPath === TOUCH_PATHS.HUB ||
-        (currentPath !== TOUCH_PATHS.POS &&
-          currentPath !== TOUCH_PATHS.INVOICES &&
-          currentPath !== TOUCH_PATHS.CASHFLOW)
-      );
+      return currentPath === TOUCH_PATHS.HUB || !pinnedNonHubPaths.has(currentPath as TouchPath);
     }
     return currentPath === item.touchPath;
   };
@@ -113,7 +114,7 @@ export function TouchBottomNav() {
                 </span>
               ) : null}
             </span>
-            <span className="truncate">{item.shortLabel}</span>
+            <span className="truncate">{item.displayLabel}</span>
           </button>
         );
       })}

@@ -33,8 +33,10 @@ import { allocateTakeawayNumber } from '../takeaway-sequence.helper';
 import { releaseDraftsForOccupiedTable } from './pos-drafts.helper';
 import {
   RetryQrOrderWithActiveSession,
+  RetryWithLockedOrders,
   appendOrderItems,
   businessDay,
+  findQueuedOrderForTable,
   lockOrderSequence,
   lockOrders,
   lockTables,
@@ -183,6 +185,8 @@ export async function createTakeawayQrOrderTx(
       tableId: null,
       takeawayNumber,
       takeawayLabelFormat,
+      tableSeatState: 'NONE',
+      tableReleasedAt: null,
       status: 'PENDING',
       note: formattedNote,
       subtotalAmount: totalAmount,
@@ -238,7 +242,12 @@ export async function createQrOrderHelper(
   const normalizedQrToken = normalizeQrToken(parsed.qrToken);
   const noteGuardConfig =
     preloadedNoteGuardConfig ?? (await resolveStoreQrNoteGuardConfig(deps.prisma));
-  let result: { kind: 'new' | 'addon'; response: ReturnType<typeof QrOrderResponseSchema.parse>; payload: unknown };
+  let result: {
+    kind: 'new' | 'addon';
+    seatState?: 'SEATED' | 'QUEUED' | 'NONE';
+    response: ReturnType<typeof QrOrderResponseSchema.parse>;
+    payload: unknown;
+  };
   try {
     result = await deps.prisma.$transaction(async (tx) => {
       const qrTable = await tx.diningTable.findUnique({ where: { qrToken: normalizedQrToken } });
@@ -255,8 +264,8 @@ export async function createQrOrderHelper(
         );
       }
 
-      const existingOrderId = parsed.activeOrderId ?? qrTable.activeOrderId;
-      if (existingOrderId !== null && existingOrderId !== undefined) {
+      if (parsed.activeOrderId !== undefined) {
+        const existingOrderId = parsed.activeOrderId;
         const sourceBeforeLock = await tx.order.findUnique({
           where: { id: existingOrderId },
           select: { id: true, mergedIntoOrderId: true },
@@ -272,9 +281,6 @@ export async function createQrOrderHelper(
         const currentTable = await tx.diningTable.findUnique({ where: { id: qrTable.id } });
         if (!currentTable || currentTable.qrToken !== normalizedQrToken) {
           throw new NotFoundException({ message: 'Mã QR bàn không còn hợp lệ' });
-        }
-        if (parsed.activeOrderId === undefined && currentTable.activeOrderId !== existingOrderId) {
-          throw posConflict('POS_CONCURRENT_MODIFICATION', 'Đơn trên bàn vừa thay đổi. Vui lòng tải lại thực đơn.');
         }
 
         const source = await tx.order.findUnique({
@@ -314,13 +320,23 @@ export async function createQrOrderHelper(
         if (target.orderType === 'DINE_IN' && !target.table) {
           throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
         }
+        if (target.tableSeatState === 'DETACHED') {
+          throw posConflict(
+            ErrorCodes.POS_ORDER_DETACHED_FOR_CHECKOUT,
+            'Đơn hàng này đang chờ thanh toán tại quầy nên không thể gọi thêm món qua QR',
+          );
+        }
 
-        const isOrderOnCurrentTable =
+        const isSeatedOnCurrentTable =
           target.orderType === 'DINE_IN' &&
           target.tableId === currentTable.id &&
           target.id === currentTable.activeOrderId;
+        const isQueuedOnCurrentTable =
+          target.orderType === 'DINE_IN' &&
+          target.tableId === currentTable.id &&
+          target.tableSeatState === 'QUEUED';
 
-        if (!isOrderOnCurrentTable) {
+        if (!isSeatedOnCurrentTable && !isQueuedOnCurrentTable) {
           const hasValidTableGuestToken = verifyTableGuestSessionToken(
             parsed.guestSessionToken,
             existingOrderId,
@@ -356,6 +372,25 @@ export async function createQrOrderHelper(
           throw posConflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Đơn trên bàn vừa thay đổi. Vui lòng tải lại thực đơn.');
         }
 
+        if (isQueuedOnCurrentTable) {
+          const hasValidQueuedToken = verifyTableGuestSessionToken(
+            parsed.guestSessionToken,
+            source.id,
+            currentTable.id,
+            currentTableIdentity.qrRevision,
+          );
+          if (!hasValidQueuedToken) {
+            throw posConflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Phiên gọi món đã thay đổi. Vui lòng tải lại thực đơn.');
+          }
+        }
+
+        if (parsed.guestIntent === 'JOIN_CURRENT' && target.provisionalPrintedAt) {
+          throw posConflict(
+            ErrorCodes.POS_CONCURRENT_MODIFICATION,
+            'Đơn tại bàn đã in tạm tính, vui lòng gọi món thành lượt khách mới hoặc báo nhân viên',
+          );
+        }
+
         const addonItems = parsed.isTakeawayBatch
           ? parsed.items.map((item) => ({ ...item, isTakeaway: true }))
           : parsed.items;
@@ -389,12 +424,139 @@ export async function createQrOrderHelper(
         };
       }
 
+      // Guest scanning without activeOrderId: acquire canonical locks (orders -> dining_tables)
+      const preQueuedSnapshot = await findQueuedOrderForTable(tx, qrTable.id);
+      const preLockOrderIds = [...new Set([
+        qrTable.activeOrderId,
+        preQueuedSnapshot?.id,
+        ...extraLockOrderIds,
+      ].filter((id): id is number => typeof id === 'number'))];
+      if (preLockOrderIds.length > 0) {
+        await lockOrders(tx, preLockOrderIds);
+      }
       await lockTables(tx, [qrTable.id]);
+
       const table = await tx.diningTable.findUnique({ where: { id: qrTable.id } });
       if (!table || table.qrToken !== normalizedQrToken) {
         throw new NotFoundException({ message: 'Mã QR bàn không còn hợp lệ' });
       }
-      if (table.activeOrderId !== null) throw new RetryQrOrderWithActiveSession(table.activeOrderId);
+      const tableRevision = table.qrRevision ?? 1;
+
+      if (table.activeOrderId !== null) {
+        if (!preLockOrderIds.includes(table.activeOrderId)) {
+          throw new RetryWithLockedOrders([table.activeOrderId]);
+        }
+        const currentActive = await tx.order.findUnique({
+          where: { id: table.activeOrderId },
+          include: { table: { select: { id: true, name: true, qrToken: true, qrRevision: true } } },
+        }) as (OrderRow & { table?: { id: number; name: string; qrToken?: string; qrRevision?: number } | null }) | null;
+        if (!currentActive || !['PENDING', 'SERVING'].includes(currentActive.status)) {
+          throw posConflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Trạng thái bàn vừa thay đổi, vui lòng tải lại thực đơn.');
+        }
+
+        if (parsed.guestIntent === 'JOIN_CURRENT') {
+          if (table.status !== 'OCCUPIED' || currentActive.provisionalPrintedAt) {
+            throw posConflict(
+              ErrorCodes.POS_CONCURRENT_MODIFICATION,
+              'Bàn hiện không thể gọi thêm cùng đơn cũ. Vui lòng đặt món như khách mới hoặc báo nhân viên.',
+            );
+          }
+          const addonItems = parsed.isTakeawayBatch
+            ? parsed.items.map((item) => ({ ...item, isTakeaway: true }))
+            : parsed.items;
+          const addonResp = await appendOrderItems(tx, currentActive, addonItems, {
+            enforceQrNoteGuard: noteGuardConfig,
+          });
+          const guestSessionToken = signTableGuestSessionToken(currentActive.id, table.id, tableRevision);
+          return {
+            kind: 'addon' as const,
+            response: QrOrderResponseSchema.parse({
+              orderId: currentActive.id,
+              activeOrderId: currentActive.id,
+              orderCode: currentActive.orderCode,
+              guestSessionToken,
+              currentTableLabel: table.name,
+              status: currentActive.status,
+              batchNo: addonResp.batchNo,
+              totalAmount: addonResp.totalAmount,
+            }),
+            payload: {
+              ...addonResp,
+              orderId: currentActive.id,
+              tableId: table.id,
+              tableLabel: table.name,
+            },
+          };
+        }
+
+        const autoNewGuestAllowed = Boolean(currentActive.provisionalPrintedAt);
+        if (parsed.guestIntent !== 'NEW_GUEST' && !autoNewGuestAllowed) {
+          throw posConflict(
+            ErrorCodes.QR_TABLE_OCCUPIED_MODE_REQUIRED,
+            'Bàn hiện đang có đơn tại bàn. Vui lòng chọn bạn là khách mới hay gọi thêm cùng nhóm.',
+          );
+        }
+
+        const existingQueued = await findQueuedOrderForTable(tx, table.id);
+        if (existingQueued) {
+          throw posConflict(
+            ErrorCodes.POS_TABLE_QUEUED_ORDER_EXISTS,
+            'Bàn này đang có một đơn khách mới chờ quầy xác nhận. Vui lòng báo nhân viên hỗ trợ.',
+          );
+        }
+
+        const now = new Date();
+        const day = businessDay(now);
+        await lockOrderSequence(tx, day.key);
+        const orderCode = await nextOrderCode(tx, day);
+        const items = await resolveOrderItems(tx, parsed.items, {
+          enforceQrNoteGuard: noteGuardConfig,
+          orderLevelNote: parsed.note,
+        });
+        const totalAmount = totalForItems(items);
+        const queuedOrder = await tx.order.create({
+          data: {
+            orderCode,
+            orderType: 'DINE_IN',
+            orderSource: 'QR_CODE',
+            tableId: table.id,
+            takeawayNumber: null,
+            tableSeatState: 'QUEUED',
+            tableReleasedAt: null,
+            status: 'PENDING',
+            note: parsed.note,
+            subtotalAmount: totalAmount,
+            discountAmount: new Prisma.Decimal(0),
+            totalAmount,
+            createdAt: now,
+            items: { create: items.map((item) => ({ ...item, batchNo: 1, itemSource: 'QR_CODE' })) },
+          },
+        });
+        const guestSessionToken = signTableGuestSessionToken(queuedOrder.id, table.id, tableRevision);
+        const response = QrOrderResponseSchema.parse({
+          orderId: queuedOrder.id,
+          activeOrderId: queuedOrder.id,
+          orderCode,
+          guestSessionToken,
+          currentTableLabel: table.name,
+          status: 'PENDING',
+          batchNo: 1,
+          totalAmount: totalAmount.toNumber(),
+        });
+        return {
+          kind: 'new' as const,
+          seatState: 'QUEUED' as const,
+          response,
+          payload: {
+            ...response,
+            tableId: table.id,
+            tableLabel: table.name,
+            pendingQrSince: now.toISOString(),
+            tableSeatState: 'QUEUED',
+          },
+        };
+      }
+
       if (table.status !== 'AVAILABLE') throw posConflict('POS_TABLE_NOT_AVAILABLE', 'Bàn hiện không nhận đơn QR mới');
 
       const now = new Date();
@@ -413,6 +575,8 @@ export async function createQrOrderHelper(
           orderSource: 'QR_CODE',
           tableId: table.id,
           takeawayNumber: null,
+          tableSeatState: 'SEATED',
+          tableReleasedAt: null,
           status: 'PENDING',
           note: parsed.note,
           subtotalAmount: totalAmount,
@@ -424,7 +588,7 @@ export async function createQrOrderHelper(
       });
       await tx.diningTable.update({ where: { id: table.id }, data: { status: 'PENDING', activeOrderId: order.id } });
       await releaseDraftsForOccupiedTable(tx, table.id);
-      const guestSessionToken = signTableGuestSessionToken(order.id, table.id, table.qrRevision ?? 1);
+      const guestSessionToken = signTableGuestSessionToken(order.id, table.id, tableRevision);
       const response = QrOrderResponseSchema.parse({
         orderId: order.id,
         activeOrderId: order.id,
@@ -437,8 +601,15 @@ export async function createQrOrderHelper(
       });
       return {
         kind: 'new' as const,
+        seatState: 'SEATED' as const,
         response,
-        payload: { ...response, tableId: table.id, tableLabel: table.name, pendingQrSince: now.toISOString() },
+        payload: {
+          ...response,
+          tableId: table.id,
+          tableLabel: table.name,
+          pendingQrSince: now.toISOString(),
+          tableSeatState: 'SEATED',
+        },
       };
     });
   } catch (error) {
@@ -446,6 +617,17 @@ export async function createQrOrderHelper(
       if (attempt >= 31) throw posConflict('POS_CONCURRENT_MODIFICATION', 'Phiên đơn hàng vừa thay đổi. Vui lòng tải lại thực đơn.');
       const nextInput = parsed.activeOrderId !== undefined ? parsed : { ...parsed, activeOrderId: error.activeOrderId };
       return createQrOrderHelper(deps, nextInput, attempt + 1, error.extraLockOrderIds, noteGuardConfig);
+    }
+    if (error instanceof RetryWithLockedOrders) {
+      if (attempt >= 31) throw posConflict('POS_CONCURRENT_MODIFICATION', 'Trạng thái bàn vừa thay đổi. Vui lòng thử lại.');
+      const mergedLocks = [...new Set([...extraLockOrderIds, ...error.extraLockOrderIds])];
+      return createQrOrderHelper(deps, parsed, attempt + 1, mergedLocks, noteGuardConfig);
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw posConflict(
+        ErrorCodes.POS_TABLE_QUEUED_ORDER_EXISTS,
+        'Bàn này đang có một đơn khách mới chờ quầy xác nhận. Vui lòng báo nhân viên hỗ trợ.',
+      );
     }
     throw error;
   }
@@ -465,14 +647,23 @@ export async function createQrOrderHelper(
       .catch(() => undefined);
     const tableId = (result.payload as { tableId?: number | null })?.tableId ?? null;
     if (typeof tableId === 'number') {
-      deps.gateway.emitTableOrderNotice?.(tableId, {
-        orderId: result.response.orderId,
-        tableId,
-        kind: 'GUEST_ORDER_CREATED',
-        batchNo: result.response.batchNo,
-        totalAmount: result.response.totalAmount,
-        timestamp: new Date().toISOString(),
-      });
+      if (result.seatState === 'QUEUED') {
+        deps.gateway.emitTableAvailabilityChanged?.({
+          tableId,
+          reason: 'QUEUED_CREATED',
+          availableForNewGuest: false,
+          timestamp: new Date().toISOString(),
+        });
+      } else {
+        deps.gateway.emitTableOrderNotice?.(tableId, {
+          orderId: result.response.orderId,
+          tableId,
+          kind: 'GUEST_ORDER_CREATED',
+          batchNo: result.response.batchNo,
+          totalAmount: result.response.totalAmount,
+          timestamp: new Date().toISOString(),
+        });
+      }
     }
   } else {
     deps.gateway.emitQrAddonOrder(result.payload);

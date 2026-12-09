@@ -1,8 +1,9 @@
-import { type SettlementStatus } from '@fnb/shared';
-import { AlertCircle, CheckCircle2, EyeOff, HandCoins, ShieldAlert } from 'lucide-react';
+import { type CounterSettlingSummary, type SettlementStatus } from '@fnb/shared';
+import { AlertCircle, AlertTriangle, CheckCircle2, EyeOff, HandCoins, ShieldAlert } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useAppMessages } from '@/hooks/use-app-messages';
 import { cn } from '@/utils/cn';
 
 export interface SettlementSummaryCardProps {
@@ -15,6 +16,10 @@ export interface SettlementSummaryCardProps {
   actualCountedCash: number;
   blindMode?: boolean;
   blindNoteRequired?: boolean;
+  counterSettlingSummary?: CounterSettlingSummary;
+  acknowledgedDetached?: boolean;
+  onAcknowledgedDetachedChange?: (checked: boolean) => void;
+  onOpenPos?: () => void;
   note: string;
   onNoteChange: (note: string) => void;
   onSubmitSettlement: () => void;
@@ -32,12 +37,18 @@ export function SettlementSummaryCard({
   actualCountedCash,
   blindMode = false,
   blindNoteRequired = false,
+  counterSettlingSummary,
+  acknowledgedDetached = false,
+  onAcknowledgedDetachedChange,
+  onOpenPos,
   note,
   onNoteChange,
   onSubmitSettlement,
   isSubmitting,
   canSettle,
 }: SettlementSummaryCardProps) {
+  const { resolveMessage } = useAppMessages();
+  const hasDetachedOrders = (counterSettlingSummary?.count ?? 0) > 0;
   const isBlind = Boolean(blindMode || expectedCashInDrawer === null);
   const safeExpected = expectedCashInDrawer ?? 0;
   const safeCashSales = totalCashSales ?? 0;
@@ -287,11 +298,93 @@ export function SettlementSummaryCard({
         </div>
       </div>
 
+      {hasDetachedOrders && counterSettlingSummary ? (
+        <div
+          data-testid="cashflow-detached-warning"
+          role="alert"
+          className="space-y-2.5 rounded-xl border-2 border-amber-500/60 bg-amber-50/90 p-3.5 text-xs dark:border-amber-500/50 dark:bg-amber-950/40"
+        >
+          {(() => {
+            const copy = resolveMessage('cashflow.settle.detachedWarning', {
+              count: counterSettlingSummary.count,
+              totalAmountFormatted: counterSettlingSummary.totalAmount.toLocaleString('vi-VN'),
+            });
+            return (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300 mt-0.5" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-extrabold text-amber-950 dark:text-amber-100 leading-snug break-words">
+                      {copy.title}
+                    </p>
+                    {copy.description ? (
+                      <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 leading-relaxed break-words">
+                        {copy.description}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                {onOpenPos ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="cashflow-open-pos-btn"
+                    onClick={onOpenPos}
+                    className="min-h-10 sm:min-h-8 w-full sm:w-auto border-amber-600/50 bg-background/90 px-2.5 text-[11px] font-bold text-amber-950 hover:bg-background dark:text-amber-100 shrink-0"
+                  >
+                    Mở POS xử lý
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })()}
+
+          {counterSettlingSummary.orders.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {counterSettlingSummary.orders.slice(0, 4).map((o) => (
+                <span
+                  key={o.orderId}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-background/80 px-2 py-0.5 text-[11px] font-semibold"
+                >
+                  <span>{o.tableLabel ?? `Bàn #${o.tableId ?? o.orderId}`}</span>
+                  <span className="font-mono opacity-75">#{o.orderCode}</span>
+                  <span className="tabular-nums font-bold">
+                    ({o.totalAmount.toLocaleString('vi-VN')} đ)
+                  </span>
+                </span>
+              ))}
+              {counterSettlingSummary.orders.length > 4 ? (
+                <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                  +{counterSettlingSummary.orders.length - 4} đơn khác
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          <label className="flex items-start gap-2 cursor-pointer pt-1 text-[11px] font-bold text-amber-950 dark:text-amber-100">
+            <input
+              type="checkbox"
+              data-testid="cashflow-ack-detached-checkbox"
+              checked={acknowledgedDetached}
+              onChange={(e) => onAcknowledgedDetachedChange?.(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-amber-600 accent-amber-700"
+            />
+            <span>Tôi đã kiểm tra và xác nhận vẫn kết ca khi các đơn này chưa thanh toán.</span>
+          </label>
+        </div>
+      ) : null}
+
       <Button
         type="button"
         size="lg"
         data-testid="submit-settlement-btn"
-        disabled={!canSettle || !isNoteValid || isSubmitting}
+        disabled={
+          !canSettle ||
+          !isNoteValid ||
+          isSubmitting ||
+          (hasDetachedOrders && !acknowledgedDetached)
+        }
         onClick={onSubmitSettlement}
         className="w-full h-11 font-bold shadow-md active:scale-[0.99] touch-manipulation"
       >

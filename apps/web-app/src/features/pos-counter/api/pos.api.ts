@@ -9,6 +9,7 @@ import {
   CreateDiningTableSchema,
   CreatePosDraftRequestSchema,
   CreatePosOrderSchema,
+  MergeQueuedOrderResponseSchema,
   OrderDetailResponseSchema,
   PatchOrderItemsResponseSchema,
   PatchOrderItemsSchema,
@@ -16,13 +17,19 @@ import {
   PosDraftListResponseSchema,
   PosDraftResponseSchema,
   ProductSchema,
+  ProvisionalBillRequestSchema,
   ProvisionalBillResponseSchema,
   QrSecurityConfigResponseSchema,
+  ReleaseTableForCheckoutRequestSchema,
+  ReleaseTableForCheckoutResponseSchema,
   ReprintKitchenRequestSchema,
+  RestoreDetachedOrderRequestSchema,
+  RestoreDetachedOrderResponseSchema,
   RotateTableQrResponseSchema,
   RotateTakeawayQrResponseSchema,
   ShortenLegacyQrTokensResponseSchema,
   SplitCheckoutOrderRequestSchema,
+  SplitKitchenRequestSchema,
   SplitKitchenResponseSchema,
   SplitProvisionalBillRequestSchema,
   SubmitPosDraftRequestSchema,
@@ -40,19 +47,26 @@ import {
   type CreateDiningTableInput,
   type CreatePosDraftRequest,
   type CreatePosOrderInput,
+  type MergeQueuedOrderResponse,
   type OrderDetailResponse,
   type PatchOrderItemsInput,
   type PatchOrderItemsResponse,
   type PosOrderCreationResponse,
   type PosDraftResponse,
   type Product,
+  type ProvisionalBillRequest,
   type ProvisionalBillResponse,
   type QrSecurityConfigResponse,
+  type ReleaseTableForCheckoutRequest,
+  type ReleaseTableForCheckoutResponse,
   type ReprintKitchenRequest,
+  type RestoreDetachedOrderRequest,
+  type RestoreDetachedOrderResponse,
   type RotateTableQrResponse,
   type RotateTakeawayQrResponse,
   type ShortenLegacyQrTokensResponse,
   type SplitCheckoutOrderRequest,
+  type SplitKitchenRequest,
   type SplitKitchenResponse,
   type SplitProvisionalBillRequest,
   type SubmitPosDraftRequest,
@@ -150,8 +164,17 @@ export async function patchPosOrderItems(params: {
   return PatchOrderItemsResponseSchema.parse(raw);
 }
 
-export async function splitPosKitchen(orderId: number): Promise<SplitKitchenResponse> {
-  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/split-kitchen`);
+export async function splitPosKitchen(
+  arg: number | { orderId: number; input?: SplitKitchenRequest },
+): Promise<SplitKitchenResponse> {
+  const orderId = typeof arg === 'number' ? arg : arg.orderId;
+  const hasInput = typeof arg !== 'number' && arg.input !== undefined;
+  const raw = hasInput
+    ? await apiClient.post<unknown>(
+        `/api/v1/pos/orders/${orderId}/split-kitchen`,
+        SplitKitchenRequestSchema.parse(arg.input),
+      )
+    : await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/split-kitchen`);
   return SplitKitchenResponseSchema.parse(raw);
 }
 
@@ -168,10 +191,44 @@ export async function reprintPosKitchen(params: {
 }
 
 export async function fetchPosProvisionalBill(
-  orderId: number,
+  arg: number | { orderId: number; input?: ProvisionalBillRequest },
 ): Promise<ProvisionalBillResponse> {
-  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/provisional-bill`, {});
+  const orderId = typeof arg === 'number' ? arg : arg.orderId;
+  const parsed =
+    typeof arg === 'number' || !arg.input ? {} : ProvisionalBillRequestSchema.parse(arg.input);
+  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/provisional-bill`, parsed);
   return ProvisionalBillResponseSchema.parse(raw);
+}
+
+export async function releasePosTableForCheckout(params: {
+  orderId: number;
+  input?: ReleaseTableForCheckoutRequest;
+}): Promise<ReleaseTableForCheckoutResponse> {
+  const parsed = params.input ? ReleaseTableForCheckoutRequestSchema.parse(params.input) : {};
+  const raw = await apiClient.post<unknown>(
+    `/api/v1/pos/orders/${params.orderId}/release-table`,
+    parsed,
+  );
+  return ReleaseTableForCheckoutResponseSchema.parse(raw);
+}
+
+export async function restorePosDetachedOrder(params: {
+  orderId: number;
+  input?: RestoreDetachedOrderRequest;
+}): Promise<RestoreDetachedOrderResponse> {
+  const parsed = params.input ? RestoreDetachedOrderRequestSchema.parse(params.input) : {};
+  const raw = await apiClient.post<unknown>(
+    `/api/v1/pos/orders/${params.orderId}/restore-table`,
+    parsed,
+  );
+  return RestoreDetachedOrderResponseSchema.parse(raw);
+}
+
+export async function mergePosQueuedOrder(
+  orderId: number,
+): Promise<MergeQueuedOrderResponse> {
+  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/merge-into-table`, {});
+  return MergeQueuedOrderResponseSchema.parse(raw);
 }
 
 export async function fetchPosSplitProvisionalBill(params: {
@@ -384,12 +441,14 @@ export function useSplitKitchenMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: splitPosKitchen,
-    onSuccess: async (_data, orderId) => {
+    onSuccess: async (_data, arg) => {
+      const orderId = typeof arg === 'number' ? arg : arg.orderId;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
         queryClient.invalidateQueries({
           queryKey: posQueryKeys.orderDetail(orderId),
         }),
+        queryClient.invalidateQueries({ queryKey: ['pos', 'order'] }),
       ]);
     },
   });
@@ -405,8 +464,58 @@ export function useProvisionalBillMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fetchPosProvisionalBill,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['payment-qr'] });
+    onSuccess: async (_data, arg) => {
+      const orderId = typeof arg === 'number' ? arg : arg.orderId;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['payment-qr'] }),
+        ...(typeof arg !== 'number' && arg.input?.releaseTable
+          ? [
+              queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+              queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
+            ]
+          : []),
+      ]);
+    },
+  });
+}
+
+export function useReleasePosTableMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: releasePosTableForCheckout,
+    onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(variables.orderId) }),
+        queryClient.invalidateQueries({ queryKey: ['pos', 'order'] }),
+      ]);
+    },
+  });
+}
+
+export function useRestorePosDetachedOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: restorePosDetachedOrder,
+    onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(variables.orderId) }),
+      ]);
+    },
+  });
+}
+
+export function useMergePosQueuedOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: mergePosQueuedOrder,
+    onSuccess: async (data, orderId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(data.targetOrderId) }),
+      ]);
     },
   });
 }

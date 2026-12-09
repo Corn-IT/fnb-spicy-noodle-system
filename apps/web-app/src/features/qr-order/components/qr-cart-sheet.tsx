@@ -125,6 +125,7 @@ interface QrFloatingActionBarsProps {
   resolvedActiveOrderId: number | undefined;
   isSubmitting: boolean;
   isPaidLocked: boolean;
+  isDetachedReadOnly?: boolean;
   onAddonModeChange: (takeaway: boolean) => void;
   onOpenPlacedOrders: () => void;
   onOpenCart: () => void;
@@ -145,6 +146,7 @@ export function QrFloatingActionBars({
   resolvedActiveOrderId,
   isSubmitting,
   isPaidLocked,
+  isDetachedReadOnly = false,
   onAddonModeChange,
   onOpenPlacedOrders,
   onOpenCart,
@@ -212,15 +214,15 @@ export function QrFloatingActionBars({
               aria-label="Xem chi tiết giỏ hàng"
             >
               <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <ShoppingBag className="h-5 w-5" />
+                <ShoppingBag className="h-5 w-5 shrink-0" />
                 <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-700 px-1 text-xs font-extrabold text-white ring-2 ring-background tabular-nums">
                   {cartCount}
                 </span>
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
-                  <span className="text-[13px] sm:text-sm font-semibold text-foreground">Giỏ hàng</span>
-                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-[13px] sm:text-sm font-semibold text-foreground whitespace-nowrap">Giỏ hàng</span>
+                  <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </div>
                 <p className="text-[15px] sm:text-base font-extrabold text-price truncate tabular-nums">
                   {cartTotal.toLocaleString('vi-VN')} đ
@@ -231,7 +233,7 @@ export function QrFloatingActionBars({
             <Button
               type="button"
               data-testid="qr-submit-order-btn"
-              disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked}
+              disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked || isDetachedReadOnly}
               onClick={onSubmitOrder}
               className="h-12 rounded-xl bg-primary px-3.5 sm:px-4 text-[13px] sm:text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] shrink-0"
             >
@@ -242,6 +244,8 @@ export function QrFloatingActionBars({
                 </>
               ) : isPaidLocked ? (
                 "Bấm 'Gọi đơn mới'"
+              ) : isDetachedReadOnly ? (
+                'Đơn đang thu tại quầy'
               ) : hasUnavailableCartItem ? (
                 'Có món hết hàng'
               ) : (
@@ -273,6 +277,7 @@ interface QrCartSheetProps {
   addonIsTakeawayBatch: boolean;
   isSubmitting: boolean;
   isPaidLocked: boolean;
+  isDetachedReadOnly?: boolean;
   onClearCart: () => void;
   onUpdateQuantity: (key: string, delta: number) => void;
   onRemoveItem: (key: string) => void;
@@ -306,6 +311,7 @@ export function QrCartSheet({
   addonIsTakeawayBatch,
   isSubmitting,
   isPaidLocked,
+  isDetachedReadOnly = false,
   onClearCart,
   onUpdateQuantity,
   onRemoveItem,
@@ -684,6 +690,7 @@ export function QrCartSheet({
                 isSubmitting ||
                 hasUnavailableCartItem ||
                 isPaidLocked ||
+                isDetachedReadOnly ||
                 liveTakeawayAnalysis.hasBlockingIssue
               }
               onClick={() => {
@@ -706,9 +713,11 @@ export function QrCartSheet({
                   <span>
                     {isPaidLocked
                       ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
-                      : hasUnavailableCartItem
-                        ? 'Vui lòng xoá món hết hàng trước khi gửi'
-                        : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món)`}
+                      : isDetachedReadOnly
+                        ? 'Hoá đơn đang chờ thanh toán tại quầy'
+                        : hasUnavailableCartItem
+                          ? 'Vui lòng xoá món hết hàng trước khi gửi'
+                          : `${resolvedActiveOrderId ? 'Xác nhận gọi thêm món' : 'Xác nhận gửi đơn đặt món'} (${cartCount} món)`}
                   </span>
                 </>
               )}

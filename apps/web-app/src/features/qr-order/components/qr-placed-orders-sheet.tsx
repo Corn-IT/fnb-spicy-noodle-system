@@ -143,7 +143,13 @@ export function QrPlacedOrdersSheet({
           <SheetDescription className="text-sm text-muted-foreground">
             {activeOrder
               ? `Mã đơn #${activeOrder.orderCode} • ${
-                  activeOrder.status === 'PENDING' ? 'Đang chờ thu ngân xác nhận' : 'Đang phục vụ'
+                  activeOrder.tableSeatState === 'DETACHED'
+                    ? 'Đang thanh toán tại quầy (chỉ xem)'
+                    : activeOrder.tableSeatState === 'QUEUED'
+                      ? 'Đang chờ quầy duyệt chuyển bàn'
+                      : activeOrder.status === 'PENDING'
+                        ? 'Đang chờ thu ngân xác nhận'
+                        : 'Đang phục vụ'
                 }`
               : ''}
           </SheetDescription>

@@ -21,6 +21,7 @@ import {
   sanitizeNavOrder,
   sanitizePageHeaders,
   sanitizeStoreMessages,
+  sanitizeTouchBottomNav,
   STORE_MESSAGES_NORMALIZED_NAME,
   StoreAssetKind,
   StoreMessagesMapSchema,
@@ -603,6 +604,7 @@ export class StoreSettingsService {
       navGroupLabels: sanitizeNavGroupLabels(settings.navGroupLabels),
       navGroupOrder: sanitizeNavGroupOrder(settings.navGroupOrder),
       navOrder: sanitizeNavOrder(settings.navOrder),
+      touchBottomNav: sanitizeTouchBottomNav(settings.touchBottomNav),
       pageHeaders: sanitizePageHeaders(settings.pageHeaders),
     };
   }

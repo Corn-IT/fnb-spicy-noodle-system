@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ProductStationSchema } from '../enums/station.enum';
-import { TableStatusSchema } from '../enums/order.enum';
+import { TableSeatStateSchema, TableStatusSchema } from '../enums/order.enum';
 import { IdSchema, MoneyAmountSchema, QrTokenSchema } from './common.schema';
 import {
   MAX_MODIFIER_QUANTITY,
@@ -231,6 +231,8 @@ export const PublicMenuActiveOrderSchema = z.object({
   orderId: IdSchema,
   orderCode: z.string().trim().min(1),
   status: z.enum(['PENDING', 'SERVING']),
+  tableSeatState: TableSeatStateSchema.optional(),
+  tableReleasedAt: z.string().nullable().optional(),
   subtotalAmount: MoneyAmountSchema.optional(),
   discountAmount: MoneyAmountSchema.optional(),
   totalAmount: MoneyAmountSchema,
@@ -257,6 +259,9 @@ export const PublicMenuResponseSchema = z.object({
     tableName: z.string().trim().min(1),
     status: TableStatusSchema,
     activeOrderId: IdSchema.nullable(),
+    isJoinCurrentAvailable: z.boolean().optional(),
+    hasQueuedOrder: z.boolean().optional(),
+    provisionalPrinted: z.boolean().optional(),
   }).strict(),
   stations: z.array(PublicMenuStationSchema).optional(),
   categories: z.array(PublicMenuCategorySchema).optional(),
@@ -277,6 +282,7 @@ export const PublicMenuQuerySchema = z.object({
   lng: DecimalQueryStringSchema.pipe(z.number().min(-180).max(180)).optional(),
   activeOrderId: z.string().trim().regex(/^\d+$/).transform(Number).pipe(IdSchema.max(2_147_483_647)).optional(),
   guestSessionToken: z.string().trim().min(16).max(256).optional(),
+  joinCurrentOrder: z.union([z.literal('1'), z.literal('true'), z.literal('0'), z.literal('false')]).optional(),
 }).strict();
 export type PublicMenuQuery = z.infer<typeof PublicMenuQuerySchema>;
 

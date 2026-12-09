@@ -13,8 +13,12 @@ import {
   ManualCashDrawerRequestSchema,
   PatchOrderItemsSchema,
   POS_PUSH_ALERT_STATE_HEADER,
+  ProvisionalBillRequestSchema,
+  ReleaseTableForCheckoutRequestSchema,
   ReprintKitchenRequestSchema,
+  RestoreDetachedOrderRequestSchema,
   SplitCheckoutOrderRequestSchema,
+  SplitKitchenRequestSchema,
   SplitProvisionalBillRequestSchema,
   SubmitPosDraftRequestSchema,
   TableActionRequestSchema,
@@ -45,7 +49,7 @@ import {
   type VoidInvoiceRequest,
 } from '@fnb/shared';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermission } from '../../common/decorators/permissions.decorator';
+import { RequireAnyPermission, RequirePermission } from '../../common/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RbacGuard } from '../../common/guards/rbac.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
@@ -363,9 +367,93 @@ export class PosController {
   @RequirePermission('pos', 'view')
   createProvisionalBill(
     @Param('id', ParseIntPipe) id: number,
+    @Body() rawBody: unknown,
+    @CurrentUser() actor?: AuthPrincipal,
+  ) {
+    const normalizedBody = rawBody && typeof rawBody === 'object' ? rawBody : {};
+    const parsed = ProvisionalBillRequestSchema.safeParse(normalizedBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Dữ liệu yêu cầu tạm tính không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+    if (parsed.data.releaseTable === true) {
+      const canRelease = Boolean(
+        actor?.isSuperAdmin || actor?.permissions?.pos?.checkout || actor?.permissions?.pos?.tableAction,
+      );
+      if (!canRelease) {
+        throw new ForbiddenException({
+          code: ErrorCodes.RBAC_PERMISSION_DENIED,
+          message: 'Tài khoản không có quyền giải phóng bàn sang Chờ thanh toán',
+        });
+      }
+    }
+    return Object.keys(parsed.data).length > 0
+      ? this.posService.createProvisionalBill(id, actor?.id, parsed.data)
+      : this.posService.createProvisionalBill(id, actor?.id);
+  }
+
+  @Post('pos/orders/:id/release-table')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'checkout' },
+    { module: 'pos', action: 'tableAction' },
+  )
+  releaseTableForCheckout(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() rawBody: unknown,
     @CurrentUser('id') userId?: number,
   ) {
-    return this.posService.createProvisionalBill(id, userId);
+    const parsed = ReleaseTableForCheckoutRequestSchema.safeParse(
+      rawBody && typeof rawBody === 'object' ? rawBody : {},
+    );
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Dữ liệu giải phóng bàn không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+    return this.posService.releaseTableForCheckout(id, parsed.data, userId);
+  }
+
+  @Post('pos/orders/:id/restore-table')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'checkout' },
+    { module: 'pos', action: 'tableAction' },
+  )
+  restoreDetachedOrder(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() rawBody: unknown,
+    @CurrentUser('id') userId?: number,
+  ) {
+    const parsed = RestoreDetachedOrderRequestSchema.safeParse(
+      rawBody && typeof rawBody === 'object' ? rawBody : {},
+    );
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Dữ liệu đưa đơn lại vào bàn không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+    return this.posService.restoreDetachedOrder(id, parsed.data, userId);
+  }
+
+  @Post('pos/orders/:id/merge-into-table')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequirePermission('pos', 'tableAction')
+  mergeQueuedOrderIntoTable(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') userId?: number,
+  ) {
+    return this.posService.mergeQueuedOrderIntoTable(id, userId);
   }
 
   @Post('pos/orders/:id/split-provisional-bill')
@@ -408,9 +496,22 @@ export class PosController {
   @RequirePermission('pos', 'splitKitchen')
   splitKitchen(
     @Param('id', ParseIntPipe) id: number,
+    @Body() rawBody: unknown,
     @CurrentUser('id') userId: number,
   ) {
-    return this.posService.splitKitchen(id, userId);
+    const parsed = SplitKitchenRequestSchema.safeParse(
+      rawBody && typeof rawBody === 'object' ? rawBody : {},
+    );
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Dữ liệu tách bếp không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+    return Object.keys(parsed.data).length > 0
+      ? this.posService.splitKitchen(id, userId, parsed.data)
+      : this.posService.splitKitchen(id, userId);
   }
 
   @Post('pos/orders/:id/reprint-kitchen')

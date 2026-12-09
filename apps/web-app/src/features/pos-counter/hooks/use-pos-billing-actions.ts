@@ -1,4 +1,5 @@
 import {
+  ErrorCodes,
   formatTakeawayLabel,
   TableActionType,
   type ApplyPosDiscountRequest,
@@ -10,22 +11,29 @@ import {
   type SplitCheckoutOrderRequest,
   type TableActionRequest,
 } from '@fnb/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 
 import { useThermalPrinter, useThermalPrinterConfigStore } from '@/components/print-slips';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { ApiClientError } from '@/lib/api-client';
 import {
+  posQueryKeys,
   useApplyPosDiscountMutation,
   useCancelPosOrderMutation,
   useCheckoutOrderMutation,
+  useMergePosQueuedOrderMutation,
   useProvisionalBillMutation,
+  useReleasePosTableMutation,
   useRemovePosDiscountMutation,
   useReprintKitchenMutation,
+  useRestorePosDetachedOrderMutation,
   useSplitCheckoutOrderMutation,
   useSplitKitchenMutation,
   useSplitProvisionalBillMutation,
   useTableActionMutation,
 } from '../api/pos.api';
+import type { QueuedOrderPromptAction } from '../components/queued-order-confirm-dialog';
 import type {
   SplitOrderDialogMode,
   SplitSelectedItemSummary,
@@ -114,6 +122,7 @@ export function usePosBillingActions({
   unmarkClosingLocally,
   notifyErr,
 }: UsePosBillingActionsParams) {
+  const queryClient = useQueryClient();
   const thermalPrinter = useThermalPrinter();
   const { notify } = useAppMessages();
 
@@ -121,10 +130,15 @@ export function usePosBillingActions({
   const [checkoutOpen, setCheckoutOpen] = React.useState(false);
   const [discountDialogOpen, setDiscountDialogOpen] = React.useState(false);
   const [splitDialogMode, setSplitDialogMode] = React.useState<SplitOrderDialogMode | null>(null);
+  const [restoreTableOpen, setRestoreTableOpen] = React.useState(false);
+  const [queuedConfirmAction, setQueuedConfirmAction] =
+    React.useState<QueuedOrderPromptAction | null>(null);
   const [lastSplitQuote, setLastSplitQuote] = React.useState<{ selectionKey: string; id: string } | null>(null);
 
   React.useEffect(() => {
     setLastSplitQuote(null);
+    setRestoreTableOpen(false);
+    setQueuedConfirmAction(null);
   }, [selectedOrderId]);
 
   const splitKitchenMutation = useSplitKitchenMutation();
@@ -137,11 +151,26 @@ export function usePosBillingActions({
   const cancelOrderMutation = useCancelPosOrderMutation();
   const applyDiscountMutation = useApplyPosDiscountMutation();
   const removeDiscountMutation = useRemovePosDiscountMutation();
+  const releaseTableMutation = useReleasePosTableMutation();
+  const restoreDetachedMutation = useRestorePosDetachedOrderMutation();
+  const mergeQueuedMutation = useMergePosQueuedOrderMutation();
 
-  const handleSplitKitchen = async () => {
+  const handleSplitKitchen = async (releaseCurrentTableOrder?: boolean) => {
     if (!selectedOrderId || splitKitchenMutation.isPending) return;
+    if (
+      currentOrder?.tableSeatState === 'QUEUED' &&
+      currentOrder.tableCurrentActiveOrder &&
+      !releaseCurrentTableOrder
+    ) {
+      setQueuedConfirmAction('split-kitchen');
+      return;
+    }
     try {
-      const response = await splitKitchenMutation.mutateAsync(selectedOrderId);
+      const response = await splitKitchenMutation.mutateAsync({
+        orderId: selectedOrderId,
+        ...(releaseCurrentTableOrder ? { input: { releaseCurrentTableOrder: true } } : {}),
+      });
+      setQueuedConfirmAction(null);
       clearAddonBadge(selectedOrderId);
       if (response.tickets.length > 0) {
         thermalPrinter.printKitchenSplit({
@@ -165,6 +194,15 @@ export function usePosBillingActions({
         });
       }
     } catch (err) {
+      if (
+        err instanceof ApiClientError &&
+        err.code === ErrorCodes.POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE
+      ) {
+        void queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(selectedOrderId) });
+        void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+        setQueuedConfirmAction('split-kitchen');
+        return;
+      }
       notifyErr('pos.kitchen.splitError', err);
     }
   };
@@ -204,10 +242,13 @@ export function usePosBillingActions({
     }
   };
 
-  const handlePrintProvisionalBill = async () => {
+  const handlePrintProvisionalBill = async (releaseTable?: boolean) => {
     if (!selectedOrderId || provisionalBillMutation.isPending) return;
     try {
-      const bill = await provisionalBillMutation.mutateAsync(selectedOrderId);
+      const bill = await provisionalBillMutation.mutateAsync({
+        orderId: selectedOrderId,
+        ...(releaseTable ? { input: { releaseTable: true } } : {}),
+      });
       await preloadVietQrImage(bill.vietQrPayload);
       thermalPrinter.printProvisionalVietQr({
         ...bill,
@@ -218,12 +259,93 @@ export function usePosBillingActions({
         openedAt: currentOrder?.openedAt ?? currentOrder?.createdAt,
       });
       notifyPaymentQrNotice(bill, notify);
-      notify('pos.provisional.printSuccess', {
-        variant: 'success',
-        vars: { orderCode: bill.orderCode },
-      });
+      if (releaseTable) {
+        notify('pos.table.releaseSuccess', {
+          variant: 'success',
+          vars: {
+            tableLabel: currentOrder?.tableLabel ?? 'bàn',
+            orderCode: bill.orderCode,
+          },
+        });
+      } else {
+        notify('pos.provisional.printSuccess', {
+          variant: 'success',
+          vars: { orderCode: bill.orderCode },
+        });
+      }
     } catch (err) {
       notifyErr('pos.provisional.printError', err);
+    }
+  };
+
+  const handleReleaseTableForCheckout = async () => {
+    if (!selectedOrderId || releaseTableMutation.isPending) return;
+    try {
+      const result = await releaseTableMutation.mutateAsync({ orderId: selectedOrderId });
+      notify('pos.table.releaseSuccess', {
+        variant: 'success',
+        vars: {
+          tableLabel: result.tableLabel,
+          orderCode: result.orderCode,
+        },
+      });
+    } catch (err) {
+      notifyErr('pos.tableAction.error', err);
+    }
+  };
+
+  const handleRestoreDetachedOrder = async (targetTableId?: number) => {
+    if (!selectedOrderId || !currentOrder || restoreDetachedMutation.isPending) return;
+    if (targetTableId === undefined) {
+      const originalTable = gridData?.tables.find((t) => t.id === currentOrder.tableId);
+      if (!originalTable || originalTable.status !== 'AVAILABLE') {
+        setRestoreTableOpen(true);
+        return;
+      }
+    }
+    try {
+      const result = await restoreDetachedMutation.mutateAsync({
+        orderId: selectedOrderId,
+        ...(targetTableId ? { input: { targetTableId } } : {}),
+      });
+      setRestoreTableOpen(false);
+      notify('pos.table.restoreSuccess', {
+        variant: 'success',
+        vars: {
+          orderCode: result.orderCode,
+          tableLabel: result.tableLabel,
+        },
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode === 409) {
+        void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+        setRestoreTableOpen(true);
+        return;
+      }
+      notifyErr('pos.tableAction.error', err);
+    }
+  };
+
+  const handleMergeQueuedOrder = async () => {
+    if (!selectedOrderId || mergeQueuedMutation.isPending) return;
+    const closingOrderId = selectedOrderId;
+    const queuedOrderCode = currentOrder?.orderCode ?? `#${closingOrderId}`;
+    markClosingLocally(closingOrderId);
+    try {
+      const result = await mergeQueuedMutation.mutateAsync(closingOrderId);
+      setQueuedConfirmAction(null);
+      clearAddonBadge(closingOrderId);
+      setSelectedOrderId(result.targetOrderId);
+      notify('pos.table.mergeQueuedSuccess', {
+        variant: 'success',
+        vars: {
+          queuedOrderCode,
+          targetOrderCode: result.targetOrderCode,
+        },
+      });
+    } catch (err) {
+      unmarkClosingLocally(closingOrderId);
+      notifyErr('pos.tableAction.error', err);
     }
   };
 
@@ -532,6 +654,9 @@ export function usePosBillingActions({
       isApplyingDiscount: applyDiscountMutation.isPending,
       isCheckoutPending: checkoutMutation.isPending,
       isTableActionPending: tableActionMutation.isPending,
+      isReleaseTablePending: releaseTableMutation.isPending,
+      isRestoreTablePending: restoreDetachedMutation.isPending,
+      isMergeQueuedPending: mergeQueuedMutation.isPending,
       isSplitDialogPending:
         splitCheckoutMutation.isPending || splitProvisionalBillMutation.isPending,
     },
@@ -544,11 +669,19 @@ export function usePosBillingActions({
       setDiscountDialogOpen,
       splitDialogMode,
       setSplitDialogMode,
+      restoreTableOpen,
+      setRestoreTableOpen,
+      queuedConfirmAction,
+      setQueuedConfirmAction,
     },
     actions: {
       splitKitchen: handleSplitKitchen,
       reprintKitchen: handleReprintKitchen,
-      printProvisionalBill: handlePrintProvisionalBill,
+      printProvisionalBill: () => handlePrintProvisionalBill(false),
+      provisionalAndReleaseTable: () => handlePrintProvisionalBill(true),
+      releaseTableForCheckout: handleReleaseTableForCheckout,
+      restoreDetachedOrder: handleRestoreDetachedOrder,
+      mergeQueuedOrder: handleMergeQueuedOrder,
       applyDiscount: handleApplyDiscount,
       removeDiscount: handleRemoveDiscount,
       confirmCheckout: handleConfirmCheckout,

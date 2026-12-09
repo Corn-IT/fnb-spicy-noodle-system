@@ -57,6 +57,7 @@ export function TableActionDialog({
   if (!order) return null;
 
   const isTakeaway = order.orderType === 'TAKEAWAY';
+  const isDetached = order.tableSeatState === 'DETACHED';
   const requiresTargetTable = action !== TableActionType.TO_TAKEAWAY;
 
   const availableActions = isTakeaway
@@ -64,12 +65,17 @@ export function TableActionDialog({
         { type: TableActionType.MOVE, label: 'Gán vào bàn trống' },
         { type: TableActionType.MERGE, label: 'Gộp vào bàn đang ăn' },
       ] as const)
-    : ([
-        { type: TableActionType.MOVE, label: 'Chuyển bàn trống' },
-        { type: TableActionType.MERGE, label: 'Gộp vào bàn khác' },
-        { type: TableActionType.SWAP, label: 'Hoán đổi 2 bàn' },
-        { type: TableActionType.TO_TAKEAWAY, label: 'Chuyển sang Mang về' },
-      ] as const);
+    : isDetached
+      ? ([
+          { type: TableActionType.MOVE, label: 'Gán vào bàn trống' },
+          { type: TableActionType.TO_TAKEAWAY, label: 'Chuyển sang Mang về' },
+        ] as const)
+      : ([
+          { type: TableActionType.MOVE, label: 'Chuyển bàn trống' },
+          { type: TableActionType.MERGE, label: 'Gộp vào bàn khác' },
+          { type: TableActionType.SWAP, label: 'Hoán đổi 2 bàn' },
+          { type: TableActionType.TO_TAKEAWAY, label: 'Chuyển sang Mang về' },
+        ] as const);
 
   const candidateTables = tables.filter((t) => {
     if (t.id === order.tableId) return false;

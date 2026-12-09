@@ -3,6 +3,7 @@ import { Search, Settings2, X } from 'lucide-react';
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   buildInitialSelectedByGroup,
@@ -114,7 +115,7 @@ export function PosMenuPanel({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-4 pb-28 sm:pb-6">
+    <div className="flex-1 min-w-0 min-h-0 w-full flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-4 pb-28 sm:pb-6">
       {/* Tầng 1: Khu vực Bếp + Nút tắt sang Quản trị Thực đơn */}
       {showAddonServingModeSelector && onChangeAddonIsTakeaway ? (
         <div
@@ -157,8 +158,8 @@ export function PosMenuPanel({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+      <div className="flex min-w-0 w-full flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5">
           {stationFilters.map((tab) => {
             const isActive = stationFilter === tab.value;
             return (
@@ -170,7 +171,7 @@ export function PosMenuPanel({
                   setCategoryFilter('ALL');
                 }}
                 className={cn(
-                  'inline-flex h-8 shrink-0 items-center justify-center rounded-full px-3 text-xs font-semibold transition-all active:scale-95 select-none whitespace-nowrap',
+                  'inline-flex min-h-8 h-auto max-w-full items-center justify-center rounded-full px-3 py-1 text-xs font-semibold leading-tight text-center transition-all active:scale-95 select-none whitespace-normal',
                   isActive
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground border border-border/50',
@@ -187,7 +188,7 @@ export function PosMenuPanel({
             type="button"
             data-testid="pos-goto-menu-admin-btn"
             onClick={() => navigate('/menu')}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors whitespace-nowrap"
+            className="inline-flex min-h-8 h-auto shrink-0 max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors whitespace-nowrap"
             title="Cấu hình sản phẩm, danh mục con & nhóm tuỳ chọn"
           >
             <Settings2 className="h-3.5 w-3.5 text-accent-text shrink-0" />
@@ -196,42 +197,40 @@ export function PosMenuPanel({
         ) : null}
       </div>
 
-      {/* Tầng 2: Danh mục con động từ MDM (Hiển thị đầy đủ dạng pill) */}
+      {/* Tầng 2: Danh mục con động từ MDM (Đồng bộ kích thước & kiểu nút với Quản trị thực đơn) */}
       {dynamicSubcategories.length > 0 ? (
         <div
           data-testid="pos-subcategory-bar"
-          className="flex flex-wrap items-center gap-1.5 py-0.5 shrink-0"
+          className="flex min-w-0 w-full flex-wrap items-center gap-1.5 py-0.5 shrink-0"
         >
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant={categoryFilter === 'ALL' ? 'secondary' : 'outline'}
             data-testid="pos-subcategory-pill-ALL"
             onClick={() => setCategoryFilter('ALL')}
-            className={cn(
-              'inline-flex h-7 shrink-0 items-center rounded-md px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap',
-              categoryFilter === 'ALL'
-                ? 'bg-primary/15 text-accent-text border border-primary/40'
-                : 'bg-background text-muted-foreground border border-border hover:text-foreground',
-            )}
+            className="h-auto min-h-9 lg:min-h-8 max-w-full whitespace-normal text-center leading-tight rounded-lg px-2.5 py-1 text-xs font-semibold"
           >
             Tất cả danh mục ({dynamicSubcategories.length})
-          </button>
+          </Button>
           {dynamicSubcategories.map((cat) => {
             const isSelected = categoryFilter === cat.id;
             return (
-              <button
+              <Button
                 key={cat.id}
                 type="button"
+                size="sm"
+                variant={isSelected ? 'default' : 'outline'}
                 data-testid={`pos-subcategory-pill-${cat.id}`}
                 onClick={() => setCategoryFilter(isSelected ? 'ALL' : cat.id)}
-                className={cn(
-                  'inline-flex h-7 shrink-0 items-center rounded-md px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap',
+                className={
                   isSelected
-                    ? 'bg-primary/15 text-accent-text border border-primary/40'
-                    : 'bg-background text-muted-foreground border border-border hover:text-foreground',
-                )}
+                    ? 'h-auto min-h-9 lg:min-h-8 max-w-full whitespace-normal text-center leading-tight rounded-lg px-2.5 py-1 text-xs font-semibold'
+                    : 'h-auto min-h-9 lg:min-h-8 max-w-full whitespace-normal text-center leading-tight rounded-lg border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-semibold hover:bg-muted/60'
+                }
               >
                 {cat.name}
-              </button>
+              </Button>
             );
           })}
         </div>

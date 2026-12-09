@@ -86,6 +86,13 @@ export function collectPendingQrItems(
 
   for (const table of tableGrid.tables ?? []) {
     pushIfPending(table.activeOrder, table.name, table.status === 'PENDING');
+    if (table.queuedOrder) {
+      pushIfPending(table.queuedOrder, `${table.name} (Khách mới)`, true);
+    }
+  }
+
+  for (const detached of tableGrid.counterSettlingOrders ?? []) {
+    pushIfPending(detached, detached.tableLabel ?? 'Chờ thu tại quầy', detached.status === 'PENDING');
   }
 
   for (const takeaway of tableGrid.takeaways ?? []) {
