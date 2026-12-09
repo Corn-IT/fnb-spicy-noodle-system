@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/stores/auth.store';
+import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
 import { MenuManagementPage } from '../components/menu-management-page';
 
@@ -316,5 +317,31 @@ describe('MenuManagementPage regressions', () => {
 
     fireEvent.mouseLeave(pill.parentElement!);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('ignores stale menu-products-table columnWidths and disables status column resizing', () => {
+    const prevWidths = useUiPreferencesStore.getState().columnWidths;
+    useUiPreferencesStore.setState({
+      columnWidths: {
+        ...prevWidths,
+        'menu-products-table': {
+          name: 227,
+          status: 190,
+          modifiers: 293,
+        },
+      },
+    });
+
+    try {
+      renderMenuPage();
+
+      const tableEl = screen.getByRole('table');
+      expect(tableEl.style.getPropertyValue('--col-status-size')).toBe('100');
+      expect(tableEl.style.getPropertyValue('--col-modifiers-size')).toBe('166');
+      expect(tableEl.style.getPropertyValue('--col-name-size')).toBe('168');
+      expect(screen.queryByTestId('column-resizer-status')).not.toBeInTheDocument();
+    } finally {
+      useUiPreferencesStore.setState({ columnWidths: prevWidths });
+    }
   });
 });

@@ -387,8 +387,8 @@ export function MenuManagementPage() {
       {
         accessorKey: 'name',
         header: 'Sản phẩm (Tầng 3)',
-        size: 172,
-        minSize: 150,
+        size: 168,
+        minSize: 140,
         meta: { flex: true },
         cell: ({ row }) => {
           const item = row.original;
@@ -425,8 +425,8 @@ export function MenuManagementPage() {
       {
         id: 'category',
         header: 'Danh mục',
-        size: 168,
-        minSize: 140,
+        size: 156,
+        minSize: 130,
         meta: { flex: true },
         cell: ({ row }) => {
           const catObj = categories.find((c) => c.id === row.original.categoryId);
@@ -451,6 +451,7 @@ export function MenuManagementPage() {
         header: 'Khu vực bếp',
         size: 112,
         minSize: 108,
+        maxSize: 150,
         cell: ({ row }) => {
           const stCode = row.original.station;
           const badgeClass = getStationBadgeClassName(stCode);
@@ -465,8 +466,9 @@ export function MenuManagementPage() {
       {
         accessorKey: 'price',
         header: 'Đơn giá',
-        size: 90,
+        size: 88,
         minSize: 84,
+        maxSize: 130,
         cell: ({ row }) => (
           <span className="font-mono font-bold text-price whitespace-nowrap">
             {row.original.price.toLocaleString('vi-VN')} đ
@@ -476,8 +478,8 @@ export function MenuManagementPage() {
       {
         id: 'modifiers',
         header: 'Nhóm tuỳ chọn',
-        size: 178,
-        minSize: 150,
+        size: 166,
+        minSize: 140,
         meta: { flex: true },
         cell: ({ row }) => {
           const groups = row.original.modifierGroups;
@@ -513,8 +515,10 @@ export function MenuManagementPage() {
       {
         id: 'status',
         header: 'Trạng thái',
-        size: 102,
-        minSize: 98,
+        size: 100,
+        minSize: 96,
+        maxSize: 130,
+        enableResizing: false,
         cell: ({ row }) => renderAvailabilityControl(row.original),
       },
       ...(canUpdateMenu || canDeleteMenu
@@ -905,7 +909,7 @@ export function MenuManagementPage() {
 
       {/* Bảng danh sách món */}
       <BaseTable<Product>
-        tableId="menu-products-table"
+        tableId="menu-products-table-v2"
         data={pagedProducts}
         columns={columns}
         isLoading={isLoading}

@@ -198,9 +198,21 @@ export function BaseTable<TData>({
     (state) => state.columnWidths[tableId],
   );
 
-  const [columnSizing, setColumnSizing] = React.useState<ColumnSizingState>(
-    () => savedWidths ?? {},
-  );
+  const [columnSizing, setColumnSizing] = React.useState<ColumnSizingState>(() => {
+    if (!savedWidths) return {};
+    const nonResizableIds = new Set(
+      columns
+        .filter((col) => col.enableResizing === false)
+        .map((col) =>
+          col.id ?? ('accessorKey' in col && typeof col.accessorKey === 'string' ? col.accessorKey : ''),
+        )
+        .filter(Boolean),
+    );
+    if (nonResizableIds.size === 0) return savedWidths;
+    return Object.fromEntries(
+      Object.entries(savedWidths).filter(([id]) => !nonResizableIds.has(id)),
+    );
+  });
 
   const tableRef = React.useRef<HTMLTableElement | null>(null);
   const rafIdRef = React.useRef<number | null>(null);
