@@ -155,35 +155,25 @@ test.describe('@real Menu Contiguous Sort Order (1..N) & Temporary Hidden State 
       expect(afterMove.find((p) => p.id === prodA.id)?.sortOrder).toBe(2);
       expect(afterMove.find((p) => p.id === originalFirstId)?.sortOrder).toBe(3);
 
-      // Re-open Drawer on B -> must show 1 (not 0 or stale)
+      // Re-open Drawer on B -> must show 1 (not 0 or stale), then move B -> 2 via Drawer
       await staffPage.getByTestId(`edit-product-btn-${prodB.id}`).click();
       await expect(staffPage.getByTestId('product-sort-input')).toHaveValue('1');
-      await staffPage.getByRole('button', { name: 'Huỷ bỏ' }).click();
+      await staffPage.getByTestId('product-sort-input').fill('2');
+      const moveBackWait = staffPage.waitForResponse(
+        (res) =>
+          res.url().includes(`/api/v1/menu/products/${prodB.id}`) &&
+          res.request().method() === 'PUT',
+      );
+      await staffPage.getByTestId('save-product-submit-btn').click();
+      expect((await moveBackWait).status()).toBe(200);
       await expect(staffPage.getByTestId('product-form-drawer')).toBeHidden();
 
-      // 3. Use quick ↓ and ↑ buttons on /menu table
-      const downWait = staffPage.waitForResponse(
-        (res) =>
-          res.url().includes(`/api/v1/menu/products/${prodB.id}`) &&
-          res.request().method() === 'PUT',
-      );
-      await staffPage.getByTestId(`move-product-down-${prodB.id}`).click();
-      expect((await downWait).status()).toBe(200);
+      const afterMoveBackRes = await apiCtx.request.get('/api/v1/menu/products', { headers });
+      const afterMoveBack = (await afterMoveBackRes.json()) as Product[];
+      expect(afterMoveBack.find((p) => p.id === prodB.id)?.sortOrder).toBe(2);
+      expect(afterMoveBack.find((p) => p.id === prodA.id)?.sortOrder).toBe(1);
 
-      const afterDownRes = await apiCtx.request.get('/api/v1/menu/products', { headers });
-      const afterDown = (await afterDownRes.json()) as Product[];
-      expect(afterDown.find((p) => p.id === prodB.id)?.sortOrder).toBe(2);
-      expect(afterDown.find((p) => p.id === prodA.id)?.sortOrder).toBe(1);
-
-      const upWait = staffPage.waitForResponse(
-        (res) =>
-          res.url().includes(`/api/v1/menu/products/${prodB.id}`) &&
-          res.request().method() === 'PUT',
-      );
-      await staffPage.getByTestId(`move-product-up-${prodB.id}`).click();
-      expect((await upWait).status()).toBe(200);
-
-      // 4. Switch B to "Tạm ẩn" via Drawer
+      // 3. Switch B to "Tạm ẩn" via Drawer
       await staffPage.getByTestId(`edit-product-btn-${prodB.id}`).click();
       await expect(staffPage.getByTestId('product-form-drawer')).toBeVisible();
       await staffPage.getByTestId('product-status-option-HIDDEN').click();

@@ -7,8 +7,6 @@ import {
   type ProductStation,
 } from '@fnb/shared';
 import {
-  ChevronDown,
-  ChevronUp,
   EyeOff,
   FileSpreadsheet,
   FileUp,
@@ -154,13 +152,6 @@ export function MenuManagementPage() {
     });
   }, [products, selectedStation, selectedCategoryId, selectedStatus, keyword]);
 
-  const canReorderQuickly =
-    canUpdateMenu &&
-    selectedStation === 'ALL' &&
-    selectedCategoryId === 'ALL' &&
-    selectedStatus === 'ALL' &&
-    !keyword.trim();
-
   const pagedProducts = React.useMemo(() => {
     const start = (page - 1) * limit;
     return filteredProducts.slice(start, start + limit);
@@ -197,30 +188,6 @@ export function MenuManagementPage() {
       }
     },
     [canUpdateMenu, notify, updateProductMutation],
-  );
-
-  const handleMoveProductOrder = React.useCallback(
-    async (product: Product, delta: -1 | 1, fallbackPosition: number) => {
-      if (!canUpdateMenu || updateProductMutation.isPending) return;
-      const currentOrder = product.sortOrder >= 1 ? product.sortOrder : fallbackPosition;
-      const maxOrder = Math.max(1, products.length);
-      const nextOrder = Math.min(maxOrder, Math.max(1, currentOrder + delta));
-      if (nextOrder === currentOrder) return;
-      try {
-        await updateProductMutation.mutateAsync({
-          id: product.id,
-          body: {
-            sortOrder: nextOrder,
-            ...(product.station === 'COMBO'
-              ? { station: product.station, comboItems: product.comboItems }
-              : {}),
-          },
-        });
-      } catch {
-        notify('menu.product.reorderError', { variant: 'destructive' });
-      }
-    },
-    [canUpdateMenu, notify, products.length, updateProductMutation],
   );
 
   const handleConfirmDelete = async () => {
@@ -342,44 +309,13 @@ export function MenuManagementPage() {
       {
         id: 'stt',
         header: 'Thứ tự',
-        size: canReorderQuickly ? 92 : 68,
+        size: 58,
         enableResizing: false,
         cell: ({ row }) => {
           const item = row.original;
           const fallbackPos = (page - 1) * limit + row.index + 1;
           const displayOrder = item.sortOrder >= 1 ? item.sortOrder : fallbackPos;
-          if (!canReorderQuickly) {
-            return <span className="font-mono font-semibold tabular-nums">{displayOrder}</span>;
-          }
-          return (
-            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-              <span className="w-7 font-mono font-semibold tabular-nums">{displayOrder}</span>
-              <div className="flex flex-col">
-                <button
-                  type="button"
-                  disabled={displayOrder <= 1 || updateProductMutation.isPending}
-                  data-testid={`move-product-up-${item.id}`}
-                  onClick={() => void handleMoveProductOrder(item, -1, fallbackPos)}
-                  aria-label={`Đẩy ${item.name} lên`}
-                  title="Đẩy lên 1 vị trí"
-                  className="inline-flex h-4 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
-                >
-                  <ChevronUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={displayOrder >= products.length || updateProductMutation.isPending}
-                  data-testid={`move-product-down-${item.id}`}
-                  onClick={() => void handleMoveProductOrder(item, 1, fallbackPos)}
-                  aria-label={`Đẩy ${item.name} xuống`}
-                  title="Đẩy xuống 1 vị trí"
-                  className="inline-flex h-4 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
-                >
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          );
+          return <span className="font-mono font-semibold tabular-nums">{displayOrder}</span>;
         },
       },
       {
@@ -516,10 +452,6 @@ export function MenuManagementPage() {
     [
       page,
       limit,
-      products.length,
-      canReorderQuickly,
-      updateProductMutation.isPending,
-      handleMoveProductOrder,
       categories,
       stationNameMap,
       canUpdateMenu,
@@ -1000,32 +932,6 @@ export function MenuManagementPage() {
                   <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
                     #{displayOrder}
                   </span>
-                  {canReorderQuickly ? (
-                    <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={displayOrder <= 1 || updateProductMutation.isPending}
-                        onClick={() => void handleMoveProductOrder(item, -1, fallbackPos)}
-                        aria-label={`Đẩy ${item.name} lên`}
-                        className="h-7 w-7 p-0"
-                      >
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={displayOrder >= products.length || updateProductMutation.isPending}
-                        onClick={() => void handleMoveProductOrder(item, 1, fallbackPos)}
-                        aria-label={`Đẩy ${item.name} xuống`}
-                        className="h-7 w-7 p-0"
-                      >
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  ) : null}
                 </div>
               </div>
 

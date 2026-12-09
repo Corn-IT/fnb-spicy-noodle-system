@@ -216,15 +216,6 @@ describe('MenuManagementPage regressions', () => {
       body: { isAvailable: false, isHidden: false },
     });
 
-    // Quick reorder ↓ on item #1 -> sends sortOrder: 2
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('move-product-down-1'));
-    });
-    expect(updateProductMutateAsync).toHaveBeenCalledWith({
-      id: 1,
-      body: { sortOrder: 2 },
-    });
-
     // Clicking Tạm ẩn badge on product #3 opens ProductFormDrawer without mutating status directly
     const callsBeforeHiddenClick = updateProductMutateAsync.mock.calls.length;
     fireEvent.click(screen.getByTestId('product-status-toggle-3'));

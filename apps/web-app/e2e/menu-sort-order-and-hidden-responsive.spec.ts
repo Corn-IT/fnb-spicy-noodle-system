@@ -145,6 +145,15 @@ test.describe('Full-Size Responsive Matrix — Contiguous Sort Order & Temporary
       await expect(page.getByTestId('product-status-toggle-2')).toContainText('Tạm hết');
       await expect(page.getByTestId('product-status-toggle-3')).toContainText('Tạm ẩn');
       await expect(page.getByTestId('menu-dropdown-status')).toBeVisible();
+      const tableOverflowAt1366 = await page.evaluate(() => {
+        const table = document.querySelector('[data-testid="menu-management-page"] table');
+        const scroller = table?.closest('[data-scroll-intended]') ?? table?.parentElement;
+        if (!scroller) return null;
+        return { scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth };
+      });
+      if (tableOverflowAt1366) {
+        expect(tableOverflowAt1366.scrollWidth).toBeLessThanOrEqual(tableOverflowAt1366.clientWidth + 2);
+      }
 
       for (const vp of FULL_RESPONSIVE_VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
