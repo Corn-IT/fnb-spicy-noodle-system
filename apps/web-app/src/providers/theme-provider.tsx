@@ -2,6 +2,7 @@ import * as React from 'react';
 import { isGuestQrPath } from '@/hooks/use-display-scale';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { resolveThemeMode, useSystemTheme } from '@/hooks/use-system-theme';
+import { ThemeModeContext } from '@/lib/theme-mode-context';
 import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 import { syncDocumentThemeMode } from '@/utils/store-theme';
 
@@ -43,5 +44,5 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     effectivePrimaryTextColor,
   ]);
 
-  return <>{children}</>;
+  return <ThemeModeContext.Provider value={activeMode}>{children}</ThemeModeContext.Provider>;
 }

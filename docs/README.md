@@ -31,6 +31,8 @@ Tệp mới dùng tên tiếng Anh viết thường, nối từ bằng dấu g�
 
 Bot Lona nạp cẩm nang sử dụng, ma trận RBAC/MDM và danh mục ngoại lệ theo ba đường dẫn cố định. Tên và vị trí hiện tại của ba tài liệu này là một phần của bản dựng bot. [Dockerfile của bot](../scripts/monitoring/Dockerfile.business) · [Bộ nạp tài liệu](../scripts/monitoring/lona_bot/nlu/system_kb.py)
 
+Nhân viên mở **Hướng dẫn sử dụng** trong sidebar hoặc **Trung tâm Quản lý** trên POS cảm ứng. Bài theo phân hệ dùng để tra từng màn hình và nút. Bài theo công việc dẫn qua các bước của một quy trình. [Nguồn nội dung cẩm nang](../apps/api-server/src/modules/handbook/content) · [Bảng đối chiếu khi đưa vào sử dụng](qa/reports/staff-handbook-2026-12-07.md)
+
 ## Tài liệu theo thời điểm
 
 [Đầu vào thiết kế](archive/design-reviews) lưu đề xuất ban đầu. [Stories 01–21](stories/README.md) giữ phạm vi và tiêu chí từng đợt. Khi dùng chúng cho một thay đổi mới, tra lại hành vi hiện hành từ trang phân hệ, API và schema. [Hồ sơ QA](qa/README.md), [test reports](test-reports) và [bằng chứng chạy](../qa-evidence) ghi nhận kết quả tại thời điểm, phiên bản và môi trường được nêu trong từng đợt.

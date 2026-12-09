@@ -158,6 +158,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
         'invoices',
         'cashflow',
         'inventory-imports',
+        'handbook',
         'discounts',
         'payment-qr',
         'users',
@@ -363,6 +364,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
       if (!currentUser || currentUser.id !== parsed.data.userId) return;
 
       useAuthStore.getState().updateUser({ permissions: parsed.data.permissions });
+      void queryClient.resetQueries({ queryKey: ['handbook'] });
       void queryClient.invalidateQueries({ queryKey: ['profile', 'me'] });
 
       toast({

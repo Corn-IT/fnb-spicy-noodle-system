@@ -1,0 +1,3153 @@
+[
+  {
+    "id": "pos-counter",
+    "kind": "module",
+    "title": "Bán hàng POS",
+    "summary": "Đọc sơ đồ bàn, trạng thái đơn và hướng dẫn thao tác trên POS thường (/pos) ở cả màn hình rộng lẫn điện thoại. Chế độ POS cảm ứng xem tại bài POS cảm ứng.",
+    "sections": [
+      {
+        "title": "Vào màn bán hàng",
+        "paragraphs": [
+          "Mở Bán hàng POS từ thanh bên trái. Trên màn hình rộng (từ 820 px), sơ đồ bàn/thực đơn nằm ở cột trái song song với khung đơn đang chọn ở cột phải.",
+          "Thanh đầu cột trái có nút chuyển Chế độ cảm ứng (xem thêm bài POS cảm ứng), Máy in thiết bị này và Lịch sử thao tác POS."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-view-without-create.webp",
+            "darkFile": "guide-pos-view-without-create-dark.webp",
+            "alt": "Bố cục 2 cột trên POS thường màn hình rộng",
+            "caption": "Từ 820 px trở lên, sơ đồ bàn ở bên trái hiển thị song song với khung đơn bên phải."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-tabs.webp",
+                "darkFile": "guide-pos-narrow-tabs-dark.webp",
+                "alt": "Bố cục 3 thẻ Bàn · Món · Đơn trên POS màn hình hẹp 390×844",
+                "caption": "Dưới 820 px, dùng 3 thẻ ở đầu màn hình để chuyển giữa sơ đồ bàn, thực đơn và đơn đang mở."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-board-tabs.webp",
+                "darkFile": "guide-pos-touch-board-tabs-dark.webp",
+                "alt": "Sơ đồ 4 thẻ trên POS cảm ứng 1024×768",
+                "caption": "Chế độ cảm ứng dùng sơ đồ 4 thẻ riêng; xem chi tiết tại bài POS cảm ứng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Đọc trạng thái bàn và giỏ",
+        "paragraphs": [
+          "Trống cho biết bàn có thể nhận đơn mới. Mới gọi món báo đơn QR đang chờ xác nhận. Đang phục vụ cho biết bàn còn đơn mở. Cảnh báo Chờ xác nhận quá hạn xuất hiện khi đạt điều kiện nhắc của quán.",
+          "Giỏ tạm là danh sách món đang ghi, có thể chưa chọn bàn. Giỏ tạm chưa chuyển món xuống bếp, chưa chiếm bàn và chưa tạo hoá đơn thanh toán. Đơn mang về đã tạo có số thứ tự theo ngày."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-pending-tiles.webp",
+            "darkFile": "guide-pos-qr-pending-tiles-dark.webp",
+            "alt": "Bàn 03 có đơn QR mới trên màn hình rộng",
+            "caption": "Thẻ màu cam báo Mới gọi món. Đối chiếu tên bàn trước khi mở đơn."
+          },
+          {
+            "file": "guide-pos-draft-saved.webp",
+            "darkFile": "guide-pos-draft-saved-dark.webp",
+            "alt": "Thẻ giỏ lưu tạm trên màn hình rộng",
+            "caption": "Nhìn tên bàn và số món của giỏ đang lưu tạm."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-qr-pending-tiles.webp",
+                "darkFile": "guide-pos-m-qr-pending-tiles-dark.webp",
+                "alt": "Bàn 03 có đơn QR mới trên màn hình hẹp",
+                "caption": "Thẻ màu cam báo Mới gọi món. Đối chiếu tên bàn trước khi mở đơn."
+              },
+              {
+                "file": "guide-pos-m-draft-saved.webp",
+                "darkFile": "guide-pos-m-draft-saved-dark.webp",
+                "alt": "Thẻ giỏ lưu tạm trên màn hình hẹp",
+                "caption": "Nhìn tên bàn và số món của giỏ đang lưu tạm."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-pending-tiles.webp",
+                "darkFile": "guide-pos-touch-pending-tiles-dark.webp",
+                "alt": "Bàn có đơn QR mới trên POS cảm ứng",
+                "caption": "Thẻ màu cam báo Mới gọi món trên sơ đồ cảm ứng."
+              },
+              {
+                "file": "guide-pos-touch-draft-saved.webp",
+                "darkFile": "guide-pos-touch-draft-saved-dark.webp",
+                "alt": "Thẻ giỏ lưu tạm trên POS cảm ứng",
+                "caption": "Mở thẻ Lưu tạm để xem danh sách giỏ đã cất."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Chọn món và chỉnh số lượng",
+        "paragraphs": [
+          "Dùng danh mục hoặc ô tìm kiếm trong thực đơn. Món Tạm hết bị vô hiệu hoá. Một nhóm tuỳ chọn bắt buộc cũng có thể khiến món tạm hết nếu không còn lựa chọn hợp lệ.",
+          "Trong bảng tuỳ chọn, kiểm tra số lượng, cấp cay, size hoặc topping theo món. Mục tính thêm tiền phải được chọn ở nhóm tuỳ chọn hoặc thêm thành món riêng. Ghi chú dành cho yêu cầu chế biến như Không hành. Trong giỏ, dùng nút cộng hoặc trừ để đổi số lượng khi món còn sửa được. Kiểm tra giá và số lượng sau khi điều chỉnh."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-menu-product.webp",
+            "darkFile": "guide-pos-draft-menu-product-dark.webp",
+            "alt": "Tìm và thêm món từ thực đơn tại quầy",
+            "caption": "Gõ tên món hoặc lọc danh mục rồi bấm Thêm trên đúng thẻ."
+          },
+          {
+            "file": "guide-pos-item-options.webp",
+            "darkFile": "guide-pos-item-options-dark.webp",
+            "alt": "Hộp thoại sửa tuỳ chọn và số lượng món",
+            "caption": "Kiểm tra cấp cay, size, topping và ghi chú chế biến rồi lưu thay đổi."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.create"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-floating-bar.webp",
+                "darkFile": "guide-pos-narrow-floating-bar-dark.webp",
+                "alt": "Thẻ Món và thanh nổi Xem đơn trên màn hình hẹp",
+                "caption": "Khi đã thêm món, bấm Xem đơn ở thanh nổi phía dưới để kiểm tra giỏ."
+              },
+              {
+                "file": "guide-pos-m-item-options.webp",
+                "darkFile": "guide-pos-m-item-options-dark.webp",
+                "alt": "Hộp thoại sửa món và tuỳ chọn trên màn hình hẹp",
+                "caption": "Đối chiếu số phần và tuỳ chọn ở cuối hộp thoại, sau đó bấm Lưu thay đổi."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-menu-product.webp",
+                "darkFile": "guide-pos-touch-menu-product-dark.webp",
+                "alt": "Chọn món trên thực đơn cảm ứng",
+                "caption": "Chạm trực tiếp thẻ món để đưa vào giỏ bên phải."
+              },
+              {
+                "file": "guide-pos-touch-item-options.webp",
+                "darkFile": "guide-pos-touch-item-options-dark.webp",
+                "alt": "Hộp thoại sửa món trên POS cảm ứng",
+                "caption": "Điều chỉnh tuỳ chọn và số phần trước khi lưu."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Chỉnh món của đơn đang mở",
+        "paragraphs": [
+          "Trên đơn đang phục vụ, chọn dòng món cần chỉnh. Kiểm món, số lượng, tùy chọn và ghi chú trước khi lưu. Với món chưa gửi, dùng nút cộng hoặc trừ khi giao diện cho phép.",
+          "Nhãn Mang về báo món cần gói riêng. Chọn + Mang về hoặc Bỏ nhãn MV theo yêu cầu thực tế. Nếu món đã gửi xuống bếp, kiểm lại chế biến và trao đổi với trạm phụ trách."
+        ],
+        "images": [
+          {
+            "file": "guide-a-pos-update-item-options.webp",
+            "darkFile": "guide-a-pos-update-item-options-dark.webp",
+            "alt": "Hộp tùy chọn và ghi chú món trên màn hình rộng",
+            "caption": "Kiểm tra tùy chọn và số phần trước khi lưu thay đổi."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-pos-update-item-options.webp",
+                "darkFile": "guide-m-pos-update-item-options-dark.webp",
+                "alt": "Hộp tùy chọn và ghi chú món trên màn hình hẹp",
+                "caption": "Kiểm tra tùy chọn và số phần trước khi lưu thay đổi."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-pos-update-item-options.webp",
+                "darkFile": "guide-t-pos-update-item-options-dark.webp",
+                "alt": "Hộp tùy chọn và ghi chú món trên POS cảm ứng",
+                "caption": "Chạm dòng món có nhãn Chạm để sửa món để cập nhật."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Xem tạm tính trên đơn đang mở",
+        "paragraphs": [
+          "Khi đơn đang phục vụ, bấm In tạm tính (QR) ở cột đơn bên phải rồi chọn Tất cả để xem toàn đơn hoặc Tách đơn (Chọn từng món) để xem riêng một nhóm món.",
+          "Đối chiếu tên bàn, món và tổng tiền trên phiếu. Nếu đơn đang áp dụng ưu đãi, hệ thống chặn tạm tính theo phần món."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-split-provisional-entry.webp",
+            "darkFile": "guide-pos-split-provisional-entry-dark.webp",
+            "alt": "Menu In tạm tính trên máy tính",
+            "caption": "Chọn Tất cả để xem toàn đơn hoặc Tách đơn để xem một nhóm món."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-cac-nut-tren-don-dang-mo",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-split-provisional-entry.webp",
+                "darkFile": "guide-pos-narrow-split-provisional-entry-dark.webp",
+                "alt": "Menu Tạm tính QR trên POS màn hình hẹp",
+                "caption": "Chọn Tất cả để in toàn đơn hoặc Tách đơn (Chọn từng món) để in riêng một phần."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-provisional-touch-option.webp",
+                "darkFile": "guide-pos-provisional-touch-option-dark.webp",
+                "alt": "Tuỳ chọn Tạm tính trên POS cảm ứng",
+                "caption": "Nút Tạm tính in toàn đơn; tách theo phần món mở trong Thêm… → Tạm tính tách món."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Duyệt đơn QR",
+        "paragraphs": [
+          "So món, số lượng và ghi chú theo bàn rồi bấm Duyệt đơn QR. Đơn chuyển sang Đang phục vụ và món mới vẫn chờ bếp."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-approve-qr-order.webp",
+            "darkFile": "guide-pos-approve-qr-order-dark.webp",
+            "alt": "Nút Duyệt đơn QR trên POS màn hình rộng",
+            "caption": "Chỉ duyệt khi tên bàn, món và ghi chú đã đúng."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-approve-qr-order.webp",
+                "darkFile": "guide-pos-m-approve-qr-order-dark.webp",
+                "alt": "Nút Duyệt đơn QR trên POS màn hình hẹp",
+                "caption": "Chỉ duyệt khi tên bàn, món và ghi chú đã đúng."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-approve-qr.webp",
+                "darkFile": "guide-pos-touch-approve-qr-dark.webp",
+                "alt": "Nút Duyệt đơn QR trên POS cảm ứng",
+                "caption": "Kiểm tra kỹ món và ghi chú trước khi bấm Duyệt đơn QR hoặc Gửi bếp."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Gửi món mới và in lại phiếu bếp",
+        "paragraphs": [
+          "Khi còn món ở trạng thái Mới gọi, bấm Tách bếp ở cột đơn bên phải để gửi đúng phần món mới xuống trạm bếp tương ứng.",
+          "Chọn In lại ngay cạnh tiêu đề từng lượt cần lấy bản sao, hoặc bấm nút In lại toàn bộ phiếu bếp ở cuối cột đơn."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-send-to-kitchen-button.webp",
+            "darkFile": "guide-pos-send-to-kitchen-button-dark.webp",
+            "alt": "Nút Tách bếp trên POS máy tính",
+            "caption": "Khi có món mới, bấm Tách bếp để gửi đúng phần mới xuống trạm."
+          },
+          {
+            "file": "guide-pos-kitchen-batch-reprint.webp",
+            "darkFile": "guide-pos-kitchen-batch-reprint-dark.webp",
+            "alt": "Nút In lại cạnh một lượt bếp",
+            "caption": "Nếu cần bản sao, chọn In lại ở đúng lượt đã gửi."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.splitKitchen"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-order-actions.webp",
+                "darkFile": "guide-pos-narrow-order-actions-dark.webp",
+                "alt": "Hàng nút Tách bếp và In lại trên POS màn hình hẹp",
+                "caption": "Bấm Tách bếp khi còn món mới; nút In lại toàn bộ phiếu bếp nằm ngay phía dưới."
+              },
+              {
+                "file": "guide-pos-m-kitchen-batch-reprint.webp",
+                "darkFile": "guide-pos-m-kitchen-batch-reprint-dark.webp",
+                "alt": "Nút In lại cạnh một lượt bếp trên màn hình hẹp",
+                "caption": "Chọn In lại tại đúng lượt đã gửi nếu bếp cần bản sao."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-tall.webp",
+                "darkFile": "guide-pos-touch-cart-tall-dark.webp",
+                "alt": "Nút Gửi bếp ở cột giỏ POS cảm ứng",
+                "caption": "Nút Gửi bếp hiển thị số món mới cần gửi; khi hết món mới nút sẽ tự mờ."
+              },
+              {
+                "file": "guide-pos-touch-cart-short-more.webp",
+                "darkFile": "guide-pos-touch-cart-short-more-dark.webp",
+                "alt": "Menu Thêm… trên POS cảm ứng 1024×640",
+                "caption": "Chọn In lại toàn bộ phiếu bếp trong menu Thêm… khi cần in lại tất cả lượt."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Thanh toán đơn đang mở",
+        "paragraphs": [
+          "Ở cột đơn bên phải, bấm Thanh toán rồi chọn Tất cả để thu toàn đơn hoặc Tách đơn (Chọn từng món) để thu riêng một phần.",
+          "Kiểm tra số tiền và phương thức thực nhận trước khi xác nhận. Đơn đang áp dụng ưu đãi bị chặn khi thanh toán tách món."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-checkout-full-dialog.webp",
+            "darkFile": "guide-pos-checkout-full-dialog-dark.webp",
+            "alt": "Hộp thoại thu toàn bộ hóa đơn trên màn hình rộng",
+            "caption": "Đối chiếu tổng cần thu rồi chọn phương thức khách thực trả."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-split-checkout-entry.webp",
+                "darkFile": "guide-pos-narrow-split-checkout-entry-dark.webp",
+                "alt": "Menu Thanh toán trên POS màn hình hẹp",
+                "caption": "Chọn Tất cả để thu toàn đơn hoặc Tách đơn (Chọn từng món) để thu từng phần."
+              },
+              {
+                "file": "guide-pos-m-checkout-full-dialog.webp",
+                "darkFile": "guide-pos-m-checkout-full-dialog-dark.webp",
+                "alt": "Hộp thoại thu toàn bộ hóa đơn trên màn hình hẹp",
+                "caption": "Đối chiếu tổng cần thu rồi chọn phương thức khách thực trả."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-tall.webp",
+                "darkFile": "guide-pos-touch-cart-tall-dark.webp",
+                "alt": "Nút Thanh toán toàn đơn trên POS cảm ứng",
+                "caption": "Chạm nút Thanh toán lớn để thu toàn đơn; tách món mở trong Thêm…."
+              },
+              {
+                "file": "guide-pos-touch-checkout-dialog.webp",
+                "darkFile": "guide-pos-touch-checkout-dialog-dark.webp",
+                "alt": "Hộp thoại thu toàn bộ hóa đơn trên POS cảm ứng",
+                "caption": "Đối chiếu tổng cần thu rồi chọn phương thức khách thực trả."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Đổi, gộp hoặc gán bàn",
+        "paragraphs": [
+          "Ở cột đơn bên phải, bấm Đổi / Gộp bàn cho đơn tại bàn đang mở, hoặc bấm Gán bàn cho đơn Mang về đang mở.",
+          "Chọn đúng kiểu chuyển theo tình trạng của bàn nguồn và bàn đích, rồi đối chiếu món và tổng tiền sau khi xác nhận."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-move-choose.webp",
+            "darkFile": "guide-pos-table-move-choose-dark.webp",
+            "alt": "Hộp chọn thao tác bàn trên màn hình rộng",
+            "caption": "Đối chiếu bàn nguồn, thao tác và bàn đích trước khi xác nhận."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.tableAction"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-order-actions.webp",
+                "darkFile": "guide-pos-narrow-order-actions-dark.webp",
+                "alt": "Nút Đổi bàn ở hàng thao tác POS màn hình hẹp",
+                "caption": "Trên màn hình dưới 640 px, nút thao tác bàn hiển thị gọn là Đổi bàn."
+              },
+              {
+                "file": "guide-pos-m-table-move-choose.webp",
+                "darkFile": "guide-pos-m-table-move-choose-dark.webp",
+                "alt": "Hộp chọn thao tác bàn trên màn hình hẹp",
+                "caption": "Đối chiếu bàn nguồn, thao tác và bàn đích trước khi xác nhận."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-tall.webp",
+                "darkFile": "guide-pos-touch-cart-tall-dark.webp",
+                "alt": "Nút Đổi/Gộp bàn khi màn cảm ứng cao ≥ 641 px",
+                "caption": "Ở chiều cao từ 641 px trở lên, Đổi/Gộp bàn nằm trực tiếp trên thanh thao tác."
+              },
+              {
+                "file": "guide-pos-touch-cart-short-more.webp",
+                "darkFile": "guide-pos-touch-cart-short-more-dark.webp",
+                "alt": "Vị trí Đổi / Gộp / Hoán đổi bàn trong Thêm… khi màn thấp ≤ 640 px",
+                "caption": "Ở chiều cao từ 640 px trở xuống, mở Thêm… để chọn Đổi / Gộp / Hoán đổi bàn."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Áp dụng hoặc gỡ mã giảm giá",
+        "paragraphs": [
+          "Ở cột đơn bên phải (ngay trên dòng tổng tiền), bấm Áp dụng giảm giá (hoặc Đổi ưu đãi), chọn Mã khuyến mãi rồi chọn mã khả dụng hoặc nhập mã và bấm Áp dụng. Mỗi đơn áp dụng một ưu đãi tại một thời điểm.",
+          "So tiền hàng, tiền giảm và tổng sau khi áp dụng. Dùng nút Gỡ cạnh nút ưu đãi khi cần bỏ giảm giá, sau đó kiểm lại tổng phải thu."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-discount-entry.webp",
+            "darkFile": "guide-pos-discount-entry-dark.webp",
+            "alt": "Hộp thoại áp dụng mã giảm giá trên màn hình rộng",
+            "caption": "Chọn mã ưu đãi hoặc nhập mã và đối chiếu tổng phải thu mới."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout"
+        ],
+        "anchor": "muc-ap-dung-uu-dai-va-hui-don",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-discount-entry.webp",
+                "darkFile": "guide-pos-m-discount-entry-dark.webp",
+                "alt": "Hộp thoại áp dụng mã giảm giá trên màn hình hẹp",
+                "caption": "Chọn Mã khuyến mãi và đối chiếu tiền giảm trước khi xác nhận."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-short-more.webp",
+                "darkFile": "guide-pos-touch-cart-short-more-dark.webp",
+                "alt": "Mục Áp dụng giảm giá trong Thêm… trên màn cảm ứng thấp",
+                "caption": "Khi chiều cao ≤ 640 px, Áp dụng giảm giá và Gỡ giảm giá nằm trong Thêm…."
+              },
+              {
+                "file": "guide-pos-touch-discount-dialog.webp",
+                "darkFile": "guide-pos-touch-discount-dialog-dark.webp",
+                "alt": "Hộp nhập và kiểm tra mã giảm giá trên POS cảm ứng",
+                "caption": "Đọc cảnh báo ngay dưới ô nhập mã nếu đơn chưa đạt điều kiện áp dụng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Giảm giá tay",
+        "paragraphs": [
+          "Trong Áp dụng Giảm giá, chọn Giảm trực tiếp (Tay). Nhập phần trăm từ 1 đến 100 hoặc số tiền bằng đồng và kiểm tiền giảm không vượt tiền hàng.",
+          "Xem tổng mới sau khi lưu. Nếu đơn cần thu theo phần, xác nhận với khách về việc đổi hoặc gỡ ưu đãi trước khi tính lại."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-manual-discount.webp",
+            "darkFile": "guide-pos-manual-discount-dark.webp",
+            "alt": "Thẻ Giảm giá tay trên màn hình rộng",
+            "caption": "Chọn hình thức, nhập lý do và kiểm tra tổng sau khi áp dụng."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout",
+          "pos.manualDiscount"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-manual-discount.webp",
+                "darkFile": "guide-pos-m-manual-discount-dark.webp",
+                "alt": "Thẻ Giảm giá tay trên màn hình hẹp",
+                "caption": "Chọn hình thức, nhập lý do và kiểm tra tổng sau khi áp dụng."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-discount-dialog.webp",
+                "darkFile": "guide-pos-touch-discount-dialog-dark.webp",
+                "alt": "Thẻ Giảm giá tay trên POS cảm ứng",
+                "caption": "Chọn hình thức, kiểm giá trị giảm và tổng sau khi áp dụng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Hủy đơn đang mở",
+        "paragraphs": [
+          "Khi không tiếp tục phục vụ đơn đang mở, chọn Huỷ đơn mang về hoặc Huỷ đơn & Giải phóng bàn. Chọn lý do. Nếu chọn lý do khác thì ghi rõ theo yêu cầu của màn hình. Khi có món đã báo bếp, đọc cảnh báo, kiểm phiếu báo huỷ và báo cho các trạm liên quan. Sau khi xác nhận, kiểm tra bàn đã trống hoặc đơn không còn nằm trong danh sách phục vụ.",
+          "Nếu màn hình mất phản hồi khi hủy, kiểm tra trạng thái bàn hoặc thẻ Mang về trước khi thao tác lại."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-cancel-with-kitchen-warning.webp",
+            "darkFile": "guide-pos-cancel-with-kitchen-warning-dark.webp",
+            "alt": "Xác nhận hủy đơn đã gửi bếp trên màn hình rộng",
+            "caption": "Đọc cảnh báo, nhập lý do và báo đúng trạm nếu bếp đã nhận món."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-cancel-warning.webp",
+                "darkFile": "guide-pos-m-cancel-warning-dark.webp",
+                "alt": "Xác nhận hủy đơn đã gửi bếp trên màn hình hẹp",
+                "caption": "Đọc cảnh báo, nhập lý do và báo đúng trạm trước khi bấm huỷ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cancel-warning.webp",
+                "darkFile": "guide-pos-touch-cancel-warning-dark.webp",
+                "alt": "Xác nhận hủy đơn đã gửi bếp trên POS cảm ứng",
+                "caption": "Đọc cảnh báo, nhập lý do và báo đúng trạm nếu bếp đã nhận món."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Xử lý hóa đơn đã thanh toán",
+        "paragraphs": [
+          "Khi giao dịch đã thu nhưng màn hình mất phản hồi, đối chiếu hóa đơn, phương thức và số tiền trước khi xử lý tiếp tại quầy."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-invoice-payment-confirmed.webp",
+            "darkFile": "guide-pos-invoice-payment-confirmed-dark.webp",
+            "alt": "Chi tiết hóa đơn đã thanh toán trên màn hình rộng",
+            "caption": "Kiểm tra trạng thái Đã thanh toán và phương thức ghi nhận."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout",
+          "invoices.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-invoices-list.webp",
+                "darkFile": "guide-m-invoices-list-dark.webp",
+                "alt": "Danh sách hóa đơn đã thanh toán trên màn hình hẹp",
+                "caption": "Mở Quản lý Hoá đơn từ menu góc trên trái để đối chiếu."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-invoices-list.webp",
+                "darkFile": "guide-t-invoices-list-dark.webp",
+                "alt": "Hoá đơn trên POS cảm ứng",
+                "caption": "Chạm Hoá đơn ngay trên thanh đáy để đối chiếu giao dịch."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Quản lý bàn vật lý",
+        "paragraphs": [
+          "Trong Quản lý Bàn, nhập Tên bàn vật lý mới rồi chọn Thêm bàn. Mở sửa để đổi tên và bấm Lưu tên bàn. Khi xóa, đọc xác nhận và kiểm tra bàn thực tế cần bỏ. Danh sách bàn vật lý tách riêng với khu đơn Mang về."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-management-button.webp",
+            "darkFile": "guide-pos-table-management-button-dark.webp",
+            "alt": "Lối vào Quản lý Bàn trên màn hình rộng",
+            "caption": "Mở từ sơ đồ bàn để thêm, sửa tên hoặc xóa bàn vật lý."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "anchor": "muc-quan-li-ban-va-theo-doi-bao-don",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-table-management-button.webp",
+                "darkFile": "guide-pos-m-table-management-button-dark.webp",
+                "alt": "Lối vào Quản lý Bàn trên màn hình hẹp",
+                "caption": "Mở từ đầu thẻ Bàn để thêm, sửa tên hoặc xóa bàn vật lý."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Thao tác Quản lý Bàn (thêm, đổi tên, xoá bàn vật lý và xuất thẻ QR) chỉ có trên giao diện POS thường (/pos), không nằm trên sơ đồ POS cảm ứng.",
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Nút Bản đầy đủ trên Trung tâm Quản lý cảm ứng",
+                "caption": "Chọn Bản đầy đủ ở góc trên phải để chuyển sang POS thường mở Quản lý Bàn."
+              },
+              {
+                "file": "guide-pos-table-management-button.webp",
+                "darkFile": "guide-pos-table-management-button-dark.webp",
+                "alt": "Nút Quản lý Bàn trên POS thường",
+                "caption": "Mở Quản lý Bàn trên sơ đồ POS thường để thêm, sửa tên hoặc xoá bàn vật lý.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Theo dõi báo đơn",
+        "paragraphs": [
+          "Trong báo đơn trên thiết bị, Giọng đọc khi mở web phát thông báo qua trình duyệt. Giữ đọc khi tắt màn hình phụ thuộc thiết bị. Thông báo đẩy (Web Push) cần quyền thông báo và trình duyệt hỗ trợ. Bật Push rồi dùng Gửi thử Push để xác nhận trên thiết bị. Nếu iPhone yêu cầu, thêm ứng dụng vào Màn hình chính, mở ở đó rồi bật lại."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-order-alerts.webp",
+            "darkFile": "guide-pos-order-alerts-dark.webp",
+            "alt": "Thiết lập báo đơn trên thanh đầu trang máy tính",
+            "caption": "Kiểm tra trạng thái kết nối và quyền Thông báo đẩy tại nút chuông."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-order-alerts.webp",
+                "darkFile": "guide-pos-m-order-alerts-dark.webp",
+                "alt": "Thiết lập báo đơn trên điện thoại",
+                "caption": "Mở biểu tượng chuông trên thanh đầu trang để bật giọng đọc và Push."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-order-alerts.webp",
+                "darkFile": "guide-pos-touch-order-alerts-dark.webp",
+                "alt": "Điều khiển báo đơn trên POS cảm ứng",
+                "caption": "Chạm biểu tượng loa để bật/tắt giọng đọc hoặc mở cấu hình báo đơn."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Báo hết món tại quầy",
+        "paragraphs": [
+          "Trên POS thường màn hình rộng lẫn điện thoại, thực hiện cập nhật trạng thái Đang bán / Tạm hết trực tiếp tại Quản trị Thực đơn (/menu), hoặc dùng màn 1 chạm trên POS cảm ứng (từ 768 px).",
+          "Kiểm tra món hiển thị nhãn Tạm hết và bị khoá chọn trên POS lẫn QR. Khi có hàng, mở bán lại đúng món."
+        ],
+        "images": [
+          {
+            "file": "guide-a-menu-stock-toggle.webp",
+            "darkFile": "guide-a-menu-stock-toggle-dark.webp",
+            "alt": "Bật/tắt Đang bán và Tạm hết trên Thực đơn bản đầy đủ",
+            "caption": "Tìm món rồi bấm nhãn Đang bán/Tạm hết ngay trên danh sách."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "menu.view",
+          "menu.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-stock-unavailable.webp",
+                "darkFile": "guide-m-stock-unavailable-dark.webp",
+                "alt": "Cập nhật Tạm hết trực tiếp trong Thực đơn trên màn hình hẹp",
+                "caption": "Chạm nút trạng thái ngay trên thẻ món trên Quản trị Thực đơn (/menu)."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-stock-unavailable.webp",
+                "darkFile": "guide-t-stock-unavailable-dark.webp",
+                "alt": "Màn Báo hết món 1 chạm trên POS cảm ứng",
+                "caption": "Chạm Quản lý → Báo hết món rồi chạm 1 lần vào món để chuyển Tạm hết."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Quyền thao tác",
+        "paragraphs": [
+          "Tài khoản có quyền Xem POS đọc được sơ đồ và thông tin đơn theo trạng thái. Các thao tác được cấp quyền hiện trên đúng màn hình và trong bài hướng dẫn tương ứng.",
+          "Nếu nút vắng mặt, kiểm tra trạng thái đơn và thiết bị. Đơn QR đang chờ chưa thể in tạm tính. Liên hệ người phụ trách khi cần thao tác ngoài quyền của ca."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-view-without-create.webp",
+            "darkFile": "guide-pos-view-without-create-dark.webp",
+            "alt": "Sơ đồ POS của tài khoản chỉ có quyền xem trên màn hình rộng",
+            "caption": "Tài khoản xem được sơ đồ bàn; các nút tạo và cập nhật ẩn theo quyền."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-view-without-create.webp",
+                "darkFile": "guide-pos-m-view-without-create-dark.webp",
+                "alt": "Sơ đồ POS của tài khoản chỉ có quyền xem trên màn hình hẹp",
+                "caption": "Tài khoản xem được sơ đồ bàn; các nút tạo và cập nhật ẩn theo quyền."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-view-without-create.webp",
+                "darkFile": "guide-pos-touch-view-without-create-dark.webp",
+                "alt": "Sơ đồ POS cảm ứng của tài khoản chỉ có quyền xem",
+                "caption": "Tài khoản xem được sơ đồ cảm ứng; các thao tác bị khoá theo quyền."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-touch",
+      "qr-den-thanh-toan",
+      "tao-va-luu-gio-pos",
+      "chuyen-ghep-doi-ban",
+      "tam-tinh-va-thanh-toan-tach-mon",
+      "pos-printer"
+    ]
+  },
+  {
+    "id": "pos-touch",
+    "kind": "module",
+    "title": "POS cảm ứng",
+    "fixedSurface": "touch",
+    "summary": "Hướng dẫn đầy đủ thao tác bán hàng trên màn POS cảm ứng (/pos/touch) và Trung tâm Quản lý (/pos/touch/hub). Yêu cầu chiều rộng màn hình tối thiểu 768 px; hiển thị nguyên kích thước chuẩn cảm ứng trên mọi thiết bị.",
+    "sections": [
+      {
+        "title": "Vào màn hình bán hàng cảm ứng và lọc 4 thẻ",
+        "paragraphs": [
+          "Bấm Chế độ cảm ứng trên thanh đầu trang /pos hoặc đăng nhập trên thiết bị đã đặt mặc định POS cảm ứng để vào toàn màn hình /pos/touch (không thanh bên). Giao diện yêu cầu chiều rộng tối thiểu 768 px.",
+          "Đầu bảng chia 4 thẻ: Tất cả, Phòng bàn (thu gọn thành Bàn dưới 1100 px), Mang về và Lưu tạm. Chạm nút Bàn có hoá đơn (hoặc Có HĐ) để lọc nhanh bàn đang mở; thanh đáy 4 nút (Bán hàng · Hoá đơn · Kết ca · Quản lý) hiện theo quyền và tự ẩn khi đang ở trong màn gọi món."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-board-tabs.webp",
+            "darkFile": "guide-pos-touch-board-tabs-dark.webp",
+            "alt": "Màn hình sơ đồ POS cảm ứng 1024×768",
+            "caption": "Đầu bảng gồm 4 thẻ lọc và thanh đáy chuyển nhanh giữa Bán hàng, Hoá đơn, Kết ca và Quản lý."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Đọc trạng thái bàn QR, giỏ tạm và công cụ đầu trang",
+        "paragraphs": [
+          "Thẻ màu cam gắn nhãn Mới gọi món báo đơn QR khách vừa gửi. Tab Lưu tạm liệt kê toàn bộ giỏ đã lưu cùng tên bàn hoặc ghi chú để chạm mở lại nhanh.",
+          "Trên thanh đầu trang, nút Mở két (khi có quyền mở két) kích bung két 1 chạm độc lập; biểu tượng loa bật/tắt giọng đọc báo đơn QR trên thiết bị này; menu ⋮ chứa khoá Kiosk, cài đặt lưới, Hỏi Lona AI và Thoát về bản đầy đủ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-pending-tiles.webp",
+            "darkFile": "guide-pos-touch-pending-tiles-dark.webp",
+            "alt": "Thẻ bàn chờ duyệt QR và giỏ trên POS cảm ứng",
+            "caption": "Nhìn màu thẻ và huy hiệu để phân biệt Bàn trống, Mới gọi món (cam) và Đang phục vụ."
+          },
+          {
+            "file": "guide-pos-touch-cash-drawer.webp",
+            "darkFile": "guide-pos-touch-cash-drawer-dark.webp",
+            "alt": "Nút Mở két 1 chạm và menu tiện ích ⋮ trên đầu màn POS cảm ứng",
+            "caption": "Chạm Mở két để bung ngăn kéo tiền ngay trên quầy cảm ứng.",
+            "access": [
+              "pos.view",
+              "pos.openCashDrawer"
+            ]
+          },
+          {
+            "file": "guide-pos-touch-kiosk-menu.webp",
+            "darkFile": "guide-pos-touch-kiosk-menu-dark.webp",
+            "alt": "Menu tiện ích Kiosk ⋮ trên POS cảm ứng",
+            "caption": "Mở khoá màn hình, tinh chỉnh số cột bảng món hoặc mở Trung tâm Quản lý."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Chọn món và sửa tuỳ chọn, ghi chú",
+        "paragraphs": [
+          "Chạm vào thẻ bàn trống, nút tạo Mang về hoặc tạo giỏ mới để mở màn gọi món toàn trang: lưới thực đơn bên trái, cột giỏ hàng bên phải.",
+          "Chạm thẻ món để thêm nhanh 1 phần; món có nhóm bắt buộc (cấp cay, loại mì, topping) mở ngay hộp thoại tuỳ chọn. Chạm dòng món có nhãn Chạm để sửa món ở cột phải để chỉnh lại tuỳ chọn, ghi chú chế biến hoặc số lượng."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-menu-product.webp",
+            "darkFile": "guide-pos-touch-menu-product-dark.webp",
+            "alt": "Màn gọi món toàn trang trên POS cảm ứng",
+            "caption": "Lưới thẻ món lớn ở bên trái và giỏ hàng trực tiếp ở bên phải."
+          },
+          {
+            "file": "guide-pos-touch-item-options.webp",
+            "darkFile": "guide-pos-touch-item-options-dark.webp",
+            "alt": "Hộp thoại chọn cấp cay, topping và ghi chú trên POS cảm ứng",
+            "caption": "Chọn đủ nhóm bắt buộc rồi chạm Xác nhận để đưa vào giỏ."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.create"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Duyệt đơn QR mới từ khách",
+        "paragraphs": [
+          "Chạm thẻ bàn màu cam trên sơ đồ để mở đơn QR đang chờ. Kiểm tra món, tuỳ chọn và ghi chú của khách ở cột phải.",
+          "Chạm Duyệt đơn QR ngay trên đầu cột giỏ để chuyển đơn sang Đang phục vụ (hoặc Gửi bếp trực tiếp khi sẵn sàng chế biến)."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-approve-qr.webp",
+            "darkFile": "guide-pos-touch-approve-qr-dark.webp",
+            "alt": "Duyệt đơn QR trên POS cảm ứng",
+            "caption": "Nút Duyệt đơn QR đặt nổi ở đầu cột giỏ giúp thu ngân kiểm tra và xác nhận bằng 1 chạm."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Gửi bếp món mới và in lại từng lượt",
+        "paragraphs": [
+          "Bấm nút Gửi bếp (có kèm số món mới) ở cột giỏ để in phiếu đúng phần món trạng thái Mới xuống từng trạm bếp, không in trùng các lượt đã gửi.",
+          "Cạnh tiêu đề từng lượt đã gửi luôn có nút In lại để lấy bản sao riêng cho lượt đó. Khi cần in toàn bộ các lượt, mở Thêm… → In lại toàn bộ phiếu bếp."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-cart-tall.webp",
+            "darkFile": "guide-pos-touch-cart-tall-dark.webp",
+            "alt": "Cột giỏ đầy đủ với nút Gửi bếp và In lại từng lượt",
+            "caption": "Theo dõi rõ các món Đã in (theo từng lượt) tách biệt với món Mới chờ gửi."
+          },
+          {
+            "file": "guide-pos-touch-kitchen-reprint.webp",
+            "darkFile": "guide-pos-touch-kitchen-reprint-dark.webp",
+            "alt": "In lại phiếu cho một lượt bếp đã gửi trên POS cảm ứng",
+            "caption": "Chạm In lại ngay tại lượt tương ứng khi bếp cần phiếu dự phòng."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.splitKitchen"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Thanh nút thao tác và nút Thêm… trên màn thấp (≤ 640 px)",
+        "paragraphs": [
+          "Từ chiều cao 641 px trở lên, các nút chính (Gửi bếp, Tạm tính, Thanh toán) và nút phụ (Đổi/Gộp bàn, Giảm giá) hiện trực tiếp ở đáy cột giỏ.",
+          "Trên máy POS độ phân giải thấp (≤ 640 px), các thao tác phụ tự gom vào nút Thêm… (nằm ngay thanh đáy cạnh Thanh toán) để giữ danh sách món rộng và không bị khuất."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-cart-short-more.webp",
+            "darkFile": "guide-pos-touch-cart-short-more-dark.webp",
+            "alt": "Menu Thêm… khi POS cảm ứng chạy ở màn hình thấp 1024×640",
+            "caption": "Ở chiều cao ≤ 640 px, mở Thêm… để truy cập Tạm tính tách món, Thanh toán tách món, Giảm giá và Đổi/Gộp bàn."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "In tạm tính, tách tạm tính và thanh toán tách món",
+        "paragraphs": [
+          "Bấm Tạm tính để in ngay phiếu tạm tính toàn đơn kèm VietQR động, hoặc chọn Thêm… → Tạm tính tách món để lọc riêng nhóm món khách muốn xem.",
+          "Bấm Thanh toán để thu toàn bộ đơn (Tiền mặt, Chuyển khoản, Kết hợp). Khi khách trả riêng từng phần, mở Thanh toán → Tách đơn (hoặc Thêm… → Thanh toán tách món): thu xong 1 phần thì phần còn lại giữ nguyên trên bàn cho tới khi tất toán hết."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-split-provisional-dialog.webp",
+            "darkFile": "guide-pos-touch-split-provisional-dialog-dark.webp",
+            "alt": "Tạm tính theo phần món trên POS cảm ứng",
+            "caption": "Chọn từng món cần xem rồi bấm In tạm tính."
+          },
+          {
+            "file": "guide-pos-touch-checkout-dialog.webp",
+            "darkFile": "guide-pos-touch-checkout-dialog-dark.webp",
+            "alt": "Hộp thoại thanh toán toàn đơn trên POS cảm ứng",
+            "caption": "Chọn Tiền mặt, Chuyển khoản VietQR hoặc Kết hợp rồi xác nhận.",
+            "access": [
+              "pos.view",
+              "pos.checkout"
+            ]
+          },
+          {
+            "file": "guide-pos-touch-split-checkout-one.webp",
+            "darkFile": "guide-pos-touch-split-checkout-one-dark.webp",
+            "alt": "Tách thanh toán theo phần món trên POS cảm ứng",
+            "caption": "Tích các món cần thu trước để tất toán một phần mà giữ bàn đang phục vụ.",
+            "access": [
+              "pos.view",
+              "pos.checkout"
+            ]
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Áp dụng mã khuyến mãi và giảm giá tay",
+        "paragraphs": [
+          "Chạm nút Giảm giá (hoặc Thêm… → Áp dụng giảm giá trên màn ≤ 640 px) để chọn mã khuyến mãi khả dụng hoặc chuyển sang tab Giảm trực tiếp (Tay).",
+          "Khi đơn chưa đạt điều kiện tối thiểu, hệ thống báo chi tiết ngay trong hộp thoại. Để gỡ giảm giá đang áp dụng, vào Thêm… → Gỡ giảm giá."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-discount-dialog.webp",
+            "darkFile": "guide-pos-touch-discount-dialog-dark.webp",
+            "alt": "Áp dụng mã khuyến mãi và giảm giá tay trên POS cảm ứng",
+            "caption": "Chọn mã ưu đãi hoặc nhập mức giảm trực tiếp có ghi rõ lý do."
+          },
+          {
+            "file": "guide-pos-touch-discount-applied.webp",
+            "darkFile": "guide-pos-touch-discount-applied-dark.webp",
+            "alt": "Tổng tiền sau giảm giá hiển thị trên cột giỏ POS cảm ứng",
+            "caption": "Kiểm tra dòng Giảm giá và số phải thu cuối trước khi thanh toán."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Đổi bàn, hoán đổi, gộp bàn, chuyển Mang về và huỷ đơn",
+        "paragraphs": [
+          "Bấm Đổi/Gộp bàn (hoặc vào Thêm… trên màn ≤ 640 px) để chuyển sang bàn trống, hoán đổi hai bàn đang ăn, gộp đơn vào bàn khác hoặc chuyển cả đơn sang Mang về.",
+          "Để huỷ đơn đang mở, chọn Thêm… → Huỷ đơn & giải phóng bàn; với đơn đã gửi món xuống bếp, hệ thống hiển thị cảnh báo bắt buộc kiểm tra phiếu báo huỷ với trạm bếp."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-table-move.webp",
+            "darkFile": "guide-pos-touch-table-move-dark.webp",
+            "alt": "Hộp thoại Đổi / Gộp / Hoán đổi / Mang về trên POS cảm ứng",
+            "caption": "Chọn đúng loại thao tác bàn và nhập lý do xác nhận.",
+            "access": [
+              "pos.view",
+              "pos.tableAction"
+            ]
+          },
+          {
+            "file": "guide-pos-touch-cancel-warning.webp",
+            "darkFile": "guide-pos-touch-cancel-warning-dark.webp",
+            "alt": "Cảnh báo huỷ đơn đã báo bếp trên POS cảm ứng",
+            "caption": "Đọc kỹ thông báo món đã in và báo lại bếp trước khi xác nhận huỷ."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Làm việc với giỏ lưu tạm",
+        "paragraphs": [
+          "Khi khách chưa chốt gọi ngay, chạm Lưu tạm trên cột giỏ mới để cất giỏ vào thẻ Lưu tạm mà không giữ bàn vật lý.",
+          "Mở lại giỏ từ thẻ Lưu tạm để thêm món, gán bàn/tạo đơn chính thức hoặc dùng nút Xoá giỏ khi khách huỷ giữ món."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-draft-tab.webp",
+            "darkFile": "guide-pos-touch-draft-tab-dark.webp",
+            "alt": "Danh sách thẻ Lưu tạm trên POS cảm ứng",
+            "caption": "Xem nhanh bàn dự kiến, ghi chú và số món của từng giỏ đang lưu."
+          },
+          {
+            "file": "guide-pos-touch-draft-save-button.webp",
+            "darkFile": "guide-pos-touch-draft-save-button-dark.webp",
+            "alt": "Thao tác Lưu tạm và Xác nhận tạo đơn trên cột giỏ cảm ứng",
+            "caption": "Lưu tạm giữ giỏ an toàn trước khi khách chốt gọi bếp.",
+            "access": [
+              "pos.view",
+              "pos.create"
+            ]
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "Trung tâm Quản lý (/pos/touch/hub) và Quyền truy cập",
+        "paragraphs": [
+          "Chạm Quản lý trên thanh đáy POS cảm ứng để vào Trung tâm Quản lý (/pos/touch/hub) chứa các phân hệ vận hành chạm tối ưu: Báo hết món 1 chạm, Máy in thiết bị, Tổng quan, Thực đơn, Mã giảm giá, Hoá đơn, Nhập hàng Kho, Ngân sách & Kết ca, Mã QR thanh toán, Cài đặt Cửa hàng, Hồ sơ & Hỏi Lona AI.",
+          "Các phân hệ văn phòng chuyên sâu (Nhân sự, Ngày công, Bảng lương, Master Data, Phân quyền) giữ nguyên trên Bản đầy đủ; góc trên phải Hub có nút Thoát về bản đầy đủ khi cần."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-hub-nav.webp",
+            "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+            "alt": "Trung tâm Quản lý POS cảm ứng (/pos/touch/hub)",
+            "caption": "Truy cập nhanh Báo hết món, Máy in, Hỏi Lona AI và toàn bộ các phân hệ quản trị hỗ trợ cảm ứng."
+          },
+          {
+            "file": "guide-pos-touch-view-without-create.webp",
+            "darkFile": "guide-pos-touch-view-without-create-dark.webp",
+            "alt": "Giao diện POS cảm ứng khi tài khoản chỉ có quyền Xem POS",
+            "caption": "Các nút tạo đơn, sửa món và thanh toán tự ẩn khi vai trò chỉ có pos.view."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "fixedSurface": "touch"
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "qr-den-thanh-toan",
+      "tao-va-luu-gio-pos",
+      "chuyen-ghep-doi-ban",
+      "tam-tinh-va-thanh-toan-tach-mon",
+      "pos-printer"
+    ]
+  },
+  {
+    "id": "qr-order",
+    "kind": "module",
+    "title": "Đơn gọi món QR từ phía nhân viên",
+    "summary": "Tra đơn QR, đối chiếu phần món khách đã gửi và xử lý các tình huống thường gặp tại quầy.",
+    "sections": [
+      {
+        "title": "Nhận biết đơn và vị trí nhận món",
+        "paragraphs": [
+          "Khách quét mã của bàn để gọi tại bàn, hoặc mã Mang về tại quầy để nhận theo số. Bàn vật lý và đơn Mang về có khu vực riêng trong POS. Khi khách hỏi, so tên bàn, nội dung giỏ và danh sách món đã gửi trên điện thoại với màn nhân viên.",
+          "Đơn QR mới ở trạng thái chờ. Nếu khách gọi thêm khi đơn đang phục vụ, phần mới nối vào đơn hiện tại. Nhãn Mới gọi món và báo đơn trên thiết bị giúp xác định bàn cần mở.",
+          "Thông báo Kiểm tra ghi chú cho biết đơn có ghi chú cần xác nhận lại với khách. Đọc đúng món, số lượng, tuỳ chọn và ghi chú để xác định yêu cầu."
+        ],
+        "images": [
+          {
+            "file": "pilot-qr-sent.webp",
+            "darkFile": "pilot-qr-sent-dark.webp",
+            "alt": "Màn hình điện thoại khách sau khi bấm gửi đơn QR",
+            "caption": "Trạng thái khách đã gửi — đối chiếu tên bàn với màn POS."
+          },
+          {
+            "file": "guide-pos-qr-pending-tiles.webp",
+            "darkFile": "guide-pos-qr-pending-tiles-dark.webp",
+            "alt": "Bàn có đơn QR mới trên POS màn hình rộng",
+            "caption": "Thẻ màu cam báo đơn QR vừa gửi cần thu ngân duyệt."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "pilot-qr-sent.webp",
+                "darkFile": "pilot-qr-sent-dark.webp",
+                "alt": "Màn hình điện thoại khách sau khi bấm gửi đơn QR",
+                "caption": "Trạng thái khách đã gửi trên điện thoại của khách."
+              },
+              {
+                "file": "guide-pos-m-qr-pending-tiles.webp",
+                "darkFile": "guide-pos-m-qr-pending-tiles-dark.webp",
+                "alt": "Bàn có đơn QR mới trên POS màn hình hẹp",
+                "caption": "Thẻ màu cam báo đơn QR mới trên điện thoại quầy."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "pilot-qr-sent.webp",
+                "darkFile": "pilot-qr-sent-dark.webp",
+                "alt": "Màn hình điện thoại khách sau khi bấm gửi đơn QR",
+                "caption": "Khách xác nhận gửi xong trên điện thoại cá nhân."
+              },
+              {
+                "file": "guide-pos-touch-approve-qr.webp",
+                "darkFile": "guide-pos-touch-approve-qr-dark.webp",
+                "alt": "Màn duyệt đơn QR trên POS cảm ứng",
+                "caption": "Mở bàn màu cam và chạm Duyệt đơn QR hoặc Gửi bếp."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Khi khách báo đã bấm gửi nhưng quầy chưa thấy",
+        "paragraphs": [
+          "Ưu tiên xác minh tình trạng hiện tại từ hai màn hình trước khi đề nghị khách gửi lại. Nếu đã chuyển hoặc ghép bàn, mở vị trí mới trong POS và đối chiếu tên bàn hoặc mã Mang về mà điện thoại hiển thị."
+        ],
+        "steps": [
+          "Hỏi khách tên bàn và món vừa đặt, rồi xác định đúng thẻ trên sơ đồ. Với Mang về, đối chiếu số thứ tự nếu đã cấp.",
+          "Xem khách còn ở Giỏ hàng hay đã thấy Món đã gọi. Nếu còn chờ thu ngân xác nhận, mở đơn đang chờ trên POS. So tên món, số lượng, tuỳ chọn và ghi chú.",
+          "Nếu giỏ chưa được gửi, kiểm tra món Tạm hết, điều kiện tuỳ chọn bắt buộc và thông báo kết nối hoặc vị trí. Giúp khách sửa đúng nguyên nhân.",
+          "Nếu đơn đã hiện ở quầy, xác nhận khách đang nói tới đúng đơn. Nếu đã quá hạn, kiểm tra thông báo huỷ và trạng thái đơn trước khi thống nhất với khách về việc đặt lại."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-pending-tiles.webp",
+            "darkFile": "guide-pos-qr-pending-tiles-dark.webp",
+            "alt": "Đối chiếu thẻ bàn cam trên POS màn hình rộng",
+            "caption": "Làm mới hoặc rà đúng số bàn trên sơ đồ POS."
+          },
+          {
+            "file": "pilot-qr-sent.webp",
+            "darkFile": "pilot-qr-sent-dark.webp",
+            "alt": "Màn hình điện thoại khách báo đã gửi đơn",
+            "caption": "Nhờ khách mở tab Đã gọi để xác nhận số đơn."
+          },
+          {
+            "file": "guide-pos-qr-before-submit.webp",
+            "darkFile": "guide-pos-qr-before-submit-dark.webp",
+            "alt": "Giỏ nháp trên điện thoại khách khi chưa bấm Gửi gọi món",
+            "caption": "Nếu nút Gửi gọi món vẫn nổi, đơn vẫn nằm ở máy khách."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-qr-pending-tiles.webp",
+                "darkFile": "guide-pos-m-qr-pending-tiles-dark.webp",
+                "alt": "Đối chiếu thẻ bàn cam trên POS màn hình hẹp",
+                "caption": "Rà đúng bàn đang nhấp nháy cam trên điện thoại nhân viên."
+              },
+              {
+                "file": "pilot-qr-sent.webp",
+                "darkFile": "pilot-qr-sent-dark.webp",
+                "alt": "Màn hình điện thoại khách báo đã gửi đơn",
+                "caption": "Kiểm tra xác nhận đã gửi trên máy khách."
+              },
+              {
+                "file": "guide-pos-qr-before-submit.webp",
+                "darkFile": "guide-pos-qr-before-submit-dark.webp",
+                "alt": "Giỏ nháp trên điện thoại khách khi chưa bấm Gửi gọi món",
+                "caption": "Khách chưa bấm gửi nên món chưa về quầy."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-pending-tiles.webp",
+                "darkFile": "guide-pos-touch-pending-tiles-dark.webp",
+                "alt": "Đối chiếu thẻ bàn cam trên POS cảm ứng",
+                "caption": "Kiểm tra thẻ cam ở màn chính /pos/touch."
+              },
+              {
+                "file": "pilot-qr-sent.webp",
+                "darkFile": "pilot-qr-sent-dark.webp",
+                "alt": "Màn hình điện thoại khách báo đã gửi đơn",
+                "caption": "Đối chiếu giờ gửi trên máy khách."
+              },
+              {
+                "file": "guide-pos-qr-before-submit.webp",
+                "darkFile": "guide-pos-qr-before-submit-dark.webp",
+                "alt": "Giỏ nháp trên điện thoại khách khi chưa bấm Gửi gọi món",
+                "caption": "Nhắc khách bấm Gửi gọi món nếu đơn còn ở bước giỏ."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Kiểm tra khi khách bị chặn hoặc đơn quá hạn",
+        "paragraphs": [
+          "Nếu quán bật Bảo mật QR, trang khách có thể yêu cầu đúng Wi-Fi hoặc quyền vị trí trong bán kính đã cài. Hướng dẫn khách kiểm tra mạng và quyền trình duyệt. Chuyển cấu hình cho quản lý có quyền nếu vẫn báo chặn.",
+          "Cài đặt nhắc và tự huỷ phụ thuộc quán. Đơn đầu tiên còn chờ có thể bị huỷ và trả bàn về trống. Phần gọi thêm quá hạn có thể bị gỡ khỏi đơn đang phục vụ, làm tổng tiền thay đổi. Đọc lại đơn hiện tại trước khi xác nhận với khách."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-pending-tiles.webp",
+            "darkFile": "guide-pos-qr-pending-tiles-dark.webp",
+            "alt": "Theo dõi thẻ quá hạn trên màn hình rộng",
+            "caption": "Các đơn chờ lâu hiện huy hiệu quá hạn nổi bật để ưu tiên kiểm tra."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-kiem-tra-bao-mat-thoi-han-va-the-qr",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-qr-pending-tiles.webp",
+                "darkFile": "guide-pos-m-qr-pending-tiles-dark.webp",
+                "alt": "Theo dõi thẻ quá hạn trên màn hình hẹp",
+                "caption": "Ưu tiên xử lý bàn có huy hiệu cảnh báo cam/đỏ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-pending-tiles.webp",
+                "darkFile": "guide-pos-touch-pending-tiles-dark.webp",
+                "alt": "Theo dõi thẻ quá hạn trên POS cảm ứng",
+                "caption": "Bàn quá hạn nhấp nháy đỏ nổi bật trên sơ đồ cảm ứng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Lấy, in hoặc đổi thẻ QR",
+        "paragraphs": [
+          "Tại Quản lý Bàn, chọn Link QR để sao chép hoặc Tải ảnh để lấy thẻ. Nút In QR mở mẫu thẻ bàn. Thẻ Mang về dùng In QR 80mm. In thẻ chính thức từ địa chỉ website dùng tại quán để đường dẫn mở được trên điện thoại khách. Kiểm tra đúng thẻ của bàn hoặc mã Mang về sau khi in.",
+          "Đổi mã yêu cầu quyền quản lý bàn. Mã cũ hết hiệu lực sau khi đổi. In hoặc tải lại đúng thẻ, thay các bản cũ và quét thử trên điện thoại trước khi đưa vào dùng. Đơn đang mở vẫn xuất hiện trên POS."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-table-management.webp",
+            "darkFile": "guide-pos-qr-table-management-dark.webp",
+            "alt": "Hộp thoại Quản lý Bàn và xuất thẻ QR trên màn hình rộng",
+            "caption": "Sao chép link, tải ảnh, in nhiệt hoặc xoay mã QR khi thay thẻ."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-qr-table-management.webp",
+                "darkFile": "guide-pos-m-qr-table-management-dark.webp",
+                "alt": "Hộp thoại Quản lý Bàn và xuất thẻ QR trên màn hình hẹp",
+                "caption": "Sao chép link, tải hoặc xoay lại mã QR cho bàn tương ứng."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Tính năng lấy liên kết, in và đổi mã QR bàn / Mang về chỉ có trong hộp thoại Quản lý Bàn trên giao diện POS thường (/pos).",
+            "images": [
+              {
+                "file": "guide-pos-qr-table-management.webp",
+                "darkFile": "guide-pos-qr-table-management-dark.webp",
+                "alt": "Hộp thoại Quản lý Bàn trên POS thường",
+                "caption": "Thoát về Bản đầy đủ (/pos) để thao tác tạo, in hoặc đổi mã QR bàn.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Bảo mật QR dành cho quản lý",
+        "paragraphs": [
+          "Cần quyền Bảo mật QR. Mục Trạng thái bảo vệ hiện tại cho biết chế độ đang bật. Khoá theo Wi-Fi của Quán giới hạn theo mạng đã cấu hình. Dùng + Lấy IP mạng hiện tại khi máy POS đang trên đúng mạng. Danh sách IP Wi-Fi cho phép bổ sung nhận nhiều mục cách nhau bằng dấu phẩy.",
+          "Tên Wi-Fi quán và mật khẩu Wi-Fi dùng cho hướng dẫn hiển thị phía khách khi được cấu hình. Kiểm tra nội dung nào được cung cấp cho khách trước khi lưu.",
+          "Khoá Định vị trong Bán kính An toàn dùng Vĩ độ, Kinh độ và Bán kính an toàn quanh quán tính bằng mét. Dùng Lấy toạ độ quán hiện tại khi đứng tại quán, rồi kiểm tra giá trị. Chọn áp dụng riêng cho mã Mang về nếu cần. Sau khi lưu, thử bằng thiết bị tại quán trên các đường kết nối cần hỗ trợ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-qr-security.webp",
+            "darkFile": "guide-pos-qr-security-dark.webp",
+            "alt": "Hộp thoại Bảo mật QR trên màn hình rộng",
+            "caption": "Bật kiểm tra Wi-Fi / IP hoặc bán kính GPS cho khách tự gọi món."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.qrSecurity"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-qr-security.webp",
+                "darkFile": "guide-pos-m-qr-security-dark.webp",
+                "alt": "Hộp thoại Bảo mật QR trên màn hình hẹp",
+                "caption": "Cấu hình IP Wi-Fi quán hoặc toạ độ GPS khi dùng trên điện thoại quản lý."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Cấu hình Bảo mật QR (khoá Wi-Fi IP và định vị GPS) chỉ nằm trên sơ đồ POS thường (/pos).",
+            "images": [
+              {
+                "file": "guide-pos-qr-security.webp",
+                "darkFile": "guide-pos-qr-security-dark.webp",
+                "alt": "Hộp thoại Bảo mật QR trên POS thường",
+                "caption": "Mở Bản đầy đủ (/pos) để thay đổi thiết lập IP Wi-Fi và định vị GPS.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "qr-den-thanh-toan",
+      "pos-counter",
+      "chuyen-ghep-doi-ban"
+    ]
+  },
+  {
+    "id": "pos-printer",
+    "kind": "module",
+    "title": "Máy in tại quầy",
+    "summary": "Tra cứu thiết bị, thử kết nối và xem các thao tác được cấp quyền tại quầy.",
+    "sections": [
+      {
+        "title": "Vị trí và quyền",
+        "paragraphs": [
+          "Trên POS thường màn hình rộng, bấm nút Máy in thiết bị này ngay ở thanh đầu màn Bán hàng POS (hoặc mở trực tiếp đường dẫn /pos/printer). Cấu hình được lưu cục bộ theo trình duyệt và thiết bị này.",
+          "Người có quyền Xem POS có thể kiểm tra cấu hình hiện hành và in phiếu kiểm tra kết nối. Chỉ người có quyền Cấu hình máy in thiết bị mới sửa, xuất/nhập JSON hoặc khôi phục mặc định."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-printer-page-heading.webp",
+            "darkFile": "guide-pos-printer-page-heading-dark.webp",
+            "alt": "Trang Máy in thiết bị này trên máy tính",
+            "caption": "Mở từ nút Máy in trên đầu /pos để cấu hình máy in cho thiết bị."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-printer-heading.webp",
+                "darkFile": "guide-pos-m-printer-heading-dark.webp",
+                "alt": "Trang Máy in thiết bị này trên điện thoại",
+                "caption": "Thiết lập máy in kết nối Bluetooth/Wi-Fi/LAN riêng cho điện thoại."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-hub-nav.webp",
+                "darkFile": "guide-pos-touch-hub-nav-dark.webp",
+                "alt": "Mở Máy in thiết bị từ Trung tâm Quản lý POS cảm ứng",
+                "caption": "Chọn ô Máy in thiết bị ở Trung tâm Quản lý (/pos/touch/hub)."
+              },
+              {
+                "file": "guide-t-printer-heading.webp",
+                "darkFile": "guide-t-printer-heading-dark.webp",
+                "alt": "Trang Máy in thiết bị trong POS cảm ứng",
+                "caption": "Cấu hình khổ giấy, driver và kiểm kết nối máy in."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Chọn chế độ kết nối",
+        "paragraphs": [
+          "In qua Trình duyệt dùng máy in đã được hệ điều hành cài đặt. Chọn đúng máy, khổ giấy 80 mm và kiểm tra chữ ở cả hai mép.",
+          "RawBT trên Android (USB / Wi-Fi / LAN) dùng ứng dụng RawBT Print Service tại quầy. Trong RawBT, chọn USB hoặc kết nối mạng theo máy in đã cài. Khi dùng mạng, xác nhận Android và máy in có thể kết nối trong mạng của quán.",
+          "Mạng nội bộ LAN / Wi-Fi qua Server (:9100) cần máy chủ kết nối được tới IP nội bộ của máy in. Trang cấu hình cảnh báo máy chủ trên VPS thường không truy cập được IP nội bộ tại quán. Khi đó dùng trình duyệt hoặc RawBT tại quầy."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-printer-driver-options.webp",
+            "darkFile": "guide-pos-printer-driver-options-dark.webp",
+            "alt": "Các chế độ kết nối máy in trên trình duyệt máy tính",
+            "caption": "Chọn In trình duyệt, RawBT USB/Bluetooth, RawBT Wi-Fi hoặc LAN ESC/POS."
+          },
+          {
+            "file": "guide-pos-printer-rawbt-usb.webp",
+            "darkFile": "guide-pos-printer-rawbt-usb-dark.webp",
+            "alt": "Chế độ RawBT qua USB / OTG trên máy tính",
+            "caption": "Thiết lập đường dẫn WebSocket hoặc ứng dụng cầu nối RawBT."
+          },
+          {
+            "file": "guide-pos-printer-rawbt-network.webp",
+            "darkFile": "guide-pos-printer-rawbt-network-dark.webp",
+            "alt": "Hướng dẫn RawBT qua Wi-Fi",
+            "caption": "Kết nối máy in mạng thông qua RawBT trên thiết bị."
+          },
+          {
+            "file": "guide-pos-printer-lan-settings.webp",
+            "darkFile": "guide-pos-printer-lan-settings-dark.webp",
+            "alt": "Chế độ in thẳng LAN ESC/POS theo IP nội bộ",
+            "caption": "Nhập IP nội bộ và cổng 9100 của máy in nhiệt."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.configureDevicePrinter"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-printer-drivers.webp",
+                "darkFile": "guide-pos-m-printer-drivers-dark.webp",
+                "alt": "Chọn chế độ kết nối máy in trên điện thoại",
+                "caption": "Chọn đúng phương thức trình duyệt hoặc RawBT cho điện thoại."
+              },
+              {
+                "file": "guide-pos-m-printer-rawbt.webp",
+                "darkFile": "guide-pos-m-printer-rawbt-dark.webp",
+                "alt": "Cấu hình RawBT USB/Wi-Fi trên điện thoại",
+                "caption": "Kiểm tra ứng dụng cầu nối RawBT và tham số kết nối."
+              },
+              {
+                "file": "guide-pos-m-printer-lan.webp",
+                "darkFile": "guide-pos-m-printer-lan-dark.webp",
+                "alt": "Cấu hình LAN ESC/POS trên điện thoại",
+                "caption": "Nhập đúng địa chỉ IP và cổng 9100 của máy in tại quán."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-printer-drivers.webp",
+                "darkFile": "guide-t-printer-drivers-dark.webp",
+                "alt": "Chọn chế độ kết nối trên máy POS cảm ứng",
+                "caption": "Chọn In trình duyệt, RawBT hoặc LAN ESC/POS phù hợp phần cứng."
+              },
+              {
+                "file": "guide-t-printer-rawbt-usb.webp",
+                "darkFile": "guide-t-printer-rawbt-usb-dark.webp",
+                "alt": "Cấu hình RawBT USB trên POS cảm ứng",
+                "caption": "Dùng cho tablet gắn trực tiếp máy in USB qua cáp OTG."
+              },
+              {
+                "file": "guide-t-printer-rawbt-network.webp",
+                "darkFile": "guide-t-printer-rawbt-network-dark.webp",
+                "alt": "Cấu hình RawBT Wi-Fi trên POS cảm ứng",
+                "caption": "Gửi lệnh in không dây qua mạng Wi-Fi nội bộ."
+              },
+              {
+                "file": "guide-t-printer-lan.webp",
+                "darkFile": "guide-t-printer-lan-dark.webp",
+                "alt": "Cấu hình LAN ESC/POS trên POS cảm ứng",
+                "caption": "Gửi lệnh ESC/POS trực tiếp tới IP máy in quầy."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Trường cấu hình máy in",
+        "paragraphs": [
+          "Tên thiết bị này (Cục bộ) giúp phân biệt các máy. Độ rộng đầu in nhiệt chọn theo thông số đầu in. Hiệu chỉnh lề trái và phải dùng khi dòng in chạm mép. Đẩy giấy trước khi cắt giúp tránh cắt vào dòng cuối. Chỉnh từng giá trị rồi in thử lại.",
+          "Xuất JSON lưu bản dự phòng. Nhập JSON mở bản xem trước của các thay đổi. Chọn Xác nhận áp dụng khi đúng cấu hình, rồi in thử. Khôi phục mặc định đưa máy về in qua trình duyệt. Tên thiết bị cục bộ được giữ khi nhập cấu hình."
+        ],
+        "images": [
+          {
+            "file": "pilot-printer.webp",
+            "darkFile": "pilot-printer-dark.webp",
+            "alt": "Các trường cấu hình khổ giấy, lề và dòng cắt giấy",
+            "caption": "Điều chỉnh tên thiết bị, khổ 58/80mm, lề trái phải và số dòng đẩy trước khi cắt."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.configureDevicePrinter"
+        ],
+        "anchor": "muc-truong-cau-hinh-va-kiem-tra",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-printer-lan.webp",
+                "darkFile": "guide-pos-m-printer-lan-dark.webp",
+                "alt": "Trường cấu hình thông số máy in trên điện thoại",
+                "caption": "Kiểm tra khổ giấy và lề in trước khi lưu thiết lập."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-printer-lan.webp",
+                "darkFile": "guide-t-printer-lan-dark.webp",
+                "alt": "Trường cấu hình máy in trên POS cảm ứng",
+                "caption": "Điều chỉnh khổ 80mm, lề và IP ngay trên màn máy cảm ứng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "In thử và kiểm tra giấy",
+        "paragraphs": [
+          "Kiểm giấy và phản hồi in trực tiếp tại quầy. Nếu màn hình báo đã gửi lệnh nhưng giấy không ra, kiểm tra nguồn, giấy, cáp hoặc kết nối tới ứng dụng RawBT."
+        ],
+        "steps": [
+          "Chọn In phiếu kiểm tra kết nối (80mm). Quan sát tờ giấy thực tế, đọc tiếng Việt, kiểm tra mép chữ, độ dài và vị trí cắt."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-printer-test-button.webp",
+            "darkFile": "guide-pos-printer-test-button-dark.webp",
+            "alt": "Nút In thử khổ 80mm trên trang Máy in",
+            "caption": "Bấm In thử để kiểm tra truyền lệnh trước khi phục vụ."
+          },
+          {
+            "file": "guide-pos-printer-verify.webp",
+            "darkFile": "guide-pos-printer-verify-dark.webp",
+            "alt": "Kết quả xác nhận gửi lệnh in thử",
+            "caption": "Đối chiếu độ đậm mực, căn lề và cắt giấy trên bản in thực tế."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-printer-actions.webp",
+                "darkFile": "guide-pos-m-printer-actions-dark.webp",
+                "alt": "Nút In thử trên điện thoại",
+                "caption": "Chạm In thử để kiểm tra giao tiếp máy in."
+              },
+              {
+                "file": "guide-pos-m-printer-verify.webp",
+                "darkFile": "guide-pos-m-printer-verify-dark.webp",
+                "alt": "Phản hồi gửi lệnh in thử trên điện thoại",
+                "caption": "Kiểm tra bản giấy xuất ra không bị cắt mất chữ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-printer-actions.webp",
+                "darkFile": "guide-t-printer-actions-dark.webp",
+                "alt": "Nút In thử khổ lớn trên POS cảm ứng",
+                "caption": "Chạm In thử để kiểm tra máy in quầy."
+              },
+              {
+                "file": "guide-t-printer-verify.webp",
+                "darkFile": "guide-t-printer-verify-dark.webp",
+                "alt": "Trạng thái gửi lệnh in thử trên POS cảm ứng",
+                "caption": "Đảm bảo máy in phản hồi ngay lập tức trước ca."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Mở két từ trang Máy in & Két tiền",
+        "paragraphs": [
+          "Nếu két dùng dây RJ11, dùng nút mở két của trang Máy in & Két tiền. Nếu màn hình hiện xác nhận, đọc nội dung trước khi tiếp tục.",
+          "Chỉ mở két để kiểm tra khi quầy sẵn sàng, rồi quan sát két thực sự mở và đóng lại sau thử nghiệm."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-printer-cash-drawer.webp",
+            "darkFile": "guide-pos-printer-cash-drawer-dark.webp",
+            "alt": "Khu vực bật kích mở két và nút Mở két thử",
+            "caption": "Kiểm tra tuỳ chọn bung két khi thanh toán Tiền mặt và thử bung trực tiếp."
+          }
+        ],
+        "access": [
+          [
+            "pos.view",
+            "pos.openCashDrawer"
+          ],
+          [
+            "pos.view",
+            "settings.update"
+          ]
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-printer-cash-drawer.webp",
+                "darkFile": "guide-pos-m-printer-cash-drawer-dark.webp",
+                "alt": "Cấu hình và thử mở két tiền trên điện thoại",
+                "caption": "Bật tuỳ chọn tự bung két khi thiết bị kết nối chung quầy."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-printer-cash-drawer.webp",
+                "darkFile": "guide-t-printer-cash-drawer-dark.webp",
+                "alt": "Thiết lập mở két tiền trên POS cảm ứng",
+                "caption": "Kiểm tra kết nối cổng RJ11 của ngăn kéo tiền qua máy in."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Mở két từ màn bán hàng cảm ứng",
+        "paragraphs": [
+          "Trên màn bán hàng POS cảm ứng, nút Mở két gửi lệnh ngay khi bấm. Nút nằm gần báo đơn trên thiết bị và chỉ hiện với người được cấp quyền Mở két tiền tự do."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-touch-cash-drawer.webp",
+            "darkFile": "guide-pos-touch-cash-drawer-dark.webp",
+            "alt": "Nút Mở két 1 chạm trên thanh đầu màn POS cảm ứng",
+            "caption": "Nút Mở két đặt cạnh biểu tượng loa giúp bung két nhanh trên máy POS cảm ứng."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.openCashDrawer"
+        ],
+        "variants": {
+          "desktop-wide": {
+            "availabilityNote": "Nút Mở két 1 chạm trên thanh đầu màn bán hàng chỉ có ở giao diện POS cảm ứng (/pos/touch, từ 768 px trở lên). Trên POS thường, mở két thủ công tại trang Máy in thiết bị này (/pos/printer).",
+            "images": [
+              {
+                "file": "guide-pos-touch-cash-drawer.webp",
+                "darkFile": "guide-pos-touch-cash-drawer-dark.webp",
+                "alt": "Nút Mở két 1 chạm trên thanh đầu màn POS cảm ứng",
+                "caption": "Nút Mở két đặt cạnh biểu tượng loa giúp bung két nhanh trên máy POS cảm ứng."
+              }
+            ]
+          },
+          "desktop-narrow": {
+            "availabilityNote": "Nút Mở két 1 chạm trên thanh đầu màn bán hàng chỉ có ở giao diện POS cảm ứng (/pos/touch, từ 768 px trở lên). Trên điện thoại/màn hẹp, mở két thủ công tại trang Máy in thiết bị này (/pos/printer).",
+            "images": [
+              {
+                "file": "guide-pos-touch-cash-drawer.webp",
+                "darkFile": "guide-pos-touch-cash-drawer-dark.webp",
+                "alt": "Nút Mở két 1 chạm trên thanh đầu màn POS cảm ứng",
+                "caption": "Nút Mở két đặt cạnh biểu tượng loa giúp bung két nhanh trên máy POS cảm ứng."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cash-drawer.webp",
+                "darkFile": "guide-pos-touch-cash-drawer-dark.webp",
+                "alt": "Nút Mở két 1 chạm trên thanh đầu màn POS cảm ứng",
+                "caption": "Nút Mở két đặt cạnh biểu tượng loa giúp bung két nhanh trên máy POS cảm ứng."
+              }
+            ]
+          }
+        },
+        "fixedSurface": "touch"
+      },
+      {
+        "title": "In bản sao hóa đơn đã thu",
+        "paragraphs": [
+          "Nếu khách cần bản sao hoặc lần in trước không ra giấy, mở hóa đơn đã thanh toán ở Quản lý Hóa đơn và chọn In lại hóa đơn. Đối chiếu mã và số tiền trên bản in."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-invoice-reprint-button.webp",
+            "darkFile": "guide-pos-invoice-reprint-button-dark.webp",
+            "alt": "Nút In lại hóa đơn trong chi tiết hóa đơn",
+            "caption": "Mở hóa đơn đã thanh toán rồi bấm In lại để in thêm bản sao."
+          }
+        ],
+        "access": [
+          "invoices.view",
+          "invoices.reprint"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-invoice-reprint.webp",
+                "darkFile": "guide-m-invoice-reprint-dark.webp",
+                "alt": "Nút In lại hóa đơn trên điện thoại",
+                "caption": "Cuộn xuống chân chi tiết hóa đơn trên điện thoại để chọn In lại."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-invoice-reprint.webp",
+                "darkFile": "guide-t-invoice-reprint-dark.webp",
+                "alt": "Nút In lại hóa đơn trong POS cảm ứng",
+                "caption": "Mở Hoá đơn trên thanh đáy → Xem chi tiết → In lại."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "qr-den-thanh-toan"
+    ]
+  },
+  {
+    "id": "qr-den-thanh-toan",
+    "kind": "workflow",
+    "title": "Theo dõi và xử lý đơn QR tại bàn",
+    "summary": "Tình huống Bàn 03 giúp đối chiếu các trạng thái trong một lượt phục vụ và thao tác được giao.",
+    "sections": [
+      {
+        "title": "Xác định đơn khách vừa gửi",
+        "paragraphs": [
+          "Ví dụ Bàn 03 có hai Coca giá 15.000 đ mỗi món, tổng đang chờ là 30.000 đ. Sau khi khách gọi thêm một Coca, tổng tăng lên 45.000 đ. Các ảnh dưới đây sử dụng dữ liệu kiểm thử."
+        ],
+        "steps": [
+          "Mở sơ đồ POS. Chọn thẻ Bàn 03 đang báo Mới gọi món. Nếu đã có nhiều đơn, đọc lại tên bàn và mã đơn ở đầu khu chi tiết.",
+          "Đối chiếu hai Coca, số lượng, tuỳ chọn và ghi chú với lời khách. Nếu thấy Kiểm tra ghi chú, xác nhận lại yêu cầu và báo người phụ trách nếu cần thay đổi món."
+        ],
+        "images": [
+          {
+            "file": "pilot-qr-sent.webp",
+            "darkFile": "pilot-qr-sent-dark.webp",
+            "alt": "Xác nhận gửi thành công trên máy khách",
+            "caption": "Đối chiếu số bàn khi khách cho xem màn hình đã gửi."
+          },
+          {
+            "file": "guide-pos-qr-pending-tiles.webp",
+            "darkFile": "guide-pos-qr-pending-tiles-dark.webp",
+            "alt": "Thẻ bàn cam báo đơn QR mới trên máy tính",
+            "caption": "Mở thẻ bàn tương ứng ở cột trái POS."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-1-xac-dinh-don-khach-vua-gui",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "pilot-qr-sent.webp",
+                "darkFile": "pilot-qr-sent-dark.webp",
+                "alt": "Xác nhận gửi thành công trên máy khách",
+                "caption": "Khách xác nhận vừa gửi đơn từ trình duyệt điện thoại."
+              },
+              {
+                "file": "guide-pos-m-qr-pending-tiles.webp",
+                "darkFile": "guide-pos-m-qr-pending-tiles-dark.webp",
+                "alt": "Thẻ bàn cam trên POS điện thoại",
+                "caption": "Chọn đúng thẻ bàn đang sáng màu cam trên thẻ Bàn."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-approve-qr.webp",
+                "darkFile": "guide-pos-touch-approve-qr-dark.webp",
+                "alt": "Mở bàn chờ duyệt QR trên POS cảm ứng",
+                "caption": "Chạm bàn cam trên sơ đồ để rà lại toàn bộ món khách gửi."
+              },
+              {
+                "file": "pilot-qr-sent.webp",
+                "darkFile": "pilot-qr-sent-dark.webp",
+                "alt": "Xác nhận gửi thành công trên máy khách",
+                "caption": "Đối chiếu thời gian và danh sách món khách gửi."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Duyệt đơn QR trước khi phục vụ",
+        "paragraphs": [
+          "Duyệt đơn QR đưa đơn sang Đang phục vụ. Món vẫn ở trạng thái mới sau khi duyệt."
+        ],
+        "steps": [
+          "Nếu quầy cần xác nhận trước để chờ chuyển bếp, bấm Duyệt đơn QR. Kiểm tra đơn chuyển sang phục vụ và các món vẫn chờ gửi."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-approve-qr-order.webp",
+            "darkFile": "guide-pos-approve-qr-order-dark.webp",
+            "alt": "Nút Duyệt đơn QR trên POS máy tính",
+            "caption": "Rà lại ghi chú và món rồi xác nhận duyệt đơn."
+          },
+          {
+            "file": "guide-pos-approved-order-status.webp",
+            "darkFile": "guide-pos-approved-order-status-dark.webp",
+            "alt": "Đơn đã chuyển sang trạng thái Đang phục vụ",
+            "caption": "Nhãn Đang phục vụ xác nhận đơn sẵn sàng gửi bếp."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "anchor": "muc-2-duiet-don-va-chuien-mon-xuong-bep",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-approve-qr-order.webp",
+                "darkFile": "guide-pos-m-approve-qr-order-dark.webp",
+                "alt": "Nút Duyệt đơn QR trên điện thoại",
+                "caption": "Bấm Duyệt đơn QR ở đầu thẻ Đơn."
+              },
+              {
+                "file": "guide-pos-m-approved-order-status.webp",
+                "darkFile": "guide-pos-m-approved-order-status-dark.webp",
+                "alt": "Trạng thái Đang phục vụ trên điện thoại",
+                "caption": "Đơn chuyển sang Đang phục vụ để chờ gửi bếp."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-approve-qr.webp",
+                "darkFile": "guide-pos-touch-approve-qr-dark.webp",
+                "alt": "Duyệt đơn QR trên POS cảm ứng",
+                "caption": "Chạm Duyệt đơn QR ở đầu cột giỏ cảm ứng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Gửi đơn xuống bếp",
+        "paragraphs": [
+          "Có thể Tách bếp hoặc Gửi bếp trực tiếp từ đơn QR còn chờ khi đã kiểm đúng món. Đơn chuyển sang phục vụ đồng thời hệ thống tạo phiếu bếp."
+        ],
+        "steps": [
+          "Bấm Tách bếp ở cột đơn bên phải. Kiểm tra lượt gọi và đối chiếu phiếu hai Coca tại trạm thực tế (combo tự phân rã về từng trạm thành phần).",
+          "Nếu giấy không ra dù lượt đã tạo, kiểm tra máy in rồi bấm In lại ở đúng lượt (hoặc In lại toàn bộ phiếu bếp ở cuối cột đơn)."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-send-to-kitchen-button.webp",
+            "darkFile": "guide-pos-send-to-kitchen-button-dark.webp",
+            "alt": "Bấm Tách bếp gửi đơn mới xuống bếp",
+            "caption": "Đơn gửi thành công các món chuyển sang Đã in lượt 1."
+          },
+          {
+            "file": "guide-pos-kitchen-batch-reprint.webp",
+            "darkFile": "guide-pos-kitchen-batch-reprint-dark.webp",
+            "alt": "Nút In lại phiếu cho từng lượt bếp",
+            "caption": "Dùng In lại ngay trên lượt 1 khi bếp thất lạc phiếu."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.splitKitchen"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-send-to-kitchen-button.webp",
+                "darkFile": "guide-pos-m-send-to-kitchen-button-dark.webp",
+                "alt": "Nút Tách bếp trên POS điện thoại",
+                "caption": "Chạm Tách bếp ở thanh thao tác cuối thẻ Đơn."
+              },
+              {
+                "file": "guide-pos-m-kitchen-batch-reprint.webp",
+                "darkFile": "guide-pos-m-kitchen-batch-reprint-dark.webp",
+                "alt": "Nút In lại từng lượt trên POS điện thoại",
+                "caption": "Chạm In lại tại lượt đã gửi khi cần thêm bản sao."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-tall.webp",
+                "darkFile": "guide-pos-touch-cart-tall-dark.webp",
+                "alt": "Nút Gửi bếp trên POS cảm ứng",
+                "caption": "Chạm Gửi bếp để tách phiếu xuống từng trạm."
+              },
+              {
+                "file": "guide-pos-touch-kitchen-reprint.webp",
+                "darkFile": "guide-pos-touch-kitchen-reprint-dark.webp",
+                "alt": "In lại lượt bếp trên POS cảm ứng",
+                "caption": "Chạm In lại cạnh lượt vừa in nếu máy in hết giấy."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Theo dõi phần khách gọi thêm",
+        "paragraphs": [
+          "Trên đơn đang phục vụ, một Coca gọi thêm nối vào cùng đơn ở trạng thái mới. Kiểm tra lượt gọi, phần mới thêm và ghi chú.",
+          "Nếu trạng thái đơn hoặc món vừa đổi do quá hạn, đọc lại đơn và xác nhận với khách trước khi xử lý. Thời gian nhắc hoặc huỷ theo cấu hình quán."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-additional-item-batches.webp",
+            "darkFile": "guide-pos-additional-item-batches-dark.webp",
+            "alt": "Khối Lượt 1 đã in tách riêng với món Mới trên POS máy tính",
+            "caption": "Món khách quét QR gọi thêm nằm dưới nhóm Mới chờ gửi."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-3-xu-li-goi-them-hoac-doi-i",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-additional-batches.webp",
+                "darkFile": "guide-pos-m-additional-batches-dark.webp",
+                "alt": "Phân biệt Lượt đã in và món Mới gọi thêm trên điện thoại",
+                "caption": "Món Mới có huy hiệu riêng, tách biệt với lượt bếp trước đó."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-tall.webp",
+                "darkFile": "guide-pos-touch-cart-tall-dark.webp",
+                "alt": "Nhóm Mới và Lượt 1 trong cột giỏ POS cảm ứng",
+                "caption": "Dễ nhận biết phần gọi thêm trước khi bấm Gửi bếp lần tiếp theo."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Gửi bếp phần món khách gọi thêm",
+        "paragraphs": [
+          "Gửi bếp chỉ tạo phiếu cho Coca vừa thêm. Khi hết món mới, nút gửi không còn khả dụng. Dùng In lại tại đúng lượt nếu cần bản sao."
+        ],
+        "images": [
+          {
+            "file": "guide-a-qr-batches-kitchen.webp",
+            "darkFile": "guide-a-qr-batches-kitchen-dark.webp",
+            "alt": "Phần món Mới trên đơn chuẩn bị tách bếp bổ sung",
+            "caption": "Chỉ các món Mới chưa in mới xuất ra ở lượt bếp tiếp theo."
+          },
+          {
+            "file": "guide-pos-kitchen-batch-reprint.webp",
+            "darkFile": "guide-pos-kitchen-batch-reprint-dark.webp",
+            "alt": "Theo dõi và in lại từng lượt bổ sung",
+            "caption": "Lượt 2 lưu lịch sử độc lập cạnh Lượt 1."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.splitKitchen"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-qr-batches-kitchen.webp",
+                "darkFile": "guide-m-qr-batches-kitchen-dark.webp",
+                "alt": "Danh sách món gọi thêm trên điện thoại",
+                "caption": "Kiểm lại số lượng phần gọi thêm trước khi gửi bếp."
+              },
+              {
+                "file": "guide-pos-m-kitchen-batch-reprint.webp",
+                "darkFile": "guide-pos-m-kitchen-batch-reprint-dark.webp",
+                "alt": "In lại lượt bếp trên điện thoại",
+                "caption": "In lại đúng lượt bổ sung nếu cần."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-qr-batches-kitchen.webp",
+                "darkFile": "guide-t-qr-batches-kitchen-dark.webp",
+                "alt": "Nút Gửi bếp phần bổ sung trên POS cảm ứng",
+                "caption": "Số món mới hiển thị ngay trên nút Gửi bếp."
+              },
+              {
+                "file": "guide-pos-touch-kitchen-reprint.webp",
+                "darkFile": "guide-pos-touch-kitchen-reprint-dark.webp",
+                "alt": "Lịch sử các lượt in bếp trên POS cảm ứng",
+                "caption": "Bếp nhận riêng phiếu lượt gọi thêm tránh nấu trùng."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Xử lý khi khách đổi ý",
+        "paragraphs": [
+          "Món chưa gửi có thể sửa hoặc xoá theo quyền cập nhật. Món đã gửi dùng Huỷ món bếp, đọc xác nhận nếu xuất hiện và kiểm phiếu báo huỷ xuống đúng trạm. Trên máy tính thao tác huỷ món đã gửi có thể xử lý ngay khi bấm. Kiểm tra món và tổng tiền sau khi huỷ.",
+          "Kiểm đúng dòng món và tổng tiền. Nếu hủy cả đơn khi có món đã gửi bếp, đọc cảnh báo và báo các trạm liên quan."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-cancel-with-kitchen-warning.webp",
+            "darkFile": "guide-pos-cancel-with-kitchen-warning-dark.webp",
+            "alt": "Cảnh báo khi huỷ đơn đã báo bếp trên máy tính",
+            "caption": "Xác nhận lý do huỷ và kiểm phiếu báo huỷ với bếp."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-cancel-warning.webp",
+                "darkFile": "guide-pos-m-cancel-warning-dark.webp",
+                "alt": "Cảnh báo khi huỷ đơn đã báo bếp trên điện thoại",
+                "caption": "Đọc kỹ cảnh báo món đã gửi bếp trước khi xác nhận huỷ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cancel-warning.webp",
+                "darkFile": "guide-pos-touch-cancel-warning-dark.webp",
+                "alt": "Cảnh báo huỷ đơn trên POS cảm ứng",
+                "caption": "Mở Thêm… → Huỷ đơn và báo đúng trạm bếp đang làm."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "In tạm tính khi khách cần kiểm tra tiền",
+        "paragraphs": [
+          "Nếu hệ thống báo thiếu cấu hình VietQR, nhờ người quản lý kiểm tra mã nhận tiền đang bật. Nếu khách đã chuyển sau khi nhận phiếu, xác minh số đã chuyển và tài khoản nhận trước khi phát phiếu khác."
+        ],
+        "steps": [
+          "Ở cột đơn bên phải, bấm In tạm tính (QR) rồi chọn Tất cả.",
+          "So phiếu với số tiền đang hiển thị, gồm cả giảm giá đã áp dụng. Sau khi in, Bàn 03 vẫn Đang phục vụ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-split-provisional-entry.webp",
+            "darkFile": "guide-pos-split-provisional-entry-dark.webp",
+            "alt": "Mở In tạm tính kèm VietQR trên máy tính",
+            "caption": "Chọn Tất cả hoặc Tách đơn tuỳ theo yêu cầu bàn."
+          },
+          {
+            "file": "pilot-provisional.webp",
+            "darkFile": "pilot-provisional-dark.webp",
+            "alt": "Mẫu phiếu tạm tính nhiệt 80mm kèm VietQR",
+            "caption": "Bàn vẫn ở trạng thái Đang phục vụ sau khi in tạm tính."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-4-in-tam-tinh-khi-khach-can-kiem-tra-tien",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-split-provisional-entry.webp",
+                "darkFile": "guide-pos-narrow-split-provisional-entry-dark.webp",
+                "alt": "Mở Tạm tính trên điện thoại quầy",
+                "caption": "Chọn Tất cả hoặc Tách đơn từ cuối thẻ Đơn."
+              },
+              {
+                "file": "pilot-provisional.webp",
+                "darkFile": "pilot-provisional-dark.webp",
+                "alt": "Mẫu phiếu tạm tính nhiệt 80mm kèm VietQR",
+                "caption": "Khách kiểm tra món và quét QR trả trực tiếp trên phiếu."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-provisional-touch-option.webp",
+                "darkFile": "guide-pos-provisional-touch-option-dark.webp",
+                "alt": "Mở Tạm tính trên POS cảm ứng",
+                "caption": "Chạm Tạm tính để in toàn đơn hoặc vào Thêm… để tách món."
+              },
+              {
+                "file": "pilot-provisional.webp",
+                "darkFile": "pilot-provisional-dark.webp",
+                "alt": "Mẫu phiếu tạm tính nhiệt 80mm kèm VietQR",
+                "caption": "Giữ nguyên bàn đang ăn cho tới bước Thanh toán."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Thu toàn bộ và kiểm tra bàn đã trống",
+        "paragraphs": [
+          "Các phương thức gồm Tiền mặt, Chuyển khoản QR và Tiền mặt + Chuyển khoản. Với thanh toán kết hợp, cả hai khoản phải dương và cộng đúng số cần thu. Ví dụ tổng 45.000 đ có thể thu 20.000 đ tiền mặt và 25.000 đ chuyển khoản. Rà cả món mới trước khi xác nhận vì các món đó có thể đã nằm trong số cần thu."
+        ],
+        "steps": [
+          "Ở cột đơn bên phải, bấm Thanh toán rồi chọn Tất cả.",
+          "Kiểm tra tên bàn, danh sách món và tổng tiền. Chọn phương thức theo khoản thực nhận (với kết hợp, nhập riêng tiền mặt và chuyển khoản cộng đúng tổng).",
+          "Bấm Xác nhận & In hoá đơn hoặc Xác nhận & Không in. Nếu muốn kiểm lại trước khi thu, chọn Huỷ bỏ để giữ nguyên đơn.",
+          "Kiểm tra thẻ Bàn 03 ở cột trái đã trở về Bàn trống.",
+          "Nếu có thông báo Tổng tiền đơn hàng đã thay đổi, tải lại hoá đơn và đối chiếu món, tổng mới cùng khoản đã nhận trước khi chốt."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-checkout-full-dialog.webp",
+            "darkFile": "guide-pos-checkout-full-dialog-dark.webp",
+            "alt": "Hộp thoại Thanh toán toàn đơn trên máy tính",
+            "caption": "Kiểm tra tổng tiền trước khi chọn phương thức thu."
+          },
+          {
+            "file": "pilot-checkout.webp",
+            "darkFile": "pilot-checkout-dark.webp",
+            "alt": "Thanh toán Kết hợp Tiền mặt + Chuyển khoản VietQR",
+            "caption": "Kiểm tổng tiền mặt và số chuyển khoản khớp tổng phải thu."
+          },
+          {
+            "file": "pilot-table-released.webp",
+            "darkFile": "pilot-table-released-dark.webp",
+            "alt": "Bàn trở về Trống (Available) sau thanh toán",
+            "caption": "Đối chiếu sơ đồ bàn để sẵn sàng đón nhóm khách mới."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout"
+        ],
+        "anchor": "muc-5-thu-toan-bo-va-kiem-tra-ban-da-trong",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-checkout-full-dialog.webp",
+                "darkFile": "guide-pos-m-checkout-full-dialog-dark.webp",
+                "alt": "Hộp thoại Thanh toán trên điện thoại",
+                "caption": "Chọn phương thức khách thanh toán trên màn hình hẹp."
+              },
+              {
+                "file": "guide-pos-m-checkout-split.webp",
+                "darkFile": "guide-pos-m-checkout-split-dark.webp",
+                "alt": "Thanh toán Kết hợp trên điện thoại",
+                "caption": "Nhập đúng phần tiền mặt và kiểm mã VietQR động."
+              },
+              {
+                "file": "guide-pos-m-table-released.webp",
+                "darkFile": "guide-pos-m-table-released-dark.webp",
+                "alt": "Bàn quay lại trạng thái Trống trên thẻ Bàn điện thoại",
+                "caption": "Kiểm tra bàn đã giải phóng sạch sau khi xác nhận thu."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-checkout-dialog.webp",
+                "darkFile": "guide-pos-touch-checkout-dialog-dark.webp",
+                "alt": "Hộp thoại Thanh toán trên POS cảm ứng",
+                "caption": "Chọn hình thức thanh toán và xác nhận thu tiền."
+              },
+              {
+                "file": "guide-pos-touch-checkout-split.webp",
+                "darkFile": "guide-pos-touch-checkout-split-dark.webp",
+                "alt": "Thanh toán Kết hợp trên POS cảm ứng",
+                "caption": "Kiểm số tiền chia Tiền mặt / Chuyển khoản trước khi hoàn tất."
+              },
+              {
+                "file": "guide-pos-touch-table-released.webp",
+                "darkFile": "guide-pos-touch-table-released-dark.webp",
+                "alt": "Bàn trở về Trống trên POS cảm ứng",
+                "caption": "Màn hình quay về sơ đồ bàn sẵn sàng đón lượt mới."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Đối chiếu hóa đơn sau khi thu",
+        "paragraphs": [
+          "Mở chi tiết hóa đơn cần đối chiếu trong Quản lý Hóa đơn. Kiểm tra trạng thái Đã thanh toán, phương thức và tổng tiền. Với đơn mẫu, tổng là 45.000 đ và phương thức là Kết hợp."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-invoice-payment-confirmed.webp",
+            "darkFile": "guide-pos-invoice-payment-confirmed-dark.webp",
+            "alt": "Đối chiếu giao dịch đã thu trên màn Hoá đơn máy tính",
+            "caption": "Kiểm tra đúng phương thức, giờ đóng đơn và số tiền."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout",
+          "invoices.view"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-invoices-list.webp",
+                "darkFile": "guide-m-invoices-list-dark.webp",
+                "alt": "Đối chiếu giao dịch trong Hoá đơn trên điện thoại",
+                "caption": "Mở danh sách hóa đơn để xác minh giao dịch đã vào sổ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-invoices-list.webp",
+                "darkFile": "guide-t-invoices-list-dark.webp",
+                "alt": "Đối chiếu giao dịch qua tab Hoá đơn trên POS cảm ứng",
+                "caption": "Chạm Hoá đơn ngay ở thanh đáy màn hình cảm ứng."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "qr-order",
+      "tam-tinh-va-thanh-toan-tach-mon",
+      "pos-printer"
+    ]
+  },
+  {
+    "id": "tao-va-luu-gio-pos",
+    "kind": "workflow",
+    "title": "Làm việc với giỏ tạm tại quầy",
+    "summary": "Xem giỏ, kiểm tra lựa chọn và tra cứu các bước phù hợp trong ca.",
+    "sections": [
+      {
+        "title": "Ghi món trước khi tạo đơn",
+        "paragraphs": [
+          "Bắt đầu từ một bàn Trống, nút Giỏ chưa gán bàn hoặc nút TẠO ĐƠN MANG VỀ ở cột trái. Số Mang về chỉ được cấp khi gửi tạo đơn thành công."
+        ],
+        "steps": [
+          "Chọn bàn trống, Giỏ chưa gán bàn hoặc TẠO ĐƠN MANG VỀ; POS mở thẻ Thực đơn bên trái để chọn món, tuỳ chọn, số lượng và ghi chú trong khi giỏ hiện ngay ở cột phải.",
+          "Nếu giỏ chưa chọn đích, bấm Gán bàn hoặc chọn Mang về ở cột phải (hoặc Đổi bàn hoặc chọn Mang về nếu cần đổi).",
+          "Bấm Xác nhận Tạo Đơn ở cuối cột phải. Kiểm tra bàn chuyển Đang phục vụ hoặc thẻ Mang về mới xuất hiện."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-menu-product.webp",
+            "darkFile": "guide-pos-draft-menu-product-dark.webp",
+            "alt": "Chọn món từ thực đơn khi ghi giỏ mới",
+            "caption": "Chọn bàn hoặc bắt đầu giỏ nháp không gán bàn rồi thêm món."
+          },
+          {
+            "file": "guide-pos-draft-creation-controls.webp",
+            "darkFile": "guide-pos-draft-creation-controls-dark.webp",
+            "alt": "Khu vực nút khởi tạo giỏ nháp và Mang về",
+            "caption": "Có thể cất nhiều giỏ tạm cùng lúc mà không chiếm bàn."
+          },
+          {
+            "file": "guide-pos-new-order-details.webp",
+            "darkFile": "guide-pos-new-order-details-dark.webp",
+            "alt": "Khung chi tiết giỏ hàng trước khi lưu hoặc tạo đơn",
+            "caption": "Rà số món, tuỳ chọn và ghi chú tổng ở cột phải."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.create"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-floating-bar.webp",
+                "darkFile": "guide-pos-narrow-floating-bar-dark.webp",
+                "alt": "Thanh nổi Xem đơn khi chọn món trên màn hình hẹp",
+                "caption": "Chạm Xem đơn ở cuối màn hình để xem giỏ vừa thêm."
+              },
+              {
+                "file": "guide-pos-m-draft-creation-controls.webp",
+                "darkFile": "guide-pos-m-draft-creation-controls-dark.webp",
+                "alt": "Nút tạo giỏ tạm & mang về trên thẻ Bàn điện thoại",
+                "caption": "Khởi tạo nhanh giỏ tạm ngay đầu danh sách bàn."
+              },
+              {
+                "file": "guide-pos-m-draft-new-order-details.webp",
+                "darkFile": "guide-pos-m-draft-new-order-details-dark.webp",
+                "alt": "Chi tiết giỏ mới trong thẻ Đơn trên điện thoại",
+                "caption": "Kiểm món và chọn Lưu tạm hoặc Tạo đơn."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-menu-product.webp",
+                "darkFile": "guide-pos-touch-menu-product-dark.webp",
+                "alt": "Ghi món cho giỏ tạm trên POS cảm ứng",
+                "caption": "Chọn món trên lưới trái, theo dõi ngay cột phải."
+              },
+              {
+                "file": "guide-pos-touch-board-tabs.webp",
+                "darkFile": "guide-pos-touch-board-tabs-dark.webp",
+                "alt": "Nút Giỏ mới và Mang về mới trên sơ đồ POS cảm ứng",
+                "caption": "Tạo giỏ trực tiếp từ ô Giỏ tạm hoặc chuyển qua thẻ Lưu tạm."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Tìm và đọc giỏ đã lưu",
+        "paragraphs": [
+          "Trên POS thường, khu Giỏ tạm đã lưu nằm bên dưới danh sách bàn và đơn Mang về ở thẻ Bàn. Giỏ đã cất đồng bộ và mở được từ các máy POS khác có quyền xem."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-saved.webp",
+            "darkFile": "guide-pos-draft-saved-dark.webp",
+            "alt": "Danh sách giỏ lưu tạm ở cột trái POS",
+            "caption": "Thẻ viền nét đứt màu tím hiển thị tên bàn, số món và ghi chú."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-cat-tiep-tuc-hoac-xoa-gio",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-draft-saved.webp",
+                "darkFile": "guide-pos-m-draft-saved-dark.webp",
+                "alt": "Thẻ giỏ lưu tạm trên màn hình hẹp",
+                "caption": "Cuộn xuống phần giỏ lưu tạm dưới thẻ Bàn để mở lại."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-draft-tab.webp",
+                "darkFile": "guide-pos-touch-draft-tab-dark.webp",
+                "alt": "Thẻ Lưu tạm liệt kê giỏ đã lưu trên POS cảm ứng",
+                "caption": "Chạm thẻ Lưu tạm ở thanh đầu trang để lọc gọn danh sách giỏ."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Lưu tạm giỏ mới",
+        "paragraphs": [
+          "Sử dụng Lưu tạm nếu cần quay lại giỏ mới trong ca. Chọn đúng đích hoặc để chưa gán bàn khi chưa xác định khách ngồi đâu."
+        ],
+        "steps": [
+          "Bấm Lưu tạm ở cuối cột giỏ bên phải.",
+          "Xem khu Giỏ tạm đã lưu trên thẻ Bàn để xác nhận thẻ giỏ vừa cất."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-save-button.webp",
+            "darkFile": "guide-pos-draft-save-button-dark.webp",
+            "alt": "Nút Lưu tạm ở cột phải giỏ hàng POS",
+            "caption": "Chuyển đổi từ giỏ đang ghi sang giỏ tạm trên server."
+          },
+          {
+            "file": "guide-pos-draft-saved.webp",
+            "darkFile": "guide-pos-draft-saved-dark.webp",
+            "alt": "Giỏ vừa lưu hiện ngay dưới khu Giỏ tạm",
+            "caption": "Nhân viên ca khác hoặc máy khác cũng mở lại được giỏ này."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.create"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-draft-save-button.webp",
+                "darkFile": "guide-pos-m-draft-save-button-dark.webp",
+                "alt": "Nút Lưu tạm ở cuối thẻ Đơn trên điện thoại",
+                "caption": "Bấm Lưu tạm để cất giỏ thay vì giữ bàn vật lý."
+              },
+              {
+                "file": "guide-pos-m-draft-saved.webp",
+                "darkFile": "guide-pos-m-draft-saved-dark.webp",
+                "alt": "Giỏ đã lưu xuất hiện trên thẻ Bàn điện thoại",
+                "caption": "Chạm thẻ giỏ bất kỳ lúc nào để chỉnh sửa tiếp."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-draft-save-button.webp",
+                "darkFile": "guide-pos-touch-draft-save-button-dark.webp",
+                "alt": "Nút Lưu tạm trên cột giỏ POS cảm ứng",
+                "caption": "Cất giỏ lên thẻ Lưu tạm cho tới khi khách xác nhận."
+              },
+              {
+                "file": "guide-pos-touch-draft-saved.webp",
+                "darkFile": "guide-pos-touch-draft-saved-dark.webp",
+                "alt": "Thẻ giỏ đã cất trong tab Lưu tạm cảm ứng",
+                "caption": "Hiện đầy đủ tên bàn hoặc ghi chú để tìm lại tức thì."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Cập nhật và lưu lại giỏ đang có",
+        "paragraphs": [
+          "Mở đúng giỏ đã cất, chỉnh món hoặc đích phục vụ và bấm Lưu tạm nếu chưa tạo đơn. Nếu một máy khác vừa sửa, mở lại bản mới nhất để đối chiếu.",
+          "Bỏ hết món ở giỏ đã gán bàn hoặc xác định Mang về sẽ xóa các dòng món và giữ giỏ. Đọc hộp xác nhận trước khi tiếp tục.",
+          "Nếu bàn đã có đơn hoặc món không còn hợp lệ, chọn bàn trống khác, chọn Mang về hoặc sửa danh sách theo tình trạng thực tế. Kiểm tra giỏ hiện có trước khi nhập lại."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-item-overview.webp",
+            "darkFile": "guide-pos-draft-item-overview-dark.webp",
+            "alt": "Mở lại giỏ tạm để thêm/bớt món và cập nhật ghi chú",
+            "caption": "Thay đổi tự lưu đồng bộ lên đúng giỏ đang chọn."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-draft-item-overview.webp",
+                "darkFile": "guide-pos-m-draft-item-overview-dark.webp",
+                "alt": "Mở lại giỏ tạm trên POS điện thoại",
+                "caption": "Thêm hoặc chỉnh món ngay trên thẻ Đơn của giỏ đang mở."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-draft-item-overview.webp",
+                "darkFile": "guide-pos-touch-draft-item-overview-dark.webp",
+                "alt": "Mở lại giỏ tạm trong POS cảm ứng",
+                "caption": "Thêm bớt món hoặc gán bàn thành đơn chính thức."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Xóa giỏ đã lưu",
+        "paragraphs": [
+          "Với giỏ chưa có đích phục vụ, tức chưa gán bàn và chưa chọn Mang về, bỏ hết món sẽ hủy giỏ. Đọc kỹ hộp xác nhận trước khi tiếp tục."
+        ],
+        "steps": [
+          "Để xóa giỏ đã lưu, kiểm đúng giỏ rồi bấm Hủy đơn. Trong hộp xác nhận, chọn Quay lại nếu cần giữ giỏ hoặc Hủy đơn để xóa cả giỏ và món.",
+          "Sau khi xác nhận, trở về sơ đồ và kiểm giỏ vừa hủy đã biến mất khỏi danh sách Lưu tạm."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-draft-delete-confirm.webp",
+            "darkFile": "guide-pos-draft-delete-confirm-dark.webp",
+            "alt": "Xác nhận xoá giỏ tạm trên POS máy tính",
+            "caption": "Kiểm tên giỏ và ghi chú trước khi bấm xác nhận xoá."
+          },
+          {
+            "file": "guide-pos-draft-delete-result.webp",
+            "darkFile": "guide-pos-draft-delete-result-dark.webp",
+            "alt": "Sơ đồ sau khi xoá giỏ tạm",
+            "caption": "Giỏ đã biến mất sạch khỏi khu Giỏ lưu tạm."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.deleteDrafts"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-draft-delete-confirm.webp",
+                "darkFile": "guide-pos-m-draft-delete-confirm-dark.webp",
+                "alt": "Xác nhận xoá giỏ tạm trên điện thoại",
+                "caption": "Xác nhận huỷ giỏ nếu khách không gọi nữa."
+              },
+              {
+                "file": "guide-pos-m-draft-delete-result.webp",
+                "darkFile": "guide-pos-m-draft-delete-result-dark.webp",
+                "alt": "Kết quả sau xoá giỏ tạm trên điện thoại",
+                "caption": "Khu vực giỏ tạm trở lại sạch sẽ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-draft-delete-confirm.webp",
+                "darkFile": "guide-pos-touch-draft-delete-confirm-dark.webp",
+                "alt": "Xác nhận xoá giỏ tạm trên POS cảm ứng",
+                "caption": "Chạm nút xác nhận để xoá dứt điểm giỏ nháp."
+              },
+              {
+                "file": "guide-pos-touch-draft-deleted.webp",
+                "darkFile": "guide-pos-touch-draft-deleted-dark.webp",
+                "alt": "Tab Lưu tạm sau khi xoá giỏ trên POS cảm ứng",
+                "caption": "Giỏ nháp đã được gỡ khỏi danh sách."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "qr-den-thanh-toan",
+      "chuyen-ghep-doi-ban"
+    ]
+  },
+  {
+    "id": "chuyen-ghep-doi-ban",
+    "kind": "workflow",
+    "title": "Chuyển, ghép, đổi bàn và chuyển sang Mang về",
+    "summary": "Chọn đúng tác động đến bàn nguồn, bàn đích và món đã gửi bếp.",
+    "sections": [
+      {
+        "title": "Chọn loại thao tác",
+        "paragraphs": [
+          "Cần quyền Thao tác bàn và một đơn đang mở. Chọn đơn nguồn ở cột trái rồi bấm Đổi / Gộp bàn (hoặc Gán bàn với đơn Mang về) ở cột đơn bên phải.",
+          "Chuyển bàn trống chuyển đơn sang bàn đích đang trống. Gộp vào bàn khác đưa các món vào đơn đích đang ăn (tính lại tổng và gỡ giảm giá đơn nguồn). Hoán đổi 2 bàn đổi hai đơn đang mở. Chuyển sang Mang về giải phóng bàn nguồn và cấp số Mang về. Với đơn Mang về, chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn (tự bỏ nhãn gói mang về cho món đã chuyển vào bàn).",
+          "Các ví dụ bên dưới minh hoạ từng loại thao tác. Kiểm tra giấy và phản hồi máy in tại trạm nếu đơn có món đã in."
+        ],
+        "steps": [
+          "Chọn thao tác, chọn bàn đích nếu được yêu cầu và điền lý do phù hợp. Kiểm tra tên bàn nguồn, bàn đích và cảnh báo gộp trước khi xác nhận.",
+          "Xác nhận thao tác. Mở lại sơ đồ để xem cả hai bàn, hoặc tìm số Mang về mới. Kiểm tra món đã phục vụ và món mới trên đơn đúng đích.",
+          "Nếu đơn có món đã in, kiểm tra phiếu báo chuyển bàn ở bếp. Đối chiếu màn khách với bàn đích nếu đang dùng QR.",
+          "Nếu bàn đích đổi trạng thái trước lúc xác nhận, mở lại sơ đồ và chọn bàn phù hợp với loại thao tác. Nếu chưa chắc đã chuyển thành công, tra bàn nguồn và đích trước khi thao tác thêm."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-move-choose.webp",
+            "darkFile": "guide-pos-table-move-choose-dark.webp",
+            "alt": "Hộp chọn kiểu chuyển / hoán đổi / gộp bàn",
+            "caption": "Chọn đúng hành động theo tình trạng thực tế của bàn đích."
+          },
+          {
+            "file": "guide-pos-table-move-result.webp",
+            "darkFile": "guide-pos-table-move-result-dark.webp",
+            "alt": "Sơ đồ bàn cập nhật ngay sau thao tác",
+            "caption": "Đối chiếu trạng thái bàn nguồn và bàn đích ngay sau khi xác nhận."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.tableAction"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-order-actions.webp",
+                "darkFile": "guide-pos-narrow-order-actions-dark.webp",
+                "alt": "Nút Đổi bàn trong thẻ Đơn điện thoại",
+                "caption": "Mở hộp thoại chọn kiểu thao tác bàn ngay từ hàng nút cuối đơn."
+              },
+              {
+                "file": "guide-pos-m-table-move-choose.webp",
+                "darkFile": "guide-pos-m-table-move-choose-dark.webp",
+                "alt": "Chọn thao tác bàn trên màn hình hẹp",
+                "caption": "Kiểm tra bàn nguồn, kiểu thao tác và bàn đích trước khi bấm lưu."
+              },
+              {
+                "file": "guide-pos-m-table-move-result.webp",
+                "darkFile": "guide-pos-m-table-move-result-dark.webp",
+                "alt": "Sơ đồ bàn điện thoại sau khi đổi/gộp bàn",
+                "caption": "Quay lại thẻ Bàn để rà vị trí bàn mới."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-cart-short-more.webp",
+                "darkFile": "guide-pos-touch-cart-short-more-dark.webp",
+                "alt": "Mở Đổi/Gộp bàn từ Thêm… trên màn cảm ứng thấp",
+                "caption": "Chạm Đổi/Gộp bàn trực tiếp (≥ 641 px) hoặc qua Thêm… (≤ 640 px)."
+              },
+              {
+                "file": "guide-pos-touch-table-move.webp",
+                "darkFile": "guide-pos-touch-table-move-dark.webp",
+                "alt": "Hộp chọn thao tác bàn trên POS cảm ứng",
+                "caption": "Chọn chuyển, hoán đổi, gộp hoặc mang về bằng các ô chạm lớn."
+              },
+              {
+                "file": "guide-pos-touch-table-released.webp",
+                "darkFile": "guide-pos-touch-table-released-dark.webp",
+                "alt": "Sơ đồ bàn cảm ứng cập nhật tức thì",
+                "caption": "Bàn nguồn giải phóng sạch và bàn đích giữ nguyên món."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Chuyển sang bàn trống",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Chọn Chuyển bàn trống. Chọn Bàn 07 đang trống và so lý do, sau đó bấm Xác nhận Chuyển bàn.",
+          "Kiểm tra Bàn 06 trống. Mở Bàn 07 và so món, ghi chú, tổng 15.000 đ và lượt bếp cũ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-move-choose.webp",
+            "darkFile": "guide-pos-table-move-choose-dark.webp",
+            "alt": "Chọn bàn trống đích để chuyển đơn",
+            "caption": "Toàn bộ món và lượt bếp đã in chuyển sang bàn mới."
+          },
+          {
+            "file": "guide-pos-table-move-result.webp",
+            "darkFile": "guide-pos-table-move-result-dark.webp",
+            "alt": "Kết quả chuyển sang bàn trống trên sơ đồ",
+            "caption": "Bàn cũ trở về Trống, bàn mới thành Đang phục vụ."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.tableAction"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-table-move-choose.webp",
+                "darkFile": "guide-pos-m-table-move-choose-dark.webp",
+                "alt": "Chọn bàn trống chuyển tới trên điện thoại",
+                "caption": "Chọn kiểu Chuyển sang bàn trống rồi tích đúng bàn đích."
+              },
+              {
+                "file": "guide-pos-m-table-move-result.webp",
+                "darkFile": "guide-pos-m-table-move-result-dark.webp",
+                "alt": "Kết quả sau khi chuyển bàn trên điện thoại",
+                "caption": "Đối chiếu lại danh sách bàn trên thẻ Bàn."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-table-move.webp",
+                "darkFile": "guide-pos-touch-table-move-dark.webp",
+                "alt": "Chuyển bàn trống trên POS cảm ứng",
+                "caption": "Chạm bàn trống cần chuyển đến và xác nhận."
+              },
+              {
+                "file": "guide-pos-touch-table-released.webp",
+                "darkFile": "guide-pos-touch-table-released-dark.webp",
+                "alt": "Sơ đồ cảm ứng sau khi chuyển bàn",
+                "caption": "Bàn nguồn trở về trống ngay sau xác nhận."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Hoán đổi hai bàn có khách",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Mở đơn nguồn tại Bàn 06. Chọn Hoán đổi 2 bàn, chọn Bàn 07 đang có khách rồi xác nhận.",
+          "Mở lần lượt cả hai bàn để so đơn. Ví dụ Coca ghi Không đá từ Bàn 07 xuất hiện ở Bàn 06. Cả hai bàn vẫn có khách."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-swap-choose.webp",
+            "darkFile": "guide-pos-table-swap-choose-dark.webp",
+            "alt": "Hoán đổi vị trí giữa hai bàn Đang phục vụ",
+            "caption": "Hữu ích khi hai nhóm khách đổi chỗ cho nhau."
+          },
+          {
+            "file": "guide-pos-table-swap-result.webp",
+            "darkFile": "guide-pos-table-swap-result-dark.webp",
+            "alt": "Sơ đồ sau khi hoán đổi hai bàn",
+            "caption": "Kiểm lại đúng tên bàn và tổng tiền từng bàn."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.tableAction"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-table-swap-choose.webp",
+                "darkFile": "guide-pos-m-table-swap-choose-dark.webp",
+                "alt": "Chọn bàn hoán đổi trên điện thoại",
+                "caption": "Chọn kiểu Hoán đổi hai bàn và tích bàn đang ăn còn lại."
+              },
+              {
+                "file": "guide-pos-m-table-swap-result.webp",
+                "darkFile": "guide-pos-m-table-swap-result-dark.webp",
+                "alt": "Kết quả hoán đổi trên điện thoại",
+                "caption": "Cả hai bàn giữ nguyên món nhưng đổi mã bàn tương ứng."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-table-swap.webp",
+                "darkFile": "guide-pos-touch-table-swap-dark.webp",
+                "alt": "Hoán đổi bàn trên POS cảm ứng",
+                "caption": "Chọn bàn nguồn và bàn đích đang phục vụ để tráo chéo."
+              },
+              {
+                "file": "guide-pos-touch-board-tabs.webp",
+                "darkFile": "guide-pos-touch-board-tabs-dark.webp",
+                "alt": "Sơ đồ bàn cảm ứng cập nhật sau hoán đổi",
+                "caption": "Chạm vào bàn vừa tráo để kiểm lại phiếu bếp nếu cần."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Gộp đơn vào bàn đang ăn",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Mở đơn nguồn Bàn 06. Chọn Gộp vào bàn khác, chọn Bàn 07 đang có khách, xem cảnh báo giảm giá nếu có rồi xác nhận.",
+          "Kiểm tra Bàn 06 trống. Tại Bàn 07, tổng hai món mẫu là 30.000 đ, một món đã báo bếp và một món còn mới."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-merge-choose.webp",
+            "darkFile": "guide-pos-table-merge-choose-dark.webp",
+            "alt": "Gộp đơn vào bàn đang phục vụ khác",
+            "caption": "Hệ thống cộng dồn tất cả món vào đơn đích và giải phóng bàn nguồn."
+          },
+          {
+            "file": "guide-pos-table-merge-result.webp",
+            "darkFile": "guide-pos-table-merge-result-dark.webp",
+            "alt": "Kết quả gộp bàn trên màn hình rộng",
+            "caption": "Kiểm tra tổng món đã cộng gộp ở bàn đích."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.tableAction"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-table-merge-choose.webp",
+                "darkFile": "guide-pos-m-table-merge-choose-dark.webp",
+                "alt": "Chọn bàn đích khi gộp bàn trên điện thoại",
+                "caption": "Chú ý cảnh báo nếu bàn nguồn có mã giảm giá cần áp lại sau gộp."
+              },
+              {
+                "file": "guide-pos-m-table-merge-result.webp",
+                "darkFile": "guide-pos-m-table-merge-result-dark.webp",
+                "alt": "Kết quả sau gộp bàn trên điện thoại",
+                "caption": "Đơn nguồn đóng gọn, bàn đích gộp chung toàn bộ món."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-table-merge.webp",
+                "darkFile": "guide-pos-touch-table-merge-dark.webp",
+                "alt": "Gộp đơn vào bàn khác trên POS cảm ứng",
+                "caption": "Xác nhận bàn đích và lý do gộp để hợp nhất hoá đơn."
+              },
+              {
+                "file": "guide-pos-touch-board-tabs.webp",
+                "darkFile": "guide-pos-touch-board-tabs-dark.webp",
+                "alt": "Sơ đồ cảm ứng sau gộp bàn",
+                "caption": "Mở bàn đích để in gộp hoặc kiểm lại giảm giá nếu có."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Chuyển cả đơn sang Mang về",
+        "paragraphs": [
+          "Ví dụ dùng dữ liệu thử trên POS máy tính."
+        ],
+        "steps": [
+          "Mở đơn đang phục vụ tại Bàn 07. Chọn Chuyển sang Mang về và đọc thông báo bàn sẽ được giải phóng. Xác nhận.",
+          "Kiểm tra Bàn 07 trống rồi mở thẻ Mang về vừa cấp. Đối chiếu danh sách hai món, trạng thái từng món và tổng 30.000 đ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-table-takeaway-choose.webp",
+            "darkFile": "guide-pos-table-takeaway-choose-dark.webp",
+            "alt": "Chuyển đơn đang phục vụ tại bàn sang Mang về",
+            "caption": "Giải phóng bàn vật lý ngay mà vẫn giữ nguyên món và số tiền."
+          },
+          {
+            "file": "guide-pos-table-takeaway-result.webp",
+            "darkFile": "guide-pos-table-takeaway-result-dark.webp",
+            "alt": "Đơn xuất hiện tại khu Mang về với số thứ tự trong ngày",
+            "caption": "Nhận biết nhanh qua thẻ Mang về ở cuối danh sách."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.tableAction"
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-table-takeaway-choose.webp",
+                "darkFile": "guide-pos-m-table-takeaway-choose-dark.webp",
+                "alt": "Chuyển đơn sang Mang về trên điện thoại",
+                "caption": "Chọn kiểu Chuyển sang Mang về và xác nhận lý do."
+              },
+              {
+                "file": "guide-pos-m-table-takeaway-result.webp",
+                "darkFile": "guide-pos-m-table-takeaway-result-dark.webp",
+                "alt": "Đơn chuyển sang thẻ Mang về trên điện thoại",
+                "caption": "Bàn cũ trở về Trống, đơn gắn số thứ tự Mang về."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-table-takeaway.webp",
+                "darkFile": "guide-pos-touch-table-takeaway-dark.webp",
+                "alt": "Chuyển đơn sang Mang về trên POS cảm ứng",
+                "caption": "Bàn tự động trống lại sau khi đơn dời qua thẻ Mang về."
+              },
+              {
+                "file": "guide-pos-touch-board-tabs.webp",
+                "darkFile": "guide-pos-touch-board-tabs-dark.webp",
+                "alt": "Kiểm tra thẻ Mang về trên sơ đồ cảm ứng",
+                "caption": "Mở tab Mang về để tiếp tục thu tiền khi khách nhận món."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "qr-order",
+      "tao-va-luu-gio-pos"
+    ]
+  },
+  {
+    "id": "tam-tinh-va-thanh-toan-tach-mon",
+    "kind": "workflow",
+    "title": "Xử lý đơn theo phần món",
+    "summary": "Chọn phần món, kiểm tra số lượng và số tiền trong đơn tại quầy.",
+    "sections": [
+      {
+        "title": "Tạm tính theo phần món",
+        "paragraphs": [
+          "Đơn phải đang phục vụ. Nếu đơn đang áp dụng giảm giá, POS khoá tạm tính theo phần món. Xác nhận lại số tiền với người phụ trách nếu cần thay đổi.",
+          "Ví dụ Bàn 04 có hai Coca giá 15.000 đ mỗi món (tổng 30.000 đ). Phiếu tạm tính tách chỉ chọn một Coca (15.000 đ), nên đơn gốc trên bàn vẫn Đang phục vụ với tổng 30.000 đ."
+        ],
+        "steps": [
+          "Chọn thẻ Bàn 04 ở cột sơ đồ bên trái để mở đơn ở cột phải. Bấm In tạm tính (QR) rồi chọn Tách đơn (Chọn từng món).",
+          "Chạm dòng món để chọn toàn bộ số lượng gốc hoặc bấm − / + để chọn ít hơn (nút + tự khoá khi chạm số gốc). Đối chiếu Gốc, chỉ số 1/2 và Tổng tiền các món đã chọn (15.000 đ).",
+          "Nhập Số tiền trên mã VietQR nếu khách chỉ chuyển một phần của khoản tách (để trống nếu chuyển khoản toàn bộ phần chọn). Chọn In tạm tính các món đã chọn, đối chiếu phiếu 15.000 đ và xác nhận đơn gốc vẫn 30.000 đ, Bàn 04 vẫn Đang phục vụ."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-split-provisional-entry.webp",
+            "darkFile": "guide-pos-split-provisional-entry-dark.webp",
+            "alt": "Chọn Tách đơn trong menu In tạm tính trên máy tính",
+            "caption": "Mở In tạm tính (QR) → Tách đơn (Chọn từng món)."
+          },
+          {
+            "file": "guide-pos-split-provisional-dialog.webp",
+            "darkFile": "guide-pos-split-provisional-dialog-dark.webp",
+            "alt": "Tích chọn nhóm món muốn tính tiền riêng",
+            "caption": "Đối chiếu số lượng tách và tổng cộng của phần chọn."
+          },
+          {
+            "file": "guide-pos-split-provisional-preview.webp",
+            "darkFile": "guide-pos-split-provisional-preview-dark.webp",
+            "alt": "Phiếu tạm tính nhiệt 80mm cho đúng phần món vừa tách",
+            "caption": "Kèm VietQR đúng số tiền của phần chọn; đơn bàn vẫn Đang phục vụ."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-tam-tinh-theo-phan-mon",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-split-provisional-entry.webp",
+                "darkFile": "guide-pos-narrow-split-provisional-entry-dark.webp",
+                "alt": "Chọn Tách đơn trong menu Tạm tính trên điện thoại",
+                "caption": "Cuộn xuống chân thẻ Đơn → bấm Tạm tính QR → Tách đơn."
+              },
+              {
+                "file": "guide-pos-m-split-provisional-dialog.webp",
+                "darkFile": "guide-pos-m-split-provisional-dialog-dark.webp",
+                "alt": "Chọn từng món tách tạm tính trên điện thoại",
+                "caption": "Tích đúng món và bấm In tạm tính."
+              },
+              {
+                "file": "guide-pos-split-provisional-preview.webp",
+                "darkFile": "guide-pos-split-provisional-preview-dark.webp",
+                "alt": "Phiếu tạm tính 80mm cho phần món vừa tách",
+                "caption": "Khách kiểm tra và quét QR đúng phần tách."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-provisional-touch-option.webp",
+                "darkFile": "guide-pos-provisional-touch-option-dark.webp",
+                "alt": "Mở Tạm tính tách món trên POS cảm ứng",
+                "caption": "Mở Thêm… → chọn Tạm tính tách món."
+              },
+              {
+                "file": "guide-pos-touch-split-provisional-dialog.webp",
+                "darkFile": "guide-pos-touch-split-provisional-dialog-dark.webp",
+                "alt": "Chọn món tách tạm tính trên POS cảm ứng",
+                "caption": "Chạm vào từng dòng món cần xem tạm tính rồi xác nhận."
+              },
+              {
+                "file": "guide-pos-split-provisional-preview.webp",
+                "darkFile": "guide-pos-split-provisional-preview-dark.webp",
+                "alt": "Phiếu tạm tính 80mm cho phần món vừa tách",
+                "caption": "Bàn giữ nguyên trạng thái cho đến khi thu tiền."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Thu tiền cho phần đã chọn",
+        "paragraphs": [
+          "Nếu đã in tạm tính tách món, so nhóm món, số lượng, số chuyển khoản và tài khoản nhận với phiếu. Khi hệ thống báo phiếu hoặc số tiền đã thay đổi, kiểm tra khoản thực nhận trước khi phát phiếu lại hoặc thu thêm."
+        ],
+        "steps": [
+          "Mở Bàn 04 ở cột trái; ở cuối cột đơn bên phải bấm Thanh toán rồi chọn Tách đơn (Chọn từng món).",
+          "Chọn đúng món và số lượng (1/2 Coca = 15.000 đ). Nút + tự khoá ở số gốc; với Tiền mặt + Chuyển khoản, hai khoản dương phải cộng đúng 15.000 đ (lệch tổng bị khoá nút xác nhận). Bấm Huỷ bỏ nếu muốn đóng hộp thoại mà giữ nguyên đơn.",
+          "Chọn Xác nhận & Không in hoặc Thanh toán & In hoá đơn tách. Hệ thống lập hoá đơn con Đã thanh toán 15.000 đ; cột đơn bên phải cập nhật còn 1x Coca (15.000 đ), giữ Đang phục vụ và thẻ Bàn 04 bên trái vẫn có khách.",
+          "Khi thu tiếp phần còn lại (chỉ số 1/1 Coca = 15.000 đ), hệ thống chốt đơn gốc sang Đã thanh toán và trả thẻ Bàn 04 về Bàn trống. Mở Quản lý Hoá đơn từ thanh bên để đối chiếu các hoá đơn đã thanh toán."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-split-checkout-entry.webp",
+            "darkFile": "guide-pos-split-checkout-entry-dark.webp",
+            "alt": "Chọn Tách đơn trong menu Thanh toán trên máy tính",
+            "caption": "Bấm Thanh toán → Tách đơn (Chọn từng món)."
+          },
+          {
+            "file": "guide-pos-split-checkout-one.webp",
+            "darkFile": "guide-pos-split-checkout-one-dark.webp",
+            "alt": "Tích món khách trả trước ở lượt thanh toán 1",
+            "caption": "Kiểm đúng tổng cần thu cho phần tách và bấm xác nhận."
+          },
+          {
+            "file": "guide-pos-split-checkout-remaining.webp",
+            "darkFile": "guide-pos-split-checkout-remaining-dark.webp",
+            "alt": "Phần món chưa thu vẫn nằm nguyên trên bàn Đang phục vụ",
+            "caption": "Số món còn lại chờ nhóm khách kế tiếp tất toán."
+          },
+          {
+            "file": "guide-pos-split-checkout-all.webp",
+            "darkFile": "guide-pos-split-checkout-all-dark.webp",
+            "alt": "Chọn tất cả phần món còn lại ở lượt thanh toán cuối",
+            "caption": "Khi hết món cần tách, bấm Thanh toán xác nhận tất toán."
+          },
+          {
+            "file": "guide-pos-split-checkout-released.webp",
+            "darkFile": "guide-pos-split-checkout-released-dark.webp",
+            "alt": "Bàn giải phóng về Trống sau khi tất toán phần cuối",
+            "caption": "Sẵn sàng đón nhóm khách mới."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.checkout"
+        ],
+        "anchor": "muc-thu-tien-cho-phan-da-chon",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-narrow-split-checkout-entry.webp",
+                "darkFile": "guide-pos-narrow-split-checkout-entry-dark.webp",
+                "alt": "Chọn Thanh toán Tách đơn trên điện thoại",
+                "caption": "Bấm Thanh toán → Tách đơn (Chọn từng món) cuối thẻ Đơn."
+              },
+              {
+                "file": "guide-pos-m-split-checkout-dialog.webp",
+                "darkFile": "guide-pos-m-split-checkout-dialog-dark.webp",
+                "alt": "Chọn món trả trước trên điện thoại",
+                "caption": "Tích từng món thanh toán đợt 1 rồi bấm xác nhận."
+              },
+              {
+                "file": "guide-pos-narrow-split-remaining.webp",
+                "darkFile": "guide-pos-narrow-split-remaining-dark.webp",
+                "alt": "Món còn lại tiếp tục mở trên bàn điện thoại",
+                "caption": "Kiểm tra phần chưa thu vẫn giữ nguyên trên đơn."
+              },
+              {
+                "file": "guide-pos-m-split-checkout-all.webp",
+                "darkFile": "guide-pos-m-split-checkout-all-dark.webp",
+                "alt": "Tất toán hết phần món còn lại trên điện thoại",
+                "caption": "Chọn phần còn lại để đóng toàn bộ đơn bàn."
+              },
+              {
+                "file": "guide-pos-narrow-split-released.webp",
+                "darkFile": "guide-pos-narrow-split-released-dark.webp",
+                "alt": "Bàn về Trống trên thẻ Bàn điện thoại",
+                "caption": "Xác nhận bàn đã mở trống trở lại."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-checkout-touch-option.webp",
+                "darkFile": "guide-pos-checkout-touch-option-dark.webp",
+                "alt": "Mở Thanh toán tách món trên POS cảm ứng",
+                "caption": "Chạm Thanh toán → Tách đơn hoặc mở Thêm… → Thanh toán tách món."
+              },
+              {
+                "file": "guide-pos-touch-split-checkout-one.webp",
+                "darkFile": "guide-pos-touch-split-checkout-one-dark.webp",
+                "alt": "Tích món thanh toán lượt 1 trên POS cảm ứng",
+                "caption": "Chọn phần khách thanh toán ngay và xác nhận."
+              },
+              {
+                "file": "guide-pos-touch-split-remaining.webp",
+                "darkFile": "guide-pos-touch-split-remaining-dark.webp",
+                "alt": "Giỏ cảm ứng giữ phần món chưa thanh toán",
+                "caption": "Chỉ phần vừa thu xuất hoá đơn, các món còn lại giữ nguyên trên bàn."
+              },
+              {
+                "file": "guide-pos-touch-split-checkout-all.webp",
+                "darkFile": "guide-pos-touch-split-checkout-all-dark.webp",
+                "alt": "Chọn hết phần còn lại trên POS cảm ứng",
+                "caption": "Thu nốt phần cuối cùng để hoàn tất toàn bàn."
+              },
+              {
+                "file": "guide-pos-touch-split-released.webp",
+                "darkFile": "guide-pos-touch-split-released-dark.webp",
+                "alt": "Sơ đồ POS cảm ứng quay về Trống sau tất toán",
+                "caption": "Bàn đóng sạch và sẵn sàng lượt phục vụ mới."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "qr-den-thanh-toan"
+    ]
+  }
+]

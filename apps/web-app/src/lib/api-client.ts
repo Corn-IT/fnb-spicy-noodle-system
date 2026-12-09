@@ -406,13 +406,16 @@ function parseSuccessResponseBody<T>(response: Response, bodyText: string): T {
   }
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, params, headers: customHeaders, skipAuthRefresh, timeoutMs, sessionLockHeld, ...rest } = options;
+async function request<T>(
+  path: string,
+  options: RequestOptions & { responseType?: 'blob' } = {},
+): Promise<T> {
+  const { body, params, headers: customHeaders, skipAuthRefresh, timeoutMs, sessionLockHeld, responseType, ...rest } = options;
   const url = buildUrl(path, params);
 
-  const executeFetch = async (token: string | null): Promise<{ response: Response; bodyText: string }> => {
+  const executeFetch = async (token: string | null) => {
     const headers = new Headers(customHeaders);
-    headers.set('Accept', 'application/json');
+    headers.set('Accept', responseType === 'blob' ? 'image/*, application/json' : 'application/json');
     if (body !== undefined && !(body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
     }
@@ -426,8 +429,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
           ...rest, signal, headers, credentials: 'include',
           body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
         });
+        if (response.ok && responseType === 'blob') {
+          return { response, bodyText: '', blob: await response.blob() };
+        }
         const bodyText = response.status === 204 || response.status === 205 ? '' : await response.text();
-        return { response, bodyText };
+        return { response, bodyText, blob: null };
       }, rest.signal, timeoutMs);
     } catch (error) {
       if (rest.signal?.aborted || error instanceof ApiClientError) throw error;
@@ -470,7 +476,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     }
   }
   if (!ownsRequest()) throw new DOMException('Session changed', 'AbortError');
-  let { response, bodyText } = await executeFetch(currentToken);
+  let { response, bodyText, blob } = await executeFetch(currentToken);
 
   if (
     response.status === 401 &&
@@ -512,7 +518,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       }
       if (refreshedToken) {
         if (!ownsRequest()) throw new DOMException('Session changed', 'AbortError');
-        ({ response, bodyText } = await executeFetch(refreshedToken));
+        ({ response, bodyText, blob } = await executeFetch(refreshedToken));
       }
     }
   }
@@ -556,12 +562,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (!ownsRequest() && !finishesSessionChange) {
     throw new DOMException('Session changed', 'AbortError');
   }
-  return parseSuccessResponseBody<T>(response, bodyText);
+  return blob === null ? parseSuccessResponseBody<T>(response, bodyText) : (blob as T);
 }
 
 export const apiClient = {
   get: <T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'GET' }),
+  getBlob: (path: string, options?: Omit<RequestOptions, 'method' | 'body'>) =>
+    request<Blob>(path, { ...options, method: 'GET', responseType: 'blob' }),
   post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...options, method: 'POST', body }),
   put: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>

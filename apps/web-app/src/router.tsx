@@ -10,6 +10,7 @@ import { AppShell } from '@/components/layout/app-shell';
 import { RbacRouteGuard } from '@/components/layout/rbac-route-guard';
 import { DelayedPageFallback } from '@/components/loading';
 import { TouchShellLayout } from '@/components/touch-shell';
+import { HANDBOOK_PATH } from '@/lib/app-navigation';
 import { resolvePosHomePath } from '@/lib/pos-device-mode';
 import {
   loadCashflowPage,
@@ -17,6 +18,7 @@ import {
   loadDesktopPrinterPage,
   loadDiscountsPage,
   loadEmployeesPage,
+  loadHandbookPage,
   loadInventoryPage,
   loadInvoicesPage,
   loadLoginPage,
@@ -38,6 +40,7 @@ import {
 
 const LazyLoginPage = React.lazy(loadLoginPage);
 const LazyProfilePage = React.lazy(loadProfilePage);
+const LazyHandbookPage = React.lazy(loadHandbookPage);
 const LazyQrOrderPage = React.lazy(loadQrOrderPage);
 const LazyDashboardPage = React.lazy(loadDashboardPage);
 const LazyPosUnifiedPage = React.lazy(loadPosUnifiedPage);
@@ -543,6 +546,14 @@ export const appRoutes: RouteObject[] = [
                   <LazyStoreSettingsPage />
                 </React.Suspense>
               </RbacRouteGuard>
+            ),
+          },
+          {
+            path: `${HANDBOOK_PATH.slice(1)}/:articleId?`,
+            element: (
+              <React.Suspense fallback={<DelayedPageFallback label="Đang tải hướng dẫn sử dụng..." />}>
+                <LazyHandbookPage />
+              </React.Suspense>
             ),
           },
           {

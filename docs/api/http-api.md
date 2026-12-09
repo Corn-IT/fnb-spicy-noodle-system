@@ -160,6 +160,17 @@ Mỗi bản ghi mới trả `metadata.schemaVersion = 2` (`operationType`, `subj
 | `PUT /api/v1/schedules/bulk-save` | `Body` [BulkSaveScheduleRequestSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L112) | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'schedules', action: 'create' }, { module: 'schedules', action: 'update' }, { module: 'schedules', action: 'delete' }, )` | HTTP 200 · `weekStartDate`, `savedCells` | [bulkSave](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L29) |
 | `POST /api/v1/schedules/copy-previous-week` | `Body` [CopyPreviousWeekRequestSchema](../../packages/shared/src/schemas/hr-schedule.schema.ts#L130) | `JwtAuthGuard, RbacGuard`<br>`RequireAnyPermission( { module: 'schedules', action: 'create' }, { module: 'schedules', action: 'update' }, )` | HTTP 201 · `sourceWeekStartDate`, `targetWeekStartDate`, `copiedCells` | [copyPreviousWeek](../../apps/api-server/src/modules/hr-schedule/schedules.controller.ts#L42) |
 
+## HandbookController
+
+| Method | URL | Truy cập | Kết quả |
+| --- | --- | --- | --- |
+| GET | `/api/v1/handbook` | Phiên nhân viên, kiểm quyền theo từng mục | Danh mục, nội dung, ảnh và bài liên quan đã lọc cho tài khoản hiện tại. |
+| GET | `/api/v1/handbook/images/:file` | Phiên nhân viên có quyền xem ảnh được mục cẩm nang tham chiếu | Tệp ảnh đúng MIME. Thiếu quyền trả `403`, tên tệp ngoài danh mục trả `404`. |
+
+Cả hai endpoint yêu cầu access token và trả `401` khi phiên thiếu hoặc hết hiệu lực. Phản hồi đọc dùng `Cache-Control: private, no-store`. Super Admin xem toàn bộ. Hướng dẫn tự phục vụ theo phiên nhân viên. Quyền cho nội dung trong bài nhiều thao tác được kiểm riêng theo từng mục. Trường nội bộ khai báo quyền được bỏ khỏi phản hồi.
+
+`anchor` là mã mục ổn định để mở trực tiếp bằng link. `afterStep` là số thứ tự bước tính từ 1. `file` và `darkFile` là hai phiên bản ảnh có cùng phạm vi truy cập. Ảnh có nội dung giới hạn thêm chỉ xuất hiện khi thỏa cả quyền của mục và giới hạn của tệp. [Controller](../../apps/api-server/src/modules/handbook/handbook.controller.ts) · [Mô hình dữ liệu](../../packages/shared/src/schemas/handbook.schema.ts)
+
 ## IamController
 
 [Controller](../../apps/api-server/src/modules/iam/iam.controller.ts)

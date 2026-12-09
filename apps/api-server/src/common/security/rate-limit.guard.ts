@@ -245,6 +245,17 @@ export class RateLimitGuard implements CanActivate {
       ];
     }
 
+    // Authenticated handbook illustration fetches: dedicated bucket so reading guides never starves live POS APIs
+    if (method === 'GET' && path.startsWith('/api/v1/handbook/images/')) {
+      return [
+        {
+          key: `handbook-img:${actorKey}`,
+          limit: 1200,
+          windowMs: 60_000,
+        },
+      ];
+    }
+
     // General authenticated POS & operational APIs
     if (path.startsWith('/api/v1/')) {
       return [

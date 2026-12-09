@@ -13,7 +13,11 @@
     "e2e": "pnpm --filter @fnb/web-app e2e",
     "db:migrate": "pnpm --filter @fnb/api-server db:migrate",
     "db:seed": "pnpm --filter @fnb/api-server db:seed",
-    "db:setup": "pnpm --filter @fnb/api-server db:setup"
+    "db:setup": "pnpm --filter @fnb/api-server db:setup",
+    "handbook:impact": "node scripts/handbook/check-impact.mjs",
+    "handbook:check": "node scripts/handbook/check-integrity.mjs",
+    "handbook:gallery": "node scripts/handbook/generate-gallery.mjs",
+    "handbook:sync": "node scripts/handbook/sync.mjs"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.0",

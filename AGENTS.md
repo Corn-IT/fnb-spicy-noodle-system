@@ -165,3 +165,11 @@ Mọi cột liên quan đến tiền (`price`, `subtotal_amount`, `discount_amou
   1. Bất kỳ agent mới nào (hoặc khi chuyển giao phiên làm việc) **SHOULD** đọc `graphify-out/GRAPH_REPORT.md` hoặc truy vấn Graphify MCP/`wiki/index.md` nếu đã có ở local (hoặc chạy tái tạo bằng `graphify --mode deep --directed --wiki --svg` theo `.graphifyignore`) trước khi scan diện rộng.
   2. Khi có thay đổi kiến trúc hoặc thêm module mới, cập nhật lại `graphify-out/` cục bộ (`--update` hoặc `--mode deep --directed --wiki --svg`) sau khi chốt commit `HEAD`.
   3. Thư mục `graphify-out/` (~34 MB) được loại trừ khỏi Git qua `.gitignore` (cùng quy ước với `_bmad/`, `coverage/`, `.codegraph/`); chỉ commit `.graphifyignore` và hướng dẫn trong `AGENTS.md` để mọi máy tái lập cùng cấu hình sạch sẽ.
+
+## 11. HANDBOOK INCREMENTAL SYNC & DRIFT CHECK
+
+- `/handbook` được bảo trì theo mô hình chọn lọc tương tự Graphify qua `scripts/handbook/manifest.json` (`paths` → modules/articles, `expectedCounts`, `lastSyncedCommit`, `rbacAliases`) và skill [handbook-sync](.agents/skills/handbook-sync/SKILL.md).
+- **Quy tắc bắt buộc khi thay đổi UI, route, RBAC hoặc luồng thao tác:**
+  1. **SHOULD** chạy `pnpm handbook:impact --base origin/main` (hoặc mặc định so với `manifest.lastSyncedCommit`) trước khi chốt PR/commit để phát hiện các module `/handbook` bị ảnh hưởng.
+  2. Khi có module bị ảnh hưởng, thực hiện [handbook-sync](.agents/skills/handbook-sync/SKILL.md): chạy `pnpm handbook:sync --modules <...>` (tự dựng DB tạm `fnb_handbook_sync_tmp` + server cô lập, giữ nguyên ảnh cũ nếu pixel-diff `<= 0.1%`, tự đồng bộ `rbacAliases`, xuất `handbook-sync-out/gallery.html` & `diff-report.json`), đối chiếu chữ hướng dẫn trong `pos.json`/`office.json` và cập nhật `manifest.json` (`expectedCounts` / `--update-commit`) nếu cần.
+  3. **MUST** chạy `pnpm handbook:check` (`node scripts/handbook/check-integrity.mjs`) và bảo đảm không lệch `manifest.json` hay route trong `apps/web-app/src/router.tsx`. Thư mục tạm `handbook-sync-out/` bị ignore qua `.gitignore` và `.graphifyignore`.
