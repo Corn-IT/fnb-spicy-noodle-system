@@ -196,3 +196,27 @@ sequenceDiagram
         DB-->>API: COMMIT
         API-->>PosUI: 201 Created { expectedCashInDrawer, actualCountedCash, discrepancyAmount, status, cashRetainedInDrawer, cashToHandOver }
     end
+
+    %% ========================================================================
+    %% LUỒNG 5: XOAY VÒNG BÀN 2 LỚP (KHÁCH A RA QUẦY THANH TOÁN - KHÁCH B QUÉT QR)
+    %% ========================================================================
+    rect rgb(255, 244, 232)
+        Note over Guest,DB: LUỒNG 5 (SEQ-05): XOAY VÒNG BÀN 2 LỚP (EC-POS-09 - CHỜ THU TẠI QUẦY & HÀNG CHỜ KHÁCH MỚI)
+
+        alt Lớp 1: Thu ngân chủ động giải phóng bàn khi Khách A ra quầy
+            PosUI->>API: POST /api/v1/pos/orders/538/release-table (hoặc provisional-bill { releaseTable: true })
+            API->>DB: BEGIN $transaction (SELECT orders -> SELECT dining_tables FOR UPDATE)
+            API->>DB: UPDATE orders SET table_seat_state='DETACHED', table_released_at=NOW()
+            API->>DB: Nếu không có đơn QUEUED -> UPDATE dining_tables SET status='AVAILABLE', active_order_id=NULL
+            DB-->>API: COMMIT
+            API->>WS: Emit 'table:grid_sync', 'order:status_updated', 'table:availability_changed'
+            Guest->>MobileUI: Khách B quét QR Bàn -> GET /public/menu (table.status='AVAILABLE', activeOrder=null)
+        else Lớp 2: Bàn chưa kịp giải phóng, Khách B quét QR vào bàn đang SERVING
+            Guest->>MobileUI: Khách B quét QR -> GET /public/menu (activeOrder=null, isJoinCurrentAvailable=!provisionalPrinted)
+            Guest->>MobileUI: Bấm "Tôi là khách mới" -> POST /public/orders/qr { guestIntent: 'NEW_GUEST' }
+            API->>DB: INSERT orders (status='PENDING', table_seat_state='QUEUED')
+            API-->>PosUI: table-card hiện badge "Khách mới (+1)" + TableDualOrderPopover
+            PosUI->>API: POST /api/v1/pos/orders/539/approve { approved: true, releaseCurrentTableOrder: true }
+            API->>DB: Tách đơn 538 sang DETACHED và gán đơn 539 làm SEATED trên bàn trong 1 $transaction
+        end
+    end

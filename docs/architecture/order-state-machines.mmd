@@ -111,7 +111,29 @@ stateDiagram-v2
 
         TBL_OCCUPIED --> TBL_OCCUPIED : 1. Khách gọi thêm món (QR Add-on) / Tách bếp / Tạm tính / Tách thanh toán\n2. Hoán đổi 2 bàn đang ăn (SWAP: đổi chéo active_order_id)\n3. Nhận gộp bàn (MERGE từ DINE_IN hoặc TAKEAWAY)
 
-        TBL_OCCUPIED --> TBL_AVAILABLE : 1. Chốt Thanh toán thành công (Order -> PAID)\n2. Chuyển bàn sang bàn trống (MOVE source) hoặc sang Mang về (TO_TAKEAWAY)\n3. Gộp toàn bộ đơn sang bàn khác (MERGE source)\n4. Huỷ toàn bộ đơn đang mở (Order -> VOIDED)\n-> Reset active_order_id = NULL
+        TBL_OCCUPIED --> TBL_AVAILABLE : 1. Chốt Thanh toán thành công (Order -> PAID khi table_seat_state=SEATED)\n2. Giải phóng bàn sang khu Chờ thu (release-table / provisional {releaseTable:true})\n3. Chuyển bàn sang bàn trống (MOVE source) hoặc sang Mang về (TO_TAKEAWAY)\n4. Gộp toàn bộ đơn sang bàn khác (MERGE source) hoặc Huỷ đơn (VOIDED)\n-> Reset active_order_id = NULL (hoặc đôn đơn QUEUED -> SEATED)
+    }
+
+    %% ========================================================================
+    %% 4. VÒNG ĐỜI VỊ TRÍ CHỖ NGỒI (ORDERS.TABLE_SEAT_STATE - XOAY VÒNG BÀN)
+    %% ========================================================================
+    state "4. Vòng đời Vị trí Chỗ ngồi (orders.table_seat_state)" as TableSeatLifecycle {
+        [*] --> SEAT_SEATED : Đơn mới tại bàn trống (POS hoặc QR) -> table_seat_state='SEATED'
+        [*] --> SEAT_QUEUED : Khách mới quét QR khi bàn chưa giải phóng (guestIntent='NEW_GUEST')
+        [*] --> SEAT_NONE : Đơn Mang về (TAKEAWAY) -> table_seat_state='NONE'
+
+        state "SEATED (Đang ngồi ăn tại bàn)" as SEAT_SEATED
+        state "DETACHED (Đã giải phóng bàn - Chờ thu tại quầy)" as SEAT_DETACHED
+        state "QUEUED (Khách mới trong hàng chờ của bàn)" as SEAT_QUEUED
+        state "NONE (Đơn Mang về - TAKEAWAY)" as SEAT_NONE
+
+        SEAT_SEATED --> SEAT_DETACHED : Thu ngân bấm [Giải phóng bàn] / [Tạm tính & Giải phóng bàn]\nhoặc xác nhận duyệt đơn QUEUED (releaseCurrentTableOrder=true)\n-> Đặt table_released_at=NOW(); QR khách cũ chỉ đọc (409 khi gọi thêm)
+        SEAT_SEATED --> SEAT_NONE : [TO_TAKEAWAY] -> Chuyển sang Mang về (xoá table_id, giữ số MV)
+        SEAT_DETACHED --> SEAT_SEATED : 1. [Đưa lại vào bàn] (restore-table vào bàn cũ/bàn trống)\n2. [Chuyển bàn MOVE] vào bàn trống (xoá table_released_at)
+        SEAT_DETACHED --> SEAT_NONE : [TO_TAKEAWAY] -> Chuyển đơn chờ thu sang Mang về (xoá table_released_at)
+        SEAT_NONE --> SEAT_SEATED : [MOVE] -> Gán đơn Mang về vào bàn trống
+        SEAT_QUEUED --> SEAT_SEATED : 1. Đơn SEATED giải phóng/PAID/VOIDED -> Tự đôn lên bàn\n2. Thu ngân bấm [Duyệt/Tách bếp] (releaseCurrentTableOrder=true)
+        SEAT_QUEUED --> [*] : Thu ngân bấm [Gộp vào đơn bàn] (merge-into-table -> MERGED)\nhoặc bị huỷ (VOIDED / auto-cancel)
     }
 
 %% ============================================================================

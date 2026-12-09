@@ -5,7 +5,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 # Quy tắc 01 — Cơ sở dữ liệu và xử lý đồng thời
 
-> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 31 migrations) và `docs/data/entity-relationships.mmd`.
+> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 32 migrations) và `docs/data/entity-relationships.mmd`.
 
 ---
 
@@ -85,7 +85,7 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 - `discount_targets`: `id`, `discount_id` (`ON DELETE CASCADE`), `category_id` (FK → `master_data`), `product_id` (FK → `products`), CHECK chỉ 1 trong 2 khác NULL (`chk_discount_target_one`).
 
 ### 2.8. `orders` & `order_items`
-- `orders`: `id`, `order_code` (UNIQUE `HD-YYYYMMDD-NNNN`), `order_type` (`DINE_IN | TAKEAWAY`), `order_source` (`QR_CODE | POS_COUNTER`), `table_id`, `takeaway_number`, `takeaway_label_format` (`NUMBER | LETTER` snapshot), `status` (`PENDING | SERVING | PAID | MERGED | VOIDED`), `payment_method` (`CASH | TRANSFER | SPLIT`), `payment_account_id` (FK → `payment_accounts`), `cash_amount`, `transfer_amount`, `subtotal_amount`, `discount_amount`, `discount_id` (FK → `discounts`), `discount_snapshot`, `total_amount`, `merged_into_order_id`, `table_transfer_logs`, `cashier_id`, `note`, `void_reason`, `pending_payment_edit` (`JSONB`), `opened_at`, `created_at`, `paid_at`.
+- `orders`: `id`, `order_code` (UNIQUE `HD-YYYYMMDD-NNNN`), `order_type` (`DINE_IN | TAKEAWAY`), `order_source` (`QR_CODE | POS_COUNTER`), `table_id`, `takeaway_number`, `takeaway_label_format` (`NUMBER | LETTER` snapshot), `table_seat_state` (`VARCHAR(16)`, mặc định `'SEATED'`: `SEATED | QUEUED | DETACHED | NONE`, với `'NONE'` cho `TAKEAWAY`, enforce bởi `chk_order_table_seat_state`), `table_released_at` (`TIMESTAMPTZ(6)` nullable), `provisional_printed_at` (`TIMESTAMPTZ(6)` nullable), `status` (`PENDING | SERVING | PAID | MERGED | VOIDED`), `payment_method` (`CASH | TRANSFER | SPLIT`), `payment_account_id` (FK → `payment_accounts`), `cash_amount`, `transfer_amount`, `subtotal_amount`, `discount_amount`, `discount_id` (FK → `discounts`), `discount_snapshot`, `total_amount`, `merged_into_order_id`, `table_transfer_logs`, `cashier_id`, `note`, `void_reason`, `pending_payment_edit` (`JSONB`), `opened_at`, `created_at`, `paid_at`.
 - `order_items`: `id`, `order_id` (`ON DELETE CASCADE`), `product_id` (`ON DELETE RESTRICT`), `quantity > 0`, `unit_price` (`DECIMAL(12,2)`), `modifiers_snapshot`, `item_note`, `batch_no`, `item_source` (`POS_COUNTER | QR_CODE`), `kitchen_status` (`NEW | PRINTED | CANCELLED`), `is_takeaway` (`BOOLEAN DEFAULT FALSE`), `created_at`.
 
 ### 2.9. `inventory_imports`, `cash_drawer_settlements`, `work_schedules`
@@ -110,15 +110,16 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 
 ## 3. Database Constraints, Indexes & Vietnamese Search Extension
 
-- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`.
-- **Unique & Partial Unique Indexes:** `uq_mdm_category_normalized`, `uq_schedule_cell`, `uq_settlement_date_shift`, `uq_payment_accounts_bank_account`, `uq_discount_target_category`, `uq_discount_target_product`, `uq_push_subscriptions_endpoint`, `idx_one_active_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL`).
+- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_table_seat_state`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`.
+- **Unique & Partial Unique Indexes:** `uq_mdm_category_normalized`, `uq_schedule_cell`, `uq_settlement_date_shift`, `uq_payment_accounts_bank_account`, `uq_discount_target_category`, `uq_discount_target_product`, `uq_push_subscriptions_endpoint`, `idx_one_seated_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL AND table_seat_state = 'SEATED'`), `idx_one_queued_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL AND table_seat_state = 'QUEUED'`).
+- **Migration xoay vòng bàn (`20261206200000_add_table_turnover_seat_state`):** Thêm các cột `table_seat_state VARCHAR(16) NOT NULL DEFAULT 'SEATED'`, `table_released_at`, `provisional_printed_at` vào `orders`, backfill `'NONE'` cho đơn `TAKEAWAY`, thêm `chk_order_table_seat_state`, thay partial unique index cũ `idx_one_active_order_per_table` bằng `idx_one_seated_order_per_table`, thêm `idx_one_queued_order_per_table` và index tra nhanh đơn chờ thu quầy `idx_orders_counter_settling`.
 - **Search Extension (`20261123000000_add_unaccent_search_norm`):** `CREATE EXTENSION IF NOT EXISTS unaccent;` và hàm `f_search_norm(text)` (bỏ dấu, `đ->d`, lowercase, `y->i`) **chỉ dùng cho truy vấn tìm kiếm**, không dùng thay `master_data.normalized_name`.
 
 ---
 
 ## 4. Concurrency Control (Khoá dòng & Chống AB-BA Deadlock — Hard Invariant 5)
 
-- Mọi thao tác `split-kitchen`, `table-action` (`MOVE`/`MERGE`/`SWAP`/`TO_TAKEAWAY`), `applyDiscount`/`removeDiscount`, `checkout`, `split-checkout`, `void` **MUST** chạy trong `prisma.$transaction()` dùng `SELECT ... FOR UPDATE`.
+- Mọi thao tác `split-kitchen`, `approve`, `release-table`, `restore-table`, `merge-into-table`, `provisional-bill { releaseTable: true }`, `table-action` (`MOVE`/`MERGE`/`SWAP`/`TO_TAKEAWAY`), `applyDiscount`/`removeDiscount`, `checkout`, `split-checkout`, `void` **MUST** chạy trong `prisma.$transaction()` dùng `SELECT ... FOR UPDATE`.
 - **Thứ tự khoá bắt buộc:**
   1. `orders` theo `ORDER BY id ASC FOR UPDATE`
   2. `dining_tables` theo `ORDER BY id ASC FOR UPDATE`

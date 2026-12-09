@@ -79,6 +79,7 @@ Khi client yêu cầu mở két trong checkout và số tiền mặt dương, tr
   - `SPLIT`: `cash_amount > 0`, `transfer_amount > 0`, `cash_amount + transfer_amount = total_amount`, gắn `payment_account_id` nếu chưa có.
 - `checkout` toàn đơn: chuyển `PAID`, `paid_at = NOW()`, giải phóng bàn (`AVAILABLE`, `active_order_id = NULL`), emit `order:status_updated` + `table:grid_sync`.
 - `split-checkout`: tách nhóm món đã chọn thành hoá đơn con `PAID`, giữ đơn gốc `SERVING` và tính lại tổng còn lại.
+- Cả `split-provisional-bill` và `split-checkout` **MUST** yêu cầu đơn có ít nhất **2 phần món đang hoạt động** (`SUM(quantity)` của các dòng `kitchenStatus !== 'CANCELLED'` `>= 2`; VD: 1 dòng SL = 2 vẫn hợp lệ, 1 dòng SL = 1 bị chặn với `409 POS_SPLIT_REQUIRES_MULTIPLE_ITEMS`).
 - Nếu có phiếu tạm tính cho lựa chọn, `split-checkout` kiểm phiếu còn hiệu lực và đối chiếu giá, số lượng, phần chuyển khoản và tài khoản nhận trong cùng transaction với thanh toán. Một phiếu chỉ dùng một lần. Khi các thông tin thay đổi, đối chiếu khoản đã thu trước khi in lại.
 
 ---
@@ -92,6 +93,11 @@ Khi client yêu cầu mở két trong checkout và số tiền mặt dương, tr
 - **`MERGE`:** Bàn đích phải `OCCUPIED` (nếu không → `409 POS_TABLE_NOT_OCCUPIED`). Hỗ trợ cả `DINE_IN → DINE_IN` và `TAKEAWAY → DINE_IN`; món chuyển từ TAKEAWAY đặt `is_takeaway = FALSE`. Giữ nguyên `kitchen_status` của mọi món; gỡ giảm giá đơn nguồn, tính lại tổng đơn đích; đơn nguồn chuyển `MERGED`.
 - **`SWAP`:** Chỉ cho 2 đơn `DINE_IN` đang mở (cấm `SWAP` với `TAKEAWAY` → `409 POS_TAKEAWAY_CANNOT_MERGE`).
 - **`TO_TAKEAWAY`:** Chuyển đơn `DINE_IN` sang `TAKEAWAY` (giải phóng bàn về `AVAILABLE`, cấp `takeaway_number` mới trong ngày, reset `is_takeaway = FALSE`).
+- Với đơn `DINE_IN` đang `DETACHED` (`Chờ thanh toán tại quầy`): hỗ trợ `MOVE` (vào bàn trống, gỡ `DETACHED`) và `TO_TAKEAWAY`; **FORBIDDEN** `MERGE`/`SWAP` trên đơn `DETACHED` (`409 POS_ORDER_NOT_ACTIVE`).
+- **Xoay vòng bàn 2 lớp (`EC-POS-09`, `tableSeatState = SEATED | QUEUED | DETACHED | NONE`, trong đó `'NONE'` cho `TAKEAWAY`):**
+  - **Lớp 1 — Khu Chờ thanh toán tại quầy (`DETACHED`):** `POST /api/v1/pos/orders/:id/release-table` (quyền `pos:checkout || pos:tableAction || isSuperAdmin`) hoặc `POST /api/v1/pos/orders/:id/provisional-bill` với `{ releaseTable: true }` tách đơn đang `SEATED` sang `DETACHED` (`table_released_at = NOW()`), mở bàn về `AVAILABLE` (hoặc tự đôn đơn `QUEUED` của bàn lên `SEATED`). Mọi nghiệp vụ bill (giảm giá, tách bill, in tạm tính, thanh toán/huỷ, sửa món, `MOVE`, `TO_TAKEAWAY`) giữ nguyên; chỉ khi đơn vừa `PAID`/`VOIDED` là `SEATED` mới được giải phóng `dining_tables`. QR khách của đơn `DETACHED` bị khoá ghi (`409 POS_ORDER_DETACHED_FOR_CHECKOUT`). Có thể hoàn tác bằng `POST /api/v1/pos/orders/:id/restore-table` (chọn bàn cũ nếu trống, hoặc bàn trống bất kỳ).
+  - **Lớp 2 — Hàng chờ duyên dáng khi bàn chưa giải phóng (`QUEUED` & Privacy-First QR):** Khi bàn đang `OCCUPIED`/`PENDING`, `GET /api/v1/public/menu` trả `activeOrder: null` cho thiết bị lạ; chỉ mở opt-in `?joinCurrentOrder=1` (cấp `guestSessionToken`) khi `!provisionalPrinted && !hasQueuedOrder`. `POST /api/v1/public/orders/qr` yêu cầu `guestIntent` (`NEW_GUEST` / `JOIN_CURRENT`, hoặc `409 QR_TABLE_OCCUPIED_MODE_REQUIRED`) trước khi in tạm tính, và tự điều hướng thành `NEW_GUEST` sau khi đã in tạm tính (`provisional_printed_at != null`). Tối đa **1 đơn `QUEUED`** đang mở trên mỗi bàn vật lý (`idx_one_queued_order_per_table`; nếu trùng trả `409 POS_TABLE_QUEUED_ORDER_EXISTS`).
+  - Khi thu ngân `approve` hoặc `split-kitchen` đơn `QUEUED` mà bàn vẫn còn đơn `SEATED`, backend yêu cầu cờ `{ releaseCurrentTableOrder: true }` (nếu thiếu trả `409 POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE`) để đồng thời chuyển đơn cũ sang `DETACHED` và gán đơn mới vào bàn; hoặc gộp nhầm 1 chạm qua `POST /api/v1/pos/orders/:id/merge-into-table`.
 - Phiên QR sau chuyển đổi dùng ID bàn và phiên bản mã QR ghi cùng transaction. Tên bàn trong lịch sử chỉ để hiển thị. Quyền chuyển tiếp hết khi đơn đích đóng hoặc phiên bản mã nguồn thay đổi. Lịch sử cũ thiếu liên kết theo ID chỉ dùng để đối chiếu nghiệp vụ.
 - Mã QR mới cho bàn và Mang về dùng 32 byte ngẫu nhiên từ CSPRNG, lưu dạng 64 ký tự hex. Nhãn bàn chỉ để hiển thị. Khi thay mã đã in, yêu cầu người quản lý xác nhận, thu hồi kết nối dùng mã cũ sau commit và giữ các đơn đang mở.
 - Nếu có món đã `PRINTED` → `requireKitchenNoticePrint = true` + `kitchenTransferSlip`. Món TAKEAWAY đã chuyển bàn bỏ nhãn `[MANG VỀ]`; lượt tách bếp sau đó vẫn in ghi chú tuyến chuyển từ `table_transfer_logs`. Emit `order:session_redirected` + `qr:order_notice` tới khách và `table:grid_sync` tới POS.
@@ -115,7 +121,7 @@ status                  = MATCHED (=0) | SURPLUS (>0) | SHORTAGE (<0)
 ```
 
 - **FORBIDDEN** cộng `TRANSFER`, `SPLIT.transfer_amount`, `VOIDED`, hoặc trừ phiếu nhập `EXTERNAL` / `is_deleted = TRUE`.
-- **Blind Mode (`GET /api/v1/cashflow/preview`):** Với mọi user không phải `isSuperAdmin`, trả `blindMode = true` và ẩn các trường tổng tiền lý thuyết (`null`) để thu ngân đếm thực tế khách quan qua bảng 9 mệnh giá (`500k`..`1k`).
+- **Blind Mode (`GET /api/v1/cashflow/preview`):** Với mọi user không phải `isSuperAdmin`, trả `blindMode = true` và ẩn các trường tổng tiền lý thuyết (`null`) để thu ngân đếm thực tế khách quan qua bảng 9 mệnh giá (`500k`..`1k`). Dù ở `blindMode = true` hay `false`, preview **LUÔN** trả `counterSettlingSummary` (`count`, `totalAmount`, `orders[]`) cảnh báo các đơn `DETACHED` chưa thanh toán (KHÔNG cộng vào `expected_cash_in_drawer` chừng nào chưa `PAID` — bảo toàn Hard Invariant 6).
 - Khi `discrepancy_amount !== 0`: bắt buộc có `note` giải trình (`chk_settlement_note_required`).
 - Mỗi két chỉ chốt một lần cho cùng cặp thời điểm bắt đầu và kết thúc do server xác định. Trong transaction, khoá khoảng giờ trước khi đối chiếu các bản ghi cũ, rồi trả `409 CASHFLOW_ALREADY_SETTLED` nếu đã chốt. Các khoảng giờ khác nhau vẫn được chốt riêng.
 - **Bù chênh lệch (`POST /api/v1/cashflow/settlements/:id/compensate`):** Yêu cầu quyền `cashflow:compensate` + ghi chú tối thiểu 3 ký tự, ghi `AuditLog`.
@@ -130,7 +136,7 @@ status                  = MATCHED (=0) | SURPLUS (>0) | SHORTAGE (<0)
 
 ---
 
-## 7. WebSocket Events Contract (25 Events — Namespace `/pos`, 12 Phòng RBAC Cô lập chuẩn Pentest `F-01`)
+## 7. WebSocket Events Contract (26 Events — Namespace `/pos`, 12 Phòng RBAC Cô lập chuẩn Pentest `F-01`)
 
 | Event | Hướng | Room | Khi nào |
 |-------|-------|------|---------|
@@ -141,6 +147,7 @@ status                  = MATCHED (=0) | SURPLUS (>0) | SHORTAGE (<0)
 | `order:status_updated` | Server → Khách | `order_session_{id}` | Duyệt đơn, tách bếp (`SERVING`), thanh toán (`PAID`), huỷ (`VOIDED`) |
 | `qr:order_notice` | Server → Khách | `table_session_{id}`, `order_session_{id}` | Thông báo tức thời POS → khách (sửa/huỷ món, giảm giá, tạm tính...) |
 | `table:qr_rotated` | Server → Khách | `qrCredentialRoom` của mã QR cũ (`tableId` hoặc `'takeaway'`) | Sau khi đổi mã bàn hoặc mã Mang về (`tableId: null`), server phát sự kiện rồi ngắt kết nối dùng mã đã hết hiệu lực |
+| `table:availability_changed` | Server → Khách | `table_session_{tableId}` | Bàn được giải phóng (`DETACHED`/`PAID`/`VOIDED`/`MOVED`), khôi phục (`RESTORED`) hoặc có/đôn đơn hàng chờ (`QUEUED_CREATED`/`QUEUED_PROMOTED`) |
 | `table:grid_sync` | Server → POS | `pos_cashier_room` (+ `{ updatedAt }` `dashboard:updated` → `staff_dashboard_room`) | Đồng bộ sơ đồ bàn & danh sách đơn realtime (không forward payload POS thô ra ngoài `pos_cashier_room`) |
 | `pos:drafts_updated` | Server → POS staff | `pos_cashier_room` | Lưu, xoá hoặc gửi giỏ tạm; chỉ invalidates danh sách draft của POS, không phát vào room khách QR |
 | `menu:updated` | Server → Broadcast | Toàn namespace `/pos` | Cập nhật món/giá/tạm hết/trạm/danh mục (`MENU_CATEGORY`, `KITCHEN_STATION`) |
