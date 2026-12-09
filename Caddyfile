@@ -49,6 +49,7 @@ http://{$DOMAIN:localhost} {
         reverse_proxy https://api-server:3000 {
             transport http {
                 tls_trust_pool file /etc/fnb-tls/ca.crt
+                keepalive 30s
             }
             header_up X-Forwarded-For {client_ip}
             header_up X-Forwarded-Proto {scheme}

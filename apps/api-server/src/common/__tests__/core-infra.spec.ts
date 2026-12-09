@@ -16,7 +16,7 @@ import { GlobalExceptionFilter } from '../filters/global-exception.filter';
 import { HealthController } from '../../health/health.controller';
 import { LoggingInterceptor } from '../interceptors/logging.interceptor';
 import { RequestIdMiddleware } from '../middleware/request-id.middleware';
-import { requirePostgresTls } from '../prisma/postgres-tls';
+import { applyProductionPoolDefaults, requirePostgresTls } from '../prisma/postgres-tls';
 import { PrismaService } from '../prisma/prisma.service';
 import { ZodValidationPipe } from '../pipes/zod-validation.pipe';
 import { normalizeVietnameseString, toTitleCase } from '../utils/normalized-string.util';
@@ -272,6 +272,26 @@ describe('core infrastructure', () => {
     ])('rejects production DSNs without a single strict TLS policy (%s)', (query) => {
       expect(() => requirePostgresTls(`postgresql://postgres/fnb_pos${query}`))
         .toThrow('requires sslmode=require and sslaccept=strict');
+    });
+
+    it('appends default connection_limit=15 and pool_timeout=15 without mangling existing TLS params', () => {
+      const base =
+        'postgresql://fnb_runtime:secret@postgres:5432/fnb_pos?schema=public&sslmode=require&sslaccept=strict&sslcert=/etc/fnb-tls/ca.crt';
+      expect(applyProductionPoolDefaults(base)).toBe(
+        `${base}&connection_limit=15&pool_timeout=15`,
+      );
+      expect(applyProductionPoolDefaults('postgresql://postgres:pass@postgres:5432/fnb_pos')).toBe(
+        'postgresql://postgres:pass@postgres:5432/fnb_pos?connection_limit=15&pool_timeout=15',
+      );
+    });
+
+    it('preserves explicit connection_limit and pool_timeout overrides in production DSN', () => {
+      const custom =
+        'postgresql://fnb_runtime:secret@postgres:5432/fnb_pos?sslmode=require&sslaccept=strict&connection_limit=25&pool_timeout=30';
+      expect(applyProductionPoolDefaults(custom)).toBe(custom);
+      const partial =
+        'postgresql://fnb_runtime:secret@postgres:5432/fnb_pos?sslmode=require&sslaccept=strict&connection_limit=20';
+      expect(applyProductionPoolDefaults(partial)).toBe(`${partial}&pool_timeout=15`);
     });
 
     it('should connect and disconnect with the Nest module lifecycle', async () => {

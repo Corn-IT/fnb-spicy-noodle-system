@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { PrismaClient } from '@prisma/client';
 import * as path from 'path';
 import * as dotenv from 'dotenv';
-import { requirePostgresTls } from './postgres-tls';
+import { applyProductionPoolDefaults, requirePostgresTls } from './postgres-tls';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 dotenv.config({ path: path.resolve(process.cwd(), 'apps/api-server/.env') });
@@ -11,7 +11,11 @@ dotenv.config({ path: path.resolve(process.cwd(), 'apps/api-server/.env') });
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     const databaseUrl = process.env.FNB_DATABASE_URL ?? process.env.DATABASE_URL;
-    super({ datasourceUrl: process.env.NODE_ENV === 'production' ? requirePostgresTls(databaseUrl) : databaseUrl });
+    const datasourceUrl =
+      process.env.NODE_ENV === 'production'
+        ? applyProductionPoolDefaults(requirePostgresTls(databaseUrl))
+        : databaseUrl;
+    super({ datasourceUrl });
   }
 
   async onModuleInit(): Promise<void> {
