@@ -458,19 +458,19 @@ describe('POS parked drafts', () => {
       status: 'SERVING',
     });
 
-    // 4. Full split checkout of remaining item -> TRANSFER + releases table to AVAILABLE
+    // 4. Full split checkout of remaining 2-unit item -> TRANSFER + releases table to AVAILABLE
     h.tx.order.findUnique.mockResolvedValueOnce({ id: 70, tableId: 5 }).mockResolvedValueOnce({
       ...baseOrder,
-      items: [{ ...baseOrder.items[0]!, quantity: 1 }],
+      items: [{ ...baseOrder.items[0]!, quantity: 2 }],
     });
     h.tx.order.update.mockResolvedValueOnce({});
     const fullRes = await svc.splitCheckout(
       70,
       {
-        items: [{ orderItemId: 1, quantity: 1 }],
+        items: [{ orderItemId: 1, quantity: 2 }],
         paymentMethod: 'TRANSFER',
         cashAmount: 0,
-        transferAmount: 60000,
+        transferAmount: 120000,
         printReceipt: true,
       },
       1,
@@ -484,6 +484,34 @@ describe('POS parked drafts', () => {
     expect(h.tx.diningTable.updateMany).toHaveBeenCalledWith({
       where: { id: 5, activeOrderId: 70 },
       data: { status: 'AVAILABLE', activeOrderId: null },
+    });
+
+    // 4b. Single active unit (even alongside cancelled items) is blocked from splitCheckout & splitProvisionalBill
+    const singleUnitOrder = {
+      ...baseOrder,
+      items: [
+        { ...baseOrder.items[0]!, quantity: 1 },
+        { ...baseOrder.items[1]!, kitchenStatus: 'CANCELLED' },
+      ],
+    };
+    h.tx.order.findUnique.mockResolvedValueOnce({ id: 70, tableId: 5 }).mockResolvedValueOnce(singleUnitOrder);
+    await expect(
+      svc.splitCheckout(
+        70,
+        { items: [{ orderItemId: 1, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 60000, transferAmount: 0, printReceipt: false },
+        1,
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS' }),
+    });
+
+    h.tx.order.findUnique.mockResolvedValueOnce(singleUnitOrder);
+    await expect(
+      svc.getSplitProvisionalBill(70, { items: [{ orderItemId: 1, quantity: 1 }] }, 1),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS' }),
     });
 
     // 5. getSplitProvisionalBill (happy path + validation guards)

@@ -542,7 +542,10 @@ describe('PosService', () => {
     expect(result.vietQrPayload).toContain('addInfo=TT+B07+HD-20261107-0007');
     expect(harness.prisma.order.update).toHaveBeenCalledWith({
       where: { id: 42 },
-      data: { paymentAccountId: 1 },
+      data: expect.objectContaining({
+        paymentAccountId: 1,
+        provisionalPrintedAt: expect.any(Date),
+      }),
     });
     expect(harness.prisma.diningTable.update).not.toHaveBeenCalled();
   });
@@ -2167,16 +2170,16 @@ describe('PosService', () => {
       status: 'SERVING',
     });
 
-    // 3. Full selection splitCheckout closes original order & frees table
+    // 3. Full selection splitCheckout closes original order & frees table (requires >= 2 active units)
     harness.tx.order.findUnique
       .mockResolvedValueOnce({ id: 51, tableId: 7 })
       .mockResolvedValueOnce({
         ...splitOrderRow,
-        items: [{ ...splitOrderRow.items[0]!, quantity: 1 }],
+        items: [{ ...splitOrderRow.items[0]!, quantity: 2 }],
       });
     const full = await service.splitCheckout(
       51,
-      { items: [{ orderItemId: 101, quantity: 1 }], paymentMethod: 'TRANSFER', transferAmount: 50000 },
+      { items: [{ orderItemId: 101, quantity: 2 }], paymentMethod: 'TRANSFER', transferAmount: 100000 },
       3,
     );
     expect(full).toMatchObject({
@@ -2184,6 +2187,24 @@ describe('PosService', () => {
       paidOrderId: 51,
       remainingOrderId: null,
       status: 'PAID',
+    });
+
+    // 3b. Rejects splitCheckout when order only has 1 active unit
+    harness.tx.order.findUnique
+      .mockResolvedValueOnce({ id: 51, tableId: 7 })
+      .mockResolvedValueOnce({
+        ...splitOrderRow,
+        items: [{ ...splitOrderRow.items[0]!, quantity: 1 }],
+      });
+    await expect(
+      service.splitCheckout(
+        51,
+        { items: [{ orderItemId: 101, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 50000 },
+        3,
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS' }),
     });
 
     // 4. cancelOrder generates COMBO kitchen cancellation slips and resets table to AVAILABLE

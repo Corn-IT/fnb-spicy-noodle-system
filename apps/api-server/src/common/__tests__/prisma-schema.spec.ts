@@ -33,6 +33,10 @@ const modifierSortOrderMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261206124500_add_modifier_sort_order_and_group_guards/migration.sql'),
   'utf8',
 );
+const tableTurnoverMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261206200000_add_table_turnover_seat_state/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -55,6 +59,14 @@ describe('Prisma schema and initial migration', () => {
     expect(modifierSortOrderMigration).toContain('chk_modifier_group_substitution_requires_auto');
     expect(modifierSortOrderMigration).toContain('idx_modifier_groups_product_sort');
     expect(modifierSortOrderMigration).toContain('idx_modifiers_group_sort');
+    expect(schema).toContain('tableSeatState');
+    expect(schema).toContain('tableReleasedAt');
+    expect(schema).toContain('provisionalPrintedAt');
+    expect(tableTurnoverMigration).toContain('DROP INDEX IF EXISTS "idx_one_active_order_per_table"');
+    expect(tableTurnoverMigration).toContain('chk_order_table_seat_state');
+    expect(tableTurnoverMigration).toContain('idx_one_seated_order_per_table');
+    expect(tableTurnoverMigration).toContain('idx_one_queued_order_per_table');
+    expect(tableTurnoverMigration).toContain('idx_orders_counter_settling');
   });
 
   it('should keep every monetary column as Decimal(12, 2)', () => {

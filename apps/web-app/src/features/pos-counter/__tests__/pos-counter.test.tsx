@@ -17,6 +17,7 @@ import { ThermalPrintProvider } from '@/components/print-slips';
 import { useToastStore } from '@/components/ui/toast';
 import { PosUnifiedPage } from '@/features/pos-counter';
 import { LiveInvoicePanel } from '../components/live-invoice-panel';
+import { PosMenuPanel } from '../components/pos-menu-panel';
 import { QrSecurityConfigDialog } from '../components/qr-security-config-dialog';
 import { TableManageDialog } from '../components/table-manage-dialog';
 import * as qrExportUtils from '@/utils/qr-export';
@@ -714,17 +715,17 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
         expect(screen.getByTestId('btn-split-kitchen')).toBeDisabled();
       });
 
-      // Click [In tạm tính (QR)] -> opens Popover -> click [Tất cả] -> calls provisional-bill, keeps order SERVING
+      // Single-unit order without release option: [In tạm tính (QR)] calls provisional-bill directly (no Popover)
       fireEvent.click(screen.getByTestId('btn-provisional-bill'));
-      fireEvent.click(screen.getByTestId('provisional-option-all'));
+      expect(screen.queryByTestId('provisional-option-all')).not.toBeInTheDocument();
       await waitFor(() => {
         expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/orders/700/provisional-bill', {});
       });
       expect(screen.getByTestId('invoice-status-badge')).toHaveTextContent(/SERVING|Đang phục vụ/);
 
-      // Click [Thanh toán] -> opens Popover -> click [Tất cả] -> opens 2-step CheckoutConfirmDialog
+      // Single-unit order: [Thanh toán] opens 2-step CheckoutConfirmDialog directly (no Popover)
       fireEvent.click(screen.getByTestId('btn-checkout'));
-      fireEvent.click(screen.getByTestId('checkout-option-all'));
+      expect(screen.queryByTestId('checkout-option-all')).not.toBeInTheDocument();
       expect(screen.getByTestId('checkout-confirm-dialog')).toBeInTheDocument();
 
       // Switch to SPLIT payment method
@@ -2296,6 +2297,183 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
         });
       });
       expect(await screen.findByTestId('pos-desktop-device-printer-btn')).toBeInTheDocument();
+    });
+
+    it('hides split option on 1-unit orders (DINE_IN SEATED vs TAKEAWAY), enables split on qty>=2, and renders larger tier-2 category pills', () => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const baseProps = {
+        draftTarget: null,
+        draftItems: [],
+        canCreate: true,
+        canSaveDraft: true,
+        canUpdate: true,
+        canSplitKitchen: true,
+        canTableAction: true,
+        canCheckout: true,
+        isSplitPending: false,
+        isProvisionalPending: false,
+        isApprovingQr: false,
+        isSubmittingDraft: false,
+        isSavingDraft: false,
+        isDraftPending: false,
+        canDiscardDraft: true,
+        isCancellingOrder: false,
+        isReprintPending: false,
+        isDiscountPending: false,
+        onUpdateDraftQty: vi.fn(),
+        onRemoveDraftItem: vi.fn(),
+        onSubmitDraftOrder: vi.fn(),
+        onSaveDraft: vi.fn(),
+        onChooseDraftTarget: vi.fn(),
+        onApproveQrOrder: vi.fn(),
+        onUpdateOrderItemQuantity: vi.fn(),
+        onToggleOrderItemTakeaway: vi.fn(),
+        onRemoveOrCancelOrderItem: vi.fn(),
+        onOpenTableAction: vi.fn(),
+        onSplitKitchen: vi.fn(),
+        onReprintKitchen: vi.fn(),
+        onPrintProvisionalBill: vi.fn(),
+        onPrintProvisionalAndRelease: vi.fn(),
+        onOpenSplitProvisionalBill: vi.fn(),
+        onOpenCheckout: vi.fn(),
+        onOpenSplitCheckout: vi.fn(),
+        onCancelOrder: vi.fn(),
+        onOpenDiscount: vi.fn(),
+        onRemoveDiscount: vi.fn(),
+      };
+
+      const singleSeatedDineIn: OrderDetailResponse = {
+        orderId: 801,
+        orderCode: 'HD-801',
+        orderType: 'DINE_IN',
+        orderSource: 'POS_COUNTER',
+        tableId: 3,
+        tableLabel: 'Bàn 03',
+        tableSeatState: 'SEATED',
+        takeawayNumber: null,
+        status: 'SERVING',
+        paymentMethod: null,
+        cashAmount: 0,
+        transferAmount: 0,
+        subtotalAmount: 55000,
+        discountAmount: 0,
+        totalAmount: 55000,
+        note: null,
+        createdAt: '2026-11-08T08:00:00.000Z',
+        paidAt: null,
+        tableTransferLogs: [],
+        items: [
+          {
+            id: 1,
+            productId: 101,
+            name: 'Mì Kim Chi',
+            quantity: 1,
+            unitPrice: 55000,
+            lineTotal: 55000,
+            modifiers: [],
+            itemNote: null,
+            batchNo: 1,
+            kitchenStatus: 'PRINTED',
+          },
+          {
+            id: 2,
+            productId: 102,
+            name: 'Trà Đào',
+            quantity: 2,
+            unitPrice: 25000,
+            lineTotal: 50000,
+            modifiers: [],
+            itemNote: null,
+            batchNo: 1,
+            kitchenStatus: 'CANCELLED',
+          },
+        ],
+      };
+
+      const { rerender } = render(
+        <QueryProvider client={qc}>
+          <MemoryRouter>
+            <LiveInvoicePanel {...baseProps} order={singleSeatedDineIn} />
+          </MemoryRouter>
+        </QueryProvider>,
+      );
+
+      // SEATED 1-unit order: provisional shows Popover with Tất cả & Giải phóng bàn, NO Tách đơn
+      fireEvent.click(screen.getByTestId('btn-provisional-bill'));
+      expect(screen.getByTestId('provisional-option-all')).toBeInTheDocument();
+      expect(screen.getByTestId('provisional-option-release')).toBeInTheDocument();
+      expect(screen.queryByTestId('provisional-option-split')).not.toBeInTheDocument();
+      // Close provisional popover cleanly before subsequent checks
+      fireEvent.click(screen.getByTestId('provisional-option-all'));
+      expect(baseProps.onPrintProvisionalBill).toHaveBeenCalledTimes(1);
+
+      // Checkout on 1-unit order calls onOpenCheckout directly (no Popover)
+      fireEvent.click(screen.getByTestId('btn-checkout'));
+      expect(screen.queryByTestId('checkout-option-split')).not.toBeInTheDocument();
+      expect(baseProps.onOpenCheckout).toHaveBeenCalledTimes(1);
+
+      // TAKEAWAY 1-unit order: provisional also skips Popover and calls onPrintProvisionalBill directly
+      const singleTakeaway: OrderDetailResponse = {
+        ...singleSeatedDineIn,
+        orderId: 802,
+        orderType: 'TAKEAWAY',
+        tableId: null,
+        tableSeatState: 'NONE',
+        takeawayNumber: 1,
+      };
+      rerender(
+        <QueryProvider client={qc}>
+          <MemoryRouter>
+            <LiveInvoicePanel {...baseProps} order={singleTakeaway} />
+          </MemoryRouter>
+        </QueryProvider>,
+      );
+      fireEvent.click(screen.getByTestId('btn-provisional-bill'));
+      expect(screen.queryByTestId('provisional-option-all')).not.toBeInTheDocument();
+      expect(baseProps.onPrintProvisionalBill).toHaveBeenCalledTimes(2);
+
+      // Single line with quantity=2 -> splittable: both Popovers show Tách đơn
+      const twoUnitSingleLine: OrderDetailResponse = {
+        ...singleTakeaway,
+        orderId: 803,
+        items: [{ ...singleSeatedDineIn.items[0]!, quantity: 2, lineTotal: 110000 }],
+      };
+      rerender(
+        <QueryProvider client={qc}>
+          <MemoryRouter>
+            <LiveInvoicePanel {...baseProps} order={twoUnitSingleLine} />
+          </MemoryRouter>
+        </QueryProvider>,
+      );
+      fireEvent.click(screen.getByTestId('btn-provisional-bill'));
+      expect(screen.getByTestId('provisional-option-split')).toBeEnabled();
+      fireEvent.click(screen.getByTestId('provisional-option-all'));
+      fireEvent.click(screen.getByTestId('btn-checkout'));
+      expect(screen.getByTestId('checkout-option-split')).toBeEnabled();
+
+      // PosMenuPanel tier-2 category pills match /menu sizing (min-h-9 lg:min-h-8 rounded-lg text-xs)
+      const categorizedProducts = mockProducts.map((p, idx) => ({
+        ...p,
+        categoryId: 10 + idx,
+        categoryName: idx === 0 ? 'Mì Cay' : 'Trà Trái Cây',
+      }));
+      const menuView = render(
+        <QueryProvider client={qc}>
+          <MemoryRouter>
+            <PosMenuPanel products={categorizedProducts} onAddItem={vi.fn()} />
+          </MemoryRouter>
+        </QueryProvider>,
+      );
+      const allCategoryPill = menuView.getByTestId('pos-subcategory-pill-ALL');
+      expect(allCategoryPill.className).toContain('min-h-9');
+      expect(allCategoryPill.className).toContain('lg:min-h-8');
+      expect(allCategoryPill.className).toContain('rounded-lg');
+      expect(allCategoryPill.className).toContain('text-xs');
+      const cat10Pill = menuView.getByTestId('pos-subcategory-pill-10');
+      expect(cat10Pill.className).toContain('min-h-9');
+      expect(cat10Pill.className).toContain('lg:min-h-8');
+      expect(cat10Pill.className).toContain('rounded-lg');
+      expect(cat10Pill.className).toContain('text-xs');
     });
   });
 });

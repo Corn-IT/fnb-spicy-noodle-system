@@ -130,6 +130,10 @@ describe('diffStoreSettings', () => {
     after.navGroupLabels = { sales: 'Quầy bán', customGroup: 'Nhóm mới' };
     after.navGroupOrder = ['finance', 'sales'];
     after.navOrder = ['/pos', '/menu'];
+    after.touchBottomNav = {
+      extraPaths: ['/pos/touch/stock-status', '/pos/touch/hub'],
+      labels: { '/pos/touch/stock-status': 'Hết món' },
+    };
     after.pageHeaders = {
       '/pos': { title: 'Tiêu đề POS', subtitle: 'Phụ đề POS' },
       '/menu': { title: '', subtitle: '' },

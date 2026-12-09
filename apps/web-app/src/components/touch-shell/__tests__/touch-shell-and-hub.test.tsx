@@ -1,6 +1,6 @@
-import { UserPermissionsSchema, type PosTableGridResponse } from '@fnb/shared';
+import { NEUTRAL_STORE_SETTINGS, UserPermissionsSchema, type PosTableGridResponse } from '@fnb/shared';
 import { QueryClient } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, act } from '@testing-library/react';
 import * as React from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,8 @@ import {
   hasAnyBackOfficeAccess,
   isPosLiveBoardPath,
   isPosTouchShellPath,
+  PosModeTransitionOverlay,
+  resetPosModeTransitionForTesting,
   resolveDesktopFallbackPath,
   resolveTouchAwarePath,
   resolveTouchPrefetchDataPath,
@@ -17,9 +19,11 @@ import {
   TouchCashDrawerButton,
   TouchHubPage,
   TouchShellLayout,
+  transitionBetweenPosModes,
   useTouchShell,
 } from '@/components/touch-shell';
 import * as printSlips from '@/components/print-slips';
+import { STORE_SETTINGS_QUERY_KEY, StoreSettingsContext } from '@/hooks/use-store-settings';
 import { apiClient } from '@/lib/api-client';
 import { POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-grid-query';
 import { QueryProvider } from '@/providers/query-provider';
@@ -87,6 +91,7 @@ function renderTouchShell(initialPath: string, queryClient = new QueryClient({ d
             <Route path="cashflow" element={<div data-testid="touch-cashflow-content" />} />
             <Route path="stock-status" element={<div data-testid="touch-stock-content" />} />
             <Route path="printer" element={<div data-testid="touch-printer-content" />} />
+            <Route path="settings" element={<div data-testid="touch-settings-content" />} />
             <Route path="profile" element={<div data-testid="touch-profile-content" />} />
           </Route>
         </Routes>
@@ -158,6 +163,7 @@ describe('TouchShellLayout & TouchBottomNav', () => {
   });
 
   afterEach(() => {
+    resetPosModeTransitionForTesting();
     cleanup();
     useAuthStore.getState().clearAuth();
     vi.restoreAllMocks();
@@ -223,6 +229,122 @@ describe('TouchShellLayout & TouchBottomNav', () => {
     expect(await screen.findByTestId('desktop-invoices-page')).toBeInTheDocument();
     expect(document.documentElement).not.toHaveAttribute('data-pos-touch');
   });
+
+  it('renders dynamic StoreSettings.touchBottomNav tabs/labels, keeps Bán hàng fixed #1, and resolves HUB active state', async () => {
+    const customSettings = {
+      ...NEUTRAL_STORE_SETTINGS,
+      touchBottomNav: {
+        extraPaths: ['/pos/touch/stock-status', '/pos/touch/printer', '/pos/touch/hub'] as (
+          '/pos/touch/stock-status' | '/pos/touch/printer' | '/pos/touch/hub'
+        )[],
+        labels: {
+          '/pos/touch/stock-status': 'Hết món',
+        },
+      },
+    };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <StoreSettingsContext.Provider value={{ settings: customSettings }}>
+        <QueryProvider client={queryClient}>
+          <MemoryRouter initialEntries={[TOUCH_PATHS.STOCK_STATUS]}>
+            <Routes>
+              <Route path="/pos/touch" element={<TouchShellLayout />}>
+                <Route index element={<MockOrderToggleBoard />} />
+                <Route path="hub" element={<TouchHubPage />} />
+                <Route path="stock-status" element={<div data-testid="touch-stock-content" />} />
+                <Route path="printer" element={<div data-testid="touch-printer-content" />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </QueryProvider>
+      </StoreSettingsContext.Provider>,
+    );
+
+    const nav = screen.getByTestId('touch-bottom-nav');
+    const buttons = Array.from(nav.querySelectorAll('button'));
+    expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual([
+      'touch-bottom-nav-pos',
+      'touch-bottom-nav-stock-status',
+      'touch-bottom-nav-printer',
+      'touch-bottom-nav-hub',
+    ]);
+    expect(screen.getByTestId('touch-bottom-nav-pos')).toHaveTextContent('Bán hàng');
+    expect(screen.getByTestId('touch-bottom-nav-stock-status')).toHaveTextContent('Hết món');
+    expect(screen.getByTestId('touch-bottom-nav-stock-status')).toHaveAttribute('aria-current', 'page');
+    // Since stock-status IS pinned on bottom nav, Hub should NOT steal the active indicator
+    expect(screen.getByTestId('touch-bottom-nav-hub')).not.toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows only fixed Bán hàng tab when extraPaths is empty and highlights TouchHubPage shortcut for settings permission', async () => {
+    const onlyPosSettings = {
+      ...NEUTRAL_STORE_SETTINGS,
+      touchBottomNav: { extraPaths: [], labels: {} },
+    };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(STORE_SETTINGS_QUERY_KEY, onlyPosSettings);
+
+    useAuthStore.getState().setAuth({
+      accessToken: 'tok',
+      user: createUser({
+        permissions: { pos: { view: true }, settings: { view: true } },
+      }),
+    });
+
+    render(
+      <StoreSettingsContext.Provider value={{ settings: onlyPosSettings }}>
+        <QueryProvider client={queryClient}>
+          <MemoryRouter initialEntries={[TOUCH_PATHS.HUB]}>
+            <Routes>
+              <Route path="/pos/touch" element={<TouchShellLayout />}>
+                <Route index element={<MockOrderToggleBoard />} />
+                <Route path="hub" element={<TouchHubPage />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </QueryProvider>
+      </StoreSettingsContext.Provider>,
+    );
+
+    const navButtons = Array.from(screen.getByTestId('touch-bottom-nav').querySelectorAll('button'));
+    expect(navButtons.map((b) => b.getAttribute('data-testid'))).toEqual(['touch-bottom-nav-pos']);
+    expect(screen.getByTestId('touch-hub-bottom-nav-btn')).toBeInTheDocument();
+  });
+
+  it('choreographs fullscreen and navigation smoothly with PosModeTransitionOverlay', async () => {
+    const requestFullscreenMock = vi.fn().mockResolvedValue(undefined);
+    const originalRequest = document.documentElement.requestFullscreen;
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreenMock,
+    });
+    const navSpy = vi.fn();
+
+    try {
+      render(<PosModeTransitionOverlay />);
+      const overlay = screen.getByTestId('pos-mode-transition-overlay');
+      expect(overlay).toHaveAttribute('data-phase', 'idle');
+
+      await act(async () => {
+        await transitionBetweenPosModes({
+          direction: 'enter-touch',
+          targetPath: TOUCH_PATHS.POS,
+          navigate: navSpy,
+        });
+      });
+
+      expect(requestFullscreenMock).toHaveBeenCalledTimes(1);
+      expect(navSpy).toHaveBeenCalledWith(TOUCH_PATHS.POS);
+      await waitFor(() => {
+        expect(screen.getByTestId('pos-mode-transition-overlay')).toHaveAttribute('data-phase', 'idle');
+      });
+    } finally {
+      Object.defineProperty(document.documentElement, 'requestFullscreen', {
+        configurable: true,
+        value: originalRequest,
+      });
+    }
+  });
 });
 
 describe('TouchHubPage', () => {
@@ -260,6 +382,7 @@ describe('TouchHubPage', () => {
   });
 
   afterEach(() => {
+    resetPosModeTransitionForTesting();
     cleanup();
     useAuthStore.getState().clearAuth();
     vi.restoreAllMocks();
@@ -302,6 +425,7 @@ describe('TouchHubPage', () => {
 
 describe('TouchCashDrawerButton', () => {
   afterEach(() => {
+    resetPosModeTransitionForTesting();
     cleanup();
     useAuthStore.getState().clearAuth();
     vi.restoreAllMocks();

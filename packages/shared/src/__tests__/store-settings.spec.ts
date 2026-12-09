@@ -598,4 +598,93 @@ describe('QR menu layout settings', () => {
       contracts.QrNoteGuardSynonymSchema.safeParse({ canonical: 'Tôm', aliases: [] }).success,
     ).toBe(false);
   });
+
+  it('validates and sanitizes touchBottomNav settings while preserving explicit empty extraPaths', () => {
+    expect(contracts.DEFAULT_STORE_SETTINGS.touchBottomNav).toEqual({
+      extraPaths: ['/pos/touch/invoices', '/pos/touch/cashflow', '/pos/touch/hub'],
+      labels: {},
+    });
+
+    // Rejects fixed '/pos/touch', duplicates, >5 extra tabs, and >20-char labels
+    expect(
+      contracts.TouchBottomNavSettingsSchema.safeParse({
+        extraPaths: ['/pos/touch'],
+        labels: {},
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TouchBottomNavSettingsSchema.safeParse({
+        extraPaths: ['/pos/touch/invoices', '/pos/touch/invoices'],
+        labels: {},
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TouchBottomNavSettingsSchema.safeParse({
+        extraPaths: [
+          '/pos/touch/invoices',
+          '/pos/touch/cashflow',
+          '/pos/touch/hub',
+          '/pos/touch/stock-status',
+          '/pos/touch/printer',
+          '/pos/touch/menu',
+        ],
+        labels: {},
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TouchBottomNavSettingsSchema.safeParse({
+        extraPaths: ['/pos/touch/invoices'],
+        labels: { '/pos/touch/invoices': 'a'.repeat(21) },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.sanitizeTouchBottomNav({
+        extraPaths: [
+          '/pos/touch',
+          '/pos/touch/stock-status',
+          '/pos/touch/stock-status',
+          '/pos/touch/invoices',
+          '/pos/touch/cashflow',
+          '/pos/touch/printer',
+          '/pos/touch/menu',
+          '/pos/touch/hub',
+        ],
+        labels: {
+          '/pos/touch': 'Cố định',
+          '/pos/touch/stock-status': '  Báo hết món nhanh  ',
+          '/pos/touch/invoices': '   ',
+        },
+      }),
+    ).toEqual({
+      extraPaths: [
+        '/pos/touch/stock-status',
+        '/pos/touch/invoices',
+        '/pos/touch/cashflow',
+        '/pos/touch/printer',
+        '/pos/touch/menu',
+      ],
+      labels: {
+        '/pos/touch/stock-status': 'Báo hết món nhanh',
+      },
+    });
+
+    // Explicit empty extraPaths (only fixed Bán hàng tab) is preserved
+    expect(contracts.sanitizeTouchBottomNav({ extraPaths: [], labels: {} })).toEqual({
+      extraPaths: [],
+      labels: {},
+    });
+
+    // Legacy store settings without touchBottomNav fall back to defaults
+    const legacy = structuredClone(contracts.DEFAULT_STORE_SETTINGS) as Record<string, unknown>;
+    delete legacy.touchBottomNav;
+    const parsedLegacy = contracts.StoreSettingsSchema.parse(
+      contracts.mergeStoreSettingsWithDefaults(legacy),
+    );
+    expect(parsedLegacy.touchBottomNav.extraPaths).toEqual([
+      '/pos/touch/invoices',
+      '/pos/touch/cashflow',
+      '/pos/touch/hub',
+    ]);
+  });
 });

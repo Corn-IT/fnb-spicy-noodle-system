@@ -28,6 +28,9 @@ describe('POS and invoice HTTP routes', () => {
     checkout: vi.fn(async () => ({ orderId: 43, status: 'PAID' })),
     splitKitchen: vi.fn(async () => ({ tickets: [] })),
     tableAction: vi.fn(async () => ({ action: 'MOVE' })),
+    releaseTableForCheckout: vi.fn(async () => ({ orderId: 43, tableSeatState: 'DETACHED' })),
+    restoreDetachedOrder: vi.fn(async () => ({ orderId: 43, tableSeatState: 'SEATED' })),
+    mergeQueuedOrderIntoTable: vi.fn(async () => ({ mergedOrderId: 44, targetOrderId: 43 })),
   };
   const invoicesService = {
     list: vi.fn(async () => ({ page: 1, limit: 20, total: 0, items: [] })),
@@ -188,6 +191,96 @@ describe('POS and invoice HTTP routes', () => {
     expect(res.status).toBe(200);
     expect(qrSecurityService.updateConfig).toHaveBeenCalledTimes(1);
     expect(gateway.emitStoreSettingsUpdated).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces RBAC and forwards table turnover endpoints (release-table, restore-table, merge-into-table, provisional releaseTable, split-kitchen force release)', async () => {
+    const previous = cashierRecord.permissions;
+    try {
+      // Cashier with view-only can fetch provisional bill without releaseTable, but is forbidden (403) from releasing table
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/provisional-bill`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+      expect(posService.createProvisionalBill).toHaveBeenLastCalledWith(43, 2);
+
+      const deniedProvRelease = await fetch(`${baseUrl}/api/v1/pos/orders/43/provisional-bill`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ releaseTable: true }),
+      });
+      expect(deniedProvRelease.status).toBe(403);
+      expect((await deniedProvRelease.json()).code).toBe('RBAC_PERMISSION_DENIED');
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/release-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ reason: 'Khách ra quầy' }),
+      })).status).toBe(403);
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/restore-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/44/merge-into-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+
+      // Cashier with checkout can call release-table, restore-table, and provisional { releaseTable: true }, still blocked from merge-into-table
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, checkout: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/provisional-bill`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ releaseTable: true }),
+      })).status).toBe(200);
+      expect(posService.createProvisionalBill).toHaveBeenLastCalledWith(43, 2, { releaseTable: true });
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/release-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ reason: 'Khách thanh toán tại quầy' }),
+      })).status).toBe(200);
+      expect(posService.releaseTableForCheckout).toHaveBeenLastCalledWith(43, { reason: 'Khách thanh toán tại quầy' }, 2);
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/restore-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ targetTableId: 9 }),
+      })).status).toBe(200);
+      expect(posService.restoreDetachedOrder).toHaveBeenLastCalledWith(43, { targetTableId: 9 }, 2);
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/44/merge-into-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+
+      // Staff with tableAction can call merge-into-table
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, tableAction: true, splitKitchen: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/44/merge-into-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+      expect(posService.mergeQueuedOrderIntoTable).toHaveBeenLastCalledWith(44, 2);
+
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/44/split-kitchen`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ releaseCurrentTableOrder: true }),
+      })).status).toBe(200);
+      expect(posService.splitKitchen).toHaveBeenLastCalledWith(44, 2, { releaseCurrentTableOrder: true });
+
+      // Invalid strict payload -> 400 VALIDATION_FAILED
+      const badBody = await fetch(`${baseUrl}/api/v1/pos/orders/43/release-table`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ extra: 'nope' }),
+      });
+      expect(badBody.status).toBe(400);
+    } finally {
+      cashierRecord.permissions = previous;
+    }
   });
 
   it('delegates POS drafts, table CRUD, QR rotation/shorten, kitchen reprint, provisional split & discounts', async () => {

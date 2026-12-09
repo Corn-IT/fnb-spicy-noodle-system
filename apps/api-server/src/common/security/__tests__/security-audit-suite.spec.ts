@@ -621,6 +621,7 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
         totalTransferSales: null,
         totalCashImports: null,
         expectedCashInDrawer: null,
+        counterSettlingSummary: { count: 0, totalAmount: 0, orders: [] },
       });
 
       // SuperAdmin -> Full Preview Mode
@@ -634,6 +635,7 @@ describe('5-Suite Comprehensive Security, RBAC, Concurrency & Performance Audit'
         totalTransferSales: 300000,
         totalCashImports: 150000,
         expectedCashInDrawer: 1350000,
+        counterSettlingSummary: { count: 0, totalAmount: 0, orders: [] },
       });
     });
 

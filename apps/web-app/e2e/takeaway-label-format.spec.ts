@@ -306,7 +306,7 @@ test.describe('Takeaway Label Format (NUMBER vs LETTER custom cycle)', () => {
       'MANG VỀ #EA',
     );
     await page.getByTestId('btn-provisional-bill').click();
-    await page.getByTestId('provisional-option-all').click();
+    await expect(page.getByTestId('provisional-option-all')).toHaveCount(0);
     await expect.poll(async () => await page.locator('#thermal-print-container').innerText()).toContain(
       'TT MVEA',
     );

@@ -1305,4 +1305,36 @@ describe('POS cảm ứng (/pos/touch)', () => {
     fireEvent.click(card);
     expect(onAddItem).not.toHaveBeenCalled();
   });
+
+  it('disables split provisional & split checkout with explanatory hint on 1-unit active orders in TouchCartPanel', async () => {
+    const singleUnitOrder: OrderDetailResponse = {
+      ...servingOrder,
+      subtotalAmount: 55000,
+      discountAmount: 0,
+      totalAmount: 55000,
+      items: [
+        { ...servingOrder.items[0]!, quantity: 1, kitchenStatus: 'PRINTED' },
+        { ...servingOrder.items[1]!, quantity: 1, kitchenStatus: 'CANCELLED' },
+      ],
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/pos/tables') return grid;
+      if (url === '/api/v1/pos/drafts') return { drafts: [] };
+      if (url === '/api/v1/menu/products') return products;
+      if (url === '/api/v1/pos/orders/700') return singleUnitOrder;
+      return [];
+    });
+
+    renderTouchPage();
+    fireEvent.click(await screen.findByTestId('touch-table-card-7'));
+    fireEvent.click(await screen.findByTestId('touch-more-actions'));
+
+    const splitProv = await screen.findByTestId('touch-sheet-action-split-provisional');
+    const splitPay = await screen.findByTestId('touch-sheet-action-split-checkout');
+    expect(splitProv).toBeDisabled();
+    expect(splitPay).toBeDisabled();
+    expect(splitProv).toHaveTextContent('Đơn cần từ 2 phần món trở lên để tách');
+    expect(splitPay).toHaveTextContent('Đơn cần từ 2 phần món trở lên để tách');
+  });
 });

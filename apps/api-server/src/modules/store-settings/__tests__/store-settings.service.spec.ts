@@ -318,6 +318,10 @@ describe('StoreSettingsService', () => {
     expect(legacyLoaded.navGroupLabels).toEqual({});
     expect(legacyLoaded.navGroupOrder).toEqual([]);
     expect(legacyLoaded.navOrder).toEqual([]);
+    expect(legacyLoaded.touchBottomNav).toEqual({
+      extraPaths: ['/pos/touch/invoices', '/pos/touch/cashflow', '/pos/touch/hub'],
+      labels: {},
+    });
     expect(legacyLoaded.pageHeaders).toEqual({});
 
     const updated = await service.updateSettings(
@@ -333,6 +337,10 @@ describe('StoreSettingsService', () => {
           },
           navGroupOrder: [' finance ', 'sales', 'rogue', 'finance'],
           navOrder: [' /discounts ', '/pos', '/rogue', '/discounts'],
+          touchBottomNav: {
+            extraPaths: ['/pos/touch/stock-status', '/pos/touch/hub'],
+            labels: { '/pos/touch/stock-status': '  Báo hết  ' },
+          },
           pageHeaders: {
             '/settings': { title: '  Thiết lập Quán  ', subtitle: '  Mô tả mới  ' },
             '/pos': { title: '   ', subtitle: '   ' },
@@ -350,6 +358,10 @@ describe('StoreSettingsService', () => {
     expect(updated.navGroupLabels).toEqual({ sales: 'Bán hàng & Quầy' });
     expect(updated.navGroupOrder).toEqual(['finance', 'sales']);
     expect(updated.navOrder).toEqual(['/discounts', '/pos']);
+    expect(updated.touchBottomNav).toEqual({
+      extraPaths: ['/pos/touch/stock-status', '/pos/touch/hub'],
+      labels: { '/pos/touch/stock-status': 'Báo hết' },
+    });
     expect(updated.pageHeaders).toEqual({
       '/settings': { title: 'Thiết lập Quán', subtitle: 'Mô tả mới' },
     });

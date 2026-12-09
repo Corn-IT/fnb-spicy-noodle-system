@@ -519,4 +519,57 @@ describe('useQrSessionSocket', () => {
     expect(onRedirectToTarget).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(`fnb_qr_session_${ban02}`)).toContain('"activeOrderId":201');
   });
+
+  it('isolates fresh/new Guest B from Guest A socket events and notifies TABLE_AVAILABILITY_CHANGED when cart has items', () => {
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
+    const { result } = renderHook(
+      () =>
+        useQrSessionSocket('ban10-tok', 'Bàn 10', { tableName: 'Bàn 10', activeOrderId: null, orderMode: 'DINE_IN' }, { hasCartItems: true }),
+      { wrapper },
+    );
+
+    expect(result.current.activeOrderId).toBeNull();
+
+    act(() => {
+      // Guest A order events on shared table_session_10 room must NOT lock or leak onto fresh Guest B
+      socketHarness.emitServer(SocketEvents.ORDER_STATUS_UPDATED, { orderId: 101, status: 'SERVING', message: 'Bếp đã nhận' });
+      socketHarness.emitServer(SocketEvents.ORDER_STATUS_UPDATED, { orderId: 101, status: 'PAID' });
+      socketHarness.emitServer(SocketEvents.ORDER_STATUS_UPDATED, { orderId: 101, status: 'VOIDED', reason: 'Test void' });
+      socketHarness.emitServer(SocketEvents.ORDER_QR_AUTO_CANCELLED, {
+        orderId: 101,
+        orderCode: 'HD-101',
+        tableId: 10,
+        tableLabel: 'Bàn 10',
+        kind: 'NEW',
+        cancelledItemCount: 1,
+        autoCancelMinutes: 12,
+        reason: 'Expired',
+        cancelledAt: '2026-12-06T12:00:00.000Z',
+      });
+      socketHarness.emitServer(SocketEvents.QR_ORDER_NOTICE, {
+        orderId: 101,
+        tableId: 10,
+        kind: 'PROVISIONAL_BILL_PRINTED',
+        totalAmount: 120000,
+        timestamp: '2026-12-06T12:01:00.000Z',
+      });
+    });
+
+    expect(result.current.endedState).toBeNull();
+    expect(result.current.orderStatus).toBeNull();
+    expect(result.current.ephemeralNotices).toHaveLength(0);
+
+    act(() => {
+      socketHarness.emitServer(SocketEvents.TABLE_AVAILABILITY_CHANGED, {
+        tableId: 10,
+        reason: 'DETACHED',
+        availableForNewGuest: true,
+        timestamp: '2026-12-06T12:02:00.000Z',
+      });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalled();
+    expect(result.current.ephemeralNotices).toHaveLength(1);
+    expect(result.current.ephemeralNotices[0]?.title).toContain('Bàn 10');
+  });
 });

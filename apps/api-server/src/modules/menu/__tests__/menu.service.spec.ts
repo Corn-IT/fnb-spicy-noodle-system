@@ -48,7 +48,15 @@ describe('MenuService', () => {
     const result = await service.getPublicMenu('a'.repeat(64));
 
     expect(result).toMatchObject({
-      table: { tableId: 7, tableName: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 42 },
+      table: {
+        tableId: 7,
+        tableName: 'Bàn 07',
+        status: 'OCCUPIED',
+        activeOrderId: null,
+        isJoinCurrentAvailable: true,
+        provisionalPrinted: false,
+      },
+      activeOrder: null,
       products: [
         { id: 1, price: 45000, isAvailable: true, modifierGroups: [{ modifiers: [{ extraPrice: 0 }] }], comboItems: [] },
         { id: 2, name: 'Mì tạm hết', isAvailable: false },
@@ -270,7 +278,7 @@ describe('MenuService', () => {
     };
     const service = new MenuService(prisma as never);
 
-    const result = await service.getPublicMenu('b'.repeat(64));
+    const result = await service.getPublicMenu('b'.repeat(64), { joinCurrentOrder: true });
 
     expect(result.stations).toEqual([{ id: 10, code: 'BEP_NAU', name: 'Bếp Nấu', sortOrder: 1 }]);
     expect(result.categories).toEqual([{ id: 100, code: 'MI_CAY', name: 'Mì Cay', stationCode: 'BEP_NAU', sortOrder: 1 }]);
@@ -465,8 +473,8 @@ describe('MenuService', () => {
             qrTransferGrants: [{ tableId: 1, qrRevision: 1 }],
             table: { id: 2, name: 'Bàn 02', qrToken: table2Token, qrRevision: 1 },
           })
-          // 2. Fresh scan at Bàn 01 -> loads Bàn 01's actual order 119
-          .mockResolvedValueOnce({
+          // 2. Fresh/join scans at Bàn 01 -> loads Bàn 01's actual order 119
+          .mockResolvedValue({
             id: 119,
             orderCode: 'HD-119',
             status: 'SERVING',
@@ -506,14 +514,22 @@ describe('MenuService', () => {
       targetTableLabel: 'Bàn 02',
     });
 
+    // Anonymous fresh scan hides order 119 by default while offering explicit join-current opt-in
     const newGuestRes = await service.getPublicMenu('ban01-zry8');
-    expect(newGuestRes.activeOrder).toMatchObject({
+    expect(newGuestRes.activeOrder).toBeNull();
+    expect(newGuestRes.table.isJoinCurrentAvailable).toBe(true);
+    expect(newGuestRes.guestSessionToken).toBeUndefined();
+    expect(newGuestRes.redirect).toBeUndefined();
+
+    // Co-diner tapping joinCurrentOrder sees order 119 on Bàn 01 with scoped token
+    const joinRes = await service.getPublicMenu('ban01-zry8', { joinCurrentOrder: true });
+    expect(joinRes.activeOrder).toMatchObject({
       orderId: 119,
       tableLabel: 'Bàn 01',
       totalAmount: 45000,
     });
-    expect(newGuestRes.guestSessionToken).toBe(signTableGuestSessionToken(119, 1, 1));
-    expect(newGuestRes.redirect).toBeUndefined();
+    expect(joinRes.guestSessionToken).toBe(signTableGuestSessionToken(119, 1, 1));
+    expect(joinRes.redirect).toBeUndefined();
   });
 
   it('redirects multi-hop MOVE -> MERGE table guest and TAKEAWAY -> DINE_IN guest cleanly', async () => {
@@ -1269,7 +1285,7 @@ describe('MenuService', () => {
       }),
     }));
 
-    const pub = await svc.getPublicMenu('c'.repeat(64));
+    const pub = await svc.getPublicMenu('c'.repeat(64), { joinCurrentOrder: true });
     expect(pub.activeOrder?.items[0]?.modifiers).toEqual([
       { groupId: 40, modifierId: 401, name: 'Bò Mỹ (10k)', extraPrice: 10000 },
       { groupId: 40, modifierId: 402, name: 'Xúc xích (5k)', extraPrice: 5000, quantity: 2 },

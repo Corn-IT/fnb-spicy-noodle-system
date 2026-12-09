@@ -82,8 +82,10 @@ describe('@fnb/shared contracts', () => {
       'QR_WIFI_REQUIRED', 'QR_GEO_REQUIRED', 'QR_GEO_OUT_OF_RANGE', 'QR_SESSION_REDIRECTED', 'QR_NOTE_CONTAINS_PAID_MODIFIER',
       'PAYMENT_QR_NOT_CONFIGURED', 'PAYMENT_QR_LOCKED_FIELD', 'PAYMENT_QR_IN_USE', 'PAYMENT_QR_CANNOT_DELETE_ACTIVE', 'PAYMENT_QR_LAST_ACTIVE', 'PAYMENT_QR_DUPLICATE_ACCOUNT',
       'STORE_ASSET_INVALID_TYPE', 'STORE_ASSET_TOO_LARGE', 'STORE_ASSET_SCAN_REJECTED', 'STORE_ASSET_SCAN_UNAVAILABLE', 'STORE_SETTINGS_CONFLICT',
-      'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT',
+      'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT', 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS',
       'POS_DRAFT_CONCURRENT_MODIFICATION', 'POS_DRAFT_ALREADY_SUBMITTED', 'POS_ITEM_ALREADY_PRINTED',
+      'POS_ORDER_DETACHED_FOR_CHECKOUT', 'POS_TABLE_QUEUED_ORDER_EXISTS',
+      'POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE', 'QR_TABLE_OCCUPIED_MODE_REQUIRED',
       'AI_ASSISTANT_DISABLED',
     ]);
     expect(contracts.ErrorCodes.AUTH_TOKEN_EXPIRED).toBe('AUTH_TOKEN_EXPIRED');
@@ -401,6 +403,28 @@ describe('@fnb/shared contracts', () => {
       status: 'PENDING', batchNo: 1, totalAmount: 200,
     }).success).toBe(true);
     expect(contracts.PosTableGridResponseSchema.safeParse({ tables: [], takeaways: [] }).success).toBe(true);
+    expect(contracts.TableSeatStateSchema.safeParse('DETACHED').success).toBe(true);
+    expect(contracts.QrGuestIntentSchema.safeParse('NEW_GUEST').success).toBe(true);
+    expect(contracts.ReleaseTableForCheckoutRequestSchema.safeParse({ reason: 'Khách ra quầy thanh toán' }).success).toBe(true);
+    expect(contracts.ProvisionalBillRequestSchema.safeParse({ releaseTable: true }).success).toBe(true);
+    expect(contracts.SplitKitchenRequestSchema.safeParse({ releaseCurrentTableOrder: true }).success).toBe(true);
+    expect(contracts.TableAvailabilityChangedPayloadSchema.safeParse({
+      tableId: 10, reason: 'DETACHED', availableForNewGuest: true, timestamp: '2026-12-06T12:00:00.000Z',
+    }).success).toBe(true);
+    expect(contracts.CashflowPreviewResponseSchema.safeParse({
+      settlementDate: '2026-12-06',
+      shiftName: 'CA_TOI',
+      openingBudget: 500000,
+      totalCashSales: 1000000,
+      totalTransferSales: 200000,
+      totalCashImports: 100000,
+      expectedCashInDrawer: 1400000,
+      counterSettlingSummary: {
+        count: 1,
+        totalAmount: 150000,
+        orders: [{ orderId: 101, orderCode: 'HD-20261206-0010', tableId: 10, tableLabel: 'Bàn 10', totalAmount: 150000, tableReleasedAt: '2026-12-06T11:55:00.000Z' }],
+      },
+    }).success).toBe(true);
     expect(contracts.OrderDetailResponseSchema.safeParse({
       orderId: 21, orderCode: 'HD-20261107-0001', orderType: 'TAKEAWAY', orderSource: 'POS_COUNTER',
       tableId: null, tableLabel: 'Mang về #01', takeawayNumber: 1, status: 'SERVING', paymentMethod: null,

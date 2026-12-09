@@ -209,7 +209,9 @@ test.describe('Wave 15B — Resilience, @media print 6 Slips, Real .xlsx Parse, 
     await page.getByTestId('btn-split-kitchen').dblclick();
     await expect(page.getByTestId('btn-checkout')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('btn-checkout').click();
-    await page.getByTestId('checkout-option-all').click();
+    if (await page.getByTestId('checkout-option-all').isVisible({ timeout: 800 }).catch(() => false)) {
+      await page.getByTestId('checkout-option-all').click();
+    }
     await expect(page.getByTestId('checkout-confirm-dialog')).toBeVisible();
     await page.getByTestId('checkout-confirm-noprint-btn').dblclick();
     await expect(page.getByTestId('checkout-confirm-dialog')).toBeHidden({ timeout: 10_000 });
@@ -295,9 +297,11 @@ test.describe('Wave 15B — Resilience, @media print 6 Slips, Real .xlsx Parse, 
     await page.waitForTimeout(500);
     await waitForPrintSlipReady(page, '4_provisional_vietqr');
 
-    // Slip 5: OFFICIAL_RECEIPT
+    // Slip 5: OFFICIAL_RECEIPT (after cancelling 1 of 2 items, only 1 active unit remains so Checkout opens directly)
     await page.getByTestId('btn-checkout').click();
-    await page.getByTestId('checkout-option-all').click();
+    if (await page.getByTestId('checkout-option-all').isVisible({ timeout: 800 }).catch(() => false)) {
+      await page.getByTestId('checkout-option-all').click();
+    }
     await expect(page.getByTestId('checkout-confirm-dialog')).toBeVisible();
     await page.getByTestId('checkout-confirm-print-btn').click();
     await expect(page.getByTestId('checkout-confirm-dialog')).toBeHidden();

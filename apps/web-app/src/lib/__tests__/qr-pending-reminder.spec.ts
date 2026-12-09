@@ -324,4 +324,63 @@ describe('qr-pending-reminder (5m/6m reminder cadence, red warning & F5 persiste
       }),
     );
   });
+
+  it('collects queuedOrder on dual-order table and counterSettlingOrders in collectPendingQrItems', () => {
+    const items = collectPendingQrItems({
+      tables: [
+        {
+          id: 10,
+          name: 'Bàn 10',
+          status: 'OCCUPIED',
+          activeOrderId: 1001,
+          activeOrder: {
+            orderId: 1001,
+            orderCode: 'HD-1001',
+            orderType: 'DINE_IN',
+            tableId: 10,
+            tableLabel: 'Bàn 10',
+            takeawayNumber: null,
+            status: 'SERVING',
+            totalAmount: 95000,
+            createdAt: '2026-12-06T12:00:00.000Z',
+          },
+          queuedOrder: {
+            orderId: 1002,
+            orderCode: 'HD-1002',
+            orderType: 'DINE_IN',
+            tableId: 10,
+            tableLabel: 'Bàn 10',
+            takeawayNumber: null,
+            status: 'PENDING',
+            totalAmount: 55000,
+            createdAt: '2026-12-06T12:05:00.000Z',
+            pendingQrSince: '2026-12-06T12:05:00.000Z',
+            pendingQrKind: 'NEW',
+          },
+        },
+      ],
+      takeaways: [],
+      counterSettlingOrders: [
+        {
+          orderId: 1000,
+          orderCode: 'HD-1000',
+          orderType: 'DINE_IN',
+          tableId: 8,
+          tableLabel: 'Bàn 08',
+          takeawayNumber: null,
+          status: 'SERVING',
+          totalAmount: 140000,
+          createdAt: '2026-12-06T11:50:00.000Z',
+          pendingQrSince: '2026-12-06T11:58:00.000Z',
+          pendingQrKind: 'ADDON',
+          tableSeatState: 'DETACHED',
+        },
+      ],
+    });
+
+    expect(items.map((i) => ({ orderId: i.orderId, tableLabel: i.tableLabel, kind: i.kind }))).toEqual([
+      { orderId: 1000, tableLabel: 'Bàn 08', kind: 'ADDON' },
+      { orderId: 1002, tableLabel: 'Bàn 10', kind: 'NEW' },
+    ]);
+  });
 });
