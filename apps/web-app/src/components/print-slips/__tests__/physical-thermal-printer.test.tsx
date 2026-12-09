@@ -900,11 +900,20 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
         dispatchRawbtUsbPrint(payload, { fallbackToIntent: false }),
       ).rejects.toThrow('Trình duyệt không hỗ trợ WebSocket');
 
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      let capturedTarget = '';
+      let capturedRel = '';
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        capturedTarget = this.target;
+        capturedRel = this.rel;
+      });
       const domFallback = await dispatchRawbtUsbPrint(payload, { fallbackToIntent: true });
       expect(domFallback.transport).toBe('RAWBT_INTENT');
       expect(domFallback.rawbtUri).toMatch(/^rawbt:base64,/);
       expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(capturedTarget).toBe('_blank');
+      expect(capturedRel).toBe('noopener noreferrer');
 
       // 2. WebSocket throwing on construction + onerror + timeout + send throwing
       vi.stubGlobal(

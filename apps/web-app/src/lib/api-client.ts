@@ -46,6 +46,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 let refreshPromise: Promise<string | null> | null = null;
 let refreshOwner: { revision: number; token: string | null; userId: number | null; marker: string | null } | null = null;
+let lastRefreshTransientStatus: number | null = null;
 
 // Race the entire IO operation so even a stalled body (or a fetch ignoring abort) is bounded.
 async function boundedIo<T>(
@@ -144,6 +145,7 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
   const runRefresh = async (signal: AbortSignal) => {
     const hadUserSession = state.user !== null;
     if (!stillOwnsSession()) return null;
+    lastRefreshTransientStatus = null;
     try {
       const response = await fetch(buildUrl('/api/v1/auth/refresh'), {
         signal,
@@ -159,7 +161,7 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
 
       if (!response.ok) {
         // Chỉ xoá phiên đăng nhập khi Refresh Token thực sự không hợp lệ / bị thu hồi (401).
-        // Nếu lỗi mạng hoặc Server bảo trì / sập tạm thời (500/502/503/504), giữ nguyên phiên làm việc!
+        // Nếu lỗi mạng hoặc Server bảo trì / quá tải (429/500/502/503/504), giữ nguyên phiên làm việc!
         if (response.status === 401) {
           const errPayload = (
             refreshData && typeof refreshData === 'object' ? refreshData : {}
@@ -170,6 +172,8 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
           } else {
             useAuthStore.getState().clearAuth(hadUserSession ? 'SESSION_EXPIRED' : null);
           }
+        } else {
+          lastRefreshTransientStatus = response.status;
         }
         return null;
       }
@@ -226,6 +230,7 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
       return null;
     } catch {
       // Lỗi đứt mạng tạm thời (Failed to fetch) -> tuyệt đối KHÔNG xoá phiên đăng nhập của thu ngân
+      lastRefreshTransientStatus = 503;
       return null;
     }
   };
@@ -476,6 +481,17 @@ async function request<T>(
     }
   }
   if (!ownsRequest()) throw new DOMException('Session changed', 'AbortError');
+  if (didBootstrapRefresh && !currentToken && useAuthStore.getState().user) {
+    const status = lastRefreshTransientStatus ?? 503;
+    throw new ApiClientError({
+      statusCode: status,
+      error: status === 429 ? 'Too Many Requests' : 'Service Unavailable',
+      ...(status === 429 ? { code: 'RATE_LIMIT_EXCEEDED' } : {}),
+      message: status === 429
+        ? 'Thao tác làm mới phiên quá nhanh, vui lòng thử lại sau ít giây'
+        : 'Hệ thống đang bận hoặc tạm thời mất kết nối, vui lòng thử lại',
+    });
+  }
   let { response, bodyText, blob } = await executeFetch(currentToken);
 
   if (

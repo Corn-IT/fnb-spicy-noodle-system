@@ -5,6 +5,7 @@ import * as React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { usePosCashierSocket } from '../use-pos-cashier-socket';
+import { posQueryKeys } from '../../api/pos.api';
 
 type Handler = (...args: unknown[]) => void;
 
@@ -137,5 +138,42 @@ describe('usePosCashierSocket', () => {
 
     unmount();
     expect(mockSocket!.off).toHaveBeenCalledTimes(6);
+  });
+
+  it('coalesces burst TABLE_GRID_SYNC events into 1 leading + 1 trailing invalidation within 250ms', () => {
+    vi.useFakeTimers();
+    try {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+      const wrapper = ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client: queryClient }, children);
+
+      renderHook(() => usePosCashierSocket(), { wrapper });
+
+      act(() => {
+        for (let i = 0; i < 6; i += 1) {
+          mockSocket!.emitServer(SocketEvents.TABLE_GRID_SYNC, { orderId: 200 + i, status: 'PENDING' });
+        }
+      });
+
+      const expectedKey = JSON.stringify(posQueryKeys.tableGrid());
+      const tableGridCallsBeforeTimer = invalidateSpy.mock.calls.filter(
+        ([arg]) => JSON.stringify(arg?.queryKey) === expectedKey,
+      ).length;
+      expect(tableGridCallsBeforeTimer).toBe(1);
+
+      act(() => {
+        vi.advanceTimersByTime(260);
+      });
+
+      const tableGridCallsAfterTimer = invalidateSpy.mock.calls.filter(
+        ([arg]) => JSON.stringify(arg?.queryKey) === expectedKey,
+      ).length;
+      expect(tableGridCallsAfterTimer).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

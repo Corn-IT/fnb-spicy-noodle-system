@@ -48,6 +48,43 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
   React.useEffect(() => {
     if (!socket) return;
 
+    // Coalesce rapid bursts of socket events (e.g. ORDER_QR_NEW + TABLE_GRID_SYNC) with a leading call
+    // and at most one trailing invalidation per 250ms window so /api/v1/pos/tables never self-DDoS into 429.
+    const COALESCE_WINDOW_MS = 250;
+    const createCoalescedInvalidator = (invalidate: () => void) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let trailingPending = false;
+      const trigger = () => {
+        if (timer === null) {
+          invalidate();
+          timer = setTimeout(() => {
+            timer = null;
+            if (trailingPending) {
+              trailingPending = false;
+              trigger();
+            }
+          }, COALESCE_WINDOW_MS);
+        } else {
+          trailingPending = true;
+        }
+      };
+      const cancel = () => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        trailingPending = false;
+      };
+      return { trigger, cancel };
+    };
+
+    const scheduleTableGridInvalidate = createCoalescedInvalidator(() => {
+      void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+    });
+    const scheduleDraftsInvalidate = createCoalescedInvalidator(() => {
+      void queryClient.invalidateQueries({ queryKey: posQueryKeys.drafts() });
+    });
+
     const handleQrNew = (raw: unknown) => {
       const payload = raw as QrOrderSocketPayload;
       const tableLabel = payload?.tableLabel ?? 'Bàn';
@@ -64,8 +101,8 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
           duration: 6000,
         });
       }
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.drafts() });
+      scheduleTableGridInvalidate.trigger();
+      scheduleDraftsInvalidate.trigger();
       if (payload?.orderId) {
         void queryClient.invalidateQueries({
           queryKey: posQueryKeys.orderDetail(payload.orderId),
@@ -92,7 +129,7 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
           duration: 6000,
         });
       }
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+      scheduleTableGridInvalidate.trigger();
       if (payload?.orderId) {
         void queryClient.invalidateQueries({
           queryKey: posQueryKeys.orderDetail(payload.orderId),
@@ -110,7 +147,7 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
       ) {
         clearAddonBadge(payload.orderId);
       }
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+      scheduleTableGridInvalidate.trigger();
       if (typeof payload.orderId === 'number') {
         void queryClient.invalidateQueries({
           queryKey: posQueryKeys.orderDetail(payload.orderId),
@@ -121,11 +158,11 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
     };
 
     const handleDraftsUpdated = () => {
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.drafts() });
+      scheduleDraftsInvalidate.trigger();
     };
 
     const handleSocketReconnect = () => {
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+      scheduleTableGridInvalidate.trigger();
       void queryClient.invalidateQueries({ queryKey: ['pos', 'order'] });
     };
 
@@ -146,7 +183,7 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
           queryKey: posQueryKeys.orderDetail(parsed.data.orderId),
         });
       }
-      void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
+      scheduleTableGridInvalidate.trigger();
     };
 
     socket.on(SocketEvents.ORDER_QR_NEW, handleQrNew);
@@ -157,6 +194,8 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
     socket.on('connect', handleSocketReconnect);
 
     return () => {
+      scheduleTableGridInvalidate.cancel();
+      scheduleDraftsInvalidate.cancel();
       socket.off(SocketEvents.ORDER_QR_NEW, handleQrNew);
       socket.off(SocketEvents.ORDER_QR_ADDON, handleQrAddon);
       socket.off(SocketEvents.ORDER_QR_AUTO_CANCELLED, handleQrAutoCancelled);

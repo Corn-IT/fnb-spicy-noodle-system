@@ -278,4 +278,20 @@ describe('idle HTTP recovery', () => {
     ).toBe(true);
     localStorage.removeItem(STORE_MESSAGES_CACHE_KEY);
   });
+
+  it('preserves user session and avoids unauthenticated downstream 401 when bootstrap refresh hits 429 rate-limit', async () => {
+    useAuthStore.setState({ accessToken: null, user });
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ statusCode: 429, code: 'RATE_LIMIT_EXCEEDED' }), { status: 429 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(apiClient.get('/api/v1/employees')).rejects.toMatchObject({
+      statusCode: 429,
+      code: 'RATE_LIMIT_EXCEEDED',
+    });
+    // Must only call /auth/refresh once and never fire /employees without a Bearer token
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().user?.id).toBe(user.id);
+  });
 });

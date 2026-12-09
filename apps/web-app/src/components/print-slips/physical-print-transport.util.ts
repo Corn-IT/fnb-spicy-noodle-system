@@ -109,6 +109,9 @@ export function triggerRawbtIntentUri(
   if (typeof document !== 'undefined') {
     const anchor = document.createElement('a');
     anchor.href = uri;
+    // Open custom intent URI in a blank browsing context so Desktop Chrome never unloads the POS SPA tab to chrome-error://.
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
     anchor.style.display = 'none';
     anchor.setAttribute('data-testid', 'rawbt-intent-trigger');
     document.body.appendChild(anchor);
