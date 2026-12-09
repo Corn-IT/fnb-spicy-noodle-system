@@ -24,24 +24,34 @@ const productRow = {
 };
 
 describe('MenuService', () => {
-  it('should include out-of-stock products (sortOrder >= 0) while excluding archived (-9999) products in getPublicMenu', async () => {
+  it('should include out-of-stock products (sortOrder >= 0, isHidden = false) while excluding hidden and archived (-9999) products in getPublicMenu', async () => {
     const outOfStockRow = {
       ...productRow,
       id: 2,
       name: 'Mì tạm hết',
       isAvailable: false,
+      isHidden: false,
       sortOrder: 5,
+    };
+    const hiddenRow = {
+      ...productRow,
+      id: 4,
+      name: 'Mì tạm ẩn',
+      isAvailable: false,
+      isHidden: true,
+      sortOrder: 6,
     };
     const archivedRow = {
       ...productRow,
       id: 3,
       name: 'Mì đã xoá lịch sử',
       isAvailable: false,
+      isHidden: true,
       sortOrder: -9999,
     };
     const prisma = {
       diningTable: { findUnique: vi.fn().mockResolvedValue({ id: 7, name: 'Bàn 07', status: 'OCCUPIED', activeOrderId: 42 }) },
-      product: { findMany: vi.fn().mockResolvedValue([productRow, outOfStockRow, archivedRow]) },
+      product: { findMany: vi.fn().mockResolvedValue([productRow, outOfStockRow, hiddenRow, archivedRow]) },
     };
     const service = new MenuService(prisma as never);
 
@@ -58,11 +68,11 @@ describe('MenuService', () => {
       },
       activeOrder: null,
       products: [
-        { id: 1, price: 45000, isAvailable: true, modifierGroups: [{ modifiers: [{ extraPrice: 0 }] }], comboItems: [] },
-        { id: 2, name: 'Mì tạm hết', isAvailable: false },
+        { id: 1, price: 45000, isAvailable: true, isHidden: false, modifierGroups: [{ modifiers: [{ extraPrice: 0 }] }], comboItems: [] },
+        { id: 2, name: 'Mì tạm hết', isAvailable: false, isHidden: false },
       ],
     });
-    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { sortOrder: { gte: 0 } } }));
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { sortOrder: { gte: 0 }, isHidden: false } }));
   });
 
   it('should reject an unknown QR token without loading the menu', async () => {
@@ -1849,5 +1859,135 @@ describe('MenuService', () => {
         }),
       }),
     );
+  });
+
+  it('rebalances global contiguous 1..N sortOrder when moving products up, down, creating, deleting, and enforcing isHidden state', async () => {
+    const store = new Map<number, typeof productRow & { isHidden: boolean }>([
+      [1, { ...productRow, id: 1, name: 'Món 1', sortOrder: 1, isAvailable: true, isHidden: false }],
+      [2, { ...productRow, id: 2, name: 'Món 2 (Số 0 lỗi)', sortOrder: 0, isAvailable: true, isHidden: false }],
+      [3, { ...productRow, id: 3, name: 'Món 3', sortOrder: 2, isAvailable: true, isHidden: false }],
+      [4, { ...productRow, id: 4, name: 'Món A', sortOrder: 9, isAvailable: true, isHidden: false }],
+      [5, { ...productRow, id: 5, name: 'Món X', sortOrder: 10, isAvailable: true, isHidden: false }],
+      [6, { ...productRow, id: 6, name: 'Món Y', sortOrder: 11, isAvailable: true, isHidden: false }],
+      [7, { ...productRow, id: 7, name: 'Món B', sortOrder: 12, isAvailable: true, isHidden: false }],
+    ]);
+
+    const tx = {
+      $queryRaw: vi.fn(async () =>
+        [...store.values()]
+          .filter((r) => r.sortOrder >= 0)
+          .sort((a, b) => a.id - b.id)
+          .map((r) => ({ id: r.id, sortOrder: r.sortOrder })),
+      ),
+      $executeRaw: vi.fn(async (sqlObj: { values?: unknown[] }) => {
+        // Parse pairs (id, sort_order) from Prisma.sql values when available, else verify via product.update fallback
+        const vals = Array.isArray(sqlObj?.values) ? sqlObj.values : [];
+        for (let i = 0; i + 1 < vals.length; i += 2) {
+          const targetId = Number(vals[i]);
+          const nextOrder = Number(vals[i + 1]);
+          const rec = store.get(targetId);
+          if (rec) rec.sortOrder = nextOrder;
+        }
+        return 1;
+      }),
+      product: {
+        findUnique: vi.fn(async ({ where }: { where: { id: number } }) => {
+          const row = store.get(where.id);
+          return row ? { ...row, _count: { orderItems: 0, comboChildren: 0 } } : null;
+        }),
+        findMany: vi.fn(async () => [...store.values()]),
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          const created = {
+            ...productRow,
+            id: 8,
+            name: String(data.name),
+            price: data.price as Prisma.Decimal,
+            station: String(data.station),
+            isAvailable: Boolean(data.isAvailable),
+            isHidden: Boolean(data.isHidden),
+            sortOrder: Number(data.sortOrder),
+            modifierGroups: [],
+            comboParents: [],
+          };
+          store.set(8, created);
+          return created;
+        }),
+        update: vi.fn(async ({ where, data }: { where: { id: number }; data: Record<string, unknown> }) => {
+          const current = store.get(where.id)!;
+          const next = {
+            ...current,
+            ...(data.isAvailable !== undefined ? { isAvailable: Boolean(data.isAvailable) } : {}),
+            ...(data.isHidden !== undefined ? { isHidden: Boolean(data.isHidden) } : {}),
+            ...(data.sortOrder !== undefined ? { sortOrder: Number(data.sortOrder) } : {}),
+          };
+          store.set(where.id, next);
+          return next;
+        }),
+        delete: vi.fn(async ({ where }: { where: { id: number } }) => {
+          const current = store.get(where.id);
+          store.delete(where.id);
+          return current;
+        }),
+      },
+    };
+
+    // Use product.update fallback so in-memory store reflects every rebalanced sortOrder directly
+    const txWithFallback = {
+      ...tx,
+      $executeRaw: undefined,
+    };
+    const prisma = {
+      $transaction: vi.fn(async (cb: (client: typeof txWithFallback) => Promise<unknown>) => cb(txWithFallback)),
+      product: { findMany: tx.product.findMany },
+    };
+    const svc = new MenuService(prisma as never);
+
+    // Move Món B (id=7, currently last at position 7) to position 4 (where Món A is)
+    const movedUp = await svc.updateProduct(7, { sortOrder: 4 });
+    expect(movedUp.sortOrder).toBe(4);
+    expect([...store.values()].sort((a, b) => a.sortOrder - b.sortOrder).map((p) => [p.id, p.sortOrder])).toEqual([
+      [2, 1],
+      [1, 2],
+      [3, 3],
+      [7, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+    ]);
+
+    // Move Món B (id=7) back down from 4 to 7
+    const movedDown = await svc.updateProduct(7, { sortOrder: 7 });
+    expect(movedDown.sortOrder).toBe(7);
+    expect([...store.values()].sort((a, b) => a.sortOrder - b.sortOrder).map((p) => [p.id, p.sortOrder])).toEqual([
+      [2, 1],
+      [1, 2],
+      [3, 3],
+      [4, 4],
+      [5, 5],
+      [6, 6],
+      [7, 7],
+    ]);
+
+    // Create new hidden product inserted at position 2 -> forces isAvailable = false and shifts 2..7 -> 3..8
+    const createdHidden = await svc.createProduct({
+      name: 'Món Bí Mật',
+      price: 55000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      isHidden: true,
+      sortOrder: 2,
+      comboItems: [],
+    });
+    expect(createdHidden.isHidden).toBe(true);
+    expect(createdHidden.isAvailable).toBe(false);
+    expect(createdHidden.sortOrder).toBe(2);
+    expect(store.get(1)?.sortOrder).toBe(3);
+    expect(store.get(7)?.sortOrder).toBe(8);
+
+    // Delete item at position 2 -> compacts remaining back to 1..7
+    await svc.deleteProduct(8);
+    expect([...store.values()].sort((a, b) => a.sortOrder - b.sortOrder).map((p) => p.sortOrder)).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ]);
   });
 });

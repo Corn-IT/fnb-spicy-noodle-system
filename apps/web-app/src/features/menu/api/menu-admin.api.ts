@@ -40,6 +40,26 @@ export function useMenuStationsQuery() {
   return useKitchenStationsLookup();
 }
 
+function applyReorderedProductToList(prev: Product[] | undefined, target: Product): Product[] | undefined {
+  if (!Array.isArray(prev)) return prev;
+  const existing = prev.find((item) => item.id === target.id);
+  if (existing && existing.sortOrder === target.sortOrder) {
+    return prev.map((item) => (item.id === target.id ? target : item));
+  }
+  const withoutTarget = prev
+    .filter((item) => item.id !== target.id)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const insertAt = Math.max(0, Math.min(target.sortOrder - 1, withoutTarget.length));
+  const next = [
+    ...withoutTarget.slice(0, insertAt),
+    target,
+    ...withoutTarget.slice(insertAt),
+  ];
+  return next.map((item, idx) =>
+    item.sortOrder === idx + 1 ? item : { ...item, sortOrder: idx + 1 },
+  );
+}
+
 export function useCreateProductMutation() {
   const queryClient = useQueryClient();
 
@@ -47,13 +67,9 @@ export function useCreateProductMutation() {
     mutationFn: (body: CreateProductInput) =>
       apiClient.post<Product>('/api/v1/menu/products', body),
     onSuccess: (created) => {
-      queryClient.setQueryData<Product[]>(['menu-products'], (prev) => {
-        if (!Array.isArray(prev)) return prev;
-        if (prev.some((item) => item.id === created.id)) {
-          return prev.map((item) => (item.id === created.id ? created : item));
-        }
-        return [...prev, created];
-      });
+      queryClient.setQueryData<Product[]>(['menu-products'], (prev) =>
+        applyReorderedProductToList(prev, created),
+      );
       invalidateAllMenuCaches(queryClient);
     },
   });
@@ -67,9 +83,7 @@ export function useUpdateProductMutation() {
       apiClient.put<Product>(`/api/v1/menu/products/${id}`, body),
     onSuccess: (updated) => {
       queryClient.setQueryData<Product[]>(['menu-products'], (prev) =>
-        Array.isArray(prev)
-          ? prev.map((item) => (item.id === updated.id ? updated : item))
-          : prev,
+        applyReorderedProductToList(prev, updated),
       );
       invalidateAllMenuCaches(queryClient);
     },

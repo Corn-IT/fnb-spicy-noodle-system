@@ -1,6 +1,15 @@
 import { type ColumnDef } from '@tanstack/react-table';
-import { type ImportMenuExcelItem, type Product, type ProductStation } from '@fnb/shared';
 import {
+  getProductAvailabilityStatus,
+  type ImportMenuExcelItem,
+  type Product,
+  type ProductAvailabilityStatus,
+  type ProductStation,
+} from '@fnb/shared';
+import {
+  ChevronDown,
+  ChevronUp,
+  EyeOff,
   FileSpreadsheet,
   FileUp,
   FolderKanban,
@@ -97,6 +106,7 @@ export function MenuManagementPage() {
 
   const [selectedStation, setSelectedStation] = React.useState<'ALL' | ProductStation>('ALL');
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<number | 'ALL'>('ALL');
+  const [selectedStatus, setSelectedStatus] = React.useState<'ALL' | ProductAvailabilityStatus>('ALL');
   const [keyword, setKeyword] = React.useState('');
   const [page, setPage] = React.useState(1);
   const [limit, setLimit] = React.useState(50);
@@ -134,40 +144,84 @@ export function MenuManagementPage() {
     return products.filter((item) => {
       if (selectedStation !== 'ALL' && item.station !== selectedStation) return false;
       if (selectedCategoryId !== 'ALL' && item.categoryId !== selectedCategoryId) return false;
+      if (selectedStatus !== 'ALL' && getProductAvailabilityStatus(item) !== selectedStatus) {
+        return false;
+      }
       if (keyword.trim() && !matchesVietnameseQuery(keyword, item.name, item.subtitle, item.categoryName)) {
         return false;
       }
       return true;
     });
-  }, [products, selectedStation, selectedCategoryId, keyword]);
+  }, [products, selectedStation, selectedCategoryId, selectedStatus, keyword]);
+
+  const canReorderQuickly =
+    canUpdateMenu &&
+    selectedStation === 'ALL' &&
+    selectedCategoryId === 'ALL' &&
+    selectedStatus === 'ALL' &&
+    !keyword.trim();
 
   const pagedProducts = React.useMemo(() => {
     const start = (page - 1) * limit;
     return filteredProducts.slice(start, start + limit);
   }, [filteredProducts, page, limit]);
 
-  const handleToggleAvailability = async (product: Product) => {
-    if (!canUpdateMenu) return;
-    try {
-      await updateProductMutation.mutateAsync({
-        id: product.id,
-        body: {
-          isAvailable: !product.isAvailable,
-          ...(product.station === 'COMBO'
-            ? { station: product.station, comboItems: product.comboItems }
-            : {}),
-        },
-      });
-      notify(
-        !product.isAvailable
-          ? 'menu.product.toggleVisibleSuccess'
-          : 'menu.product.toggleHiddenSuccess',
-        { variant: 'info', vars: { productName: product.name } },
-      );
-    } catch {
-      notify('menu.product.toggleError', { variant: 'destructive' });
-    }
-  };
+  const handleToggleAvailability = React.useCallback(
+    async (product: Product) => {
+      if (!canUpdateMenu) return;
+      if (getProductAvailabilityStatus(product) === 'HIDDEN') {
+        setEditingProduct(product);
+        setDrawerOpen(true);
+        return;
+      }
+      const nextAvailable = !product.isAvailable;
+      try {
+        await updateProductMutation.mutateAsync({
+          id: product.id,
+          body: {
+            isAvailable: nextAvailable,
+            isHidden: false,
+            ...(product.station === 'COMBO'
+              ? { station: product.station, comboItems: product.comboItems }
+              : {}),
+          },
+        });
+        notify(
+          nextAvailable
+            ? 'menu.product.toggleVisibleSuccess'
+            : 'menu.product.toggleHiddenSuccess',
+          { variant: 'info', vars: { productName: product.name } },
+        );
+      } catch {
+        notify('menu.product.toggleError', { variant: 'destructive' });
+      }
+    },
+    [canUpdateMenu, notify, updateProductMutation],
+  );
+
+  const handleMoveProductOrder = React.useCallback(
+    async (product: Product, delta: -1 | 1, fallbackPosition: number) => {
+      if (!canUpdateMenu || updateProductMutation.isPending) return;
+      const currentOrder = product.sortOrder >= 1 ? product.sortOrder : fallbackPosition;
+      const maxOrder = Math.max(1, products.length);
+      const nextOrder = Math.min(maxOrder, Math.max(1, currentOrder + delta));
+      if (nextOrder === currentOrder) return;
+      try {
+        await updateProductMutation.mutateAsync({
+          id: product.id,
+          body: {
+            sortOrder: nextOrder,
+            ...(product.station === 'COMBO'
+              ? { station: product.station, comboItems: product.comboItems }
+              : {}),
+          },
+        });
+      } catch {
+        notify('menu.product.reorderError', { variant: 'destructive' });
+      }
+    },
+    [canUpdateMenu, notify, products.length, updateProductMutation],
+  );
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -200,29 +254,48 @@ export function MenuManagementPage() {
   };
 
   const renderAvailabilityControl = React.useCallback(
-    (item: Product) => (
-      <button
-        type="button"
-        disabled={!canUpdateMenu}
-        onClick={(e) => {
-          e.stopPropagation();
-          void handleToggleAvailability(item);
-        }}
-        className="inline-flex min-h-10 lg:min-h-7 items-center py-1"
-        title="Bấm để chuyển Đang bán / Tạm hết trên POS & QR"
-      >
-        <Badge
-          variant={item.isAvailable ? 'success' : 'outline'}
-          className={
-            item.isAvailable
-              ? undefined
-              : 'border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+    (item: Product) => {
+      const status = getProductAvailabilityStatus(item);
+      const isHidden = status === 'HIDDEN';
+      return (
+        <button
+          type="button"
+          disabled={!canUpdateMenu}
+          data-testid={`product-status-toggle-${item.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleToggleAvailability(item);
+          }}
+          className="inline-flex min-h-10 lg:min-h-7 items-center py-1"
+          title={
+            isHidden
+              ? 'Món đang Tạm ẩn khỏi POS & QR — bấm để mở chỉnh sửa'
+              : 'Bấm để chuyển Đang bán / Tạm hết trên POS & QR'
           }
         >
-          {item.isAvailable ? 'Đang bán' : 'Tạm hết'}
-        </Badge>
-      </button>
-    ),
+          {isHidden ? (
+            <Badge
+              variant="outline"
+              className="inline-flex items-center gap-1 border-slate-400/60 bg-slate-500/10 text-slate-700 dark:text-slate-300"
+            >
+              <EyeOff className="h-3 w-3" />
+              <span>Tạm ẩn</span>
+            </Badge>
+          ) : (
+            <Badge
+              variant={status === 'AVAILABLE' ? 'success' : 'outline'}
+              className={
+                status === 'AVAILABLE'
+                  ? undefined
+                  : 'border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+              }
+            >
+              {status === 'AVAILABLE' ? 'Đang bán' : 'Tạm hết'}
+            </Badge>
+          )}
+        </button>
+      );
+    },
     [canUpdateMenu, handleToggleAvailability],
   );
 
@@ -268,10 +341,46 @@ export function MenuManagementPage() {
     () => [
       {
         id: 'stt',
-        header: 'STT',
-        size: 54,
+        header: 'Thứ tự',
+        size: canReorderQuickly ? 92 : 68,
         enableResizing: false,
-        cell: ({ row }) => (page - 1) * limit + row.index + 1,
+        cell: ({ row }) => {
+          const item = row.original;
+          const fallbackPos = (page - 1) * limit + row.index + 1;
+          const displayOrder = item.sortOrder >= 1 ? item.sortOrder : fallbackPos;
+          if (!canReorderQuickly) {
+            return <span className="font-mono font-semibold tabular-nums">{displayOrder}</span>;
+          }
+          return (
+            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <span className="w-7 font-mono font-semibold tabular-nums">{displayOrder}</span>
+              <div className="flex flex-col">
+                <button
+                  type="button"
+                  disabled={displayOrder <= 1 || updateProductMutation.isPending}
+                  data-testid={`move-product-up-${item.id}`}
+                  onClick={() => void handleMoveProductOrder(item, -1, fallbackPos)}
+                  aria-label={`Đẩy ${item.name} lên`}
+                  title="Đẩy lên 1 vị trí"
+                  className="inline-flex h-4 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={displayOrder >= products.length || updateProductMutation.isPending}
+                  data-testid={`move-product-down-${item.id}`}
+                  onClick={() => void handleMoveProductOrder(item, 1, fallbackPos)}
+                  aria-label={`Đẩy ${item.name} xuống`}
+                  title="Đẩy xuống 1 vị trí"
+                  className="inline-flex h-4 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        },
       },
       {
         accessorKey: 'name',
@@ -279,10 +388,19 @@ export function MenuManagementPage() {
         size: 174,
         cell: ({ row }) => {
           const item = row.original;
+          const status = getProductAvailabilityStatus(item);
           return (
             <div className="flex flex-col gap-0.5 py-0.5">
               <div className="font-bold text-foreground flex flex-wrap items-baseline gap-1.5">
-                <span className={item.isAvailable ? '' : 'line-through text-muted-foreground'}>
+                <span
+                  className={
+                    status === 'OUT_OF_STOCK'
+                      ? 'line-through text-muted-foreground'
+                      : status === 'HIDDEN'
+                        ? 'italic text-muted-foreground opacity-75'
+                        : ''
+                  }
+                >
                   {item.name}
                 </span>
                 {item.subtitle ? (
@@ -395,7 +513,20 @@ export function MenuManagementPage() {
           ]
         : []),
     ],
-    [page, limit, categories, stationNameMap, canUpdateMenu, canDeleteMenu, renderAvailabilityControl, renderProductActions],
+    [
+      page,
+      limit,
+      products.length,
+      canReorderQuickly,
+      updateProductMutation.isPending,
+      handleMoveProductOrder,
+      categories,
+      stationNameMap,
+      canUpdateMenu,
+      canDeleteMenu,
+      renderAvailabilityControl,
+      renderProductActions,
+    ],
   );
 
   const handleExportExcel = () => {
@@ -404,7 +535,7 @@ export function MenuManagementPage() {
       sheetName: 'Thuc don',
       rows: filteredProducts,
       columns: [
-        { header: 'STT', value: (_row, idx) => idx + 1, width: 8 },
+        { header: 'STT', value: (r, idx) => (r.sortOrder >= 1 ? r.sortOrder : idx + 1), width: 8 },
         { header: 'Tên món', value: (r) => r.name, width: 28 },
         { header: 'Mô tả phụ', value: (r) => r.subtitle ?? '', width: 28 },
         {
@@ -429,7 +560,10 @@ export function MenuManagementPage() {
         },
         {
           header: 'Trạng thái',
-          value: (r) => (r.isAvailable ? 'Đang bán' : 'Tạm hết'),
+          value: (r) => {
+            const st = getProductAvailabilityStatus(r);
+            return st === 'HIDDEN' ? 'Tạm ẩn' : st === 'OUT_OF_STOCK' ? 'Tạm hết' : 'Đang bán';
+          },
           width: 14,
         },
       ],
@@ -462,11 +596,14 @@ export function MenuManagementPage() {
         const rawStatus = (row['Trạng thái'] ?? row['Trang thai'] ?? '').trim().toLowerCase();
         const rawStt = Number(row['STT'] ?? '');
 
-        const isHidden =
-          rawStatus.includes('ẩn') ||
-          rawStatus.includes('tạm hết') ||
-          rawStatus === 'false' ||
-          rawStatus === '0';
+        const isTemporarilyHidden =
+          rawStatus.includes('tạm ẩn') || rawStatus === 'ẩn' || rawStatus === 'hidden';
+        const isOutOfStock =
+          !isTemporarilyHidden &&
+          (rawStatus.includes('tạm hết') ||
+            rawStatus.includes('hết') ||
+            rawStatus === 'false' ||
+            rawStatus === '0');
 
         importItems.push({
           name: rawName,
@@ -475,7 +612,8 @@ export function MenuManagementPage() {
           station: rawStation?.trim() || 'BEP_NAU',
           price: parseExcelPrice(rawPrice),
           modifierGroupsText: rawModifiers !== undefined ? (rawModifiers.trim() || null) : undefined,
-          isAvailable: !isHidden,
+          isAvailable: !isTemporarilyHidden && !isOutOfStock,
+          isHidden: isTemporarilyHidden,
           sortOrder: Number.isInteger(rawStt) && rawStt > 0 ? rawStt : rowIndex,
         });
         rowIndex += 1;
@@ -800,6 +938,24 @@ export function MenuManagementPage() {
               ariaLabel="Lọc theo danh mục con"
               triggerClassName="h-9 w-full sm:w-[200px]"
             />
+            <SearchableFilterDropdown
+              value={selectedStatus}
+              options={[
+                { value: 'AVAILABLE', label: 'Đang bán' },
+                { value: 'OUT_OF_STOCK', label: 'Tạm hết' },
+                { value: 'HIDDEN', label: 'Tạm ẩn' },
+              ]}
+              onChange={(next) => {
+                setSelectedStatus(next as 'ALL' | ProductAvailabilityStatus);
+                setPage(1);
+              }}
+              allLabel="Tất cả trạng thái"
+              searchable={false}
+              align="left"
+              triggerTestId="menu-dropdown-status"
+              ariaLabel="Lọc theo trạng thái món"
+              triggerClassName="h-9 w-full sm:w-[170px]"
+            />
           </div>
         }
         renderMobileCard={(item, rowIndex) => {
@@ -808,12 +964,23 @@ export function MenuManagementPage() {
           const isCatHidden = Boolean(catObj?.metadata?.isHidden);
           const stationClass = getStationBadgeClassName(item.station);
           const stationLabel = stationNameMap[item.station] ?? item.station;
+          const status = getProductAvailabilityStatus(item);
+          const fallbackPos = (page - 1) * limit + rowIndex + 1;
+          const displayOrder = item.sortOrder >= 1 ? item.sortOrder : fallbackPos;
           return (
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/60">
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-baseline gap-1.5 font-bold text-sm text-foreground">
-                    <span className={item.isAvailable ? 'break-words' : 'line-through text-muted-foreground break-words'}>
+                    <span
+                      className={
+                        status === 'OUT_OF_STOCK'
+                          ? 'line-through text-muted-foreground break-words'
+                          : status === 'HIDDEN'
+                            ? 'italic text-muted-foreground opacity-75 break-words'
+                            : 'break-words'
+                      }
+                    >
                       {item.name}
                     </span>
                     {item.subtitle ? (
@@ -831,8 +998,34 @@ export function MenuManagementPage() {
                 <div className="flex shrink-0 items-center gap-1.5">
                   {renderAvailabilityControl(item)}
                   <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
-                    #{(page - 1) * limit + rowIndex + 1}
+                    #{displayOrder}
                   </span>
+                  {canReorderQuickly ? (
+                    <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={displayOrder <= 1 || updateProductMutation.isPending}
+                        onClick={() => void handleMoveProductOrder(item, -1, fallbackPos)}
+                        aria-label={`Đẩy ${item.name} lên`}
+                        className="h-7 w-7 p-0"
+                      >
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={displayOrder >= products.length || updateProductMutation.isPending}
+                        onClick={() => void handleMoveProductOrder(item, 1, fallbackPos)}
+                        aria-label={`Đẩy ${item.name} xuống`}
+                        className="h-7 w-7 p-0"
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
 

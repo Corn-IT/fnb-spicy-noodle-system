@@ -457,7 +457,7 @@ export class LocalAiEngineService {
 
     if (intentId === 'product_slow_popularity') {
       const products = await this.prisma.product.findMany({
-        where: { isAvailable: true },
+        where: { isAvailable: true, isHidden: false, sortOrder: { gte: 0 } },
         select: { id: true, name: true, price: true },
         take: 100,
       });
@@ -693,18 +693,21 @@ export class LocalAiEngineService {
     }
 
     if (intentId === 'menu_catalog') {
-      const products = await this.prisma.product.findMany({
+      const rawProducts = await this.prisma.product.findMany({
+        where: { sortOrder: { gte: 0 }, isHidden: false },
         select: {
           id: true,
           name: true,
           price: true,
           station: true,
           isAvailable: true,
+          isHidden: true,
           category: { select: { name: true } },
         },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         take: 300,
       });
+      const products = rawProducts.filter((p) => !(p as { isHidden?: boolean }).isHidden);
       if (products.length === 0) {
         return { handled: true, route: 'local_semantic', intentId, reply: `${g} thực đơn hiện chưa có món nào${e}.` };
       }

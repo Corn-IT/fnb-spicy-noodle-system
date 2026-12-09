@@ -301,6 +301,7 @@ describe('Menu CategoryManageDialog, StationManageDialog & menu-admin.api (Wave 
         price: 69000,
         station: 'BEP_NAU',
         isAvailable: true,
+        isHidden: false,
         sortOrder: 1,
         comboItems: [],
       });

@@ -373,6 +373,21 @@ describe('QrOrderPage level-2 subcategories responsive & filtering behavior', ()
           modifierGroups: [],
           comboItems: [],
         },
+        {
+          id: 3,
+          name: 'Món Đang Tạm Ẩn',
+          price: 95000,
+          station: 'BEP_NAU',
+          categoryId: 10,
+          categoryName: 'Mỳ Cay',
+          subtitle: null,
+          imageUrl: null,
+          isAvailable: false,
+          isHidden: true,
+          sortOrder: 3,
+          modifierGroups: [],
+          comboItems: [],
+        },
       ],
       updatedAt: '2026-11-23T03:00:00.000Z',
     });
@@ -384,6 +399,7 @@ describe('QrOrderPage level-2 subcategories responsive & filtering behavior', ()
     expect(screen.getByTestId('qr-menu-layout-option-horizontal')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('qr-category-section-10')).toBeInTheDocument();
     expect(screen.getByTestId('qr-category-section-20')).toBeInTheDocument();
+    expect(screen.queryByText('Món Đang Tạm Ẩn')).not.toBeInTheDocument();
 
     // Switch to sidebar mode -> keeps 2-column grid with circular + add buttons
     fireEvent.click(screen.getByTestId('qr-menu-layout-option-sidebar'));

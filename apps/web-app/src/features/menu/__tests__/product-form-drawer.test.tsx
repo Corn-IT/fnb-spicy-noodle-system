@@ -773,4 +773,61 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
     expect((screen.getByTestId('modifier-default-sub-select-0-1') as HTMLSelectElement).value).toBe('Mực');
     expect((screen.getByTestId('modifier-default-sub-select-0-2') as HTMLSelectElement).value).toBe('');
   });
+
+  it('supports 3 product visibility states (Đang bán / Tạm hết / Tạm ẩn), clamps sortOrder 1..N, and triggers Unsaved Guard when switching to Tạm ẩn', async () => {
+    const onOpenChange = vi.fn();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ProductFormDrawer
+          open
+          onOpenChange={onOpenChange}
+          editingProduct={legacySeafoodProduct}
+          allProducts={[
+            legacySeafoodProduct,
+            { ...legacySeafoodProduct, id: 78, name: 'Món 2', sortOrder: 2 },
+            { ...legacySeafoodProduct, id: 79, name: 'Món 3', sortOrder: 3 },
+          ]}
+          categories={[
+            {
+              id: 10,
+              category: 'MENU_CATEGORY',
+              name: 'Mì Cay',
+              normalizedName: 'mi cay',
+              isActive: true,
+              metadata: { defaultStation: 'BEP_NAU' },
+              createdAt: '2026-11-27T00:00:00.000Z',
+            },
+          ]}
+          onOpenCategoryManager={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Thứ tự (1–3)')).toBeInTheDocument();
+    expect((screen.getByTestId('product-sort-input') as HTMLInputElement).value).toBe('1');
+
+    // Switch to Tạm ẩn and change sortOrder above max (99 -> clamped to 3)
+    fireEvent.click(screen.getByTestId('product-status-option-HIDDEN'));
+    fireEvent.change(screen.getByTestId('product-sort-input'), { target: { value: '99' } });
+
+    // Closing drawer now triggers Unsaved Changes Guard
+    fireEvent.click(screen.getByText('Huỷ bỏ'));
+    expect(screen.getByTestId('product-drawer-unsaved-dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('unsaved-continue-editing-btn'));
+
+    // Save -> sends isAvailable: false, isHidden: true, sortOrder: 3
+    fireEvent.click(screen.getByTestId('save-product-submit-btn'));
+    await waitFor(() => expect(mockUpdateMutateAsync).toHaveBeenCalledTimes(1));
+    expect(mockUpdateMutateAsync).toHaveBeenCalledWith({
+      id: 77,
+      body: expect.objectContaining({
+        isAvailable: false,
+        isHidden: true,
+        sortOrder: 3,
+      }),
+    });
+  });
 });

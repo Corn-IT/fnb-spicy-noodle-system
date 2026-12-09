@@ -1349,6 +1349,21 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     variables: ['productName'],
   }),
   defineMessage({
+    key: 'menu.product.toggleTemporarilyHiddenSuccess',
+    module: 'MENU',
+    kind: 'toast',
+    label: 'Tạm ẩn món khỏi POS & QR',
+    defaultTitle: 'Đã chuyển "{productName}" sang Tạm ẩn khỏi POS & QR',
+    variables: ['productName'],
+  }),
+  defineMessage({
+    key: 'menu.product.reorderError',
+    module: 'MENU',
+    kind: 'toast',
+    label: 'Lỗi thay đổi thứ tự hiển thị món',
+    defaultTitle: 'Không thể cập nhật thứ tự món',
+  }),
+  defineMessage({
     key: 'menu.product.toggleError',
     module: 'MENU',
     kind: 'toast',

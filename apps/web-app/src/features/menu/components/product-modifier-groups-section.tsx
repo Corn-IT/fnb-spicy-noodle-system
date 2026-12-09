@@ -45,6 +45,7 @@ interface ProductModifierGroupsSectionProps {
   productName: string;
   productPrice: number;
   productAvailable: boolean;
+  productHidden?: boolean;
   allProducts: Product[];
   editingProductId: number | null;
   modifierGroups: EditableModifierGroup[];
@@ -79,6 +80,7 @@ export function ProductModifierGroupsSection({
   productName,
   productPrice,
   productAvailable,
+  productHidden = false,
   allProducts,
   editingProductId,
   modifierGroups,
@@ -433,6 +435,7 @@ export function ProductModifierGroupsSection({
         productName={productName}
         productPrice={productPrice}
         productAvailable={productAvailable}
+        productHidden={productHidden}
         station={station}
         modifierGroups={modifierGroups}
       />

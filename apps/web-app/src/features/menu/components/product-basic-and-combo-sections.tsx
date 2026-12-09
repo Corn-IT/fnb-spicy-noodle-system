@@ -1,12 +1,23 @@
-import type { MdmItem, Product, ProductStation } from '@fnb/shared';
-import { Plus, Trash2, UtensilsCrossed } from 'lucide-react';
+import type { MdmItem, Product, ProductAvailabilityStatus, ProductStation } from '@fnb/shared';
+import { Ban, CheckCircle2, EyeOff, Plus, Trash2, UtensilsCrossed } from 'lucide-react';
 import type * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
 import type { KitchenStationOption } from '@/lib/menu-sync';
+import { cn } from '@/utils/cn';
 import type { EditableComboItem } from '../utils/product-modifier-presets';
+
+const AVAILABILITY_STATUS_OPTIONS: ReadonlyArray<{
+  value: ProductAvailabilityStatus;
+  label: string;
+  hint: string;
+}> = [
+  { value: 'AVAILABLE', label: 'Đang bán', hint: 'Hiển thị & cho phép gọi trên POS, QR' },
+  { value: 'OUT_OF_STOCK', label: 'Tạm hết', hint: 'Vẫn hiện thẻ vô hiệu hoá trên POS & QR' },
+  { value: 'HIDDEN', label: 'Tạm ẩn', hint: 'Ẩn hoàn toàn khỏi POS, POS Cảm ứng & QR' },
+];
 
 interface ProductBasicInfoSectionProps {
   name: string;
@@ -15,7 +26,8 @@ interface ProductBasicInfoSectionProps {
   categoryId: number | null;
   price: string;
   sortOrder: string;
-  isAvailable: boolean;
+  maxSortOrder: number;
+  availabilityStatus: ProductAvailabilityStatus;
   stations: KitchenStationOption[];
   categories: MdmItem[];
   onNameChange: (value: string) => void;
@@ -24,7 +36,7 @@ interface ProductBasicInfoSectionProps {
   onCategoryChange: (categoryId: number | null) => void;
   onPriceChange: (value: string) => void;
   onSortOrderChange: (value: string) => void;
-  onAvailableChange: (available: boolean) => void;
+  onAvailabilityStatusChange: (status: ProductAvailabilityStatus) => void;
   onOpenCategoryManager: () => void;
   onOpenStationManager?: () => void;
 }
@@ -37,7 +49,8 @@ export function ProductBasicInfoSection({
   categoryId,
   price,
   sortOrder,
-  isAvailable,
+  maxSortOrder,
+  availabilityStatus,
   stations,
   categories,
   onNameChange,
@@ -46,28 +59,61 @@ export function ProductBasicInfoSection({
   onCategoryChange,
   onPriceChange,
   onSortOrderChange,
-  onAvailableChange,
+  onAvailabilityStatusChange,
   onOpenCategoryManager,
   onOpenStationManager,
 }: ProductBasicInfoSectionProps) {
+  const activeHint =
+    AVAILABILITY_STATUS_OPTIONS.find((opt) => opt.value === availabilityStatus)?.hint ?? '';
+
   return (
     <div className="rounded-xl border border-border bg-card p-4 space-y-4 shadow-2xs">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
           <UtensilsCrossed className="h-4 w-4 text-accent-text" />
           <span>1. Phân cấp Menu & Thông tin gốc</span>
         </h3>
-        <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={isAvailable}
-            onChange={(e) => onAvailableChange(e.target.checked)}
-            className="h-4 w-4 rounded border-border accent-primary"
-          />
-          <span className="text-xs font-bold text-foreground">
-            {isAvailable ? 'Đang mở bán' : 'Tạm hết món'}
-          </span>
-        </label>
+        <div className="flex flex-col items-start sm:items-end gap-1">
+          <div
+            role="radiogroup"
+            aria-label="Trạng thái hiển thị món"
+            className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
+          >
+            {AVAILABILITY_STATUS_OPTIONS.map((opt) => {
+              const selected = availabilityStatus === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  data-testid={`product-status-option-${opt.value}`}
+                  onClick={() => onAvailabilityStatusChange(opt.value)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition-colors',
+                    selected
+                      ? opt.value === 'AVAILABLE'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : opt.value === 'OUT_OF_STOCK'
+                          ? 'bg-amber-600 text-white shadow-2xs'
+                          : 'bg-slate-700 text-white shadow-2xs dark:bg-slate-200 dark:text-slate-900'
+                      : 'text-muted-foreground hover:bg-background hover:text-foreground',
+                  )}
+                >
+                  {opt.value === 'AVAILABLE' ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : opt.value === 'OUT_OF_STOCK' ? (
+                    <Ban className="h-3.5 w-3.5" />
+                  ) : (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  )}
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[11px] text-muted-foreground">{activeHint}</span>
+        </div>
       </div>
 
       {/* Tầng 1: Khu vực Bếp */}
@@ -157,10 +203,13 @@ export function ProductBasicInfoSection({
         </div>
 
         <div className="sm:col-span-2 space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">Thứ tự</label>
+          <label className="text-xs font-semibold text-muted-foreground">
+            Thứ tự (1–{Math.max(1, maxSortOrder)})
+          </label>
           <Input
             type="number"
-            min={0}
+            min={1}
+            max={Math.max(1, maxSortOrder)}
             data-testid="product-sort-input"
             value={sortOrder}
             onChange={(e) => onSortOrderChange(e.target.value)}

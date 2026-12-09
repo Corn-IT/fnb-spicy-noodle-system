@@ -223,6 +223,7 @@ export async function seedDatabase(prisma: SeedClient, options?: SeedOptions): P
               price: product.price,
               station: product.station,
               isAvailable: true,
+              isHidden: false,
               sortOrder: product.sortOrder,
             },
           })

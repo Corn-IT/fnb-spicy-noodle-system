@@ -325,9 +325,15 @@ describe('@fnb/shared contracts', () => {
     });
     expect(parsedSub.modifierGroups?.[0]?.isAutoSelect).toBe(true);
     expect(contracts.ProductSchema.safeParse({
-      id: 1, name: 'Mì cay', price: 45000, station: 'BEP_NAU', isAvailable: true, sortOrder: 0,
+      id: 1, name: 'Mì cay', price: 45000, station: 'BEP_NAU', isAvailable: true, isHidden: false, sortOrder: 1,
       modifierGroups: [], comboItems: [],
     }).success).toBe(true);
+    expect(contracts.getProductAvailabilityStatus({ isAvailable: true, isHidden: false })).toBe('AVAILABLE');
+    expect(contracts.getProductAvailabilityStatus({ isAvailable: false, isHidden: false })).toBe('OUT_OF_STOCK');
+    expect(contracts.getProductAvailabilityStatus({ isAvailable: true, isHidden: true })).toBe('HIDDEN');
+    expect(contracts.toProductAvailabilityFlags('HIDDEN')).toEqual({ isAvailable: false, isHidden: true });
+    expect(contracts.toProductAvailabilityFlags('OUT_OF_STOCK')).toEqual({ isAvailable: false, isHidden: false });
+    expect(contracts.toProductAvailabilityFlags('AVAILABLE')).toEqual({ isAvailable: true, isHidden: false });
     expect(contracts.ProductSchema.safeParse({ id: 1, name: 'Mì', price: 1.001, station: 'BEP_NAU', isAvailable: true, sortOrder: 0, modifierGroups: [], comboItems: [] }).success).toBe(false);
     expect(contracts.DiningTableSchema.safeParse({ id: 1, name: 'Bàn 01', qrToken: 'a'.repeat(64), status: 'AVAILABLE', activeOrderId: null }).success).toBe(true);
     expect(contracts.DiningTableSchema.safeParse({ id: 1, name: 'Bàn 01', qrToken: 'short', status: 'AVAILABLE', activeOrderId: null }).success).toBe(false);

@@ -68,6 +68,7 @@ type ProductRecord = {
   price: Prisma.Decimal;
   station: string;
   isAvailable: boolean;
+  isHidden?: boolean;
   imageUrl: string | null;
   sortOrder: number;
   modifierGroups: Array<{
@@ -128,10 +129,10 @@ export class MenuService {
       return this.publicMenuCatalogCache;
     }
 
-    // Giữ cả món Tạm hết (isAvailable = false) nhưng loại trừ món đã xoá lịch sử (sortOrder < 0)
-    // để khách QR và thu ngân vẫn thấy đầy đủ thực đơn ở trạng thái vô hiệu hoá.
+    // Giữ cả món Tạm hết (isAvailable = false) nhưng loại trừ món Tạm ẩn (isHidden = true)
+    // và món đã xoá lịch sử (sortOrder < 0) để khách QR chỉ thấy các món đang mở hoặc Tạm hết.
     const products = await this.prisma.product.findMany({
-      where: { sortOrder: { gte: 0 } },
+      where: { sortOrder: { gte: 0 }, isHidden: false },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       include: productInclude,
     });
@@ -194,9 +195,10 @@ export class MenuService {
     }
 
     const visibleProducts = products.filter((product) => {
-      if (product.sortOrder < 0) return false;
+      const rec = product as ProductRecord;
+      if (product.sortOrder < 0 || rec.isHidden) return false;
       if (hiddenStationCodes.has(product.station)) return false;
-      const category = (product as ProductRecord).category;
+      const category = rec.category;
       if (category) {
         if (category.isActive === false) return false;
         const catMeta = (category.metadata && typeof category.metadata === 'object' && !Array.isArray(category.metadata))
@@ -603,6 +605,7 @@ export class MenuService {
     }
 
     const product = await this.prisma.$transaction(async (tx) => {
+      const lockedActiveRows = await this.lockAndReadActiveSortRows(tx);
       await this.assertPhysicalComboChildren(tx, parsed.data.station, parsed.data.comboItems);
       let effectiveModifierGroups = parsed.data.modifierGroups;
       // Chỉ tự gắn Size đồ uống mặc định khi caller không truyền trường modifierGroups (omitted);
@@ -637,17 +640,28 @@ export class MenuService {
           ];
         }
       }
+      const isHidden = Boolean(parsed.data.isHidden);
+      const isAvailable = isHidden ? false : parsed.data.isAvailable;
+      const activeCount = lockedActiveRows?.length ?? 0;
+      const desiredSortOrder = lockedActiveRows
+        ? parsed.data.sortOrder > 0
+          ? Math.min(parsed.data.sortOrder, activeCount + 1)
+          : activeCount + 1
+        : parsed.data.sortOrder > 0
+          ? parsed.data.sortOrder
+          : 1;
       const groupsToCreate = effectiveModifierGroups ?? [];
-      return tx.product.create({
+      const created = await tx.product.create({
         data: {
           name: parsed.data.name,
           ...(parsed.data.subtitle !== undefined ? { subtitle: parsed.data.subtitle } : {}),
           ...(parsed.data.categoryId !== undefined ? { categoryId: parsed.data.categoryId } : {}),
           price: new Prisma.Decimal(parsed.data.price),
           station: parsed.data.station,
-          isAvailable: parsed.data.isAvailable,
+          isAvailable,
+          isHidden,
           imageUrl: parsed.data.imageUrl,
-          sortOrder: parsed.data.sortOrder,
+          sortOrder: desiredSortOrder,
           comboParents: {
             create: parsed.data.comboItems.map(({ productId, quantity }) => ({
               childProduct: { connect: { id: productId } }, quantity,
@@ -659,6 +673,17 @@ export class MenuService {
         },
         include: productInclude,
       });
+
+      if (lockedActiveRows) {
+        const sortedExisting = this.sortActiveRows(lockedActiveRows);
+        const reordered = [
+          ...sortedExisting.slice(0, desiredSortOrder - 1),
+          { id: created.id, sortOrder: desiredSortOrder },
+          ...sortedExisting.slice(desiredSortOrder - 1),
+        ];
+        await this.persistNormalizedSortOrders(tx, reordered, created.id);
+      }
+      return created;
     });
 
     this.invalidatePublicMenuCache();
@@ -676,10 +701,15 @@ export class MenuService {
     addCreateField(createChanges, 'Khu vực bếp', formatStationVi(product.station), {
       group: 'Giá & Khu vực bếp',
     });
-    addCreateField(createChanges, 'Trạng thái bán', product.isAvailable ? 'Đang bán' : 'Tạm ẩn', {
-      group: 'Trạng thái',
-      kind: 'status',
-    });
+    addCreateField(
+      createChanges,
+      'Trạng thái bán',
+      this.formatProductAvailabilityVi(product.isAvailable, (product as ProductRecord).isHidden),
+      {
+        group: 'Trạng thái',
+        kind: 'status',
+      },
+    );
     addCreateField(createChanges, 'Thứ tự hiển thị', String(product.sortOrder), { group: 'Thông tin cơ bản' });
     if (Array.isArray(product.comboParents) && product.comboParents.length > 0) {
       const comboText = await this.formatComboChildrenForAudit(product.comboParents);
@@ -731,6 +761,9 @@ export class MenuService {
     }
 
     const outcome = await this.prisma.$transaction(async (tx) => {
+      const lockedActiveRows = parsed.data.sortOrder !== undefined
+        ? await this.lockAndReadActiveSortRows(tx)
+        : null;
       const existing = await tx.product.findUnique({ where: { id }, include: productInclude }) as ProductRecord | null;
       if (!existing) throw new NotFoundException({ message: 'Không tìm thấy sản phẩm' });
 
@@ -758,9 +791,46 @@ export class MenuService {
       }
       if (parsed.data.price !== undefined) data.price = new Prisma.Decimal(parsed.data.price);
       if (parsed.data.station !== undefined) data.station = parsed.data.station;
-      if (parsed.data.isAvailable !== undefined) data.isAvailable = parsed.data.isAvailable;
+
+      const prevIsHidden = Boolean(existing.isHidden);
+      if (parsed.data.isAvailable !== undefined || parsed.data.isHidden !== undefined) {
+        const nextIsHidden =
+          parsed.data.isHidden !== undefined
+            ? parsed.data.isHidden
+            : parsed.data.isAvailable === true
+              ? false
+              : prevIsHidden;
+        const nextIsAvailable = nextIsHidden
+          ? false
+          : parsed.data.isAvailable !== undefined
+            ? parsed.data.isAvailable
+            : existing.isAvailable;
+        if (nextIsAvailable !== existing.isAvailable) {
+          data.isAvailable = nextIsAvailable;
+        }
+        if (nextIsHidden !== prevIsHidden) {
+          data.isHidden = nextIsHidden;
+        }
+      }
+
       if (parsed.data.imageUrl !== undefined) data.imageUrl = parsed.data.imageUrl;
-      if (parsed.data.sortOrder !== undefined) data.sortOrder = parsed.data.sortOrder;
+
+      let reorderedActiveRows: Array<{ id: number; sortOrder: number }> | null = null;
+      if (parsed.data.sortOrder !== undefined) {
+        if (lockedActiveRows && existing.sortOrder >= 0) {
+          const sortedOthers = this.sortActiveRows(lockedActiveRows).filter((row) => row.id !== id);
+          const targetPos = Math.min(Math.max(1, parsed.data.sortOrder), sortedOthers.length + 1);
+          reorderedActiveRows = [
+            ...sortedOthers.slice(0, targetPos - 1),
+            { id, sortOrder: existing.sortOrder },
+            ...sortedOthers.slice(targetPos - 1),
+          ];
+          data.sortOrder = targetPos;
+        } else {
+          data.sortOrder = parsed.data.sortOrder;
+        }
+      }
+
       if (parsed.data.comboItems !== undefined) {
         data.comboParents = {
           deleteMany: {},
@@ -780,6 +850,9 @@ export class MenuService {
       }
 
       const updated = await tx.product.update({ where: { id }, data, include: productInclude }) as ProductRecord;
+      if (reorderedActiveRows) {
+        await this.persistNormalizedSortOrders(tx, reorderedActiveRows, id);
+      }
       return { existing, updated };
     });
 
@@ -809,11 +882,13 @@ export class MenuService {
         to: product.category?.name ?? 'Chưa phân nhóm',
       });
     }
-    if (parsed.data.isAvailable !== undefined && prevProduct.isAvailable !== product.isAvailable) {
+    const prevStatusLabel = this.formatProductAvailabilityVi(prevProduct.isAvailable, prevProduct.isHidden);
+    const nextStatusLabel = this.formatProductAvailabilityVi(product.isAvailable, product.isHidden);
+    if (prevStatusLabel !== nextStatusLabel) {
       changes.push({
         field: 'Trạng thái',
-        from: prevProduct.isAvailable ? 'Đang bán' : 'Tạm hết',
-        to: product.isAvailable ? 'Đang bán' : 'Tạm hết',
+        from: prevStatusLabel,
+        to: nextStatusLabel,
       });
     }
     if (parsed.data.modifierGroups !== undefined && Array.isArray(prevProduct.modifierGroups)) {
@@ -957,6 +1032,7 @@ export class MenuService {
 
   async deleteProduct(id: number, actor?: AuthPrincipal) {
     const result = await this.prisma.$transaction(async (tx) => {
+      const lockedActiveRows = await this.lockAndReadActiveSortRows(tx);
       const existing = await tx.product.findUnique({
         where: { id },
         include: {
@@ -976,7 +1052,7 @@ export class MenuService {
         if (activeOrderItemsCount > 0) {
           throw new BadRequestException({
             code: 'PRODUCT_IN_ACTIVE_ORDER',
-            message: 'Không thể xoá món ăn đang có trong hoá đơn đang phục vụ. Vui lòng dùng tính năng Ẩn món.',
+            message: 'Không thể xoá món ăn đang có trong hoá đơn đang phục vụ. Vui lòng dùng tính năng Tạm ẩn món.',
           });
         }
       }
@@ -990,7 +1066,7 @@ export class MenuService {
         if (activeComboParents > 0) {
           throw new BadRequestException({
             code: 'PRODUCT_IN_COMBO',
-            message: 'Không thể xoá món ăn đang là thành phần của Combo. Vui lòng xoá hoặc gỡ khỏi Combo trước, hoặc dùng tính năng Ẩn món.',
+            message: 'Không thể xoá món ăn đang là thành phần của Combo. Vui lòng xoá hoặc gỡ khỏi Combo trước, hoặc dùng tính năng Tạm ẩn món.',
           });
         }
       }
@@ -1000,11 +1076,16 @@ export class MenuService {
           where: { id },
           data: {
             isAvailable: false,
+            isHidden: true,
             category: { disconnect: true },
             sortOrder: -9999,
             comboParents: { deleteMany: {} },
           },
         });
+        if (lockedActiveRows) {
+          const remaining = this.sortActiveRows(lockedActiveRows).filter((row) => row.id !== id);
+          await this.persistNormalizedSortOrders(tx, remaining);
+        }
         return {
           deleted: true,
           softDisabled: false,
@@ -1017,6 +1098,10 @@ export class MenuService {
       }
 
       await tx.product.delete({ where: { id } });
+      if (lockedActiveRows) {
+        const remaining = this.sortActiveRows(lockedActiveRows).filter((row) => row.id !== id);
+        await this.persistNormalizedSortOrders(tx, remaining);
+      }
       return {
         deleted: true,
         softDisabled: false,
@@ -1091,6 +1176,7 @@ export class MenuService {
     };
 
     const summary = await this.prisma.$transaction(async (tx) => {
+      const hasRawSortSupport = Boolean(await this.lockAndReadActiveSortRows(tx));
       const existingProducts = (await tx.product.findMany({
         where: { sortOrder: { gte: 0 } },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -1181,6 +1267,8 @@ export class MenuService {
               ? existing.station
               : mappedStation;
 
+          const rowIsHidden = Boolean(row.isHidden);
+          const rowIsAvailable = rowIsHidden ? false : row.isAvailable;
           const updateData: Prisma.ProductUpdateInput = {
             name: row.name.trim(),
             subtitle: nextSubtitle,
@@ -1189,7 +1277,8 @@ export class MenuService {
               : { connect: { id: resolvedCategoryId } },
             price: new Prisma.Decimal(row.price),
             station: nextStation,
-            isAvailable: row.isAvailable,
+            isAvailable: rowIsAvailable,
+            isHidden: rowIsHidden,
             sortOrder: row.sortOrder > 0 ? row.sortOrder : existing.sortOrder,
           };
 
@@ -1230,6 +1319,8 @@ export class MenuService {
                 },
               ]
             : [];
+          const rowIsHidden = Boolean(row.isHidden);
+          const rowIsAvailable = rowIsHidden ? false : row.isAvailable;
           const created = await tx.product.create({
             data: {
               name: row.name.trim(),
@@ -1237,7 +1328,8 @@ export class MenuService {
               ...(resolvedCategoryId !== null ? { categoryId: resolvedCategoryId } : {}),
               price: new Prisma.Decimal(row.price),
               station: safeCreateStation,
-              isAvailable: row.isAvailable,
+              isAvailable: rowIsAvailable,
+              isHidden: rowIsHidden,
               sortOrder: row.sortOrder > 0 ? row.sortOrder : nextSortOrder++,
               ...(autoSizeGroups.length > 0 ? { modifierGroups: { create: autoSizeGroups } } : {}),
             },
@@ -1284,6 +1376,7 @@ export class MenuService {
               where: { id: existing.id },
               data: {
                 isAvailable: false,
+                isHidden: true,
                 category: { disconnect: true },
                 sortOrder: -9999,
                 comboParents: { deleteMany: {} },
@@ -1294,6 +1387,13 @@ export class MenuService {
           }
           deletedCount += 1;
           deletedNames.push(existing.name);
+        }
+      }
+
+      if (hasRawSortSupport) {
+        const finalRows = await this.lockAndReadActiveSortRows(tx);
+        if (finalRows) {
+          await this.persistNormalizedSortOrders(tx, this.sortActiveRows(finalRows));
         }
       }
 
@@ -1704,8 +1804,70 @@ export class MenuService {
     };
   }
 
+  private formatProductAvailabilityVi(isAvailable: boolean, isHidden?: boolean): string {
+    if (isHidden) return 'Tạm ẩn';
+    return isAvailable ? 'Đang bán' : 'Tạm hết';
+  }
+
+  private async lockAndReadActiveSortRows(
+    tx: Prisma.TransactionClient,
+  ): Promise<Array<{ id: number; sortOrder: number }> | null> {
+    const rawQuery = (tx as { $queryRaw?: unknown }).$queryRaw;
+    if (typeof rawQuery !== 'function') {
+      return null;
+    }
+    const rows = await tx.$queryRaw<Array<{ id: number; sortOrder: number }>>(
+      Prisma.sql`SELECT id, sort_order AS "sortOrder" FROM products WHERE sort_order >= 0 ORDER BY id ASC FOR UPDATE`,
+    );
+    return Array.isArray(rows)
+      ? rows.map((row) => ({ id: Number(row.id), sortOrder: Number(row.sortOrder) }))
+      : [];
+  }
+
+  private sortActiveRows(
+    rows: ReadonlyArray<{ id: number; sortOrder: number }>,
+  ): Array<{ id: number; sortOrder: number }> {
+    return [...rows].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  }
+
+  private async persistNormalizedSortOrders(
+    tx: Prisma.TransactionClient,
+    orderedRows: ReadonlyArray<{ id: number; sortOrder: number }>,
+    skipProductId?: number,
+  ): Promise<void> {
+    const updates: Array<{ id: number; nextSortOrder: number }> = [];
+    for (let idx = 0; idx < orderedRows.length; idx += 1) {
+      const row = orderedRows[idx]!;
+      const nextSortOrder = idx + 1;
+      if (row.id === skipProductId) continue;
+      if (row.sortOrder !== nextSortOrder) {
+        updates.push({ id: row.id, nextSortOrder });
+      }
+    }
+    if (updates.length === 0) return;
+
+    const rawExecute = (tx as { $executeRaw?: unknown }).$executeRaw;
+    if (typeof rawExecute === 'function') {
+      const valueTuples = updates.map((u) => Prisma.sql`(${u.id}::int, ${u.nextSortOrder}::int)`);
+      await tx.$executeRaw(
+        Prisma.sql`UPDATE products AS p SET sort_order = v.sort_order FROM (VALUES ${Prisma.join(valueTuples)}) AS v(id, sort_order) WHERE p.id = v.id`,
+      );
+      return;
+    }
+
+    if (typeof tx.product?.update === 'function') {
+      for (const u of updates) {
+        await tx.product.update({
+          where: { id: u.id },
+          data: { sortOrder: u.nextSortOrder },
+        });
+      }
+    }
+  }
+
   private toProduct(record: ProductRecord) {
     const isCategoryActive = record.category ? record.category.isActive !== false : true;
+    const isHidden = Boolean(record.isHidden);
     return ProductSchema.parse({
       id: record.id,
       name: record.name,
@@ -1714,7 +1876,8 @@ export class MenuService {
       categoryName: isCategoryActive ? (record.category?.name ?? null) : null,
       price: record.price.toNumber(),
       station: record.station,
-      isAvailable: record.isAvailable,
+      isAvailable: isHidden ? false : record.isAvailable,
+      isHidden,
       imageUrl: record.imageUrl,
       sortOrder: record.sortOrder,
       modifierGroups: record.modifierGroups.map((group, gIdx) => ({

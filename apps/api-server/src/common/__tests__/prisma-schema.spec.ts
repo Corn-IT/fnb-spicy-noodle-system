@@ -37,6 +37,10 @@ const tableTurnoverMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261206200000_add_table_turnover_seat_state/migration.sql'),
   'utf8',
 );
+const productHiddenSortMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261209223000_add_product_is_hidden_and_normalize_sort_order/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -67,6 +71,11 @@ describe('Prisma schema and initial migration', () => {
     expect(tableTurnoverMigration).toContain('idx_one_seated_order_per_table');
     expect(tableTurnoverMigration).toContain('idx_one_queued_order_per_table');
     expect(tableTurnoverMigration).toContain('idx_orders_counter_settling');
+    expect(schema).toContain('isHidden');
+    expect(productHiddenSortMigration).toContain('is_hidden');
+    expect(productHiddenSortMigration).toContain('chk_products_hidden_unavailable');
+    expect(productHiddenSortMigration).toContain('idx_products_visibility_sort');
+    expect(productHiddenSortMigration).toContain('ROW_NUMBER() OVER (ORDER BY "sort_order" ASC, "id" ASC)');
   });
 
   it('should keep every monetary column as Decimal(12, 2)', () => {

@@ -1197,6 +1197,7 @@ export function buildProductFormSnapshot(params: {
   price: string;
   sortOrder: string;
   isAvailable: boolean;
+  isHidden?: boolean;
   comboItems: readonly EditableComboItem[];
   modifierGroups: readonly EditableModifierGroup[];
 }): string {
@@ -1208,6 +1209,7 @@ export function buildProductFormSnapshot(params: {
     price: params.price.trim(),
     sortOrder: params.sortOrder.trim(),
     isAvailable: params.isAvailable,
+    isHidden: Boolean(params.isHidden),
     comboItems:
       params.station === 'COMBO'
         ? params.comboItems.map((c) => ({ productId: c.productId, quantity: c.quantity }))

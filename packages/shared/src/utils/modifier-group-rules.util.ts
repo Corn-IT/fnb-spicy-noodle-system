@@ -31,6 +31,7 @@ export interface ModifierGroupRuleLike {
 
 export interface OrderabilityProductLike {
   isAvailable: boolean;
+  isHidden?: boolean;
   modifierGroups: ReadonlyArray<{
     name: string;
     isRequired: boolean;
@@ -44,6 +45,7 @@ export interface OrderabilityProductLike {
 
 export type ProductOrderabilityResult =
   | { orderable: true }
+  | { orderable: false; reason: 'PRODUCT_HIDDEN' }
   | { orderable: false; reason: 'PRODUCT_OUT_OF_STOCK' }
   | { orderable: false; reason: 'REQUIRED_GROUP_EXHAUSTED'; exhaustedGroupNames: string[] };
 
@@ -173,6 +175,9 @@ export function validateProductModifierGroups(
  * due to product-level or mandatory modifier-group unavailability.
  */
 export function getProductOrderability(product: OrderabilityProductLike): ProductOrderabilityResult {
+  if (product.isHidden) {
+    return { orderable: false, reason: 'PRODUCT_HIDDEN' };
+  }
   if (!product.isAvailable) {
     return { orderable: false, reason: 'PRODUCT_OUT_OF_STOCK' };
   }

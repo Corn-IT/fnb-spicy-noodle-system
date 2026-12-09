@@ -60,7 +60,10 @@ export function TouchStockStatusPage() {
   const [keyword, setKeyword] = React.useState('');
   const [pendingIds, setPendingIds] = React.useState<Record<number, boolean>>({});
 
-  const products = productsQuery.data ?? [];
+  const products = React.useMemo(
+    () => (productsQuery.data ?? []).filter((item) => !item.isHidden),
+    [productsQuery.data],
+  );
   const stations = React.useMemo(() => parseStationOptions(stationsQuery.data), [stationsQuery.data]);
 
   const stationNameMap = React.useMemo(() => {

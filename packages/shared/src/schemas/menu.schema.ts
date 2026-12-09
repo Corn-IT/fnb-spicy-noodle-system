@@ -99,6 +99,30 @@ export const ComboItemSchema = z.object({
 }).strict();
 export type ComboItem = z.infer<typeof ComboItemSchema>;
 
+export const ProductAvailabilityStatusSchema = z.enum(['AVAILABLE', 'OUT_OF_STOCK', 'HIDDEN']);
+export type ProductAvailabilityStatus = z.infer<typeof ProductAvailabilityStatusSchema>;
+
+export function getProductAvailabilityStatus(product: {
+  isAvailable: boolean;
+  isHidden?: boolean;
+}): ProductAvailabilityStatus {
+  if (product.isHidden) return 'HIDDEN';
+  return product.isAvailable ? 'AVAILABLE' : 'OUT_OF_STOCK';
+}
+
+export function toProductAvailabilityFlags(status: ProductAvailabilityStatus): {
+  isAvailable: boolean;
+  isHidden: boolean;
+} {
+  if (status === 'HIDDEN') {
+    return { isAvailable: false, isHidden: true };
+  }
+  if (status === 'OUT_OF_STOCK') {
+    return { isAvailable: false, isHidden: false };
+  }
+  return { isAvailable: true, isHidden: false };
+}
+
 const ProductFields = {
   name: z.string().trim().min(1).max(160),
   subtitle: z.string().trim().max(255).nullable().optional(),
@@ -107,6 +131,7 @@ const ProductFields = {
   price: MoneyAmountSchema,
   station: ProductStationSchema,
   isAvailable: z.boolean().default(true),
+  isHidden: z.boolean().default(false),
   imageUrl: z.url().nullable().optional(),
   sortOrder: z.number().int().nonnegative().default(0),
 };
@@ -167,6 +192,7 @@ export type UpdateProductInput = z.infer<typeof UpdateProductSchema>;
 export const ProductSchema = z.object({
   id: IdSchema,
   ...ProductFields,
+  isHidden: z.boolean().optional(),
   modifierGroups: z.array(ModifierGroupSchema),
   comboItems: z.array(ComboItemSchema),
 }).strict().refine(comboCompositionIsValid, {
@@ -294,6 +320,7 @@ export const ImportMenuExcelItemSchema = z.object({
   price: MoneyAmountSchema,
   modifierGroupsText: z.string().trim().max(4000).nullable().optional(),
   isAvailable: z.boolean().default(true),
+  isHidden: z.boolean().default(false),
   sortOrder: z.number().int().nonnegative().default(0),
 }).strict();
 export type ImportMenuExcelItem = z.infer<typeof ImportMenuExcelItemSchema>;

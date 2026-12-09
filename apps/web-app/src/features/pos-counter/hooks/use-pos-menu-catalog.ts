@@ -80,7 +80,7 @@ export function usePosMenuCatalog(products: Product[]) {
   const availableProducts = React.useMemo(
     () =>
       products.filter((p) => {
-        if (p.sortOrder < 0) return false;
+        if (p.sortOrder < 0 || p.isHidden) return false;
         if (hiddenStationCodes.has(p.station)) return false;
         if (p.categoryId && hiddenCategoryIds.has(p.categoryId)) return false;
         return true;

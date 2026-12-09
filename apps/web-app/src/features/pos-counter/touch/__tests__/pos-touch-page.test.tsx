@@ -1285,11 +1285,23 @@ describe('POS cảm ứng (/pos/touch)', () => {
       comboItems: [],
       modifierGroups: [],
     };
+    const hiddenProduct: PublicMenuResponse['products'][number] = {
+      id: 110,
+      name: 'Mì Tạm Ẩn Touch',
+      price: 68000,
+      station: 'BEP_NAU',
+      isAvailable: false,
+      isHidden: true,
+      imageUrl: null,
+      sortOrder: 4,
+      comboItems: [],
+      modifierGroups: [],
+    };
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryProvider client={qc}>
         <TouchMenuBoard
-          products={[...products, outProduct]}
+          products={[...products, outProduct, hiddenProduct]}
           canAddItems
           quantityByProductId={new Map()}
           onAddItem={onAddItem}
@@ -1297,6 +1309,8 @@ describe('POS cảm ứng (/pos/touch)', () => {
       </QueryProvider>,
     );
 
+    expect(screen.queryByTestId('touch-product-110')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mì Tạm Ẩn Touch')).not.toBeInTheDocument();
     const card = screen.getByTestId('touch-product-109');
     expect(card).toBeDisabled();
     expect(card).toHaveAttribute('data-available', 'false');

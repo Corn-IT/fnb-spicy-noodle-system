@@ -174,6 +174,10 @@ describe('modifier-group-rules.util', () => {
     ).toEqual({ orderable: false, reason: 'PRODUCT_OUT_OF_STOCK' });
 
     expect(
+      getProductOrderability({ isAvailable: true, isHidden: true, modifierGroups: [] }),
+    ).toEqual({ orderable: false, reason: 'PRODUCT_HIDDEN' });
+
+    expect(
       getProductOrderability({
         isAvailable: true,
         modifierGroups: [

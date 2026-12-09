@@ -614,6 +614,14 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
       isAvailable: false,
       sortOrder: 3,
     };
+    const hiddenProduct: Product = {
+      ...sampleProducts[0]!,
+      id: 14,
+      name: 'Mì Bí Mật (Tạm ẩn)',
+      isAvailable: false,
+      isHidden: true,
+      sortOrder: 4,
+    };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryProvider client={client}>
@@ -623,7 +631,7 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
               path="/pos"
               element={
                 <PosMenuPanel
-                  products={[...sampleProducts, outOfStockProduct]}
+                  products={[...sampleProducts, outOfStockProduct, hiddenProduct]}
                   onAddItem={onAddItem}
                 />
               }
@@ -633,6 +641,8 @@ describe('POS Panels, QrCardQuickDialog & Unified Page Routing (Wave 3 Comprehen
       </QueryProvider>,
     );
 
+    expect(screen.queryByTestId('pos-menu-product-14')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mì Bí Mật (Tạm ẩn)')).not.toBeInTheDocument();
     const card13 = screen.getByTestId('pos-menu-product-13');
     expect(card13).toHaveAttribute('data-available', 'false');
     expect(card13).toHaveAttribute('data-orderable', 'false');

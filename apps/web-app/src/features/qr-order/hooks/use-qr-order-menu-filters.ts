@@ -55,6 +55,7 @@ export function useQrOrderMenuFilters(menuData: PublicMenuResponse | undefined) 
     const visibleProductCategoryIds = new Set<number>();
     const stationProductCategoryIds = new Set<number>();
     for (const p of menuData.products) {
+      if (p.isHidden) continue;
       if (visibleStationCodes && !visibleStationCodes.has(p.station)) continue;
       if (p.categoryId !== null && p.categoryId !== undefined) {
         visibleProductCategoryIds.add(p.categoryId);
@@ -113,6 +114,7 @@ export function useQrOrderMenuFilters(menuData: PublicMenuResponse | undefined) 
   const stationAndSearchProducts = React.useMemo(() => {
     if (!menuData) return [];
     return menuData.products.filter((p) => {
+      if (p.isHidden) return false;
       if (visibleStationCodes && !visibleStationCodes.has(p.station)) return false;
       if (p.categoryId !== null && p.categoryId !== undefined && visibleCategoryIds && !visibleCategoryIds.has(p.categoryId)) {
         return false;

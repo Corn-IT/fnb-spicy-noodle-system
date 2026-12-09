@@ -18,6 +18,7 @@ const sampleProducts: Product[] = [
     subtitle: 'Cay nhẹ',
     price: 40000,
     isAvailable: true,
+    isHidden: false,
     sortOrder: 1,
     imageUrl: null,
     modifierGroups: [],
@@ -32,7 +33,23 @@ const sampleProducts: Product[] = [
     subtitle: null,
     price: 30000,
     isAvailable: true,
+    isHidden: false,
     sortOrder: 2,
+    imageUrl: null,
+    modifierGroups: [],
+    comboItems: [],
+  },
+  {
+    id: 3,
+    categoryId: 10,
+    categoryName: 'Mỳ Cay Kim Chi Hàn Quốc',
+    station: 'BEP_NAU',
+    name: 'Mì Bí Mật Tạm Ẩn',
+    subtitle: null,
+    price: 99000,
+    isAvailable: false,
+    isHidden: true,
+    sortOrder: 3,
     imageUrl: null,
     modifierGroups: [],
     comboItems: [],
@@ -189,13 +206,32 @@ describe('MenuManagementPage regressions', () => {
     expect(screen.getByText('Trà Đào Cam Sả')).toBeInTheDocument();
     expect(screen.queryByText('Mì Xúc Xích')).not.toBeInTheDocument();
 
-    // Reset ALL and toggle product availability
+    // Reset ALL and toggle product availability (Đang bán -> Tạm hết; clicking Tạm ẩn opens drawer instead of toggling)
     fireEvent.click(screen.getByTestId('menu-filter-station-ALL'));
-    const statusButtons = screen.getAllByTitle('Bấm để chuyển Đang bán / Tạm hết trên POS & QR');
     await act(async () => {
-      fireEvent.click(statusButtons[0]!);
+      fireEvent.click(screen.getByTestId('product-status-toggle-1'));
     });
-    expect(updateProductMutateAsync).toHaveBeenCalledWith({ id: 1, body: { isAvailable: false } });
+    expect(updateProductMutateAsync).toHaveBeenCalledWith({
+      id: 1,
+      body: { isAvailable: false, isHidden: false },
+    });
+
+    // Quick reorder ↓ on item #1 -> sends sortOrder: 2
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('move-product-down-1'));
+    });
+    expect(updateProductMutateAsync).toHaveBeenCalledWith({
+      id: 1,
+      body: { sortOrder: 2 },
+    });
+
+    // Clicking Tạm ẩn badge on product #3 opens ProductFormDrawer without mutating status directly
+    const callsBeforeHiddenClick = updateProductMutateAsync.mock.calls.length;
+    fireEvent.click(screen.getByTestId('product-status-toggle-3'));
+    expect(updateProductMutateAsync.mock.calls.length).toBe(callsBeforeHiddenClick);
+    expect(screen.getByTestId('product-form-drawer')).toBeInTheDocument();
+    // Close drawer before continuing
+    fireEvent.click(screen.getByText('Huỷ bỏ'));
 
     // Open station manager, category manager, create & edit product drawers
     fireEvent.click(screen.getByTestId('open-station-manager-btn'));

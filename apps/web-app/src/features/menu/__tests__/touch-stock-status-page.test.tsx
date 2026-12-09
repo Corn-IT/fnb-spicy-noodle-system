@@ -51,6 +51,21 @@ const MOCK_PRODUCTS: Product[] = [
     comboItems: [{ productId: 101, quantity: 2 }],
     modifierGroups: [],
   },
+  {
+    id: 104,
+    name: 'Mì Tạm Ẩn',
+    subtitle: null,
+    price: 75000,
+    station: 'BEP_NAU',
+    categoryId: 1,
+    categoryName: 'Mì Cay',
+    imageUrl: null,
+    isAvailable: false,
+    isHidden: true,
+    sortOrder: 4,
+    comboItems: [],
+    modifierGroups: [],
+  },
 ];
 
 function renderPage() {
@@ -91,10 +106,11 @@ describe('TouchStockStatusPage — Báo hết món nhanh 1 chạm', () => {
     vi.restoreAllMocks();
   });
 
-  it('filters by station, unavailable toggle, and diacritic-insensitive search', async () => {
+  it('filters by station, unavailable toggle, and diacritic-insensitive search, while excluding temporarily hidden products', async () => {
     renderPage();
     expect(await screen.findByTestId('touch-stock-card-101')).toBeInTheDocument();
     expect(screen.getByTestId('touch-stock-card-102')).toBeInTheDocument();
+    expect(screen.queryByTestId('touch-stock-card-104')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('touch-stock-only-unavailable'));
     expect(screen.queryByTestId('touch-stock-card-101')).not.toBeInTheDocument();

@@ -1,8 +1,11 @@
 import {
+  getProductAvailabilityStatus,
   isDrinkSizeCategoryName,
+  toProductAvailabilityFlags,
   type CreateProductInput,
   type MdmItem,
   type Product,
+  type ProductAvailabilityStatus,
   type ProductStation,
 } from '@fnb/shared';
 import * as React from 'react';
@@ -91,7 +94,8 @@ export function ProductFormDrawer({
   const [categoryId, setCategoryId] = React.useState<number | null>(null);
   const [price, setPrice] = React.useState<string>('69000');
   const [sortOrder, setSortOrder] = React.useState<string>('1');
-  const [isAvailable, setIsAvailable] = React.useState<boolean>(true);
+  const [availabilityStatus, setAvailabilityStatus] =
+    React.useState<ProductAvailabilityStatus>('AVAILABLE');
   const [modifierGroups, setModifierGroups] = React.useState<EditableModifierGroup[]>([]);
   const [comboItems, setComboItems] = React.useState<EditableComboItem[]>([]);
   const [collapsedKeys, setCollapsedKeys] = React.useState<Record<string, boolean>>({});
@@ -111,6 +115,11 @@ export function ProductFormDrawer({
     [allProducts, editingProduct],
   );
 
+  const maxSortOrder = React.useMemo(
+    () => (editingProduct ? Math.max(1, allProducts.length) : allProducts.length + 1),
+    [editingProduct, allProducts.length],
+  );
+
   React.useEffect(() => {
     if (!open) {
       sessionKeyRef.current = null;
@@ -128,8 +137,16 @@ export function ProductFormDrawer({
       const initStation = editingProduct.station;
       const initCategoryId = editingProduct.categoryId ?? null;
       const initPrice = String(editingProduct.price);
-      const initSortOrder = String(editingProduct.sortOrder);
-      const initAvailable = editingProduct.isAvailable;
+      const fallbackIdx = allProducts.findIndex((p) => p.id === editingProduct.id);
+      const resolvedSortOrder =
+        editingProduct.sortOrder >= 1
+          ? editingProduct.sortOrder
+          : fallbackIdx >= 0
+            ? fallbackIdx + 1
+            : 1;
+      const initSortOrder = String(resolvedSortOrder);
+      const initStatus = getProductAvailabilityStatus(editingProduct);
+      const initFlags = toProductAvailabilityFlags(initStatus);
       const initGroups = hydrateEditableModifierGroups(editingProduct.modifierGroups);
       const initCombo = editingProduct.comboItems.map((c) => ({
         productId: c.productId,
@@ -148,7 +165,7 @@ export function ProductFormDrawer({
       setCategoryId(initCategoryId);
       setPrice(initPrice);
       setSortOrder(initSortOrder);
-      setIsAvailable(initAvailable);
+      setAvailabilityStatus(initStatus);
       setModifierGroups(initGroups);
       setComboItems(initCombo);
       setCollapsedKeys(nextCollapsed);
@@ -162,7 +179,8 @@ export function ProductFormDrawer({
           categoryId: initCategoryId,
           price: initPrice,
           sortOrder: initSortOrder,
-          isAvailable: initAvailable,
+          isAvailable: initFlags.isAvailable,
+          isHidden: initFlags.isHidden,
           comboItems: initCombo,
           modifierGroups: initGroups,
         }),
@@ -181,7 +199,7 @@ export function ProductFormDrawer({
       setCategoryId(initCategoryId);
       setPrice(initPrice);
       setSortOrder(initSortOrder);
-      setIsAvailable(true);
+      setAvailabilityStatus('AVAILABLE');
       setModifierGroups([]);
       setComboItems([]);
       setCollapsedKeys({});
@@ -196,12 +214,18 @@ export function ProductFormDrawer({
           price: initPrice,
           sortOrder: initSortOrder,
           isAvailable: true,
+          isHidden: false,
           comboItems: [],
           modifierGroups: [],
         }),
       );
     }
-  }, [open, editingProduct, categories, allProducts.length]);
+  }, [open, editingProduct, categories, allProducts]);
+
+  const currentFlags = React.useMemo(
+    () => toProductAvailabilityFlags(availabilityStatus),
+    [availabilityStatus],
+  );
 
   const currentSnapshot = React.useMemo(
     () =>
@@ -212,11 +236,12 @@ export function ProductFormDrawer({
         categoryId,
         price,
         sortOrder,
-        isAvailable,
+        isAvailable: currentFlags.isAvailable,
+        isHidden: currentFlags.isHidden,
         comboItems,
         modifierGroups,
       }),
-    [name, subtitle, station, categoryId, price, sortOrder, isAvailable, comboItems, modifierGroups],
+    [name, subtitle, station, categoryId, price, sortOrder, currentFlags, comboItems, modifierGroups],
   );
 
   const isDirty = open && initialSnapshot !== '' && currentSnapshot !== initialSnapshot;
@@ -352,14 +377,19 @@ export function ProductFormDrawer({
       return;
     }
 
+    const rawSort = Number.parseInt(sortOrder || String(maxSortOrder), 10);
+    const clampedSortOrder = Number.isFinite(rawSort)
+      ? Math.min(maxSortOrder, Math.max(1, rawSort))
+      : maxSortOrder;
     const payload: CreateProductInput = {
       name: trimmedName,
       subtitle: subtitle.trim() ? subtitle.trim() : null,
       categoryId,
       price: numericPrice,
       station,
-      isAvailable,
-      sortOrder: Math.max(0, Number.parseInt(sortOrder || '0', 10) || 0),
+      isAvailable: currentFlags.isAvailable,
+      isHidden: currentFlags.isHidden,
+      sortOrder: clampedSortOrder,
       comboItems: station === 'COMBO' ? comboItems : [],
       modifierGroups: buildSaveModifierGroupsPayload(modifierGroups),
     };
@@ -420,7 +450,8 @@ export function ProductFormDrawer({
               categoryId={categoryId}
               price={price}
               sortOrder={sortOrder}
-              isAvailable={isAvailable}
+              maxSortOrder={maxSortOrder}
+              availabilityStatus={availabilityStatus}
               stations={stations}
               categories={categories}
               onNameChange={setName}
@@ -429,7 +460,7 @@ export function ProductFormDrawer({
               onCategoryChange={handleCategoryChange}
               onPriceChange={setPrice}
               onSortOrderChange={setSortOrder}
-              onAvailableChange={setIsAvailable}
+              onAvailabilityStatusChange={setAvailabilityStatus}
               onOpenCategoryManager={onOpenCategoryManager}
               onOpenStationManager={onOpenStationManager}
             />
@@ -446,7 +477,8 @@ export function ProductFormDrawer({
               station={station}
               productName={name}
               productPrice={Number(price) || 0}
-              productAvailable={isAvailable}
+              productAvailable={currentFlags.isAvailable}
+              productHidden={currentFlags.isHidden}
               allProducts={allProducts}
               editingProductId={editingProduct?.id ?? null}
               modifierGroups={modifierGroups}

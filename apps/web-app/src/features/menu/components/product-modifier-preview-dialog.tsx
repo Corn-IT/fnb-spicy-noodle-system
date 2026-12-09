@@ -41,6 +41,7 @@ export interface ProductModifierPreviewDialogProps {
   productName: string;
   productPrice: number;
   productAvailable: boolean;
+  productHidden?: boolean;
   station: ProductStation;
   modifierGroups: EditableModifierGroup[];
 }
@@ -49,6 +50,7 @@ function buildPreviewProduct(params: {
   productName: string;
   productPrice: number;
   productAvailable: boolean;
+  productHidden?: boolean;
   station: ProductStation;
   modifierGroups: EditableModifierGroup[];
 }): Product {
@@ -63,7 +65,8 @@ function buildPreviewProduct(params: {
     categoryName: null,
     price: Number.isFinite(params.productPrice) && params.productPrice > 0 ? params.productPrice : 0,
     sortOrder: 0,
-    isAvailable: params.productAvailable,
+    isAvailable: params.productHidden ? false : params.productAvailable,
+    isHidden: Boolean(params.productHidden),
     comboItems: [],
     modifierGroups: normalized.map((g, gIdx) => {
       const groupId = 100 + gIdx;
@@ -100,6 +103,7 @@ export function ProductModifierPreviewDialog({
   productName,
   productPrice,
   productAvailable,
+  productHidden = false,
   station,
   modifierGroups,
 }: ProductModifierPreviewDialogProps) {
@@ -109,10 +113,11 @@ export function ProductModifierPreviewDialog({
         productName,
         productPrice,
         productAvailable,
+        productHidden,
         station,
         modifierGroups,
       }),
-    [productName, productPrice, productAvailable, station, modifierGroups],
+    [productName, productPrice, productAvailable, productHidden, station, modifierGroups],
   );
 
   const [selectedByGroup, setSelectedByGroup] = React.useState<Record<number, number[]>>({});
@@ -175,9 +180,11 @@ export function ProductModifierPreviewDialog({
             <div className="flex items-start gap-2 rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {orderability.reason === 'PRODUCT_OUT_OF_STOCK'
-                  ? 'Món đang Tạm hết nên POS/QR sẽ hiển thị thẻ bị vô hiệu hoá (Tạm hết).'
-                  : `Nhóm bắt buộc "${orderability.exhaustedGroupNames.join(', ')}" đang hết toàn bộ lựa chọn — món tạm thời không thể gọi trên POS/QR.`}
+                {orderability.reason === 'PRODUCT_HIDDEN'
+                  ? 'Món đang ở trạng thái Tạm ẩn nên sẽ không hiển thị trên POS, POS Cảm ứng và QR khách.'
+                  : orderability.reason === 'PRODUCT_OUT_OF_STOCK'
+                    ? 'Món đang Tạm hết nên POS/QR sẽ hiển thị thẻ bị vô hiệu hoá (Tạm hết).'
+                    : `Nhóm bắt buộc "${orderability.exhaustedGroupNames.join(', ')}" đang hết toàn bộ lựa chọn — món tạm thời không thể gọi trên POS/QR.`}
               </span>
             </div>
           ) : null}
