@@ -193,11 +193,17 @@ test.describe('Full-Size Responsive Matrix — Contiguous Sort Order & Temporary
         });
         if (layoutCheck) {
           expect(layoutCheck.scrollWidth).toBeLessThanOrEqual(layoutCheck.clientWidth + 2);
-          // Compact fixed columns never bloat on wider viewports; flexible columns absorb remaining width
+          // Compact fixed columns never bloat on wider viewports; Nhóm tuỳ chọn absorbs remaining width
           expect(layoutCheck.byHeader['Trạng thái']).toBeLessThanOrEqual(110);
-          expect(layoutCheck.byHeader['Danh mục']).toBeGreaterThanOrEqual(165);
-          if (checkVp.width >= 1440) {
-            expect(layoutCheck.byHeader['Danh mục']).toBeGreaterThanOrEqual(200);
+          expect(layoutCheck.byHeader['Danh mục']).toBeGreaterThanOrEqual(155);
+          expect(layoutCheck.byHeader['Danh mục']).toBeLessThanOrEqual(175);
+          if (checkVp.width >= 1366) {
+            expect(layoutCheck.byHeader['Nhóm tuỳ chọn']).toBeGreaterThanOrEqual(250);
+            const pill1Box = await page.getByTestId('product-modifier-badge-1-501').boundingBox();
+            const pill2Box = await page.getByTestId('product-modifier-badge-1-502').boundingBox();
+            expect(pill1Box).not.toBeNull();
+            expect(pill2Box).not.toBeNull();
+            expect(Math.abs(pill1Box!.y - pill2Box!.y)).toBeLessThanOrEqual(2);
           }
         }
       }

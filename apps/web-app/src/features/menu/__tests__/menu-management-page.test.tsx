@@ -337,8 +337,8 @@ describe('MenuManagementPage regressions', () => {
 
       const tableEl = screen.getByRole('table');
       expect(tableEl.style.getPropertyValue('--col-status-size')).toBe('100');
-      expect(tableEl.style.getPropertyValue('--col-modifiers-size')).toBe('166');
-      expect(tableEl.style.getPropertyValue('--col-name-size')).toBe('168');
+      expect(tableEl.style.getPropertyValue('--col-modifiers-size')).toBe('136');
+      expect(tableEl.style.getPropertyValue('--col-name-size')).toBe('188');
       expect(screen.queryByTestId('column-resizer-status')).not.toBeInTheDocument();
     } finally {
       useUiPreferencesStore.setState({ columnWidths: prevWidths });

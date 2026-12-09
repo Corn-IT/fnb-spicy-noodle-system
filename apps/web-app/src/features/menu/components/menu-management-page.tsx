@@ -387,9 +387,8 @@ export function MenuManagementPage() {
       {
         accessorKey: 'name',
         header: 'Sản phẩm (Tầng 3)',
-        size: 168,
-        minSize: 140,
-        meta: { flex: true },
+        size: 188,
+        minSize: 162,
         cell: ({ row }) => {
           const item = row.original;
           const status = getProductAvailabilityStatus(item);
@@ -425,9 +424,9 @@ export function MenuManagementPage() {
       {
         id: 'category',
         header: 'Danh mục',
-        size: 156,
-        minSize: 130,
-        meta: { flex: true },
+        size: 166,
+        minSize: 150,
+        maxSize: 220,
         cell: ({ row }) => {
           const catObj = categories.find((c) => c.id === row.original.categoryId);
           const catName = row.original.categoryName ?? catObj?.name;
@@ -438,7 +437,7 @@ export function MenuManagementPage() {
           return (
             <Badge
               variant="outline"
-              className="font-semibold max-w-full whitespace-normal text-left leading-tight"
+              className="px-2 font-semibold max-w-full whitespace-normal text-left leading-tight"
             >
               {catName}
               {isCatHidden ? ' (Ẩn)' : ''}
@@ -478,8 +477,8 @@ export function MenuManagementPage() {
       {
         id: 'modifiers',
         header: 'Nhóm tuỳ chọn',
-        size: 166,
-        minSize: 140,
+        size: 136,
+        minSize: 136,
         meta: { flex: true },
         cell: ({ row }) => {
           const groups = row.original.modifierGroups;
@@ -487,7 +486,7 @@ export function MenuManagementPage() {
             return <span className="text-xs text-muted-foreground">Không có tuỳ chọn</span>;
           }
           return (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               {groups.map((g) => (
                 <Tooltip
                   key={g.id}
@@ -497,7 +496,7 @@ export function MenuManagementPage() {
                     tabIndex={0}
                     data-testid={`product-modifier-badge-${row.original.id}-${g.id}`}
                     variant="secondary"
-                    className="cursor-help text-[11px] font-semibold flex items-center gap-1 transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="cursor-help px-2 text-[11px] font-semibold flex items-center gap-1 transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   >
                     <span>
                       {g.name} ({g.modifiers.length})
