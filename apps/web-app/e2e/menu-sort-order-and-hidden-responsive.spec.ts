@@ -145,14 +145,20 @@ test.describe('Full-Size Responsive Matrix — Contiguous Sort Order & Temporary
       await expect(page.getByTestId('product-status-toggle-2')).toContainText('Tạm hết');
       await expect(page.getByTestId('product-status-toggle-3')).toContainText('Tạm ẩn');
       await expect(page.getByTestId('menu-dropdown-status')).toBeVisible();
-      const tableOverflowAt1366 = await page.evaluate(() => {
-        const table = document.querySelector('[data-testid="menu-management-page"] table');
-        const scroller = table?.closest('[data-scroll-intended]') ?? table?.parentElement;
-        if (!scroller) return null;
-        return { scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth };
-      });
-      if (tableOverflowAt1366) {
-        expect(tableOverflowAt1366.scrollWidth).toBeLessThanOrEqual(tableOverflowAt1366.clientWidth + 2);
+      for (const checkVp of [
+        { width: 1280, height: 720 },
+        { width: 1366, height: 768 },
+      ]) {
+        await page.setViewportSize(checkVp);
+        const tableOverflow = await page.evaluate(() => {
+          const table = document.querySelector('[data-testid="menu-management-page"] table');
+          const scroller = table?.closest('[data-scroll-intended]') ?? table?.parentElement;
+          if (!scroller) return null;
+          return { scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth };
+        });
+        if (tableOverflow) {
+          expect(tableOverflow.scrollWidth).toBeLessThanOrEqual(tableOverflow.clientWidth + 2);
+        }
       }
 
       for (const vp of FULL_RESPONSIVE_VIEWPORTS) {

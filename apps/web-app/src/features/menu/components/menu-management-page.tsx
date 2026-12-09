@@ -308,8 +308,8 @@ export function MenuManagementPage() {
     () => [
       {
         id: 'stt',
-        header: 'Thứ tự',
-        size: 58,
+        header: 'STT',
+        size: 54,
         enableResizing: false,
         cell: ({ row }) => {
           const item = row.original;
@@ -357,7 +357,7 @@ export function MenuManagementPage() {
       {
         id: 'category',
         header: 'Danh mục',
-        size: 168,
+        size: 132,
         cell: ({ row }) => {
           const catObj = categories.find((c) => c.id === row.original.categoryId);
           const catName = row.original.categoryName ?? catObj?.name;
@@ -394,7 +394,7 @@ export function MenuManagementPage() {
       {
         accessorKey: 'price',
         header: 'Đơn giá',
-        size: 98,
+        size: 94,
         cell: ({ row }) => (
           <span className="font-mono font-bold text-price whitespace-nowrap">
             {row.original.price.toLocaleString('vi-VN')} đ
@@ -404,7 +404,7 @@ export function MenuManagementPage() {
       {
         id: 'modifiers',
         header: 'Nhóm tuỳ chọn',
-        size: 180,
+        size: 148,
         cell: ({ row }) => {
           const groups = row.original.modifierGroups;
           if (groups.length === 0) {
@@ -441,7 +441,7 @@ export function MenuManagementPage() {
             {
               id: 'actions',
               header: 'Thao tác',
-              size: 108,
+              size: 102,
               minSize: 102,
               enableResizing: false,
               cell: ({ row }: { row: { original: Product } }) => renderProductActions(row.original),
