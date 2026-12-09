@@ -134,9 +134,15 @@ function extractSessionRevokeFromError(payload: {
 
 async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal | null): Promise<string | null> {
   const state = useAuthStore.getState();
-  if (!state.user && isBrowserSignedOut()) return null;
+  if (!state.user && isBrowserSignedOut()) {
+    lastRefreshTransientStatus = null;
+    return null;
+  }
   const owner = { revision: state.sessionRevision, token: state.accessToken, userId: state.user?.id ?? null, marker: getBrowserSessionMarker() };
-  if (state.user && state.browserSessionMarker !== owner.marker) return null;
+  if (state.user && state.browserSessionMarker !== owner.marker) {
+    lastRefreshTransientStatus = null;
+    return null;
+  }
   if (!sessionLockHeld && refreshPromise && refreshOwner?.revision === owner.revision && refreshOwner.token === owner.token && refreshOwner.userId === owner.userId && refreshOwner.marker === owner.marker) return refreshPromise;
   const stillOwnsSession = () => {
     const current = useAuthStore.getState();
@@ -144,8 +150,8 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
   };
   const runRefresh = async (signal: AbortSignal) => {
     const hadUserSession = state.user !== null;
-    if (!stillOwnsSession()) return null;
     lastRefreshTransientStatus = null;
+    if (!stillOwnsSession()) return null;
     try {
       const response = await fetch(buildUrl('/api/v1/auth/refresh'), {
         signal,
@@ -230,7 +236,7 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
       return null;
     } catch {
       // Lỗi đứt mạng tạm thời (Failed to fetch) -> tuyệt đối KHÔNG xoá phiên đăng nhập của thu ngân
-      lastRefreshTransientStatus = 503;
+      if (stillOwnsSession()) lastRefreshTransientStatus = 503;
       return null;
     }
   };
@@ -483,13 +489,17 @@ async function request<T>(
   if (!ownsRequest()) throw new DOMException('Session changed', 'AbortError');
   if (didBootstrapRefresh && !currentToken && useAuthStore.getState().user) {
     const status = lastRefreshTransientStatus ?? 503;
+    const isRateLimited = status === 429;
+    const isForbidden = status === 403;
     throw new ApiClientError({
       statusCode: status,
-      error: status === 429 ? 'Too Many Requests' : 'Service Unavailable',
-      ...(status === 429 ? { code: 'RATE_LIMIT_EXCEEDED' } : {}),
-      message: status === 429
+      error: isRateLimited ? 'Too Many Requests' : isForbidden ? 'Forbidden' : 'Service Unavailable',
+      ...(isRateLimited ? { code: 'RATE_LIMIT_EXCEEDED' } : {}),
+      message: isRateLimited
         ? 'Thao tác làm mới phiên quá nhanh, vui lòng thử lại sau ít giây'
-        : 'Hệ thống đang bận hoặc tạm thời mất kết nối, vui lòng thử lại',
+        : isForbidden
+          ? 'Yêu cầu làm mới phiên không được máy chủ cho phép'
+          : 'Hệ thống đang bận hoặc tạm thời mất kết nối, vui lòng thử lại',
     });
   }
   let { response, bodyText, blob } = await executeFetch(currentToken);

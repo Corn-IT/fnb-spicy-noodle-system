@@ -482,6 +482,11 @@ export function PosTouchPage() {
               drafts={workspace.parkedDrafts}
               draftsLoaded={workspace.draftsQuery.data !== undefined}
               draftsLoading={workspace.draftsQuery.isPending}
+              draftsInitialLoading={
+                workspace.draftsQuery.data === undefined &&
+                workspace.draftsQuery.isLoading &&
+                workspace.draftsQuery.failureCount === 0
+              }
               draftsError={workspace.draftsQuery.isError && workspace.draftsQuery.data === undefined}
               activeDraftId={workspace.activeDraftId}
               onlyOccupied={onlyOccupied}

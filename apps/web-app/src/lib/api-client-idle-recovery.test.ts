@@ -279,19 +279,29 @@ describe('idle HTTP recovery', () => {
     localStorage.removeItem(STORE_MESSAGES_CACHE_KEY);
   });
 
-  it('preserves user session and avoids unauthenticated downstream 401 when bootstrap refresh hits 429 rate-limit', async () => {
+  it('preserves user session and avoids unauthenticated downstream 429/403 status & message mislabeling on bootstrap refresh failure', async () => {
     useAuthStore.setState({ accessToken: null, user });
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(JSON.stringify({ statusCode: 429, code: 'RATE_LIMIT_EXCEEDED' }), { status: 429 }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ statusCode: 429, code: 'RATE_LIMIT_EXCEEDED' }), { status: 429 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ statusCode: 403, code: 'AUTH_ORIGIN_NOT_ALLOWED' }), { status: 403 }),
+      );
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(apiClient.get('/api/v1/employees')).rejects.toMatchObject({
       statusCode: 429,
       code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Thao tác làm mới phiên quá nhanh, vui lòng thử lại sau ít giây',
     });
-    // Must only call /auth/refresh once and never fire /employees without a Bearer token
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(apiClient.get('/api/v1/employees')).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'Yêu cầu làm mới phiên không được máy chủ cho phép',
+    });
+    // Each call must hit /auth/refresh once and never fire /employees without a Bearer token
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(useAuthStore.getState().user?.id).toBe(user.id);
   });
 });

@@ -1337,4 +1337,33 @@ describe('POS cảm ứng (/pos/touch)', () => {
     expect(splitProv).toHaveTextContent('Đơn cần từ 2 phần món trở lên để tách');
     expect(splitPay).toHaveTextContent('Đơn cần từ 2 phần món trở lên để tách');
   });
+
+  it('holds Tất cả board cards behind placeholder skeleton tiles until initial drafts settle, while Phòng bàn still renders immediately', async () => {
+    let resolveDrafts!: (value: { drafts: PosDraftResponse[] }) => void;
+    const pendingDrafts = new Promise<{ drafts: PosDraftResponse[] }>((resolve) => {
+      resolveDrafts = resolve;
+    });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/pos/tables') return grid;
+      if (url === '/api/v1/pos/drafts') return pendingDrafts;
+      if (url === '/api/v1/menu/products') return products;
+      return [];
+    });
+
+    renderTouchPage();
+
+    // Waiting on first drafts fetch in Tất cả shows skeleton placeholders rather than tables that would later shift
+    const board = await screen.findByTestId('touch-table-board');
+    expect(board.querySelectorAll('[data-testid^="touch-table-card-"]')).toHaveLength(0);
+
+    // Switching to Phòng bàn shows tables immediately without waiting on drafts
+    fireEvent.click(screen.getByTestId('touch-tab-tables'));
+    expect(screen.getByTestId('touch-table-card-1')).toBeInTheDocument();
+
+    // Back to Tất cả -> resolve drafts -> both parked draft and tables render together atomically
+    fireEvent.click(screen.getByTestId('touch-tab-all'));
+    resolveDrafts({ drafts: [parkedDraft] });
+    expect(await screen.findByTestId('pos-draft-card-draft-701')).toBeInTheDocument();
+    expect(screen.getByTestId('touch-table-card-1')).toBeInTheDocument();
+  });
 });

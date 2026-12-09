@@ -28,6 +28,7 @@ export interface TouchTableBoardProps {
   drafts: PosDraftResponse[];
   draftsLoaded: boolean;
   draftsLoading: boolean;
+  draftsInitialLoading?: boolean;
   draftsError: boolean;
   activeDraftId: string | null;
   onlyOccupied: boolean;
@@ -91,6 +92,7 @@ export function TouchTableBoard({
   drafts,
   draftsLoaded,
   draftsLoading,
+  draftsInitialLoading = false,
   draftsError,
   activeDraftId,
   onlyOccupied,
@@ -230,8 +232,19 @@ export function TouchTableBoard({
     );
   };
 
+  const waitForInitialDrafts = tab === 'all' && draftsInitialLoading;
+  const skeletonTileCount = Math.max(6, Math.min(tables.length + takeaways.length + 2, 36));
+
   const boardCards =
-    tab === 'drafts'
+    waitForInitialDrafts
+      ? Array.from({ length: skeletonTileCount }, (_, idx) => (
+          <div
+            key={`board-init-skeleton-${idx}`}
+            aria-hidden="true"
+            className="min-h-36 rounded-2xl border-2 border-border/40 bg-muted/50 animate-pulse"
+          />
+        ))
+      : tab === 'drafts'
       ? [renderUntargetedDraftTile()]
       : tab === 'tables'
       ? visibleTables.map(renderTableCard)
@@ -248,7 +261,9 @@ export function TouchTableBoard({
           ];
 
   const emptyMessage =
-    tab === 'drafts' && draftsLoaded && drafts.length === 0
+    waitForInitialDrafts
+      ? null
+      : tab === 'drafts' && draftsLoaded && drafts.length === 0
       ? 'Chưa có giỏ tạm nào được lưu'
       : tab === 'tables' && visibleTables.length === 0
       ? onlyOccupied
