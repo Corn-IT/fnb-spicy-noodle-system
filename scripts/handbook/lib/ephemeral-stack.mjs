@@ -80,6 +80,9 @@ export function createEphemeralStack() {
     runTmpSql(`
       UPDATE pos_drafts
       SET updated_at = ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '20 hours 30 minutes') AT TIME ZONE 'Asia/Ho_Chi_Minh');
+      UPDATE orders
+      SET table_released_at = ((date_trunc('day', NOW() AT TIME ZONE 'UTC') + interval '13 hours 27 minutes') AT TIME ZONE 'UTC')
+      WHERE table_seat_state = 'DETACHED';
     `);
   }
 
@@ -155,6 +158,8 @@ export function createEphemeralStack() {
       env: {
         ...process.env,
         VITE_DEV_PROXY_TARGET: `http://127.0.0.1:${API_PORT}`,
+        VITE_API_BASE_URL: `http://127.0.0.1:${WEB_PORT}`,
+        VITE_SOCKET_URL: `http://127.0.0.1:${WEB_PORT}/pos`,
       },
     });
     webProc.stderr.on('data', (chunk) => webErr.push(chunk.toString()));

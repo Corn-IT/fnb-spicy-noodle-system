@@ -170,6 +170,14 @@ export async function runTouchCaptures({ browser, selectedModules, fixtures: fx,
             await page.evaluate(() => window.scrollTo(0, 0));
           }
         }
+        if (imgName === 'guide-t-settings-nav') {
+          const touchNavPanel = page.getByTestId('touch-bottom-nav-customization-panel');
+          await touchNavPanel.waitFor({ state: 'visible', timeout: 5000 });
+          await touchNavPanel.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(220);
+          await rec.shotFullPair(page, 'guide-t-settings-touch-nav');
+          await page.evaluate(() => window.scrollTo(0, 0));
+        }
       }
     }
 
@@ -373,23 +381,41 @@ export async function runTouchCaptures({ browser, selectedModules, fixtures: fx,
     if (wants('cashflow')) {
       await page.goto(`${BASE_URL}/pos/touch/cashflow`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(450);
+      const lonaClose = page.getByTestId('lona-pet-bubble-close');
+      if (await lonaClose.isVisible({ timeout: 500 }).catch(() => false)) {
+        await lonaClose.click().catch(() => {});
+        await page.waitForTimeout(150);
+      }
       await rec.shotFullPair(page, 'guide-t-cashflow-overview');
       await rec.shotFullPair(page, 'guide-t-cashflow-export');
       await rec.shotFullPair(page, 'guide-t-cashflow-count-entry');
 
+      const detachedWarn = page.getByTestId('cashflow-detached-warning');
+      if (await detachedWarn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await detachedWarn.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(220);
+        await rec.shotFullPair(page, 'guide-t-cashflow-detached-warning');
+      }
+
+      await page.getByTestId('open-default-budget-btn').scrollIntoViewIfNeeded().catch(() => {});
       await page.getByTestId('open-default-budget-btn').click();
       await page.locator('[role="dialog"]').waitFor({ state: 'visible', timeout: 5000 });
       await rec.shotFullPair(page, 'guide-t-cashflow-budget');
       await page.keyboard.press('Escape');
 
-      await page.evaluate(() => window.scrollTo(0, 500));
+      await page.getByTestId('discrepancy-note-input').scrollIntoViewIfNeeded().catch(() => {});
       await page.waitForTimeout(200);
       await rec.shotFullPair(page, 'guide-t-cashflow-note');
-      await page.evaluate(() => window.scrollTo(0, 900));
+
+      const compBtn = page.locator('[data-testid^="compensate-settlement-btn-"]').first();
+      if (await compBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await compBtn.scrollIntoViewIfNeeded().catch(() => {});
+      } else {
+        await page.getByTestId('cashflow-closer-search').scrollIntoViewIfNeeded().catch(() => {});
+      }
       await page.waitForTimeout(200);
       await rec.shotFullPair(page, 'guide-t-cashflow-history');
 
-      const compBtn = page.locator('[data-testid^="compensate-settlement-btn-"]').first();
       if (await compBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
         await compBtn.click();
         await page.getByTestId('compensate-settlement-dialog').waitFor({ state: 'visible', timeout: 5000 });
@@ -641,6 +667,37 @@ export async function runTouchCaptures({ browser, selectedModules, fixtures: fx,
       await page.getByTestId('checkout-confirm-noprint-btn').click();
       await page.waitForTimeout(450);
       await rec.shotFullPair(page, 'guide-pos-touch-table-released');
+
+      // 2-Layer Table Turnover captures on Touch POS (1024x768)
+      await page.getByTestId('touch-tab-all').click().catch(() => {});
+      await page.getByTestId('counter-settling-strip').waitFor({ state: 'visible', timeout: 5000 });
+      await page.waitForTimeout(250);
+      await rec.shotFullPair(page, 'guide-pos-touch-turnover-settling');
+
+      await page.request.post('/api/v1/public/orders/qr', {
+        data: { qrToken: fx.tables.detached.qrToken, items: [{ productId: fx.products.cocaId, quantity: 1 }] },
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await dismissToasts(page);
+      await page.getByTestId('touch-tab-all').click().catch(() => {});
+      await page.getByTestId(`counter-settling-card-${fx.orders.detached.orderId}`).click();
+      await page.getByTestId('touch-restore-detached-btn').waitFor({ state: 'visible', timeout: 5000 });
+      await page.getByTestId('touch-restore-detached-btn').click();
+      await page.getByTestId('restore-table-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-touch-turnover-restore');
+      await page.keyboard.press('Escape');
+      await page.getByTestId('touch-back-to-tables').click();
+
+      await page.getByTestId('touch-tab-all').click().catch(() => {});
+      await page.getByTestId(`touch-table-card-${fx.tables.dualQueued.id}`).click();
+      await page.getByTestId('table-dual-order-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-touch-turnover-dual-dialog');
+      await page.getByTestId('dual-order-pick-queued').click();
+      await page.getByTestId('touch-approve-qr').waitFor({ state: 'visible', timeout: 5000 });
+      await page.getByTestId('touch-approve-qr').click();
+      await page.getByTestId('queued-order-confirm-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-touch-turnover-queued-confirm');
+      await page.keyboard.press('Escape');
     }
   } finally {
     await ctx.close();

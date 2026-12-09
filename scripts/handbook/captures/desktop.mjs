@@ -64,15 +64,90 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
         }
         await rec.shotFullPair(qp, 'guide-pos-qr-before-submit');
 
-        // After submit (Bàn 03 already has pending QR order!)
+        // After submit (Bàn 03 already has pending QR order with its guestSessionToken!)
+        await qp.evaluate(
+          ({ qrToken, orderId, guestSessionToken, tableName }) => {
+            const key = `fnb_qr_session_${qrToken}`;
+            const payload = JSON.stringify({
+              activeOrderId: orderId,
+              guestSessionToken,
+              currentTableLabel: tableName,
+              orderMode: 'DINE_IN',
+              savedAt: Date.now(),
+            });
+            localStorage.setItem(key, payload);
+            sessionStorage.setItem(key, payload);
+          },
+          {
+            qrToken: fx.tables.qrPending1.qrToken,
+            orderId: fx.orders.qr1Id,
+            guestSessionToken: fx.orders.qr1GuestToken,
+            tableName: fx.tables.qrPending1.name,
+          },
+        );
         await qp.goto(`${BASE_URL}/q/${fx.tables.qrPending1.qrToken}`, { waitUntil: 'networkidle' });
         await qp.waitForTimeout(450);
         const placedBtn = qp.getByRole('button', { name: /Đã gọi|Đơn đang chờ/i }).first();
-        if (await placedBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+        if (await placedBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
           await placedBtn.click().catch(() => {});
           await qp.waitForTimeout(250);
         }
         await rec.shotFullPair(qp, 'pilot-qr-sent');
+        await qp.evaluate((qrToken) => {
+          const key = `fnb_qr_session_${qrToken}`;
+          localStorage.removeItem(key);
+          sessionStorage.removeItem(key);
+        }, fx.tables.qrPending1.qrToken);
+
+        // Guest B scanning occupied Bàn 12 opens QrOccupiedTableChoiceSheet
+        await qp.goto(`${BASE_URL}/q/${fx.tables.dualQueued.qrToken}`, { waitUntil: 'networkidle' });
+        await qp.waitForTimeout(450);
+        const occSearch = qp.getByTestId('qr-menu-search-input');
+        await occSearch.fill(fx.products.cocaName);
+        await occSearch.press('Enter');
+        await qp.waitForTimeout(250);
+        await qp.getByTestId(`qr-product-card-${fx.products.cocaId}`).click();
+        await qp.getByTestId('confirm-modifier-btn').waitFor({ state: 'visible', timeout: 5000 });
+        await qp.getByTestId('confirm-modifier-btn').click();
+        await occSearch.fill('');
+        await occSearch.press('Enter');
+        await qp.waitForTimeout(250);
+        await qp.getByTestId('qr-submit-order-btn').click();
+        await qp.getByTestId('qr-occupied-choice-sheet').waitFor({ state: 'visible', timeout: 5000 });
+        await qp.waitForTimeout(250);
+        await rec.shotFullPair(qp, 'guide-qr-occupied-choice');
+        await qp.keyboard.press('Escape').catch(() => {});
+
+        // Guest A returning to Bàn 11 after bill was DETACHED to counter checkout
+        await qp.evaluate(
+          ({ qrToken, orderId, guestSessionToken, tableName }) => {
+            const key = `fnb_qr_session_${qrToken}`;
+            const payload = JSON.stringify({
+              activeOrderId: orderId,
+              guestSessionToken,
+              currentTableLabel: tableName,
+              orderMode: 'DINE_IN',
+              savedAt: Date.now(),
+            });
+            localStorage.setItem(key, payload);
+            sessionStorage.setItem(key, payload);
+          },
+          {
+            qrToken: fx.tables.detached.qrToken,
+            orderId: fx.orders.detached.orderId,
+            guestSessionToken: fx.orders.detached.guestSessionToken,
+            tableName: fx.tables.detached.name,
+          },
+        );
+        await qp.goto(`${BASE_URL}/q/${fx.tables.detached.qrToken}`, { waitUntil: 'networkidle' });
+        await qp.getByTestId('qr-detached-checkout-banner').waitFor({ state: 'visible', timeout: 5000 });
+        await qp.waitForTimeout(250);
+        await rec.shotFullPair(qp, 'guide-qr-detached-banner');
+        await qp.evaluate((qrToken) => {
+          const key = `fnb_qr_session_${qrToken}`;
+          localStorage.removeItem(key);
+          sessionStorage.removeItem(key);
+        }, fx.tables.detached.qrToken);
       }
 
       // Out-of-stock item on customer QR page
@@ -246,6 +321,14 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
             await rec.shotFullPair(page, 'guide-b-settings-qr-note');
             await page.evaluate(() => window.scrollTo(0, 0));
           }
+        }
+        if (imgName === 'guide-b-settings-navigation') {
+          const touchNavPanel = page.getByTestId('touch-bottom-nav-customization-panel');
+          await touchNavPanel.waitFor({ state: 'visible', timeout: 5000 });
+          await touchNavPanel.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(220);
+          await rec.shotFullPair(page, 'guide-b-settings-touch-nav');
+          await page.evaluate(() => window.scrollTo(0, 0));
         }
       }
     }
@@ -425,23 +508,46 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
     if (wants('cashflow')) {
       await page.goto(`${BASE_URL}/cashflow`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(450);
+      const lonaClose = page.getByTestId('lona-pet-bubble-close');
+      if (await lonaClose.isVisible({ timeout: 500 }).catch(() => false)) {
+        await lonaClose.click().catch(() => {});
+        await page.waitForTimeout(150);
+      }
       await rec.shotFullPair(page, 'guide-a-cashflow-overview');
       await rec.shotFullPair(page, 'guide-a-cashflow-export-control');
       await rec.shotFullPair(page, 'guide-a-cashflow-count-entry');
 
+      const detachedWarn = page.getByTestId('cashflow-detached-warning');
+      if (await detachedWarn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await detachedWarn.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(350);
+        const lonaBubbleClose = page.getByTestId('lona-pet-bubble-close');
+        if (await lonaBubbleClose.isVisible({ timeout: 800 }).catch(() => false)) {
+          await lonaBubbleClose.click().catch(() => {});
+          await page.waitForTimeout(150);
+        }
+        await rec.shotFullPair(page, 'guide-a-cashflow-detached-warning');
+      }
+
+      await page.getByTestId('open-default-budget-btn').scrollIntoViewIfNeeded().catch(() => {});
       await page.getByTestId('open-default-budget-btn').click();
       await page.locator('[role="dialog"]').waitFor({ state: 'visible', timeout: 5000 });
       await rec.shotFullPair(page, 'guide-a-cashflow-budget');
       await page.keyboard.press('Escape');
 
-      await page.evaluate(() => window.scrollTo(0, 500));
-      await page.waitForTimeout(250);
+      await page.getByTestId('discrepancy-note-input').scrollIntoViewIfNeeded().catch(() => {});
+      await page.waitForTimeout(220);
       await rec.shotFullPair(page, 'guide-a-cashflow-note');
-      await page.evaluate(() => window.scrollTo(0, 900));
-      await page.waitForTimeout(250);
-      await rec.shotFullPair(page, 'guide-a-cashflow-history-result');
 
       const compBtn = page.locator('[data-testid^="compensate-settlement-btn-"]').first();
+      if (await compBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await compBtn.scrollIntoViewIfNeeded().catch(() => {});
+      } else {
+        await page.getByTestId('cashflow-closer-search').scrollIntoViewIfNeeded().catch(() => {});
+      }
+      await page.waitForTimeout(220);
+      await rec.shotFullPair(page, 'guide-a-cashflow-history-result');
+
       if (await compBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
         await compBtn.click();
         await page.getByTestId('compensate-settlement-dialog').waitFor({ state: 'visible', timeout: 5000 });
@@ -953,6 +1059,41 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
       await page.waitForTimeout(450);
       await ensureTablesTab(page);
       await rec.shotFullPair(page, 'pilot-table-released');
+
+      // 2-Layer Table Turnover: Counter Settling Strip, Restore-to-Table Dialog, Dual Order Disambiguation & Queued Confirm
+      await ensureTablesTab(page);
+      await page.getByTestId('counter-settling-strip').waitFor({ state: 'visible', timeout: 5000 });
+      await page.getByTestId(`counter-settling-card-${fx.orders.detached.orderId}`).click();
+      await page.waitForTimeout(300);
+      await rec.shotFullPair(page, 'guide-pos-turnover-settling');
+
+      // Occupy original table (Bàn 11) with a new guest QR order so RestoreTableDialog prompts for an available target table
+      await page.request.post('/api/v1/public/orders/qr', {
+        data: { qrToken: fx.tables.detached.qrToken, items: [{ productId: fx.products.cocaId, quantity: 1 }] },
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.evaluate(() => {
+        window.print = () => {};
+      });
+      await dismissToasts(page);
+      await ensureTablesTab(page);
+      await page.getByTestId(`counter-settling-card-${fx.orders.detached.orderId}`).click();
+      await page.waitForTimeout(250);
+      await page.getByTestId('btn-restore-detached-table').click();
+      await page.getByTestId('restore-table-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-turnover-restore');
+      await page.keyboard.press('Escape');
+
+      await ensureTablesTab(page);
+      await page.getByTestId(`table-card-${fx.tables.dualQueued.id}`).click();
+      await page.getByTestId('table-dual-order-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-turnover-dual-dialog');
+      await page.getByTestId('dual-order-pick-queued').click();
+      await page.waitForTimeout(300);
+      await page.getByTestId('approve-qr-order-btn').click();
+      await page.getByTestId('queued-order-confirm-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-turnover-queued-confirm');
+      await page.keyboard.press('Escape');
     }
   } finally {
     await ctx.close();

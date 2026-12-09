@@ -2037,6 +2037,47 @@
             ]
           }
         }
+      },
+      {
+        "title": "Cảnh báo đơn chờ thanh toán tại quầy trước khi kết ca",
+        "paragraphs": [
+          "Nếu còn đơn đã giải phóng bàn đang nằm ở dải Chờ thanh toán tại quầy (chưa thanh toán), trang Kết ca (/cashflow và /pos/touch/cashflow) hiển thị khung cảnh báo nổi liệt kê mã đơn, tên bàn cũ và số tiền, kèm nút Mở POS thu ngay.",
+          "Hệ thống khoá nút Xác nhận kết ca cho tới khi toàn bộ các đơn trên được thanh toán xong hoặc quản lý/thu ngân tích xác nhận Tôi hiểu các đơn trên chưa tính vào tiền két lý thuyết của ca hiện tại."
+        ],
+        "access": [
+          "cashflow.view"
+        ],
+        "anchor": "muc-canh-bao-don-cho-thu-tai-quay-truoc-ket-ca",
+        "images": [
+          {
+            "file": "guide-a-cashflow-detached-warning.webp",
+            "darkFile": "guide-a-cashflow-detached-warning-dark.webp",
+            "alt": "Cảnh báo đơn chờ thu tại quầy trước khi kết ca trên máy tính",
+            "caption": "Xem danh sách đơn chưa chốt thanh toán hoặc tích xác nhận để được chốt ca."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-cashflow-detached-warning.webp",
+                "darkFile": "guide-m-cashflow-detached-warning-dark.webp",
+                "alt": "Cảnh báo đơn chờ thu tại quầy trên trang Kết ca điện thoại",
+                "caption": "Bấm Mở POS thu tiền hoặc tích xác nhận hiểu rõ số liệu."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-cashflow-detached-warning.webp",
+                "darkFile": "guide-t-cashflow-detached-warning-dark.webp",
+                "alt": "Cảnh báo đơn chờ thu tại quầy trong Kết ca POS cảm ứng",
+                "caption": "Đảm bảo không bỏ sót hoá đơn đang tách chờ thanh toán tại quầy."
+              }
+            ]
+          }
+        }
       }
     ]
   },
@@ -3965,6 +4006,48 @@
                 "darkFile": "guide-t-settings-msg-dark.webp",
                 "alt": "Cài đặt giọng đọc & thông báo trong POS cảm ứng",
                 "caption": "Kiểm thử phát giọng đọc nhắc đơn QR trực tiếp."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Tuỳ chỉnh thanh điều hướng dưới cùng POS cảm ứng",
+        "paragraphs": [
+          "Trong thẻ Menu & Tiêu đề trang (hoặc mở nhanh /settings?tab=nav&section=touch-bottom-nav), mục Thanh điều hướng dưới cùng POS cảm ứng cho phép tuỳ biến các nút xuất hiện ở thanh đáy màn hình bán hàng cảm ứng toàn quán.",
+          "Nút Bán hàng (/pos/touch) luôn được giữ cố định ở vị trí đầu để bảo toàn thao tác bán hàng nhanh; quản lý có thể thêm, gỡ bỏ hoặc kéo đổi thứ tự từ 0 đến 5 thẻ phụ (mặc định gồm Hoá đơn, Kết ca, Quản lý) kèm xem trước trực tiếp bố cục thanh đáy trước khi lưu."
+        ],
+        "images": [
+          {
+            "file": "guide-b-settings-touch-nav.webp",
+            "darkFile": "guide-b-settings-touch-nav-dark.webp",
+            "alt": "Tuỳ chỉnh thanh điều hướng dưới cùng POS cảm ứng trên máy tính",
+            "caption": "Giữ cố định Bán hàng và chọn tối đa 5 nút phụ cho thanh đáy POS cảm ứng."
+          }
+        ],
+        "access": [
+          "settings.view",
+          "settings.update"
+        ],
+        "anchor": "muc-tuy-chinh-thanh-dieu-huong-cam-ung",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-settings-touch-nav.webp",
+                "darkFile": "guide-m-settings-touch-nav-dark.webp",
+                "alt": "Tuỳ chỉnh thanh đáy POS cảm ứng trên màn hình điện thoại",
+                "caption": "Điều chỉnh danh sách nút phụ, đổi nhãn ngắn gọn và xem trước trực tiếp."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-settings-touch-nav.webp",
+                "darkFile": "guide-t-settings-touch-nav-dark.webp",
+                "alt": "Tuỳ chỉnh thanh đáy ngay trong Cài đặt POS cảm ứng",
+                "caption": "Chỉnh trực tiếp trên máy POS cảm ứng và bấm Khôi phục mặc định khi cần."
               }
             ]
           }
