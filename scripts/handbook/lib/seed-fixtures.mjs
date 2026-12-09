@@ -117,6 +117,8 @@ export async function seedFixtures() {
     const tServeB = byName('Bàn 08');
     const tQrApprove = byName('Bàn 09');
     const tDraftTable = byName('Bàn 10');
+    const tDetached = byName('Bàn 11');
+    const tDual = byName('Bàn 12');
 
     async function createPaidOrder(tableName, items, paymentInput) {
       const tbl = byName(tableName);
@@ -515,6 +517,61 @@ export async function seedFixtures() {
       'create draft 2',
     );
 
+    const qrDetached = await mustJson(
+      await ctx.request.post('/api/v1/public/orders/qr', {
+        data: { qrToken: tDetached.qrToken, items: [{ productId: coca.id, quantity: 2 }] },
+      }),
+      'qr order Ban 11 detached',
+    );
+    await mustJson(
+      await ctx.request.post(`/api/v1/pos/orders/${qrDetached.orderId}/approve`, {
+        headers: superH,
+        data: { approved: true },
+      }),
+      'approve Ban 11 detached',
+    );
+    await mustJson(
+      await ctx.request.post(`/api/v1/pos/orders/${qrDetached.orderId}/split-kitchen`, {
+        headers: superH,
+      }),
+      'split-kitchen Ban 11 detached',
+    );
+    await mustJson(
+      await ctx.request.post(`/api/v1/pos/orders/${qrDetached.orderId}/release-table`, {
+        headers: superH,
+        data: { reason: 'Khách ra quầy chờ thanh toán' },
+      }),
+      'release-table Ban 11',
+    );
+
+    const dualSeated = await mustJson(
+      await ctx.request.post('/api/v1/pos/orders', {
+        headers: superH,
+        data: {
+          orderType: 'DINE_IN',
+          tableId: tDual.id,
+          items: [buildRequiredOrderItem(withMod, 1), { productId: coca.id, quantity: 1 }],
+        },
+      }),
+      'create seated order Ban 12',
+    );
+    await mustJson(
+      await ctx.request.post(`/api/v1/pos/orders/${dualSeated.orderId}/split-kitchen`, {
+        headers: superH,
+      }),
+      'split-kitchen Ban 12 seated',
+    );
+    const dualQueued = await mustJson(
+      await ctx.request.post('/api/v1/public/orders/qr', {
+        data: {
+          qrToken: tDual.qrToken,
+          guestIntent: 'NEW_GUEST',
+          items: [{ productId: coca.id, quantity: 2 }],
+        },
+      }),
+      'qr queued order Ban 12',
+    );
+
     const out = {
       today,
       products: {
@@ -537,10 +594,13 @@ export async function seedFixtures() {
         serveA: tServeA,
         serveB: tServeB,
         draftTable: tDraftTable,
+        detached: tDetached,
+        dualQueued: tDual,
         qrMenuOnlyTable: byName('Bàn 05'),
       },
       orders: {
         qr1Id: qrRes1.orderId,
+        qr1GuestToken: qrRes1.guestSessionToken,
         qr2Id: qrRes2.orderId,
         qr3Id: qrRes3.orderId,
         multiOrderId: multiOrd.orderId,
@@ -554,6 +614,12 @@ export async function seedFixtures() {
         invPendingId: invPending.orderId,
         invApprovedId: invApproved.orderId,
         invVoidedId: invVoided.orderId,
+        detached: {
+          orderId: qrDetached.orderId,
+          guestSessionToken: qrDetached.guestSessionToken,
+        },
+        dualSeatedId: dualSeated.orderId,
+        dualQueuedId: dualQueued.orderId,
       },
       drafts: { draft1Id: draft1.id, draft2Id: draft2.id },
       settlementId: settled?.settlement?.id ?? settled?.id ?? null,

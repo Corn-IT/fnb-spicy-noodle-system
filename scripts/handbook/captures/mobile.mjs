@@ -371,25 +371,43 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
     if (wants('cashflow')) {
       await page.goto(`${BASE_URL}/cashflow`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(450);
+      const lonaClose = page.getByTestId('lona-pet-bubble-close');
+      if (await lonaClose.isVisible({ timeout: 500 }).catch(() => false)) {
+        await lonaClose.click().catch(() => {});
+        await page.waitForTimeout(150);
+      }
       await rec.shotFullPair(page, 'guide-m-cashflow-overview');
       await rec.shotFullPair(page, 'guide-m-cashflow-export');
 
+      const detachedWarn = page.getByTestId('cashflow-detached-warning');
+      if (await detachedWarn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await detachedWarn.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(220);
+        await rec.shotFullPair(page, 'guide-m-cashflow-detached-warning');
+      }
+
+      await page.getByTestId('open-default-budget-btn').scrollIntoViewIfNeeded().catch(() => {});
       await page.getByTestId('open-default-budget-btn').click();
       await page.locator('[role="dialog"]').waitFor({ state: 'visible', timeout: 5000 });
       await rec.shotFullPair(page, 'guide-m-cashflow-budget');
       await page.keyboard.press('Escape');
 
-      await page.evaluate(() => window.scrollTo(0, 420));
+      await page.getByText('Lưới Đếm Tiền Theo 9 Mệnh Giá').scrollIntoViewIfNeeded().catch(() => {});
       await page.waitForTimeout(200);
       await rec.shotFullPair(page, 'guide-m-cashflow-count-entry');
-      await page.evaluate(() => window.scrollTo(0, 920));
+      await page.getByTestId('submit-settlement-btn').scrollIntoViewIfNeeded().catch(() => {});
       await page.waitForTimeout(200);
       await rec.shotFullPair(page, 'guide-m-cashflow-count-confirmed');
-      await page.evaluate(() => window.scrollTo(0, 1450));
-      await page.waitForTimeout(200);
-      await rec.shotFullPair(page, 'guide-m-cashflow-history');
 
       const compBtn = page.locator('[data-testid^="compensate-settlement-btn-"]:visible').first();
+      if (await compBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await compBtn.scrollIntoViewIfNeeded().catch(() => {});
+      } else {
+        await page.getByTestId('cashflow-closer-search').scrollIntoViewIfNeeded().catch(() => {});
+      }
+      await page.waitForTimeout(220);
+      await rec.shotFullPair(page, 'guide-m-cashflow-history');
+
       if (await compBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
         await compBtn.click();
         await page.getByTestId('compensate-settlement-dialog').waitFor({ state: 'visible', timeout: 5000 });
@@ -601,6 +619,14 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
             await rec.shotFullPair(page, 'guide-m-settings-qr-note');
             await page.evaluate(() => window.scrollTo(0, 0));
           }
+        }
+        if (imgName === 'guide-m-settings-nav') {
+          const touchNavPanel = page.getByTestId('touch-bottom-nav-customization-panel');
+          await touchNavPanel.waitFor({ state: 'visible', timeout: 5000 });
+          await touchNavPanel.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(220);
+          await rec.shotFullPair(page, 'guide-m-settings-touch-nav');
+          await page.evaluate(() => window.scrollTo(0, 0));
         }
       }
     }
@@ -864,6 +890,45 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
       await page.getByTestId('checkout-confirm-noprint-btn').click();
       await page.waitForTimeout(450);
       await rec.shotFullPair(page, 'guide-pos-m-table-released');
+
+      // 2-Layer Table Turnover captures on narrow mobile viewport
+      await goTables(page);
+      await page.getByTestId('counter-settling-strip').waitFor({ state: 'visible', timeout: 5000 });
+      await page.getByTestId('counter-settling-strip').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+      await rec.shotFullPair(page, 'guide-pos-m-turnover-settling');
+
+      await page.request.post('/api/v1/public/orders/qr', {
+        data: { qrToken: fx.tables.detached.qrToken, items: [{ productId: fx.products.cocaId, quantity: 1 }] },
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await dismissToasts(page);
+      await goTables(page);
+      await page.getByTestId(`counter-settling-card-${fx.orders.detached.orderId}`).click();
+      await page.waitForTimeout(250);
+      const restoreBtn = page.getByTestId('btn-restore-detached-table');
+      if (!(await restoreBtn.isVisible({ timeout: 800 }).catch(() => false))) {
+        await goInvoice(page);
+      }
+      await restoreBtn.click();
+      await page.getByTestId('restore-table-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-m-turnover-restore');
+      await page.keyboard.press('Escape');
+
+      await goTables(page);
+      await page.getByTestId(`table-card-${fx.tables.dualQueued.id}`).click();
+      await page.getByTestId('table-dual-order-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-m-turnover-dual-dialog');
+      await page.getByTestId('dual-order-pick-queued').click();
+      await page.waitForTimeout(250);
+      const appBtn = page.getByTestId('approve-qr-order-btn');
+      if (!(await appBtn.isVisible({ timeout: 800 }).catch(() => false))) {
+        await goInvoice(page);
+      }
+      await appBtn.click();
+      await page.getByTestId('queued-order-confirm-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await rec.shotFullPair(page, 'guide-pos-m-turnover-queued-confirm');
+      await page.keyboard.press('Escape');
     }
   } finally {
     await ctx.close();

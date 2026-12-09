@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "lastSyncedCommit": "f033e81ed901cc465f99b2578d28dde6bba7e6dd",
+  "lastSyncedCommit": "0a95727a4e0fd9f020cf31ac5d7af1ee88c73574",
   "expectedCounts": {
-    "articles": 30,
-    "sections": 176,
-    "imageFiles": 994
+    "articles": 31,
+    "sections": 184,
+    "imageFiles": 1034
   },
   "rbacAliases": [
     [
@@ -387,7 +387,8 @@
       ],
       "articles": [
         "cashflow",
-        "opening-and-closing-cash"
+        "opening-and-closing-cash",
+        "xoay-vong-ban-hai-lop"
       ],
       "surfaces": [
         "desktop",
@@ -541,7 +542,8 @@
       ],
       "articles": [
         "qr-order",
-        "qr-den-thanh-toan"
+        "qr-den-thanh-toan",
+        "xoay-vong-ban-hai-lop"
       ],
       "surfaces": [
         "desktop"
@@ -560,7 +562,8 @@
         "qr-den-thanh-toan",
         "tao-va-luu-gio-pos",
         "chuyen-ghep-doi-ban",
-        "tam-tinh-va-thanh-toan-tach-mon"
+        "tam-tinh-va-thanh-toan-tach-mon",
+        "xoay-vong-ban-hai-lop"
       ],
       "surfaces": [
         "desktop",
@@ -579,7 +582,8 @@
         "qr-den-thanh-toan",
         "tao-va-luu-gio-pos",
         "chuyen-ghep-doi-ban",
-        "tam-tinh-va-thanh-toan-tach-mon"
+        "tam-tinh-va-thanh-toan-tach-mon",
+        "xoay-vong-ban-hai-lop"
       ],
       "surfaces": [
         "touch"

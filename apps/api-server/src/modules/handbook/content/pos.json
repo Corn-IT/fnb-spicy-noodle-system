@@ -106,7 +106,7 @@
       {
         "title": "Chọn món và chỉnh số lượng",
         "paragraphs": [
-          "Dùng danh mục hoặc ô tìm kiếm trong thực đơn. Món Tạm hết bị vô hiệu hoá. Một nhóm tuỳ chọn bắt buộc cũng có thể khiến món tạm hết nếu không còn lựa chọn hợp lệ.",
+          "Dùng thanh danh mục 2 tầng (bộ phận bếp/pha chế ở tầng 1 và danh mục con Tầng 2 cỡ lớn đồng bộ theo Quản trị Thực đơn) hoặc ô tìm kiếm để lọc nhanh. Món Tạm hết bị vô hiệu hoá. Một nhóm tuỳ chọn bắt buộc cũng có thể khiến món tạm hết nếu không còn lựa chọn hợp lệ.",
           "Trong bảng tuỳ chọn, kiểm tra số lượng, cấp cay, size hoặc topping theo món. Mục tính thêm tiền phải được chọn ở nhóm tuỳ chọn hoặc thêm thành món riêng. Ghi chú dành cho yêu cầu chế biến như Không hành. Trong giỏ, dùng nút cộng hoặc trừ để đổi số lượng khi món còn sửa được. Kiểm tra giá và số lượng sau khi điều chỉnh."
         ],
         "images": [
@@ -206,8 +206,8 @@
       {
         "title": "Xem tạm tính trên đơn đang mở",
         "paragraphs": [
-          "Khi đơn đang phục vụ, bấm In tạm tính (QR) ở cột đơn bên phải rồi chọn Tất cả để xem toàn đơn hoặc Tách đơn (Chọn từng món) để xem riêng một nhóm món.",
-          "Đối chiếu tên bàn, món và tổng tiền trên phiếu. Nếu đơn đang áp dụng ưu đãi, hệ thống chặn tạm tính theo phần món."
+          "Khi đơn đang phục vụ có từ 2 phần món đang hoạt động trở lên, bấm In tạm tính (QR) để chọn Tất cả, Tạm tính & Giải phóng bàn (để đón khách mới tại bàn đó), hoặc Tách đơn (Chọn từng món). Nếu đơn chỉ còn 1 phần món, nút In tạm tính mở thẳng phiếu toàn đơn.",
+          "Đối chiếu tên bàn, món và tổng tiền trên phiếu. Nếu đơn đang áp dụng ưu đãi, hệ thống khoá tách theo phần món."
         ],
         "images": [
           {
@@ -794,6 +794,7 @@
     ],
     "related": [
       "pos-touch",
+      "xoay-vong-ban-hai-lop",
       "qr-den-thanh-toan",
       "tao-va-luu-gio-pos",
       "chuyen-ghep-doi-ban",
@@ -812,7 +813,7 @@
         "title": "Vào màn hình bán hàng cảm ứng và lọc 4 thẻ",
         "paragraphs": [
           "Bấm Chế độ cảm ứng trên thanh đầu trang /pos hoặc đăng nhập trên thiết bị đã đặt mặc định POS cảm ứng để vào toàn màn hình /pos/touch (không thanh bên). Giao diện yêu cầu chiều rộng tối thiểu 768 px.",
-          "Đầu bảng chia 4 thẻ: Tất cả, Phòng bàn (thu gọn thành Bàn dưới 1100 px), Mang về và Lưu tạm. Chạm nút Bàn có hoá đơn (hoặc Có HĐ) để lọc nhanh bàn đang mở; thanh đáy 4 nút (Bán hàng · Hoá đơn · Kết ca · Quản lý) hiện theo quyền và tự ẩn khi đang ở trong màn gọi món."
+          "Đầu bảng chia 4 thẻ: Tất cả, Phòng bàn (thu gọn thành Bàn dưới 1100 px), Mang về và Lưu tạm. Chạm nút Bàn có hoá đơn (hoặc Có HĐ) để lọc nhanh bàn đang mở; thanh đáy giữ cố định nút Bán hàng và cho phép hiển thị thêm tối đa 5 thẻ phụ (mặc định Hoá đơn · Kết ca · Quản lý, có thể bật/tắt và sắp xếp trong Cài đặt Cửa hàng → Menu & Tiêu đề trang)."
         ],
         "images": [
           {
@@ -865,7 +866,7 @@
       {
         "title": "Chọn món và sửa tuỳ chọn, ghi chú",
         "paragraphs": [
-          "Chạm vào thẻ bàn trống, nút tạo Mang về hoặc tạo giỏ mới để mở màn gọi món toàn trang: lưới thực đơn bên trái, cột giỏ hàng bên phải.",
+          "Chạm vào thẻ bàn trống, nút tạo Mang về hoặc tạo giỏ mới để mở màn gọi món toàn trang: lưới thực đơn bên trái với thanh danh mục con Tầng 2 mở rộng dễ chạm, cột giỏ hàng bên phải.",
           "Chạm thẻ món để thêm nhanh 1 phần; món có nhóm bắt buộc (cấp cay, loại mì, topping) mở ngay hộp thoại tuỳ chọn. Chạm dòng món có nhãn Chạm để sửa món ở cột phải để chỉnh lại tuỳ chọn, ghi chú chế biến hoặc số lượng."
         ],
         "images": [
@@ -956,8 +957,8 @@
       {
         "title": "In tạm tính, tách tạm tính và thanh toán tách món",
         "paragraphs": [
-          "Bấm Tạm tính để in ngay phiếu tạm tính toàn đơn kèm VietQR động, hoặc chọn Thêm… → Tạm tính tách món để lọc riêng nhóm món khách muốn xem.",
-          "Bấm Thanh toán để thu toàn bộ đơn (Tiền mặt, Chuyển khoản, Kết hợp). Khi khách trả riêng từng phần, mở Thanh toán → Tách đơn (hoặc Thêm… → Thanh toán tách món): thu xong 1 phần thì phần còn lại giữ nguyên trên bàn cho tới khi tất toán hết."
+          "Bấm Tạm tính để in ngay phiếu tạm tính toàn đơn kèm VietQR động, hoặc mở Thêm… để chọn Tạm tính & Giải phóng bàn (đẩy bill về khu Chờ thanh toán tại quầy) hay Tạm tính tách món.",
+          "Bấm Thanh toán để thu toàn bộ đơn (Tiền mặt, Chuyển khoản, Kết hợp). Khi đơn có từ 2 phần món trở lên và khách trả riêng từng phần, mở Thanh toán → Tách đơn (hoặc Thêm… → Thanh toán tách món); nếu đơn chỉ còn 1 phần món, tuỳ chọn tách tự khoá kèm gợi ý thu thẳng toàn đơn."
         ],
         "images": [
           {
@@ -1105,6 +1106,7 @@
     ],
     "related": [
       "pos-counter",
+      "xoay-vong-ban-hai-lop",
       "qr-den-thanh-toan",
       "tao-va-luu-gio-pos",
       "chuyen-ghep-doi-ban",
@@ -1385,10 +1387,35 @@
             ]
           }
         }
+      },
+      {
+        "title": "Khi bàn đang có khách khác hoặc vừa được giải phóng để thu tại quầy",
+        "paragraphs": [
+          "Khi bàn vật lý vẫn đang có đơn ăn tại chỗ mà một vị khách mới quét QR cùng mã bàn để gửi món, màn điện thoại không tự trộn món vào hoá đơn của nhóm trước mà mở bảng chọn Tôi là khách mới (đưa đơn mới vào hàng chờ riêng của bàn) hoặc Gọi thêm cùng nhóm đang ngồi.",
+          "Ở chiều ngược lại, khi thu ngân đã giải phóng bàn để giữ đơn cũ chờ thu tại quầy, màn điện thoại của khách cũ tự khoá chỉnh sửa kèm thẻ Đơn đang chờ thanh toán tại quầy và nút Gọi đơn mới cho lượt sau."
+        ],
+        "images": [
+          {
+            "file": "guide-qr-occupied-choice.webp",
+            "darkFile": "guide-qr-occupied-choice-dark.webp",
+            "alt": "Bảng chọn khách mới hay gọi thêm cùng nhóm khi quét QR bàn đang có khách",
+            "caption": "Khách mới chọn Tôi là khách mới để gửi đơn tách biệt không lẫn vào hoá đơn của khách trước."
+          },
+          {
+            "file": "guide-qr-detached-banner.webp",
+            "darkFile": "guide-qr-detached-banner-dark.webp",
+            "alt": "Biểu ngữ đơn chờ thanh toán tại quầy trên máy khách QR",
+            "caption": "Đơn đã tách khỏi bàn tự khoá gọi thêm; khách ra quầy thanh toán hoặc bấm Gọi đơn mới."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ]
       }
     ],
     "related": [
       "qr-den-thanh-toan",
+      "xoay-vong-ban-hai-lop",
       "pos-counter",
       "chuyen-ghep-doi-ban"
     ]
@@ -2946,7 +2973,7 @@
       {
         "title": "Tạm tính theo phần món",
         "paragraphs": [
-          "Đơn phải đang phục vụ. Nếu đơn đang áp dụng giảm giá, POS khoá tạm tính theo phần món. Xác nhận lại số tiền với người phụ trách nếu cần thay đổi.",
+          "Đơn phải đang phục vụ và có tối thiểu 2 phần món đang hoạt động (khi đơn chỉ còn từ 1 phần trở xuống, POS xử lý thẳng toàn đơn và ẩn menu tách). Nếu đơn đang áp dụng giảm giá, POS khoá tạm tính theo phần món. Xác nhận lại số tiền với người phụ trách nếu cần thay đổi.",
           "Ví dụ Bàn 04 có hai Coca giá 15.000 đ mỗi món (tổng 30.000 đ). Phiếu tạm tính tách chỉ chọn một Coca (15.000 đ), nên đơn gốc trên bàn vẫn Đang phục vụ với tổng 30.000 đ."
         ],
         "steps": [
@@ -3147,7 +3174,254 @@
     ],
     "related": [
       "pos-counter",
-      "qr-den-thanh-toan"
+      "qr-den-thanh-toan",
+      "xoay-vong-ban-hai-lop"
+    ]
+  },
+  {
+    "id": "xoay-vong-ban-hai-lop",
+    "kind": "workflow",
+    "title": "Xoay vòng bàn 2 lớp: Tách chờ thu tại quầy và Hàng chờ QR",
+    "summary": "Giải phóng bàn cho nhóm khách kế tiếp trong khi vẫn giữ nguyên hoá đơn cũ chờ thanh toán tại quầy, tách bạch khách QR mới và cảnh báo trước khi kết ca.",
+    "sections": [
+      {
+        "title": "1. Giải phóng bàn vào hàng chờ thu tiền tại quầy",
+        "paragraphs": [
+          "Khi khách đã dùng xong món, thu dọn ra quầy hoặc chuẩn bị thanh toán mà ngoài cửa đang có khách mới cần ngồi ngay bàn đó, nhân viên có thể tách hoá đơn cũ ra khỏi bàn vật lý thay vì giữ bàn đỏ.",
+          "Dùng nút Giải phóng bàn (Chờ thu tại quầy) ở cột đơn (hoặc vào In tạm tính (QR) → Tạm tính & Giải phóng bàn trên POS chuột / Thêm… trên POS cảm ứng). Hoá đơn được ghim lên dải Chờ thanh toán tại quầy ở đầu sơ đồ kèm thời gian chờ, còn bàn vật lý chuyển xanh Trống để đón khách mới ngay."
+        ],
+        "steps": [
+          "Mở đơn Đang phục vụ của bàn khách vừa đứng dậy (đảm bảo không còn món Mới chưa gửi bếp hoặc đã xử lý xong).",
+          "Bấm Giải phóng bàn (Chờ thu tại quầy) hoặc In tạm tính (QR) → Tạm tính & Giải phóng bàn.",
+          "Kiểm tra thẻ đơn đã xuất hiện trong dải Chờ thanh toán tại quầy ở đầu sơ đồ và thẻ bàn vật lý đã chuyển về Trống."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-turnover-settling.webp",
+            "darkFile": "guide-pos-turnover-settling-dark.webp",
+            "alt": "Dải Chờ thanh toán tại quầy và nút giải phóng bàn trên POS màn hình rộng",
+            "caption": "Thẻ đơn tách bàn hiện nổi ở dải Chờ thanh toán tại quầy; bấm thẳng vào thẻ để thu tiền hoặc xử lý tiếp."
+          }
+        ],
+        "access": [
+          [
+            "pos.view",
+            "pos.checkout"
+          ],
+          [
+            "pos.view",
+            "pos.tableAction"
+          ]
+        ],
+        "anchor": "muc-giai-phong-ban-vao-hang-cho-thu-tien",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-turnover-settling.webp",
+                "darkFile": "guide-pos-m-turnover-settling-dark.webp",
+                "alt": "Dải Chờ thanh toán tại quầy trên POS điện thoại",
+                "caption": "Mở thẻ từ dải Chờ thanh toán tại quầy trên đầu tab Bàn khi thu ngân cần thu tiền."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-turnover-settling.webp",
+                "darkFile": "guide-pos-touch-turnover-settling-dark.webp",
+                "alt": "Dải Chờ thanh toán tại quầy trên POS cảm ứng",
+                "caption": "Chạm thẻ ở dải Chờ thanh toán tại quầy (hoặc mở qua bộ lọc) để thu tiền bất kỳ lúc nào."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "2. Đưa đơn chờ thu tiền quay lại bàn",
+        "paragraphs": [
+          "Khi khách đổi ý quay lại bàn cũ hoặc cần chuyển sang một bàn trống khác để gọi thêm món và tiếp tục phục vụ, chọn đơn trong dải Chờ thanh toán tại quầy rồi bấm Đưa lại vào bàn.",
+          "Nếu bàn ban đầu vẫn đang Trống, hệ thống gắn đơn về ngay bàn đó; nếu bàn ban đầu đã có khách mới ngồi, hộp thoại chọn bàn sẽ tự mở để thu ngân chọn một bàn trống thay thế."
+        ],
+        "steps": [
+          "Bấm chọn thẻ đơn trong dải Chờ thanh toán tại quầy để mở chi tiết đơn ở cột phải.",
+          "Bấm Đưa lại vào bàn (hoặc Đưa lại bàn trong POS cảm ứng).",
+          "Nếu hộp thoại chọn bàn hiện ra do bàn cũ đã bận, chạm một bàn Trống khả dụng rồi bấm Xác nhận đưa vào bàn."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-turnover-restore.webp",
+            "darkFile": "guide-pos-turnover-restore-dark.webp",
+            "alt": "Hộp thoại chọn bàn trống khi đưa đơn chờ thu quay lại bàn trên máy tính",
+            "caption": "Khi bàn gốc đã đón khách mới, chọn nhanh một bàn Trống khác để tiếp tục phục vụ."
+          }
+        ],
+        "access": [
+          [
+            "pos.view",
+            "pos.checkout"
+          ],
+          [
+            "pos.view",
+            "pos.tableAction"
+          ]
+        ],
+        "anchor": "muc-dua-don-quay-lai-ban",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-turnover-restore.webp",
+                "darkFile": "guide-pos-m-turnover-restore-dark.webp",
+                "alt": "Hộp thoại đưa đơn quay lại bàn trên POS điện thoại",
+                "caption": "Chọn bàn trống đích ngay trên màn hình hẹp để gắn lại đơn đang chờ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-turnover-restore.webp",
+                "darkFile": "guide-pos-touch-turnover-restore-dark.webp",
+                "alt": "Hộp thoại chọn bàn trống khi đưa đơn về bàn trên POS cảm ứng",
+                "caption": "Chạm vào ô bàn Trống cỡ lớn và xác nhận để đưa đơn quay lại sơ đồ."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "3. Khách mới quét QR khi bàn đang phục vụ",
+        "paragraphs": [
+          "Khi khách mới vừa ngồi vào bàn mà hoá đơn nhóm trước chưa kịp bấm giải phóng hoặc vẫn đang mở, máy khách quét QR của bàn không bao giờ thấy danh sách món của khách trước và không tự trộn giỏ.",
+          "Lúc gửi món, trang QR tự mở bảng chọn: Khách mới chọn Tôi là khách mới để xếp đơn vào hàng chờ riêng (QUEUED) của bàn; người đi cùng nhóm đang ngồi chọn Gọi thêm cùng nhóm đang ngồi (khi thiết lập bàn cho phép)."
+        ],
+        "images": [
+          {
+            "file": "guide-qr-occupied-choice.webp",
+            "darkFile": "guide-qr-occupied-choice-dark.webp",
+            "alt": "Bảng chọn Khách mới hay Gọi thêm cùng nhóm trên điện thoại quét QR",
+            "caption": "Chọn Tôi là khách mới để tạo lượt độc lập, không cộng nhầm tiền vào hoá đơn cũ."
+          }
+        ],
+        "access": [
+          "pos.view"
+        ],
+        "anchor": "muc-khach-moi-quet-qr-khi-ban-ban"
+      },
+      {
+        "title": "4. Bàn có 2 lượt khách: Chọn xử lý hoặc Duyệt đẩy hàng chờ",
+        "paragraphs": [
+          "Khi một bàn vừa giữ đơn đang ngồi vừa có khách mới ở hàng chờ QR, thẻ bàn hiện huy hiệu Khách mới (+1). Chạm vào bàn sẽ mở hộp thoại Chọn lượt khách để thu ngân xử lý đơn đang ngồi hoặc mở đơn hàng chờ mới.",
+          "Nếu mở đơn hàng chờ và bấm Duyệt đơn QR (hoặc Gửi bếp), hệ thống bật hộp thoại xác nhận: tự động chuyển đơn cũ đang phục vụ sang khu Chờ thanh toán tại quầy và đưa đơn khách mới lên ngồi chính thức tại bàn (chỉ bị chặn nếu đơn cũ vẫn ở trạng thái Chờ duyệt QR)."
+        ],
+        "steps": [
+          "Chạm thẻ bàn có huy hiệu Khách mới (+1) trên sơ đồ để mở hộp thoại chọn lượt khách.",
+          "Chọn Khách mới vừa quét QR để rà món và ghi chú, sau đó bấm Duyệt đơn QR.",
+          "Kiểm tra thông tin đơn cũ và đơn mới trên hộp thoại xác nhận, rồi bấm Duyệt & chuyển đơn cũ sang chờ quầy (hoặc Gộp nếu khách thực chất đi cùng bàn)."
+        ],
+        "images": [
+          {
+            "file": "guide-pos-turnover-dual-dialog.webp",
+            "darkFile": "guide-pos-turnover-dual-dialog-dark.webp",
+            "alt": "Hộp thoại chọn lượt khách đang ngồi hay hàng chờ mới trên máy tính",
+            "caption": "Phân tách rõ Khách đang ngồi tại bàn và Khách mới vừa quét QR kèm mã đơn và số tiền."
+          },
+          {
+            "file": "guide-pos-turnover-queued-confirm.webp",
+            "darkFile": "guide-pos-turnover-queued-confirm-dark.webp",
+            "alt": "Hộp thoại xác nhận duyệt đơn hàng chờ và chuyển đơn cũ ra quầy",
+            "caption": "Xác nhận chuyển bill cũ sang Chờ thanh toán tại quầy và nhận bàn cho khách mới."
+          }
+        ],
+        "access": [
+          "pos.view",
+          "pos.update"
+        ],
+        "anchor": "muc-ban-co-hai-luot-va-duyet-hang-cho",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-pos-m-turnover-dual-dialog.webp",
+                "darkFile": "guide-pos-m-turnover-dual-dialog-dark.webp",
+                "alt": "Hộp thoại chọn lượt khách của bàn trên POS điện thoại",
+                "caption": "Chọn đúng lượt cần mở ngay trên điện thoại quầy."
+              },
+              {
+                "file": "guide-pos-m-turnover-queued-confirm.webp",
+                "darkFile": "guide-pos-m-turnover-queued-confirm-dark.webp",
+                "alt": "Xác nhận đẩy đơn cũ sang chờ quầy trên POS điện thoại",
+                "caption": "Đọc kỹ cảnh báo trước khi xác nhận nhận khách mới vào bàn."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-pos-touch-turnover-dual-dialog.webp",
+                "darkFile": "guide-pos-touch-turnover-dual-dialog-dark.webp",
+                "alt": "Hộp thoại chọn 2 lượt khách trên POS cảm ứng",
+                "caption": "Hai nút lớn tách biệt rõ Khách đang ngồi và Khách mới từ hàng chờ."
+              },
+              {
+                "file": "guide-pos-touch-turnover-queued-confirm.webp",
+                "darkFile": "guide-pos-touch-turnover-queued-confirm-dark.webp",
+                "alt": "Xác nhận duyệt hàng chờ trên POS cảm ứng",
+                "caption": "Chạm Duyệt & chuyển đơn cũ để hoàn tất xoay vòng bàn 1 chạm."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "5. Cảnh báo khi kết ca còn đơn chưa thu tiền",
+        "paragraphs": [
+          "Vì các đơn tách bàn chờ thanh toán tại quầy chưa chốt Paid nên chưa được cộng vào tiền két thực tế hay doanh thu ca. Trang Kết ca (/cashflow và /pos/touch/cashflow) tự động bật thẻ cảnh báo liệt kê từng đơn còn treo kèm nút Mở POS thu ngay.",
+          "Khi vẫn cần chốt ca bàn giao, thu ngân phải rà kỹ danh sách và tích xác nhận Tôi hiểu các đơn trên chưa tính vào kết ca trước khi nút Xác nhận kết ca được mở khoá."
+        ],
+        "images": [
+          {
+            "file": "guide-a-cashflow-detached-warning.webp",
+            "darkFile": "guide-a-cashflow-detached-warning-dark.webp",
+            "alt": "Cảnh báo đơn chờ thanh toán tại quầy trên trang Kết ca máy tính",
+            "caption": "Kiểm tra các đơn chưa thu hoặc tích xác nhận bắt buộc trước khi nộp kết ca."
+          }
+        ],
+        "access": [
+          "cashflow.view"
+        ],
+        "anchor": "muc-chot-ca-khi-con-don-chua-thu",
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-cashflow-detached-warning.webp",
+                "darkFile": "guide-m-cashflow-detached-warning-dark.webp",
+                "alt": "Cảnh báo đơn chờ thu tiền tại quầy trên trang Kết ca điện thoại",
+                "caption": "Bấm Mở POS kiểm tra hoặc tích xác nhận để hoàn tất kết ca."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-cashflow-detached-warning.webp",
+                "darkFile": "guide-t-cashflow-detached-warning-dark.webp",
+                "alt": "Cảnh báo đơn chờ thu tại quầy trên Kết ca POS cảm ứng",
+                "caption": "Nhắc thu ngân thu nốt bill treo trước khi đóng két cuối ca."
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "pos-counter",
+      "pos-touch",
+      "qr-order",
+      "tam-tinh-va-thanh-toan-tach-mon",
+      "cashflow"
     ]
   }
 ]
