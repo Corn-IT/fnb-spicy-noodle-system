@@ -192,13 +192,14 @@ export function BaseTable<TData>({
       columns.map((col) => {
         if (typeof col.header !== 'string') return col;
         // Ensure headers like STT, THAO TÁC, PHƯƠNG THỨC never collapse to ellipsis (...)
-        const minHeaderWidth = Math.max(56, Math.ceil(col.header.length * 8.5) + 34);
-        const existingMin = col.minSize ?? 0;
+        // while respecting explicit minSize overrides on compact columns.
+        const minHeaderWidth = Math.max(48, Math.ceil(col.header.length * 8.5) + 34);
+        const resolvedMin = col.minSize !== undefined ? col.minSize : minHeaderWidth;
         const existingSize = col.size ?? 150;
         return {
           ...col,
-          minSize: Math.max(existingMin, minHeaderWidth),
-          size: Math.max(existingSize, minHeaderWidth),
+          minSize: resolvedMin,
+          size: Math.max(existingSize, resolvedMin),
         };
       }),
     [columns],

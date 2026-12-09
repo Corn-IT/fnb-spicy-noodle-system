@@ -243,9 +243,9 @@ export function MenuManagementPage() {
           {isHidden ? (
             <Badge
               variant="outline"
-              className="inline-flex items-center gap-1 border-slate-400/60 bg-slate-500/10 text-slate-700 dark:text-slate-300"
+              className="inline-flex items-center gap-1 whitespace-nowrap px-2 border-slate-400/60 bg-slate-500/10 text-slate-700 dark:text-slate-300"
             >
-              <EyeOff className="h-3 w-3" />
+              <EyeOff className="h-3 w-3 shrink-0" />
               <span>Tạm ẩn</span>
             </Badge>
           ) : (
@@ -253,8 +253,8 @@ export function MenuManagementPage() {
               variant={status === 'AVAILABLE' ? 'success' : 'outline'}
               className={
                 status === 'AVAILABLE'
-                  ? undefined
-                  : 'border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                  ? 'whitespace-nowrap px-2'
+                  : 'whitespace-nowrap px-2 border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300'
               }
             >
               {status === 'AVAILABLE' ? 'Đang bán' : 'Tạm hết'}
@@ -309,7 +309,8 @@ export function MenuManagementPage() {
       {
         id: 'stt',
         header: 'STT',
-        size: 54,
+        size: 48,
+        minSize: 48,
         enableResizing: false,
         cell: ({ row }) => {
           const item = row.original;
@@ -321,7 +322,8 @@ export function MenuManagementPage() {
       {
         accessorKey: 'name',
         header: 'Sản phẩm (Tầng 3)',
-        size: 174,
+        size: 168,
+        minSize: 162,
         cell: ({ row }) => {
           const item = row.original;
           const status = getProductAvailabilityStatus(item);
@@ -357,7 +359,8 @@ export function MenuManagementPage() {
       {
         id: 'category',
         header: 'Danh mục',
-        size: 132,
+        size: 126,
+        minSize: 100,
         cell: ({ row }) => {
           const catObj = categories.find((c) => c.id === row.original.categoryId);
           const catName = row.original.categoryName ?? catObj?.name;
@@ -379,7 +382,8 @@ export function MenuManagementPage() {
       {
         accessorKey: 'station',
         header: 'Khu vực bếp',
-        size: 118,
+        size: 112,
+        minSize: 108,
         cell: ({ row }) => {
           const stCode = row.original.station;
           const badgeClass = getStationBadgeClassName(stCode);
@@ -394,7 +398,8 @@ export function MenuManagementPage() {
       {
         accessorKey: 'price',
         header: 'Đơn giá',
-        size: 94,
+        size: 88,
+        minSize: 84,
         cell: ({ row }) => (
           <span className="font-mono font-bold text-price whitespace-nowrap">
             {row.original.price.toLocaleString('vi-VN')} đ
@@ -404,7 +409,8 @@ export function MenuManagementPage() {
       {
         id: 'modifiers',
         header: 'Nhóm tuỳ chọn',
-        size: 148,
+        size: 146,
+        minSize: 136,
         cell: ({ row }) => {
           const groups = row.original.modifierGroups;
           if (groups.length === 0) {
@@ -433,7 +439,8 @@ export function MenuManagementPage() {
       {
         id: 'status',
         header: 'Trạng thái',
-        size: 116,
+        size: 96,
+        minSize: 94,
         cell: ({ row }) => renderAvailabilityControl(row.original),
       },
       ...(canUpdateMenu || canDeleteMenu
@@ -441,8 +448,8 @@ export function MenuManagementPage() {
             {
               id: 'actions',
               header: 'Thao tác',
-              size: 102,
-              minSize: 102,
+              size: 92,
+              minSize: 92,
               enableResizing: false,
               cell: ({ row }: { row: { original: Product } }) => renderProductActions(row.original),
             } as ColumnDef<Product, unknown>,
