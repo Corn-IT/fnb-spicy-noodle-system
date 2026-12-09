@@ -88,9 +88,9 @@ Mỗi bản ghi mới trả `metadata.schemaVersion = 2` (`operationType`, `subj
 
 | Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
 |---|---|---|---|---|
-| `GET /api/v1/ai-assistant/status` | `Query 'clientSessionId'`<br>`Query 'module'` | `JwtAuthGuard, RateLimitGuard` | HTTP 200 · `activeEngines`, `modeSummary`, `canChat`, `quotaStatus`, `suggestions`, `greeting`, `sessionTurnCount`… | [getStatus](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L26) |
-| `POST /api/v1/ai-assistant/chat` | `Body` [AiChatRequestSchema](../../packages/shared/src/schemas/ai-assistant.schema.ts#L131) | `JwtAuthGuard, RateLimitGuard` | HTTP 200 · `reply`, `route`, `intentId`, `period`, `persona`, `tokensUsed`, `latencyMs`… | [chat](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L35) |
-| `POST /api/v1/ai-assistant/reset` | `Body` [AiResetRequestSchema](../../packages/shared/src/schemas/ai-assistant.schema.ts#L182) | `JwtAuthGuard, RateLimitGuard` | HTTP 200 · `cleared` | [reset](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L44) |
+| `GET /api/v1/ai-assistant/status` | `Query 'clientSessionId'`<br>`Query 'module'` | `JwtAuthGuard` | HTTP 200 · `activeEngines`, `modeSummary`, `canChat`, `quotaStatus`, `suggestions`, `greeting`, `sessionTurnCount`… | [getStatus](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L26) |
+| `POST /api/v1/ai-assistant/chat` | `Body` [AiChatRequestSchema](../../packages/shared/src/schemas/ai-assistant.schema.ts#L131) | `JwtAuthGuard` | HTTP 200 · `reply`, `route`, `intentId`, `period`, `persona`, `tokensUsed`, `latencyMs`… | [chat](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L35) |
+| `POST /api/v1/ai-assistant/reset` | `Body` [AiResetRequestSchema](../../packages/shared/src/schemas/ai-assistant.schema.ts#L182) | `JwtAuthGuard` | HTTP 200 · `cleared` | [reset](../../apps/api-server/src/modules/ai-assistant/ai-assistant.controller.ts#L44) |
 
 ## CashflowController
 
