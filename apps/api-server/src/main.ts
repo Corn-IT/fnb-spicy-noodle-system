@@ -61,11 +61,19 @@ export async function bootstrap(): Promise<void> {
 
   const port = config.get('port');
   await app.listen(port, '0.0.0.0');
+  const httpServer = app.getHttpServer() as {
+    keepAliveTimeout?: number;
+    headersTimeout?: number;
+    once: (event: string, listener: () => void) => void;
+  };
+  // Align Node HTTP keep-alive above reverse-proxy (Caddy) idle timeout to prevent 502 connection reset races.
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
   const reportSocketPath = process.env.FNB_BIZ_API_SOCKET;
   if (reportSocketPath) {
     try {
       const reportServer = await startBusinessReportSocket(reportSocketPath, app.getHttpAdapter().getInstance());
-      app.getHttpServer().once('close', () => {
+      httpServer.once('close', () => {
         reportServer.close();
         reportServer.closeAllConnections();
       });

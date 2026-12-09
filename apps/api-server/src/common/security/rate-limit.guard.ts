@@ -144,18 +144,18 @@ export class RateLimitGuard implements CanActivate {
       ];
     }
 
-    // Auth Refresh: scoped per session cookie/token fingerprint so multiple POS tabs/terminals on shared shop Wi-Fi don't lock each other out
+    // Auth Refresh: scoped per session cookie/token fingerprint so multi-terminal store Wi-Fi NAT and rapid SPA/tab reloads don't lock out active sessions
     if (method === 'POST' && path === '/api/v1/auth/refresh') {
       const refreshFp = extractRefreshCookieFingerprint(request);
       return [
         {
           key: `auth-refresh:tok:${clientIp}:${refreshFp}`,
-          limit: 20,
+          limit: 80,
           windowMs: 5 * 60_000,
         },
         {
           key: `auth-refresh:ip:${clientIp}`,
-          limit: 60,
+          limit: 240,
           windowMs: 5 * 60_000,
         },
       ];
@@ -191,7 +191,7 @@ export class RateLimitGuard implements CanActivate {
           },
           {
             key: `pub-qr:ip:${clientIp}`,
-            limit: 60,
+            limit: 150,
             windowMs: 60_000,
           },
         ];
@@ -204,7 +204,7 @@ export class RateLimitGuard implements CanActivate {
         },
         {
           key: `pub-qr:ip:${clientIp}`,
-          limit: 60,
+          limit: 150,
           windowMs: 60_000,
         },
       ];

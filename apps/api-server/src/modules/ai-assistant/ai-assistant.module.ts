@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RateLimitGuard } from '../../common/security/rate-limit.guard';
 import { configuredJwtModule } from '../../common/utils/jwt-module-options';
 import { CashflowModule } from '../cashflow/cashflow.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
@@ -39,7 +38,6 @@ import { SystemKbService } from './system-kb.service';
     RbacToolPolicyService,
     SystemKbService,
     JwtAuthGuard,
-    RateLimitGuard,
   ],
   exports: [AiAssistantService, AiSessionMemoryService],
 })

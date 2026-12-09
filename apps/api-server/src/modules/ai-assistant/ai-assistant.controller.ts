@@ -13,11 +13,10 @@ import {
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-import { RateLimitGuard } from '../../common/security/rate-limit.guard';
 import { AiAssistantService } from './ai-assistant.service';
 
 @Controller('api/v1/ai-assistant')
-@UseGuards(JwtAuthGuard, RateLimitGuard)
+@UseGuards(JwtAuthGuard)
 export class AiAssistantController {
   constructor(
     @Inject(AiAssistantService) private readonly aiAssistantService: AiAssistantService,

@@ -565,5 +565,43 @@ describe('Security Hardening Utilities & Guards', () => {
       expect(rl.canActivate(sweepCtx.context)).toBe(true);
       expect(internalBuckets.buckets.size).toBeLessThan(4000);
     });
+
+    it('supports up to 150 QR orders/min on shared shop Wi-Fi IP across tables and 80/240 auth-refresh calls per 5m', () => {
+      const guard = new RateLimitGuard();
+      guard.setForceEnabled(true);
+      for (let i = 0; i < 150; i += 1) {
+        const { context } = createMockHttpContext({
+          method: 'POST',
+          url: '/api/v1/public/orders/qr',
+          ip: '198.51.100.80',
+          body: { qrToken: `table-${i % 30}` },
+        });
+        expect(guard.canActivate(context)).toBe(true);
+      }
+      const blockedQr = createMockHttpContext({
+        method: 'POST',
+        url: '/api/v1/public/orders/qr',
+        ip: '198.51.100.80',
+        body: { qrToken: 'table-99' },
+      });
+      expect(() => guard.canActivate(blockedQr.context)).toThrow(HttpException);
+
+      for (let i = 0; i < 80; i += 1) {
+        const { context } = createMockHttpContext({
+          method: 'POST',
+          url: '/api/v1/auth/refresh',
+          ip: '198.51.100.81',
+          cookies: { refreshToken: 'shared-session-cookie-xyz' },
+        });
+        expect(guard.canActivate(context)).toBe(true);
+      }
+      const blockedRefresh = createMockHttpContext({
+        method: 'POST',
+        url: '/api/v1/auth/refresh',
+        ip: '198.51.100.81',
+        cookies: { refreshToken: 'shared-session-cookie-xyz' },
+      });
+      expect(() => guard.canActivate(blockedRefresh.context)).toThrow(HttpException);
+    });
   });
 });
