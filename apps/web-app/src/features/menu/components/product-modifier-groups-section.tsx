@@ -20,17 +20,18 @@ import { useAppMessages } from '@/hooks/use-app-messages';
 import { cn } from '@/utils/cn';
 import {
   appendBlankModifier,
+  applyCopyModifierGroups,
   applyGroupPatch,
   applyModifierPatch,
   applyRemoveModifier,
   applySetAllAllowedSubstitutes,
   applyToggleAllowedSubstitute,
   buildBlankModifierGroup,
-  cloneModifierGroupsFromProduct,
   duplicateModifierGroup,
   findPresetGroupIndex,
   getOrderedPresetsForStation,
   moveItemByIndex,
+  type CopyModifierStrategy,
   type EditableModifier,
   type EditableModifierGroup,
   type ModifierPresetKey,
@@ -240,26 +241,22 @@ export function ProductModifierGroupsSection({
 
   const handleConfirmCopyFromProduct = (
     sourceProduct: Product,
-    strategy: 'replace' | 'append',
+    options: {
+      strategy: CopyModifierStrategy;
+      selectedKeys: ReadonlySet<string>;
+    },
   ) => {
-    const nextGroups = cloneModifierGroupsFromProduct(
-      sourceProduct,
-      modifierGroups,
-      strategy,
-    );
-    const addedCount =
-      strategy === 'replace'
-        ? nextGroups.length
-        : Math.max(0, nextGroups.length - modifierGroups.length);
-    onModifierGroupsChange(nextGroups);
-    if (strategy === 'replace') {
-      nextGroups.forEach((g) => onExpandGroup(g.clientKey));
-    } else {
-      nextGroups.slice(modifierGroups.length).forEach((g) => onExpandGroup(g.clientKey));
+    const result = applyCopyModifierGroups(sourceProduct, modifierGroups, options);
+    onModifierGroupsChange(result.nextGroups);
+    result.affectedClientKeys.forEach((clientKey) => onExpandGroup(clientKey));
+    if (result.affectedClientKeys[0]) {
+      scrollToGroupCard(result.affectedClientKeys[0]);
     }
+    const affectedCount =
+      result.insertedCount + result.updatedCount || result.removedCount;
     notify('menu.product.copyGroupsSuccess', {
       variant: 'success',
-      vars: { count: addedCount, productName: sourceProduct.name },
+      vars: { count: affectedCount, sourceName: sourceProduct.name },
     });
   };
 
@@ -425,7 +422,7 @@ export function ProductModifierGroupsSection({
         onOpenChange={setCopyDialogOpen}
         allProducts={allProducts}
         editingProductId={editingProductId}
-        hasExistingGroups={modifierGroups.length > 0}
+        existingGroups={modifierGroups}
         onConfirmCopy={handleConfirmCopyFromProduct}
       />
 

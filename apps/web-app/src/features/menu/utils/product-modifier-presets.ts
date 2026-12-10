@@ -11,6 +11,7 @@ import {
   type ProductStation,
   type UpdateProductInput,
 } from '@fnb/shared';
+import { formatVnd } from '@/utils/currency';
 
 let nextClientKeyCounter = 0;
 
@@ -907,46 +908,476 @@ export function duplicateModifierGroup(
   };
 }
 
-/** Clones all modifier groups from another product, stripping persisted IDs and resolving duplicate names when appending. */
-export function cloneModifierGroupsFromProduct(
-  sourceProduct: Product,
-  existingGroups: readonly EditableModifierGroup[],
-  strategy: 'replace' | 'append',
-): EditableModifierGroup[] {
-  const hydrated = hydrateEditableModifierGroups(sourceProduct.modifierGroups).map((g) => ({
-    ...g,
-    id: undefined,
-    modifiers: g.modifiers.map((m) => ({ ...m, id: undefined })),
-  }));
+export type CopyModifierStrategy = 'upsert' | 'replace';
+export type CopyModifierDiffStatus = 'INSERT' | 'UPDATE' | 'UNCHANGED' | 'REMOVE';
+export type CopyModifierOptionDiffStatus = 'ADDED' | 'UPDATED' | 'REMOVED' | 'UNCHANGED';
 
-  if (strategy === 'replace') {
-    return hydrated;
+export interface CopyModifierOptionDiffItem {
+  key: string;
+  name: string;
+  status: CopyModifierOptionDiffStatus;
+  changes: string[];
+}
+
+export interface CopyModifierGroupPreviewItem {
+  selectionKey: string;
+  groupKey: string;
+  status: CopyModifierDiffStatus;
+  groupName: string;
+  modeLabel: string;
+  modifierCount: number;
+  sourceGroup: EditableModifierGroup | null;
+  targetGroup: EditableModifierGroup | null;
+  defaultSelected: boolean;
+  changeSummary: string[];
+  optionDiffs: CopyModifierOptionDiffItem[];
+}
+
+export interface CopyModifierPreviewSummary {
+  items: CopyModifierGroupPreviewItem[];
+  insertCount: number;
+  updateCount: number;
+  unchangedCount: number;
+  removeCount: number;
+}
+
+export interface ApplyCopyModifierGroupsResult {
+  nextGroups: EditableModifierGroup[];
+  insertedCount: number;
+  updatedCount: number;
+  removedCount: number;
+  affectedClientKeys: string[];
+}
+
+const MODIFIER_GROUP_MODE_LABELS: Record<ModifierGroupMode, string> = {
+  [ModifierGroupMode.SINGLE]: 'Chọn 1',
+  [ModifierGroupMode.MULTI]: 'Chọn nhiều',
+  [ModifierGroupMode.INCLUDED_DEFAULT]: 'Có sẵn 0đ',
+  [ModifierGroupMode.SUBSTITUTION]: 'Đổi món chính',
+};
+
+function toNormalizedMoney(value: number | ''): number {
+  const num = Number(value || 0);
+  return Number.isFinite(num) && num >= 0 ? num : 0;
+}
+
+function formatDiffExtraPrice(extraPrice: number | ''): string {
+  const numeric = toNormalizedMoney(extraPrice);
+  return numeric > 0 ? `+${formatVnd(numeric)}` : '0 đ';
+}
+
+function areAllowedSubstitutesEqual(
+  left: readonly string[] | null,
+  right: readonly string[] | null,
+): boolean {
+  const normalizeSet = (items: readonly string[] | null): string[] =>
+    Array.isArray(items)
+      ? Array.from(new Set(items.map((item) => normalizeModifierKey(item)).filter(Boolean))).sort()
+      : [];
+  const a = normalizeSet(left);
+  const b = normalizeSet(right);
+  return a.length === b.length && a.every((val, idx) => val === b[idx]);
+}
+
+function cloneSourceGroupClean(source: EditableModifierGroup): EditableModifierGroup {
+  return {
+    ...source,
+    clientKey: createModifierClientKey('grp'),
+    id: undefined,
+    draftCache: undefined,
+    modifiers: source.modifiers.map((m) => ({
+      ...m,
+      clientKey: createModifierClientKey('mod'),
+      id: undefined,
+      pendingRenameFrom: undefined,
+      allowedSubstituteNames: Array.isArray(m.allowedSubstituteNames)
+        ? [...m.allowedSubstituteNames]
+        : null,
+    })),
+  };
+}
+
+function mergeUpdatedGroupPreservingIds(
+  source: EditableModifierGroup,
+  target: EditableModifierGroup,
+): EditableModifierGroup {
+  const targetModPool = new Map<string, EditableModifier[]>();
+  for (const tm of target.modifiers) {
+    const k = normalizeModifierKey(tm.name);
+    if (!k) continue;
+    const list = targetModPool.get(k);
+    if (list) list.push(tm);
+    else targetModPool.set(k, [tm]);
   }
 
-  const existingKeys = new Set(
-    existingGroups.map((g) => normalizeModifierKey(g.name)).filter(Boolean),
-  );
-  const appended = hydrated.map((g) => {
-    const rawKey = normalizeModifierKey(g.name);
-    if (!rawKey || !existingKeys.has(rawKey)) {
-      if (rawKey) existingKeys.add(rawKey);
-      return g;
+  return {
+    ...source,
+    clientKey: target.clientKey,
+    id: target.id,
+    draftCache: undefined,
+    modifiers: source.modifiers.map((sm) => {
+      const k = normalizeModifierKey(sm.name);
+      const matched = k ? targetModPool.get(k)?.shift() : undefined;
+      return {
+        ...sm,
+        clientKey: matched ? matched.clientKey : createModifierClientKey('mod'),
+        id: matched?.id,
+        pendingRenameFrom: undefined,
+        allowedSubstituteNames: Array.isArray(sm.allowedSubstituteNames)
+          ? [...sm.allowedSubstituteNames]
+          : null,
+      };
+    }),
+  };
+}
+
+function buildGroupDiffDetails(
+  source: EditableModifierGroup,
+  target: EditableModifierGroup,
+): { changeSummary: string[]; optionDiffs: CopyModifierOptionDiffItem[] } {
+  const changeSummary: string[] = [];
+  const optionDiffs: CopyModifierOptionDiffItem[] = [];
+
+  if (source.name.trim() !== target.name.trim()) {
+    changeSummary.push('Đổi tên hiển thị');
+  }
+  if (source.mode !== target.mode) {
+    changeSummary.push(
+      `Chế độ: ${MODIFIER_GROUP_MODE_LABELS[target.mode]} → ${MODIFIER_GROUP_MODE_LABELS[source.mode]}`,
+    );
+  }
+  const srcSupportsRequired =
+    source.mode === ModifierGroupMode.SINGLE || source.mode === ModifierGroupMode.MULTI;
+  if (srcSupportsRequired && source.mode === target.mode && source.isRequired !== target.isRequired) {
+    changeSummary.push(source.isRequired ? 'Bắt buộc chọn' : 'Không bắt buộc');
+  }
+  if (source.allowQuantity !== target.allowQuantity) {
+    changeSummary.push(source.allowQuantity ? 'Bật nhập SL' : 'Tắt nhập SL');
+  }
+  if (source.maxSelect !== target.maxSelect) {
+    changeSummary.push(`Tối đa ${target.maxSelect} → ${source.maxSelect}`);
+  }
+
+  const targetModByKey = new Map<string, EditableModifier>();
+  for (const tm of target.modifiers) {
+    const k = normalizeModifierKey(tm.name);
+    if (k && !targetModByKey.has(k)) {
+      targetModByKey.set(k, tm);
     }
-    const baseName = g.name.trim();
-    let idx = 2;
-    while (idx < 100) {
-      const candidate = `${baseName} (${idx})`;
-      const candidateKey = normalizeModifierKey(candidate);
-      if (!existingKeys.has(candidateKey)) {
-        existingKeys.add(candidateKey);
-        return { ...g, name: candidate };
+  }
+
+  const seenSourceKeys = new Set<string>();
+  let addedCount = 0;
+  let removedCount = 0;
+  let priceChangedCount = 0;
+  let availChangedCount = 0;
+  let otherUpdatedCount = 0;
+
+  source.modifiers.forEach((sm, idx) => {
+    const modKey = normalizeModifierKey(sm.name);
+    if (modKey) seenSourceKeys.add(modKey);
+    const matchedTarget = modKey ? targetModByKey.get(modKey) : undefined;
+    if (!matchedTarget) {
+      addedCount += 1;
+      const addedDetails = [
+        `Thêm mới (${formatDiffExtraPrice(sm.extraPrice)})`,
+        ...(sm.isAvailable ? [] : ['Tạm hết']),
+      ];
+      optionDiffs.push({
+        key: `add:${idx}:${modKey}`,
+        name: sm.name.trim(),
+        status: 'ADDED',
+        changes: addedDetails,
+      });
+      return;
+    }
+
+    const modChanges: string[] = [];
+    if (sm.name.trim() !== matchedTarget.name.trim()) {
+      modChanges.push(`Tên: "${matchedTarget.name.trim()}" → "${sm.name.trim()}"`);
+    }
+    const srcPrice = toNormalizedMoney(sm.extraPrice);
+    const tgtPrice = toNormalizedMoney(matchedTarget.extraPrice);
+    if (srcPrice !== tgtPrice) {
+      priceChangedCount += 1;
+      modChanges.push(`Giá: ${formatDiffExtraPrice(tgtPrice)} → ${formatDiffExtraPrice(srcPrice)}`);
+    }
+    if (sm.isDefaultChecked !== matchedTarget.isDefaultChecked) {
+      modChanges.push(sm.isDefaultChecked ? 'Bật mặc định' : 'Bỏ mặc định');
+    }
+    if (sm.isAvailable !== matchedTarget.isAvailable) {
+      availChangedCount += 1;
+      modChanges.push(sm.isAvailable ? 'Đang bán' : 'Tạm hết');
+    }
+    if (source.allowSubstitution && target.allowSubstitution) {
+      if (sm.defaultSubstituteName.trim() !== matchedTarget.defaultSubstituteName.trim()) {
+        modChanges.push(
+          `Đổi mặc định: ${matchedTarget.defaultSubstituteName.trim() || 'Không'} → ${sm.defaultSubstituteName.trim() || 'Không'}`,
+        );
       }
-      idx += 1;
+      if (!areAllowedSubstitutesEqual(sm.allowedSubstituteNames, matchedTarget.allowedSubstituteNames)) {
+        modChanges.push('Cập nhật danh sách món đổi');
+      }
     }
-    return g;
+
+    if (modChanges.length > 0) {
+      if (priceChangedCount === 0 && availChangedCount === 0) {
+        otherUpdatedCount += 1;
+      } else if (
+        modChanges.some(
+          (c) =>
+            !c.startsWith('Giá:') && c !== 'Đang bán' && c !== 'Tạm hết',
+        )
+      ) {
+        otherUpdatedCount += 1;
+      }
+      optionDiffs.push({
+        key: `upd:${idx}:${modKey}`,
+        name: sm.name.trim(),
+        status: 'UPDATED',
+        changes: modChanges,
+      });
+    } else {
+      optionDiffs.push({
+        key: `eq:${idx}:${modKey}`,
+        name: sm.name.trim(),
+        status: 'UNCHANGED',
+        changes: [],
+      });
+    }
   });
 
-  return [...existingGroups, ...appended];
+  target.modifiers.forEach((tm, idx) => {
+    const modKey = normalizeModifierKey(tm.name);
+    if (!modKey || !seenSourceKeys.has(modKey)) {
+      removedCount += 1;
+      optionDiffs.push({
+        key: `rem:${idx}:${modKey}`,
+        name: tm.name.trim(),
+        status: 'REMOVED',
+        changes: ['Xoá khỏi nhóm'],
+      });
+    }
+  });
+
+  if (addedCount > 0) changeSummary.push(`+${addedCount} tuỳ chọn`);
+  if (removedCount > 0) changeSummary.push(`-${removedCount} tuỳ chọn`);
+  if (priceChangedCount > 0) changeSummary.push(`đổi giá ${priceChangedCount} mục`);
+  if (availChangedCount > 0) changeSummary.push(`đổi trạng thái ${availChangedCount} mục`);
+  if (otherUpdatedCount > 0) changeSummary.push(`cập nhật ${otherUpdatedCount} mục`);
+
+  const srcOrderKeys = source.modifiers.map((m) => normalizeModifierKey(m.name));
+  const tgtOrderKeys = target.modifiers.map((m) => normalizeModifierKey(m.name));
+  if (
+    changeSummary.length === 0 &&
+    srcOrderKeys.length === tgtOrderKeys.length &&
+    srcOrderKeys.some((k, idx) => k !== tgtOrderKeys[idx])
+  ) {
+    changeSummary.push('Đổi thứ tự tuỳ chọn');
+  }
+
+  return { changeSummary, optionDiffs };
+}
+
+/**
+ * Computes a non-destructive per-group diff preview between a source product's modifier groups
+ * and the target product's current editable modifier groups.
+ */
+export function buildCopyModifierGroupsPreview(
+  sourceProduct: Product,
+  existingGroups: readonly EditableModifierGroup[],
+  strategy: CopyModifierStrategy,
+): CopyModifierPreviewSummary {
+  const hydratedSource = hydrateEditableModifierGroups(sourceProduct.modifierGroups);
+  const targetByKey = new Map<string, EditableModifierGroup>();
+  for (const tg of existingGroups) {
+    const k = normalizeModifierKey(tg.name);
+    if (k && !targetByKey.has(k)) {
+      targetByKey.set(k, tg);
+    }
+  }
+
+  const matchedTargetClientKeys = new Set<string>();
+  const items: CopyModifierGroupPreviewItem[] = [];
+  let insertCount = 0;
+  let updateCount = 0;
+  let unchangedCount = 0;
+  let removeCount = 0;
+
+  hydratedSource.forEach((srcGroup, idx) => {
+    const groupKey = normalizeModifierKey(srcGroup.name);
+    const matchedTarget = groupKey ? targetByKey.get(groupKey) : undefined;
+    const selectionKey = `src:${idx}:${groupKey || 'empty'}`;
+
+    if (!matchedTarget) {
+      insertCount += 1;
+      items.push({
+        selectionKey,
+        groupKey,
+        status: 'INSERT',
+        groupName: srcGroup.name.trim(),
+        modeLabel: MODIFIER_GROUP_MODE_LABELS[srcGroup.mode],
+        modifierCount: srcGroup.modifiers.length,
+        sourceGroup: srcGroup,
+        targetGroup: null,
+        defaultSelected: true,
+        changeSummary: [`Thêm nhóm mới (${srcGroup.modifiers.length} tuỳ chọn)`],
+        optionDiffs: srcGroup.modifiers.map((m, mIdx) => ({
+          key: `add:${mIdx}:${normalizeModifierKey(m.name)}`,
+          name: m.name.trim(),
+          status: 'ADDED',
+          changes: [
+            formatDiffExtraPrice(m.extraPrice),
+            ...(m.isDefaultChecked ? ['Mặc định'] : []),
+            ...(m.isAvailable ? [] : ['Tạm hết']),
+          ],
+        })),
+      });
+      return;
+    }
+
+    matchedTargetClientKeys.add(matchedTarget.clientKey);
+    const { changeSummary, optionDiffs } = buildGroupDiffDetails(srcGroup, matchedTarget);
+    const isChanged = changeSummary.length > 0;
+    if (isChanged) {
+      updateCount += 1;
+    } else {
+      unchangedCount += 1;
+    }
+
+    items.push({
+      selectionKey,
+      groupKey,
+      status: isChanged ? 'UPDATE' : 'UNCHANGED',
+      groupName: srcGroup.name.trim(),
+      modeLabel: MODIFIER_GROUP_MODE_LABELS[srcGroup.mode],
+      modifierCount: srcGroup.modifiers.length,
+      sourceGroup: srcGroup,
+      targetGroup: matchedTarget,
+      defaultSelected: isChanged,
+      changeSummary: isChanged ? changeSummary : ['Trùng khớp hoàn toàn với món hiện tại'],
+      optionDiffs,
+    });
+  });
+
+  if (strategy === 'replace') {
+    existingGroups.forEach((tg) => {
+      if (matchedTargetClientKeys.has(tg.clientKey)) return;
+      removeCount += 1;
+      items.push({
+        selectionKey: `remove:${tg.clientKey}`,
+        groupKey: normalizeModifierKey(tg.name),
+        status: 'REMOVE',
+        groupName: tg.name.trim() || 'Nhóm chưa đặt tên',
+        modeLabel: MODIFIER_GROUP_MODE_LABELS[tg.mode],
+        modifierCount: tg.modifiers.length,
+        sourceGroup: null,
+        targetGroup: tg,
+        defaultSelected: false,
+        changeSummary: ['Nhóm riêng của món hiện tại sẽ bị xoá'],
+        optionDiffs: tg.modifiers.map((m, mIdx) => ({
+          key: `rem:${mIdx}:${normalizeModifierKey(m.name)}`,
+          name: m.name.trim(),
+          status: 'REMOVED',
+          changes: ['Sẽ xoá cùng nhóm'],
+        })),
+      });
+    });
+  }
+
+  return { items, insertCount, updateCount, unchangedCount, removeCount };
+}
+
+/**
+ * Applies selected modifier group copy items from preview onto the existing target groups.
+ * Upsert updates matched groups in-place while preserving target IDs and appends new groups.
+ * Replace keeps source order (or unchanged/unchecked shared groups) and removes target-only groups.
+ */
+export function applyCopyModifierGroups(
+  sourceProduct: Product,
+  existingGroups: readonly EditableModifierGroup[],
+  options: {
+    strategy: CopyModifierStrategy;
+    selectedKeys: ReadonlySet<string>;
+  },
+): ApplyCopyModifierGroupsResult {
+  const preview = buildCopyModifierGroupsPreview(
+    sourceProduct,
+    existingGroups,
+    options.strategy,
+  );
+
+  const affectedClientKeys: string[] = [];
+  let insertedCount = 0;
+  let updatedCount = 0;
+  let removedCount = 0;
+
+  if (options.strategy === 'upsert') {
+    const updateByTargetClientKey = new Map<string, EditableModifierGroup>();
+    const toAppend: EditableModifierGroup[] = [];
+
+    for (const item of preview.items) {
+      if (!options.selectedKeys.has(item.selectionKey)) continue;
+      if (item.status === 'INSERT' && item.sourceGroup) {
+        const cloned = cloneSourceGroupClean(item.sourceGroup);
+        toAppend.push(cloned);
+        affectedClientKeys.push(cloned.clientKey);
+        insertedCount += 1;
+      } else if (item.status === 'UPDATE' && item.sourceGroup && item.targetGroup) {
+        const merged = mergeUpdatedGroupPreservingIds(item.sourceGroup, item.targetGroup);
+        updateByTargetClientKey.set(item.targetGroup.clientKey, merged);
+        affectedClientKeys.push(merged.clientKey);
+        updatedCount += 1;
+      }
+    }
+
+    const updatedExisting = existingGroups.map(
+      (group) => updateByTargetClientKey.get(group.clientKey) ?? group,
+    );
+
+    return {
+      nextGroups: [...updatedExisting, ...toAppend],
+      insertedCount,
+      updatedCount,
+      removedCount: 0,
+      affectedClientKeys,
+    };
+  }
+
+  // Replace strategy: follow source group ordering; preserve target IDs on shared groups and remove target-only groups
+  const nextGroups: EditableModifierGroup[] = [];
+  for (const item of preview.items) {
+    if (item.status === 'REMOVE') {
+      removedCount += 1;
+      continue;
+    }
+    if (item.status === 'INSERT' && item.sourceGroup) {
+      if (!options.selectedKeys.has(item.selectionKey)) continue;
+      const cloned = cloneSourceGroupClean(item.sourceGroup);
+      nextGroups.push(cloned);
+      affectedClientKeys.push(cloned.clientKey);
+      insertedCount += 1;
+    } else if (item.status === 'UPDATE' && item.sourceGroup && item.targetGroup) {
+      if (options.selectedKeys.has(item.selectionKey)) {
+        const merged = mergeUpdatedGroupPreservingIds(item.sourceGroup, item.targetGroup);
+        nextGroups.push(merged);
+        affectedClientKeys.push(merged.clientKey);
+        updatedCount += 1;
+      } else {
+        nextGroups.push(item.targetGroup);
+      }
+    } else if (item.status === 'UNCHANGED' && item.targetGroup) {
+      nextGroups.push(item.targetGroup);
+    }
+  }
+
+  return {
+    nextGroups,
+    insertedCount,
+    updatedCount,
+    removedCount,
+    affectedClientKeys,
+  };
 }
 
 /** Validates editable modifier groups in-place, returning per-group and per-row inline errors and warnings. */

@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductFormDrawer } from '../components/product-form-drawer';
 import {
+  applyCopyModifierGroups,
   applyModifierPatch,
   applySetAllAllowedSubstitutes,
   applyToggleAllowedSubstitute,
+  buildCopyModifierGroupsPreview,
   hydrateEditableModifierGroups,
   applyRemoveModifier,
   switchGroupMode,
@@ -829,5 +831,351 @@ describe('ProductFormDrawer — Đổi món substitution matrix', () => {
         sortOrder: 3,
       }),
     });
+  });
+
+  it('classifies INSERT / UPDATE / UNCHANGED / REMOVE diffs accurately and preserves existing IDs on upsert', () => {
+    const existing = hydrateEditableModifierGroups([
+      {
+        id: 10,
+        name: 'Cấp Độ Cay',
+        sortOrder: 0,
+        isRequired: true,
+        maxSelect: 1,
+        isAutoSelect: false,
+        allowSubstitution: false,
+        allowQuantity: false,
+        modifiers: [
+          { id: 101, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+          { id: 102, name: 'Cấp 1', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+        ],
+      },
+      {
+        id: 20,
+        name: 'Topping Thêm',
+        sortOrder: 1,
+        isRequired: false,
+        maxSelect: 5,
+        isAutoSelect: false,
+        allowSubstitution: false,
+        allowQuantity: true,
+        modifiers: [
+          { id: 201, name: 'Xúc xích', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+          { id: 202, name: 'Chả cá', extraPrice: 7000, isDefaultChecked: false, isAvailable: true },
+        ],
+      },
+      {
+        id: 30,
+        name: 'Ghi chú riêng món này',
+        sortOrder: 2,
+        isRequired: false,
+        maxSelect: 1,
+        isAutoSelect: false,
+        allowSubstitution: false,
+        allowQuantity: false,
+        modifiers: [
+          { id: 301, name: 'Ít cay', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+        ],
+      },
+    ]);
+
+    const sourceProduct: Product = {
+      ...legacySeafoodProduct,
+      id: 999,
+      name: 'Mì Nguồn Chuẩn',
+      modifierGroups: [
+        // Exact match with different case/diacritics spacing -> UNCHANGED
+        {
+          id: 910,
+          name: '  cap do cay ',
+          sortOrder: 0,
+          isRequired: true,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 9101, name: 'cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 9102, name: 'Cấp 1', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        // Updated: option Xúc xích changed price + isAvailable, Chả cá removed, Bò Mỹ added
+        {
+          id: 920,
+          name: 'topping thêm',
+          sortOrder: 1,
+          isRequired: false,
+          maxSelect: 8,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 9201, name: 'Xúc Xích', extraPrice: 8000, isDefaultChecked: false, isAvailable: false },
+            { id: 9203, name: 'Bò Mỹ', extraPrice: 15000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        // New group -> INSERT
+        {
+          id: 940,
+          name: 'Đồ uống kèm',
+          sortOrder: 2,
+          isRequired: false,
+          maxSelect: 1,
+          isAutoSelect: false,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 9401, name: 'Trà đá', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    };
+    // Match exact accent/case for group 0 so it's truly UNCHANGED while testing normalized matching on group 1
+    sourceProduct.modifierGroups[0]!.name = 'Cấp Độ Cay';
+    sourceProduct.modifierGroups[0]!.modifiers[0]!.name = 'Cấp 0';
+
+    const upsertPreview = buildCopyModifierGroupsPreview(sourceProduct, existing, 'upsert');
+    expect(upsertPreview.unchangedCount).toBe(1);
+    expect(upsertPreview.updateCount).toBe(1);
+    expect(upsertPreview.insertCount).toBe(1);
+    expect(upsertPreview.removeCount).toBe(0);
+
+    const updItem = upsertPreview.items.find((i) => i.status === 'UPDATE')!;
+    expect(updItem.defaultSelected).toBe(true);
+    expect(updItem.changeSummary.join(' ')).toContain('Tối đa 5 → 8');
+    expect(updItem.changeSummary.join(' ')).toContain('+1 tuỳ chọn');
+    expect(updItem.changeSummary.join(' ')).toContain('-1 tuỳ chọn');
+    expect(updItem.changeSummary.join(' ')).toContain('đổi giá 1 mục');
+    expect(updItem.changeSummary.join(' ')).toContain('đổi trạng thái 1 mục');
+
+    const defaultSelectedKeys = new Set(
+      upsertPreview.items.filter((i) => i.defaultSelected).map((i) => i.selectionKey),
+    );
+    const applied = applyCopyModifierGroups(sourceProduct, existing, {
+      strategy: 'upsert',
+      selectedKeys: defaultSelectedKeys,
+    });
+    expect(applied.insertedCount).toBe(1);
+    expect(applied.updatedCount).toBe(1);
+    expect(applied.nextGroups.map((g) => g.name)).toEqual([
+      'Cấp Độ Cay',
+      'topping thêm',
+      'Ghi chú riêng món này',
+      'Đồ uống kèm',
+    ]);
+    // Target group & matched modifier keep old DB IDs; new option & inserted group omit source IDs
+    const updatedGroup = applied.nextGroups[1]!;
+    expect(updatedGroup.id).toBe(20);
+    expect(updatedGroup.modifiers[0]?.id).toBe(201);
+    expect(updatedGroup.modifiers[0]?.extraPrice).toBe(8000);
+    expect(updatedGroup.modifiers[0]?.isAvailable).toBe(false);
+    expect(updatedGroup.modifiers[1]?.id).toBeUndefined();
+    expect(applied.nextGroups[3]?.id).toBeUndefined();
+    expect(applied.nextGroups[3]?.modifiers[0]?.id).toBeUndefined();
+
+    // Replace strategy surfaces target-only group as REMOVE
+    const replacePreview = buildCopyModifierGroupsPreview(sourceProduct, existing, 'replace');
+    expect(replacePreview.removeCount).toBe(1);
+    expect(replacePreview.items.find((i) => i.status === 'REMOVE')?.groupName).toBe(
+      'Ghi chú riêng món này',
+    );
+    const replaced = applyCopyModifierGroups(sourceProduct, existing, {
+      strategy: 'replace',
+      selectedKeys: defaultSelectedKeys,
+    });
+    expect(replaced.removedCount).toBe(1);
+    expect(replaced.nextGroups.map((g) => g.name)).toEqual([
+      'Cấp Độ Cay',
+      'topping thêm',
+      'Đồ uống kèm',
+    ]);
+    expect(replaced.nextGroups[0]?.id).toBe(10);
+  });
+
+  it('renders smart Copy Preview Diff (INSERT green / UPDATE amber / UNCHANGED uncolored disabled / REMOVE red) & mobile 2-step navigation', async () => {
+    const targetProduct: Product = {
+      ...legacySeafoodProduct,
+      id: 77,
+      name: 'Mì Đích',
+      modifierGroups: [
+        {
+          id: 1,
+          name: 'Cấp độ cay',
+          sortOrder: 0,
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [
+            { id: 11, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 2,
+          name: 'Topping thêm',
+          sortOrder: 1,
+          isRequired: false,
+          maxSelect: 5,
+          modifiers: [
+            { id: 21, name: 'Xúc xích', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 3,
+          name: 'Nhóm riêng món đích',
+          sortOrder: 2,
+          isRequired: false,
+          maxSelect: 1,
+          modifiers: [
+            { id: 31, name: 'Không hành', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    const sourceProduct: Product = {
+      ...legacySeafoodProduct,
+      id: 201,
+      name: 'Mì Nguồn Có Diff',
+      modifierGroups: [
+        {
+          id: 901,
+          name: 'Cấp độ cay',
+          sortOrder: 0,
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [
+            { id: 9011, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 902,
+          name: 'Topping thêm',
+          sortOrder: 1,
+          isRequired: false,
+          maxSelect: 5,
+          modifiers: [
+            { id: 9021, name: 'Xúc xích', extraPrice: 8000, isDefaultChecked: false, isAvailable: true },
+            { id: 9022, name: 'Bò Mỹ', extraPrice: 15000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 903,
+          name: 'Size Nồi',
+          sortOrder: 2,
+          isRequired: true,
+          maxSelect: 1,
+          modifiers: [
+            { id: 9031, name: 'Lớn', extraPrice: 20000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ProductFormDrawer
+          open
+          onOpenChange={vi.fn()}
+          editingProduct={targetProduct}
+          allProducts={[targetProduct, sourceProduct]}
+          categories={[]}
+          onOpenCategoryManager={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('copy-modifier-groups-btn'));
+    expect(screen.getByTestId('copy-modifier-groups-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('copy-preview-empty')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('copy-source-product-201'));
+
+    // 1. UNCHANGED has no colored background and checkbox is disabled & unchecked
+    const unchangedCard = screen.getByTestId('copy-preview-group-cap do cay');
+    expect(unchangedCard).toHaveAttribute('data-diff-status', 'UNCHANGED');
+    expect(unchangedCard.className).toContain('bg-card');
+    expect(unchangedCard.className).not.toContain('bg-emerald');
+    expect(unchangedCard.className).not.toContain('bg-amber');
+    expect(screen.getByTestId('copy-preview-checkbox-cap do cay')).toBeDisabled();
+    expect(screen.getByTestId('copy-preview-checkbox-cap do cay')).toHaveAttribute('data-state', 'unchecked');
+
+    // 2. UPDATE has amber highlight & auto-expanded detail showing old->new price and added option
+    const updateCard = screen.getByTestId('copy-preview-group-topping them');
+    expect(updateCard).toHaveAttribute('data-diff-status', 'UPDATE');
+    expect(updateCard.className).toContain('bg-amber-500/10');
+    expect(screen.getByTestId('copy-preview-details-topping them')).toHaveTextContent('+5.000 đ → +8.000 đ');
+    expect(screen.getByTestId('copy-preview-details-topping them')).toHaveTextContent('Bò Mỹ');
+
+    // 3. INSERT has emerald green highlight & checked by default
+    const insertCard = screen.getByTestId('copy-preview-group-size noi');
+    expect(insertCard).toHaveAttribute('data-diff-status', 'INSERT');
+    expect(insertCard.className).toContain('bg-emerald-500/10');
+    expect(screen.getByTestId('copy-preview-checkbox-size noi')).toHaveAttribute('data-state', 'checked');
+
+    // Switching to replace shows REMOVE card for target-only custom group
+    fireEvent.click(screen.getByTestId('copy-strategy-replace'));
+    const removeCard = screen.getByTestId('copy-preview-group-nhom rieng mon dich');
+    expect(removeCard).toHaveAttribute('data-diff-status', 'REMOVE');
+    expect(removeCard.className).toContain('bg-rose-500/10');
+
+    // Switch back to Upsert, uncheck UPDATE, apply only INSERT
+    fireEvent.click(screen.getByTestId('copy-strategy-upsert'));
+    expect(screen.queryByTestId('copy-preview-group-nhom rieng mon dich')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('copy-preview-checkbox-topping them'));
+    expect(screen.getByTestId('copy-modifier-confirm-btn')).toHaveTextContent('Áp dụng (+1 mới)');
+
+    // Unchecking the last selected item disables Confirm CTA
+    fireEvent.click(screen.getByTestId('copy-preview-checkbox-size noi'));
+    expect(screen.getByTestId('copy-modifier-confirm-btn')).toBeDisabled();
+
+    // Re-check all & apply
+    fireEvent.click(screen.getByTestId('copy-preview-toggle-all-btn'));
+    expect(screen.getByTestId('copy-modifier-confirm-btn')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('copy-modifier-confirm-btn'));
+
+    // Drawer now has 4 groups (updated + custom + inserted, NO duplicate "(2)")
+    expect(screen.getByText(/2\. CÁC NHÓM TUỲ CHỌN TRONG SẢN PHẨM \(4\)/i)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(/\(2\)/)).not.toBeInTheDocument();
+
+    // Verify Mobile (<768px) 2-step flow using matchMedia mock
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width: 767px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+
+    try {
+      cleanup();
+      render(
+        <QueryClientProvider client={client}>
+          <ProductFormDrawer
+            open
+            onOpenChange={vi.fn()}
+            editingProduct={targetProduct}
+            allProducts={[targetProduct, sourceProduct]}
+            categories={[]}
+            onOpenCategoryManager={vi.fn()}
+          />
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId('copy-modifier-groups-btn'));
+      expect(screen.getByTestId('copy-source-list-pane')).toBeInTheDocument();
+      expect(screen.queryByTestId('copy-preview-pane')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('copy-source-product-201'));
+      expect(screen.queryByTestId('copy-source-list-pane')).not.toBeInTheDocument();
+      expect(screen.getByTestId('copy-preview-pane')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('copy-mobile-back-btn'));
+      expect(screen.getByTestId('copy-source-list-pane')).toBeInTheDocument();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

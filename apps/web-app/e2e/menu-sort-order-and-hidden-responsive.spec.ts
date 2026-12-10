@@ -67,7 +67,7 @@ function buildThreeStateMenuCatalog(): Product[] {
           name: 'Đồ ăn thêm',
           isRequired: false,
           maxSelect: 3,
-          allowSubstitution: true,
+          allowSubstitution: false,
           allowQuantity: true,
           modifiers: [
             { id: 5004, name: 'Xúc xích', extraPrice: 10000, isDefaultChecked: false, isAvailable: true },
@@ -104,6 +104,108 @@ function buildThreeStateMenuCatalog(): Product[] {
       imageUrl: null,
       comboItems: [],
       modifierGroups: [],
+    },
+    {
+      id: 4,
+      categoryId: 1,
+      categoryName: 'Mì Cay 7 Cấp Độ',
+      name: 'Mì Cay Gà Xé (Đích Chép Diff)',
+      subtitle: 'Kiểm thử Upsert nhóm tuỳ chọn',
+      price: 65000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      isHidden: false,
+      sortOrder: 4,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 601,
+          name: 'Cấp độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 6001, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 6002, name: 'Cấp 1', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 602,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 5,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 6003, name: 'Xúc xích', extraPrice: 5000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 603,
+          name: 'Nhóm riêng món đích',
+          isRequired: false,
+          maxSelect: 1,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 6004, name: 'Không hành', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 5,
+      categoryId: 1,
+      categoryName: 'Mì Cay 7 Cấp Độ',
+      name: 'Mì Cay Hải Sản Nguồn Chuẩn',
+      subtitle: 'Nguồn chép đầy đủ nhóm',
+      price: 75000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      isHidden: false,
+      sortOrder: 5,
+      imageUrl: null,
+      comboItems: [],
+      modifierGroups: [
+        {
+          id: 701,
+          name: 'Cấp độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 7001, name: 'Cấp 0', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 7002, name: 'Cấp 1', extraPrice: 0, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 702,
+          name: 'Đồ ăn thêm',
+          isRequired: false,
+          maxSelect: 5,
+          allowSubstitution: false,
+          allowQuantity: true,
+          modifiers: [
+            { id: 7003, name: 'Xúc xích', extraPrice: 8000, isDefaultChecked: false, isAvailable: false },
+            { id: 7004, name: 'Bò Mỹ', extraPrice: 15000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+        {
+          id: 703,
+          name: 'Size Nồi',
+          isRequired: true,
+          maxSelect: 1,
+          allowSubstitution: false,
+          allowQuantity: false,
+          modifiers: [
+            { id: 7005, name: 'Thố Nhỏ', extraPrice: 0, isDefaultChecked: true, isAvailable: true },
+            { id: 7006, name: 'Nồi Lớn', extraPrice: 20000, isDefaultChecked: false, isAvailable: true },
+          ],
+        },
+      ],
     },
   ];
 }
@@ -276,6 +378,75 @@ test.describe('Full-Size Responsive Matrix — Contiguous Sort Order & Temporary
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
 
+      // 2b. CopyModifierGroupsDialog (Upsert + Diff Preview) full 38-viewport responsive & functional audit
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.getByTestId('edit-product-btn-4').click();
+      await expect(page.getByTestId('product-form-drawer')).toBeVisible();
+      await page.getByTestId('copy-modifier-groups-btn').click();
+      await expect(page.getByTestId('copy-modifier-groups-dialog')).toBeVisible();
+      await expect(page.getByTestId('copy-preview-empty')).toBeVisible();
+
+      // Select source #5 on Desktop -> shows UNCHANGED (no color) / UPDATE (amber) / INSERT (green)
+      await page.getByTestId('copy-source-product-5').click();
+      await expect(page.getByTestId('copy-preview-group-cap do cay')).toHaveAttribute('data-diff-status', 'UNCHANGED');
+      await expect(page.getByTestId('copy-preview-group-do an them')).toHaveAttribute('data-diff-status', 'UPDATE');
+      await expect(page.getByTestId('copy-preview-group-size noi')).toHaveAttribute('data-diff-status', 'INSERT');
+
+      // Check replace mode REMOVE preview then switch back to Upsert
+      await page.getByTestId('copy-strategy-replace').click();
+      await expect(page.getByTestId('copy-preview-group-nhom rieng mon dich')).toHaveAttribute('data-diff-status', 'REMOVE');
+      await page.getByTestId('copy-strategy-upsert').click();
+
+      // Audit all 38 viewports on open CopyModifierGroupsDialog (2-step mobile on < 768px with touch targets, 2-col desktop on >= 768px)
+      let switchedToMobileStep2 = false;
+      for (const vp of FULL_RESPONSIVE_VIEWPORTS) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        if (vp.width < 768 && !switchedToMobileStep2) {
+          // Audit Mobile Step 1 (Source List) before switching to Step 2 (Diff Preview)
+          await expect(page.getByTestId('copy-source-list-pane')).toBeVisible();
+          const step1Violations = (await auditPageLayout16(page, { checkTouchTargets: true })).filter(
+            (v) =>
+              STRICT_LAYOUT_RULES.has(v.rule) ||
+              (v.rule === 'TOUCH_TARGET_TOO_SMALL' && v.selector.includes('copy-')),
+          );
+          failures.push(
+            ...step1Violations.map(
+              (v) => `CopyModifierDialog Step1 [${vp.name} ${vp.width}x${vp.height}]: ${v.rule} ${v.selector} ${v.detail}`,
+            ),
+          );
+
+          await page.getByTestId('copy-mobile-to-preview-btn').click();
+          await expect(page.getByTestId('copy-preview-pane')).toBeVisible();
+          await expect(page.getByTestId('copy-mobile-back-btn')).toBeVisible();
+          switchedToMobileStep2 = true;
+        }
+        const rawViolations = await auditPageLayout16(page, { checkTouchTargets: vp.width < 768 });
+        const violations = rawViolations.filter(
+          (v) =>
+            STRICT_LAYOUT_RULES.has(v.rule) ||
+            (vp.width < 768 && v.rule === 'TOUCH_TARGET_TOO_SMALL' && v.selector.includes('copy-')),
+        );
+        failures.push(
+          ...violations.map(
+            (v) => `CopyModifierDialog [${vp.name} ${vp.width}x${vp.height}]: ${v.rule} ${v.selector} ${v.detail}`,
+          ),
+        );
+      }
+
+      // Apply Upsert at desktop & confirm NO duplicate "(2)" and total groups = 4
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.getByTestId('copy-modifier-confirm-btn').click();
+      await expect(page.getByTestId('copy-modifier-groups-dialog')).toHaveCount(0);
+      await expect(
+        page.getByText(/2\. Các nhóm tuỳ chọn trong sản phẩm \(4\)/i),
+      ).toBeVisible();
+      await expect(page.locator('input[value*="(2)"]')).toHaveCount(0);
+      // Close dirty drawer via Unsaved Guard before navigating away
+      await page.getByRole('button', { name: 'Huỷ bỏ' }).click();
+      await expect(page.getByTestId('product-drawer-unsaved-dialog')).toBeVisible();
+      await page.getByTestId('unsaved-discard-close-btn').click();
+      await expect(page.getByTestId('product-form-drawer')).toHaveCount(0);
+
       // 3. /pos, /pos/touch, and /pos/touch/stock-status hide #3 across desktop/tablet viewports
       await page.setViewportSize({ width: 1024, height: 768 });
       await page.goto('/pos', { waitUntil: 'domcontentloaded' });
@@ -382,6 +553,38 @@ test.describe('Full-Size Responsive Matrix — Contiguous Sort Order & Temporary
             ),
           );
         }
+
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('product-form-drawer')).toHaveCount(0);
+        await page.getByTestId('edit-product-btn-4').click();
+        await expect(page.getByTestId('product-form-drawer')).toBeVisible();
+        await page.getByTestId('copy-modifier-groups-btn').click();
+        await expect(page.getByTestId('copy-modifier-groups-dialog')).toBeVisible();
+        await page.getByTestId('copy-source-product-5').click();
+
+        for (const vp of DISPLAY_SCALE_REPRESENTATIVE_VIEWPORTS) {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          if (vp.width < 768) {
+            const toPreviewBtn = page.getByTestId('copy-mobile-to-preview-btn');
+            if ((await toPreviewBtn.count()) > 0) {
+              await toPreviewBtn.click();
+            }
+          }
+          const rawViolations = await auditPageLayout16(page, { checkTouchTargets: vp.width < 768 });
+          const violations = rawViolations.filter(
+            (v) =>
+              STRICT_LAYOUT_RULES.has(v.rule) ||
+              (vp.width < 768 && v.rule === 'TOUCH_TARGET_TOO_SMALL' && v.selector.includes('copy-')),
+          );
+          failures.push(
+            ...violations.map(
+              (v) => `CopyModifierDialog (${theme} ${scale}%) [${vp.name}]: ${v.rule} ${v.selector} ${v.detail}`,
+            ),
+          );
+        }
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
 
         await testInfo.attach(`scale-${theme}-${scale}-findings`, {
           body: JSON.stringify(failures, null, 2),
