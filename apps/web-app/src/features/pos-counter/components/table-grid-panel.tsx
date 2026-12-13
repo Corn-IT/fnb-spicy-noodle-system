@@ -320,7 +320,7 @@ export function TableGridPanel({
                 )}
               >
                 <div className="flex w-full items-start justify-between gap-1 min-w-0">
-                  <span className="text-xs sm:text-sm font-bold whitespace-nowrap leading-tight">
+                  <span className="min-w-0 text-xs sm:text-sm font-bold leading-tight [overflow-wrap:anywhere]">
                     {table.name}
                   </span>
                   {table.status === 'PENDING' ? (

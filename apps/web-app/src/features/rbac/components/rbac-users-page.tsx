@@ -67,6 +67,11 @@ export function RbacUsersPage() {
 
   const revokeSessionMutation = useRevokeUserSessionMutation();
 
+  const closeRevokeDialog = () => {
+    setRevokeTarget(null);
+    setRevokeError(null);
+  };
+
   const handleConfirmRevoke = async () => {
     if (!revokeTarget) {
       return;
@@ -321,7 +326,7 @@ export function RbacUsersPage() {
                 type="button"
                 data-testid="create-user-btn"
                 onClick={() => setCreateOpen(true)}
-                className="font-bold shadow-xs active:scale-[0.98]"
+                className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 font-bold shadow-xs active:scale-[0.98]"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>Thêm mới tài khoản</span>
@@ -395,6 +400,13 @@ export function RbacUsersPage() {
                 setSessionHistoryUser(null);
               }
             }}
+            onEscapeKeyDown={(event) => {
+              if (revokeTarget) {
+                // Escape can reach the history dialog before Radix registers the confirmation layer.
+                event.preventDefault();
+                closeRevokeDialog();
+              }
+            }}
             user={
               sessionHistoryUser
                 ? (data?.items.find((item) => item.id === sessionHistoryUser.id) ?? sessionHistoryUser)
@@ -423,10 +435,7 @@ export function RbacUsersPage() {
       <Dialog
         open={Boolean(revokeTarget)}
         onOpenChange={(open) => {
-          if (!open) {
-            setRevokeTarget(null);
-            setRevokeError(null);
-          }
+          if (!open) closeRevokeDialog();
         }}
       >
         <DialogContent className="sm:max-w-md" data-testid="revoke-session-dialog">
@@ -476,10 +485,7 @@ export function RbacUsersPage() {
               type="button"
               variant="outline"
               disabled={revokeSessionMutation.isPending}
-              onClick={() => {
-                setRevokeTarget(null);
-                setRevokeError(null);
-              }}
+              onClick={closeRevokeDialog}
             >
               Huỷ bỏ
             </Button>

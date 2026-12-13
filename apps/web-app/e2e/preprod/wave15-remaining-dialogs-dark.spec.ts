@@ -4,7 +4,8 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import {
   apiLoginContext,
   captureAndAudit,
-  setUiTheme,
+  emulateSystemUiTheme,
+  followSystemUiTheme,
   uiLogin,
 } from '../utils/real-stack-helpers';
 import { auditPageLayout16 } from '../utils/layout-assertions';
@@ -91,26 +92,22 @@ async function seedWave15DialogsState(browser: Browser): Promise<{
       .map((g) => g.modifiers[0]!.id),
   });
 
-  let servingTable = grid.tables.find((t) => t.status === 'OCCUPIED' && t.activeOrderId != null);
-  if (!servingTable) {
-    const free = grid.tables.find((t) => t.status === 'AVAILABLE') ?? grid.tables[0]!;
-    const ordRes = await adminCtx.request.post('/api/v1/pos/orders', {
-      headers,
-      data: {
-        orderType: 'DINE_IN',
-        tableId: free.id,
-        items: [
-          toOrderItem(simpleProd, 2),
-          toOrderItem(products.find((p) => p.id !== simpleProd.id && !p.modifierGroups.some((g) => g.isRequired)) ?? simpleProd, 1),
-        ],
-      },
-    });
-    expect(ordRes.ok(), await ordRes.text()).toBeTruthy();
-    const ord = (await ordRes.json()) as { id?: number; orderId?: number };
-    const orderId = ord.orderId ?? ord.id!;
-    await adminCtx.request.post(`/api/v1/pos/orders/${orderId}/split-kitchen`, { headers });
-    servingTable = free;
-  }
+  const servingTable = grid.tables.find((table) => table.status === 'AVAILABLE');
+  if (!servingTable) throw new Error('The fixture needs a free table for a serving order.');
+  const ordRes = await adminCtx.request.post('/api/v1/pos/orders', {
+    headers,
+    data: {
+      orderType: 'DINE_IN',
+      tableId: servingTable.id,
+      items: [toOrderItem(simpleProd, 2)],
+    },
+  });
+  expect(ordRes.status(), await ordRes.text()).toBe(201);
+  const { orderId } = (await ordRes.json()) as { orderId: number };
+  const split = await adminCtx.request.post(`/api/v1/pos/orders/${orderId}/split-kitchen`, { headers });
+  expect(split.status(), await split.text()).toBe(200);
+  const { tickets } = (await split.json()) as { tickets: unknown[] };
+  expect(tickets.length).toBeGreaterThan(0);
 
   // Ensure an editable today's inventory import exists
   const invListRes = await adminCtx.request.get('/api/v1/inventory-imports?limit=10', { headers });
@@ -143,7 +140,7 @@ async function seedWave15DialogsState(browser: Browser): Promise<{
       headers,
       data: {
         label: 'TK Chính Wave 15',
-        bankId: 'MB',
+        bankCode: 'MB',
         accountNo: '99988877701',
         accountName: 'MI CAY WAVE 15',
         dailyLimit: 5000000,
@@ -156,7 +153,8 @@ async function seedWave15DialogsState(browser: Browser): Promise<{
     qrAccountId = createdQr.id;
   }
 
-  const guestTable = grid.tables.find((t) => t.id !== servingTable!.id && t.status === 'AVAILABLE') ?? grid.tables[2]!;
+  const guestTable = grid.tables.find((t) => t.id !== servingTable.id && t.status === 'AVAILABLE');
+  if (!guestTable) throw new Error('The fixture needs a separate free table for the QR order.');
   await adminCtx.close();
 
   return {
@@ -168,41 +166,59 @@ async function seedWave15DialogsState(browser: Browser): Promise<{
   };
 }
 
-test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + Responsive)', () => {
-  test('15A: Audit all 17 untouched Dialogs, Drawers & Sheets in Dark Mode across 3 viewports', async ({
+test.describe('Wave 15A — Audit 17 Remaining Overlays (WCAG AA + Responsive)', () => {
+  test('15A: Audit all 17 dialogs, drawers and sheets in light and dark modes, including short viewports', async ({
     browser,
     page,
   }, testInfo) => {
     test.setTimeout(240_000);
     const seed = await seedWave15DialogsState(browser);
 
+    const wide = { width: 5120, height: 2880, isTouch: false };
     const desktopAndMobileVps = [
+      { width: 280, height: 240, isTouch: true },
       { width: 320, height: 568, isTouch: true },
       { width: 768, height: 1024, isTouch: true },
+      wide,
       { width: 1366, height: 768, isTouch: false },
     ];
     const touchVps = [
+      { width: 768, height: 240, isTouch: true },
       { width: 768, height: 1024, isTouch: true },
       { width: 1024, height: 600, isTouch: true },
+      wide,
       { width: 1366, height: 768, isTouch: false },
     ];
 
-    const allFindings: Array<{ label: string; viewport: string; violations: unknown[] }> = [];
+    const allFindings: Array<{ label: string; theme: string; viewport: string; violations: unknown[] }> = [];
+    const audited: string[] = [];
     const checkOverlay = async (
       targetPage: Page,
       label: string,
       vps = desktopAndMobileVps,
     ) => {
-      for (const vp of vps) {
-        await targetPage.evaluate(async () => {
-          if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-            await document.exitFullscreen().catch(() => {});
+      audited.push(label);
+      const overlay = targetPage.locator('[role="dialog"], [role="alertdialog"]').last();
+      await expect(overlay).toBeVisible();
+      await overlay.evaluate((element) => Promise.allSettled(
+        element.getAnimations().filter((animation) =>
+          Number.isFinite(animation.effect?.getComputedTiming().endTime),
+        ).map((animation) => animation.finished),
+      ));
+      for (const theme of ['light', 'dark'] as const) {
+        await emulateSystemUiTheme(targetPage, theme);
+        for (const vp of vps) {
+          await targetPage.evaluate(async () => {
+            if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+              await document.exitFullscreen().catch(() => {});
+            }
+          });
+          await targetPage.setViewportSize({ width: vp.width, height: vp.height });
+          await expect(overlay, label).toBeVisible();
+          const violations = await auditPageLayout16(targetPage, { checkTouchTargets: vp.isTouch });
+          if (violations.length > 0) {
+            allFindings.push({ label, theme, viewport: `${vp.width}x${vp.height}`, violations });
           }
-        });
-        await targetPage.setViewportSize({ width: vp.width, height: vp.height });
-        const violations = await auditPageLayout16(targetPage, { checkTouchTargets: vp.isTouch });
-        if (violations.length > 0) {
-          allFindings.push({ label, viewport: `${vp.width}x${vp.height}`, violations });
         }
       }
       await targetPage.evaluate(async () => {
@@ -216,7 +232,7 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
 
     await page.setViewportSize({ width: 1366, height: 768 });
     await uiLogin(page, 'superadmin');
-    await setUiTheme(page, 'dark');
+    await followSystemUiTheme(page, 'theme-switcher-trigger');
 
     // 1. /pos overlays: PosDiscountDialog, TableActionDialog, SplitOrderItemsDialog, CheckoutConfirmDialog, CancelOrderConfirmDialog
     await navigateSpa(page, '/pos');
@@ -237,18 +253,13 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('table-action-dialog')).toBeHidden();
 
-    // 1c. SplitOrderItemsDialog (only if split button visible; order has 2+ qty)
+    // 1c. SplitOrderItemsDialog (the seeded order contains two portions)
     await page.getByTestId('btn-checkout').click();
-    const splitOpt = page.getByTestId('checkout-option-split');
-    if (await splitOpt.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await splitOpt.click();
-      await expect(page.getByTestId('split-order-items-dialog')).toBeVisible();
-      await checkOverlay(page, 'split_order_items_dialog');
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('split-order-items-dialog')).toBeHidden();
-    } else {
-      await page.keyboard.press('Escape');
-    }
+    await page.getByTestId('checkout-option-split').click();
+    await expect(page.getByTestId('split-order-items-dialog')).toBeVisible();
+    await checkOverlay(page, 'split_order_items_dialog');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('split-order-items-dialog')).toBeHidden();
 
     // 1d. CheckoutConfirmDialog
     await page.getByTestId('btn-checkout').click();
@@ -331,16 +342,10 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
     await page.keyboard.press('Escape');
 
     // Open TouchConfirmDialog by clicking an item's remove/cancel action inside touch-cart-panel
-    const removeItemBtn = page
-      .getByTestId('touch-cart-panel')
-      .locator('button[aria-label*="Xoá"], button[aria-label*="Huỷ"], button[aria-label*="Bỏ"]')
-      .first();
-    if (await removeItemBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await removeItemBtn.click();
-      await expect(page.getByTestId('touch-confirm-dialog')).toBeVisible();
-      await checkOverlay(page, 'touch_confirm_dialog', touchVps);
-      await page.keyboard.press('Escape');
-    }
+    await page.getByTestId('touch-cart-panel').getByTestId(/^touch-cancel-printed-/).first().click();
+    await expect(page.getByTestId('touch-confirm-dialog')).toBeVisible();
+    await checkOverlay(page, 'touch_confirm_dialog', touchVps);
+    await page.keyboard.press('Escape');
 
     await navigateSpa(page, '/pos/touch/hub');
     await expect(page.getByTestId('touch-hub-layout-btn')).toBeVisible();
@@ -349,15 +354,13 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
     await checkOverlay(page, 'touch_layout_dialog', touchVps);
     await page.keyboard.press('Escape');
 
-    // Restore light theme for admin page
-    await setUiTheme(page, 'light');
-
-    // 4. Guest QR Dark Mode sheets: QrCartSheet & QrPlacedOrdersSheet across 320px / 390px / 768px Dark
+    // 4. Guest QR cart and placed orders on narrow and wide viewports.
     const guestCtx = await browser.newContext({ viewport: { width: 320, height: 568 } });
     const guestPage = await guestCtx.newPage();
     await guestPage.goto(`/q/${seed.guestToken}`);
     await expect(guestPage.getByTestId('qr-product-grid')).toBeVisible();
-    await setUiTheme(guestPage, 'dark');
+    await guestPage.getByTestId('qr-theme-switcher-btn').click();
+    await guestPage.getByTestId('qr-guest-theme-system').click();
 
     const card = guestPage.locator('[data-testid^="qr-product-card-"]').first();
     await card.click();
@@ -371,8 +374,10 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
     await guestPage.getByRole('button', { name: 'Xem chi tiết giỏ hàng' }).click();
     await expect(guestPage.getByRole('dialog')).toBeVisible();
     await checkOverlay(guestPage, 'qr_cart_sheet', [
+      { width: 280, height: 240, isTouch: true },
       { width: 320, height: 568, isTouch: true },
       { width: 390, height: 844, isTouch: true },
+      wide,
       { width: 768, height: 1024, isTouch: true },
     ]);
     await guestPage.keyboard.press('Escape');
@@ -383,12 +388,16 @@ test.describe('Wave 15A — Audit 17 Remaining Overlays in Dark Mode (WCAG AA + 
     await guestPage.getByTestId('qr-placed-orders-bar').click();
     await expect(guestPage.getByTestId('qr-placed-orders-sheet')).toBeVisible();
     await checkOverlay(guestPage, 'qr_placed_orders_sheet', [
+      { width: 280, height: 240, isTouch: true },
       { width: 320, height: 568, isTouch: true },
       { width: 390, height: 844, isTouch: true },
+      wide,
       { width: 768, height: 1024, isTouch: true },
     ]);
     await guestCtx.close();
 
+    testInfo.annotations.push({ type: 'checked-overlay-ids', description: audited.join(', ') });
+    expect(new Set(audited).size).toBe(17);
     expect(allFindings, JSON.stringify(allFindings, null, 2)).toEqual([]);
   });
 });

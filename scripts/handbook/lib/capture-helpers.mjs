@@ -126,6 +126,37 @@ export async function loginUi(page, username = 'superadmin') {
   await page.waitForTimeout(300);
 }
 
+export async function captureLoginConflict(browser, recorder, name, contextOptions) {
+  const activeContext = await browser.newContext({ baseURL: BASE_URL });
+  try {
+    const active = await activeContext.newPage();
+    const connected = active.waitForEvent('websocket', {
+      predicate: (socket) => new URL(socket.url()).pathname === '/socket.io/',
+      timeout: 15000,
+    }).then((socket) => socket.waitForEvent('framereceived', {
+      predicate: ({ payload }) => String(payload).startsWith('40/pos,'),
+      timeout: 15000,
+    }));
+    await Promise.all([connected, loginUi(active, 'admin')]);
+
+    const conflictContext = await browser.newContext({ baseURL: BASE_URL, ...contextOptions });
+    try {
+      const login = await conflictContext.newPage();
+      await freezeClock(login);
+      await login.goto('/login', { waitUntil: 'networkidle' });
+      await login.locator('#login-username').fill('admin');
+      await login.locator('#login-password').fill(PASSWORD);
+      await login.locator('button[type="submit"]').click();
+      await login.getByTestId('login-session-conflict-dialog').waitFor({ state: 'visible' });
+      await recorder.shotFullPair(login, name);
+    } finally {
+      await conflictContext.close();
+    }
+  } finally {
+    await activeContext.close();
+  }
+}
+
 export async function apiRequest(browser, username = 'superadmin') {
   const ctx = await browser.newContext({
     baseURL: BASE_URL,

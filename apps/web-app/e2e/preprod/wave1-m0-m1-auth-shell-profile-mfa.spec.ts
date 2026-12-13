@@ -1,3 +1,4 @@
+import { ErrorCodes } from '@fnb/shared';
 import { expect, test } from '@playwright/test';
 import {
   apiLoginContext,
@@ -12,6 +13,22 @@ import {
 
 test.describe('@real Wave 1: M0 (Auth/Shell/Logout/404) & M1 (Profile/Password/MFA)', () => {
   test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
+
+  test('preserves the signed-in account when a stale tab requests logout', async ({ context }) => {
+    const old = await apiLoginContext(context, 'adminview');
+    const active = await apiLoginContext(context, 'thungan');
+    const headers = { Origin: new URL(LAB_BASE_URL).origin };
+    const rejected = await context.request.post('/api/v1/auth/logout', {
+      headers: { ...headers, Authorization: `Bearer ${old.accessToken}` },
+    });
+    expect(rejected.status()).toBe(409);
+    expect(await rejected.json()).toMatchObject({ code: ErrorCodes.AUTH_SESSION_COOKIE_MISMATCH });
+    expect(rejected.headers()['set-cookie']).toBeUndefined();
+
+    const refreshed = await context.request.post('/api/v1/auth/refresh', { headers, data: {} });
+    expect(refreshed.ok()).toBe(true);
+    expect(await refreshed.json()).toMatchObject({ user: { id: active.user.id } });
+  });
 
   test('M0: login validation, redirect, single-session kick, shell/sidebar/Ctrl+K, 404, logout Invariant 9', async ({ browser }) => {
     test.setTimeout(150_000);
@@ -109,8 +126,8 @@ test.describe('@real Wave 1: M0 (Auth/Shell/Logout/404) & M1 (Profile/Password/M
       await expect(page2.getByTestId('not-found-page')).toBeVisible();
 
       // Mobile AppShell drawer + bottom-safe check at 390x844 Light & Dark
-      await page2.goto('/dashboard', { waitUntil: 'domcontentloaded' });
       await page2.setViewportSize({ width: 390, height: 844 });
+      await page2.goto('/dashboard', { waitUntil: 'domcontentloaded' });
       await expect(page2.getByTestId('navbar-mobile-menu-trigger')).toBeVisible();
       await page2.getByTestId('navbar-mobile-menu-trigger').click();
       await expect(page2.getByRole('navigation', { name: 'Điều hướng di động' })).toBeVisible();
@@ -156,7 +173,9 @@ test.describe('@real Wave 1: M0 (Auth/Shell/Logout/404) & M1 (Profile/Password/M
 
     try {
       await uiLogin(page, 'admin', DEFAULT_DEMO_PASSWORD);
-      await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-navbar-item="user-avatar-dropdown"]').click();
+      await page.getByRole('menuitem', { name: 'Hồ sơ tài khoản' }).click();
+      await expect(page).toHaveURL(/\/profile$/);
       await expect(page.getByTestId('profile-personal-preferences-card')).toBeVisible();
 
       // Audit Light/Dark on Desktop + Mobile 320x568 + 390x844
@@ -264,7 +283,9 @@ test.describe('@real Wave 1: M0 (Auth/Shell/Logout/404) & M1 (Profile/Password/M
       await page.locator('button[type="submit"]').click();
       await page.waitForURL((u) => u.pathname !== '/login', { timeout: 15_000 });
 
-      await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-navbar-item="user-avatar-dropdown"]').click();
+      await page.getByRole('menuitem', { name: 'Hồ sơ tài khoản' }).click();
+      await expect(page).toHaveURL(/\/profile$/);
       await expect(mfaSection).toContainText('Bạn đã đăng nhập bằng mã dự phòng');
 
       // Replace authenticator app during recovery window (no old TOTP required)

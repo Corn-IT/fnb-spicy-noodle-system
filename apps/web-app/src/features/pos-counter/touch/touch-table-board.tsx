@@ -395,7 +395,7 @@ function TouchBoardCard({
               {eyebrow}
             </span>
           ) : null}
-          <span className="block truncate text-lg min-[900px]:text-2xl font-extrabold leading-tight">{title}</span>
+          <span className="block text-lg min-[900px]:text-2xl font-extrabold leading-tight [overflow-wrap:anywhere]">{title}</span>
         </span>
         {badge ? <BellRing className="h-5 w-5 min-[900px]:h-6 min-[900px]:w-6 shrink-0 animate-bounce" /> : null}
       </div>
@@ -409,12 +409,12 @@ function TouchBoardCard({
       {tone === 'available' ? (
         <span className="text-base font-semibold opacity-75">Bàn trống</span>
       ) : (
-        <div className="flex w-full items-end justify-between gap-2">
-          <span className="text-xl font-extrabold tabular-nums leading-none">{amount}</span>
+        <div className="flex w-full flex-wrap items-end justify-between gap-x-2 gap-y-1">
+          <span className="min-w-0 text-xl font-extrabold tabular-nums leading-none [overflow-wrap:anywhere]">{amount}</span>
           {elapsed ? (
-            <span className="flex shrink-0 items-center gap-1 text-base font-bold tabular-nums opacity-90">
-              <Clock3 className="h-4 w-4" />
-              {elapsed}
+            <span className="flex min-w-0 items-center gap-1 text-base font-bold tabular-nums opacity-90">
+              <Clock3 className="h-4 w-4 shrink-0" />
+              <span className="[overflow-wrap:anywhere]">{elapsed}</span>
             </span>
           ) : null}
         </div>

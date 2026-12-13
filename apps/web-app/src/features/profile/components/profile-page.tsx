@@ -269,7 +269,7 @@ export function ProfilePage() {
         }
       />
 
-      <form onSubmit={handleSaveProfile} className="grid gap-6 md:grid-cols-3">
+      <form onSubmit={handleSaveProfile} className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {/* Cột trái: Avatar Upload + Crop thật & Kéo thả */}
         <div
           onDragOver={(event) => {
@@ -284,7 +284,7 @@ export function ProfilePage() {
             handleSelectAvatarFile(dropped);
           }}
           className={cn(
-            'space-y-4 rounded-xl border bg-card p-5 shadow-sm transition-colors',
+            'min-w-0 space-y-4 rounded-xl border bg-card p-3.5 shadow-sm transition-colors sm:p-5',
             isDraggingFile ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : '',
           )}
         >
@@ -346,7 +346,7 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 pt-1 [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:py-1.5">
             <Button
               type="button"
               variant="outline"
@@ -356,7 +356,7 @@ export function ProfilePage() {
               onClick={() => fileInputRef.current?.click()}
               className="gap-1.5"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload className="h-3.5 w-3.5 shrink-0" />
               <span>{uploadAvatarMutation.isPending ? 'Đang tải...' : 'Chọn ảnh từ máy'}</span>
             </Button>
 
@@ -370,7 +370,7 @@ export function ProfilePage() {
                 onClick={() => void handleDeleteAvatar()}
                 className="gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Xoá ảnh</span>
               </Button>
             ) : null}
@@ -396,14 +396,14 @@ export function ProfilePage() {
               onClick={() => setShowExternalUrlInput((prev) => !prev)}
               className="flex min-h-10 xl:min-h-8 w-full items-center justify-between py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              <span className="inline-flex items-center gap-1.5">
-                <Link2 className="h-3.5 w-3.5" />
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-left">
+                <Link2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Hoặc dùng URL ảnh ngoài</span>
               </span>
               {showExternalUrlInput ? (
-                <ChevronUp className="h-3.5 w-3.5" />
+                <ChevronUp className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
               )}
             </button>
 
@@ -427,13 +427,13 @@ export function ProfilePage() {
         </div>
 
         {/* Cột phải (2 cols): Thông tin liên hệ & Tài khoản ngân hàng nhận lương */}
-        <div className="space-y-6 rounded-xl border bg-card p-6 shadow-sm md:col-span-2">
+        <div className="min-w-0 space-y-6 rounded-xl border bg-card p-3.5 shadow-sm sm:p-6 md:col-span-2">
           <div className="space-y-4">
             <h2 className="text-base font-semibold text-foreground">
               1. Thông tin Cá nhân & Liên hệ
             </h2>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="profile-fullname" className="text-xs font-medium">
                   Họ và tên nhân viên
@@ -537,7 +537,7 @@ export function ProfilePage() {
             <Button
               type="submit"
               disabled={updateMutation.isPending}
-              className="font-bold shadow-xs active:scale-[0.98]"
+              className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 font-bold shadow-xs active:scale-[0.98]"
             >
               <Save className="h-4 w-4 shrink-0" />
               <span>

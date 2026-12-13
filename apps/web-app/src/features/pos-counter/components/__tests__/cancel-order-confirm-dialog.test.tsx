@@ -157,8 +157,8 @@ describe('CancelOrderConfirmDialog', () => {
     const onClearItems = vi.fn();
     const onDiscard = vi.fn().mockResolvedValue(true);
     render(<DraftDiscardButton disabled={false} pending={false} cancelWhenEmpty onDiscard={onDiscard} onClearItems={onClearItems} itemCount={1} testId="unassigned-draft" />);
-    expect(screen.getByTestId('unassigned-draft-clear').className).toContain('col-span-3');
-    fireEvent.click(screen.getByTestId('unassigned-draft-clear'));
+    expect(screen.getByRole('button', { name: 'Hủy đơn' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ hết món' }));
     expect(await screen.findByText('Đơn lưu tạm đã bỏ hết món nếu chưa Gán bàn hoặc chọn Mang về sẽ bị hủy đơn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('confirm-discard-draft'));
     await waitFor(() => expect(onDiscard).toHaveBeenCalledTimes(1));

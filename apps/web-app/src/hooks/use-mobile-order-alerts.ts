@@ -183,7 +183,10 @@ export function useMobileOrderAlerts(options?: {
     setPushMessage(null);
     try {
       if (pushSubscribed) {
-        await unsubscribeDeviceFromWebPush();
+        if (!await unsubscribeDeviceFromWebPush()) {
+          setPushMessage('Chưa tắt được thông báo đẩy trên thiết bị này. Hãy thử lại.');
+          return;
+        }
         setPushSubscribed(false);
         broadcastPushStateChange(false);
         setPushSupport(getWebPushSupportInfo());

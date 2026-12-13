@@ -21,13 +21,13 @@ export function DraftDiscardButton({ disabled, pending, canCancel = true, canCle
   const cancelAfterClear = isClear && cancelWhenEmpty;
   return (
     <>
-      <div className={canClear && canCancel ? 'grid grid-cols-4 gap-2' : 'grid grid-cols-1 gap-2'}>
+      <div className={canClear && canCancel ? 'grid grid-cols-[minmax(0,3fr)_minmax(min-content,1fr)] gap-2' : 'grid grid-cols-1 gap-2'}>
         {canClear ? <Button type="button" variant="outline" data-testid={`${testId}-clear`} disabled={disabled || pending || itemCount === 0}
-          className={`${canCancel ? 'col-span-3' : ''} h-11 text-destructive`} onClick={() => { setAction('clear'); setOpen(true); }}>
-          <Trash2 className="h-4 w-4" /> Bỏ hết món
+          className="h-auto min-h-11 whitespace-normal text-destructive" onClick={() => { setAction('clear'); setOpen(true); }}>
+          <Trash2 className="h-4 w-4 shrink-0" /> Bỏ hết món
         </Button> : null}
         {canCancel ? <Button type="button" variant="outline" data-testid={testId} disabled={disabled || pending}
-          className={`h-11 text-destructive ${canClear ? 'col-span-1 px-1 text-xs sm:text-sm' : ''}`} onClick={() => { setAction('cancel'); setOpen(true); }}>
+          className={`h-auto min-h-11 whitespace-normal text-destructive ${canClear ? 'px-1 text-xs sm:text-sm' : ''}`} onClick={() => { setAction('cancel'); setOpen(true); }}>
           Hủy đơn
         </Button> : null}
       </div>

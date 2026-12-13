@@ -148,9 +148,13 @@ test.describe('@real QR Note Guard Smoke & Full-Stack Sync', () => {
           const def = g.modifiers.find((m) => m.isDefaultChecked) ?? g.modifiers[0]!;
           return { groupId: g.id, modifierId: def.id };
         });
+      const secondTable = gridJson.tables.find((table) =>
+        table.id !== availTable!.id && table.status === 'AVAILABLE' && table.qrToken,
+      );
+      expect(secondTable?.qrToken, 'separate free table for a second new order').toBeTruthy();
       const zeroFpRes = await guest.request.post('/api/v1/public/orders/qr', {
         data: {
-          qrToken,
+          qrToken: secondTable!.qrToken,
           items: [
             {
               productId: hotpotOrTarget.id,
@@ -162,6 +166,7 @@ test.describe('@real QR Note Guard Smoke & Full-Stack Sync', () => {
         },
       });
       expect(zeroFpRes.status()).toBe(201);
+      createdOrderIds.push(((await zeroFpRes.json()) as { activeOrderId: number }).activeOrderId);
 
       // 5. Update custom synonym on real API and verify settings cache sync via guest UI
       const updateInput = {

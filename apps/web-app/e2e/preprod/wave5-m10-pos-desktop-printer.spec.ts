@@ -1,3 +1,4 @@
+import { PublicStoreSettingsResponseSchema, StoreSettingsSchema, type UpdateStoreSettingsInput } from '@fnb/shared';
 import { expect, test } from '@playwright/test';
 
 import {
@@ -5,6 +6,7 @@ import {
   captureAndAudit,
   clearMockTcpFrames,
   getMockTcpFrames,
+  LAB_BASE_URL,
   setUiTheme,
   uiLogin,
 } from '../utils/real-stack-helpers';
@@ -27,6 +29,114 @@ async function quickAddMenuProduct(
 
 test.describe('Wave 5 — M10A/B POS Desktop & M10C Device Printer Real-Stack E2E', () => {
   test.setTimeout(300_000);
+
+  test('M10D: cashier completes service at 280 × 240 after switching from Touch POS and rotating', async ({ browser }) => {
+    test.skip(
+      process.env.E2E_REAL_ISOLATED !== '1' || new URL(LAB_BASE_URL).hostname !== '127.0.0.1',
+      'Requires a fresh isolated POS stack on loopback',
+    );
+    const phone = await browser.newContext({ baseURL: LAB_BASE_URL, viewport: { width: 280, height: 240 }, hasTouch: true });
+    const office = await browser.newContext({ baseURL: LAB_BASE_URL });
+    let restoreSettings: (() => Promise<void>) | undefined;
+    try {
+      const { accessToken } = await apiLoginContext(office, 'admin');
+      const headers = { Authorization: `Bearer ${accessToken}` };
+      const store = await office.request.get('/api/v1/settings', { headers });
+      expect(store.ok()).toBe(true);
+      const settings = PublicStoreSettingsResponseSchema.parse(await store.json());
+      const original = StoreSettingsSchema.strip().parse(settings);
+      const updateSettings = async (data: UpdateStoreSettingsInput) => {
+        const response = await office.request.put('/api/v1/settings', { headers, data });
+        expect(response.ok(), await response.text()).toBe(true);
+        return PublicStoreSettingsResponseSchema.parse(await response.json());
+      };
+      const updated = await updateSettings({
+        ...original,
+        expectedUpdatedAt: settings.updatedAt,
+        displayScale: { ...original.displayScale, perPath: { ...original.displayScale.perPath, '/pos': 150 } },
+      });
+      restoreSettings = async () => {
+        await updateSettings({ ...original, expectedUpdatedAt: updated.updatedAt });
+      };
+
+      const gridResponse = await office.request.get('/api/v1/pos/tables', { headers });
+      expect(gridResponse.ok()).toBe(true);
+      const grid = await gridResponse.json() as { tables: Array<{ id: number; status: string }> };
+      const table = grid.tables.find(({ status }) => status === 'AVAILABLE');
+      expect(table).toBeDefined();
+
+      const page = await phone.newPage();
+      await page.addInitScript(() => { window.print = () => undefined; });
+      await uiLogin(page, 'thungan');
+      await page.waitForLoadState('networkidle');
+      await page.goto('/pos/touch');
+      await page.getByRole('button', { name: 'Mở POS thường' }).tap();
+      await expect(page).toHaveURL(/\/pos$/);
+      await expect.poll(() => page.evaluate(() =>
+        document.documentElement.style.getPropertyValue('--page-zoom'),
+      )).toBe('1.5');
+      const tableCard = page.getByTestId(`table-card-${table!.id}`);
+      await tableCard.tap();
+      await page.getByTestId('pos-tab-menu').tap();
+      await quickAddMenuProduct(page);
+
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(page.getByTestId('pos-submit-new-order-btn')).toBeEnabled();
+      await page.setViewportSize({ width: 280, height: 240 });
+      await page.getByTestId('pos-tab-invoice').tap();
+      const [submitted] = await Promise.all([
+        page.waitForResponse((response) => /\/pos\/drafts\/[^/]+\/submit$/.test(new URL(response.url()).pathname) &&
+          response.request().method() === 'POST'),
+        page.getByTestId('pos-submit-new-order-btn').tap(),
+      ]);
+      expect(submitted.ok()).toBe(true);
+      const { order } = await submitted.json() as { order: { orderId: number } };
+
+      await tableCard.tap();
+      const [kitchen] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith(`/orders/${order.orderId}/split-kitchen`)),
+        page.getByTestId('btn-split-kitchen').tap(),
+      ]);
+      expect(kitchen.ok()).toBe(true);
+      const tickets = await kitchen.json() as { tickets: Array<{ station: string }> };
+      expect(tickets.tickets.length).toBeGreaterThan(0);
+
+      const provisional = page.waitForResponse((response) => response.url().endsWith(`/orders/${order.orderId}/provisional-bill`));
+      await page.getByTestId('btn-provisional-bill').tap();
+      const wholeBill = page.getByTestId('provisional-option-all');
+      if (await wholeBill.isVisible()) await wholeBill.tap();
+      expect((await provisional).ok()).toBe(true);
+      await expect(page.getByTestId('invoice-status-badge')).toContainText('Đang phục vụ');
+
+      await page.getByTestId('btn-checkout').tap();
+      const fullCheckout = page.getByTestId('checkout-option-all');
+      if (await fullCheckout.isVisible()) await fullCheckout.tap();
+      const confirm = page.getByTestId('checkout-confirm-dialog');
+      await expect(confirm).toBeVisible();
+      await confirm.getByTestId('payment-method-CASH').tap();
+      const [paid] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith(`/orders/${order.orderId}/checkout`)),
+        confirm.getByTestId('checkout-confirm-noprint-btn').tap(),
+      ]);
+      expect(paid.ok()).toBe(true);
+      await expect(confirm).toBeHidden();
+      await page.getByRole('button', { name: 'Bàn', exact: true })
+        .or(page.getByTestId('pos-tab-tables'))
+        .filter({ visible: true })
+        .first()
+        .tap();
+      await expect(tableCard).toContainText('Bàn trống');
+      const paidOrder = await office.request.get(`/api/v1/pos/orders/${order.orderId}`, { headers });
+      expect(paidOrder.ok()).toBe(true);
+      expect(await paidOrder.json()).toMatchObject({ status: 'PAID' });
+    } finally {
+      try {
+        await restoreSettings?.();
+      } finally {
+        await Promise.all([phone.close(), office.close()]);
+      }
+    }
+  });
 
   test('M10A: POS Split-View (>=820) vs 3-Tab (<820), 30 Physical Tables, Menu/Options, Drafts Panel (409 & QR Steal), Takeaway Counter', async ({
     browser,
@@ -623,6 +733,7 @@ test.describe('Wave 5 — M10A/B POS Desktop & M10C Device Printer Real-Stack E2
 
     // Multi-tab storage sync test within same BrowserContext
     const tab2 = await page.context().newPage();
+    await tab2.setViewportSize({ width: 1366, height: 768 });
     await tab2.goto('/pos/touch/printer');
     await expect(tab2.getByTestId('touch-printer-page')).toBeVisible();
     await page.getByTestId('input-printer-device-label').fill('Quầy Thu Ngân E2E');

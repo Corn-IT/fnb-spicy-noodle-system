@@ -1,5 +1,6 @@
 import {
   BASE_URL,
+  captureLoginConflict,
   apiRequest,
   dismissToasts,
   freezeClock,
@@ -225,23 +226,10 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
     await loginUi(page, 'superadmin');
 
     if (wants('auth')) {
-      const ctxLogin = await browser.newContext({
-        baseURL: BASE_URL,
+      await captureLoginConflict(browser, rec, 'guide-b-staff-login', {
         viewport: { width: 1440, height: 900 },
         deviceScaleFactor: 1,
       });
-      try {
-        const lp = await ctxLogin.newPage();
-        await freezeClock(lp);
-        await lp.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
-        await lp.locator('#login-username').fill('admin');
-        await lp.locator('#login-password').fill('HandbookLab!2026#9');
-        await lp.locator('button[type="submit"]').click();
-        await lp.getByTestId('login-session-conflict-dialog').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
-        await rec.shotFullPair(lp, 'guide-b-staff-login');
-      } finally {
-        await ctxLogin.close();
-      }
     }
 
     if (wants('profile')) {

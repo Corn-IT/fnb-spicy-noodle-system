@@ -191,8 +191,7 @@
 /* Per-screen display zoom (80%–150%): only apply CSS zoom when != 100% to avoid WebKit/Safari hit-test drift at 100% */
 html[data-page-zoomed='true'] main[data-app-content='true'],
 html[data-page-zoomed='true'] [data-qr-order-root='true'],
-html[data-page-zoomed='true'] [role='dialog'],
-html[data-page-zoomed='true'] [data-radix-popper-content-wrapper] {
+html[data-page-zoomed='true'] [role='dialog'] {
   zoom: var(--page-zoom, 1);
 }
 
@@ -204,11 +203,63 @@ html[data-page-zoomed='true'] [role='dialog'] {
   max-height: calc((100dvh - 1rem) / var(--page-zoom, 1));
 }
 html[data-page-zoomed='true'] [data-radix-popper-content-wrapper] {
-  max-width: calc((100vw - 1rem) / var(--page-zoom, 1));
+  max-width: calc(100vw - 1rem);
 }
+/* Floating UI positions the wrapper in viewport pixels. Scale the content inside it. */
 html[data-page-zoomed='true'] [data-radix-popper-content-wrapper] > * {
-  max-width: 100%;
+  zoom: var(--page-zoom, 1);
+  max-width: calc((100vw - 1rem) / var(--page-zoom, 1));
   overflow-wrap: anywhere;
+}
+
+[data-payment-qr-bank-listbox] {
+  max-height: min(18rem, calc(var(--radix-popover-content-available-height) / var(--page-zoom, 1)));
+}
+
+/* Fixed popover coordinates and scaled triggers use different pixel sizes. */
+html[data-page-zoomed='true'] [data-radix-popper-content-wrapper]:has(> [data-payment-qr-bank-listbox]) {
+  inset: 50% auto auto 50% !important;
+  transform: translate(-50%, -50%) !important;
+}
+html[data-page-zoomed='true'] [data-payment-qr-bank-listbox] {
+  max-height: min(18rem, calc((100dvh - 1rem) / var(--page-zoom, 1)));
+}
+
+[data-radix-popper-content-wrapper]:has(> [data-schedule-employee-picker]) {
+  inset: 50% auto auto 50% !important;
+  transform: translate(-50%, -50%) !important;
+}
+[data-schedule-employee-picker] {
+  max-height: min(18rem, calc((100dvh - 1rem) / var(--page-zoom, 1)));
+}
+
+@media (max-height: 420px) {
+  /* Scrollable menus can be taller than the space on either side of the trigger. */
+  [data-radix-popper-content-wrapper]:has(> :is([data-pos-billing-options], [data-payment-qr-bank-listbox])) {
+    inset: 50% auto auto 50% !important;
+    transform: translate(-50%, -50%) !important;
+  }
+  [data-payment-qr-bank-listbox] {
+    max-height: min(18rem, calc((100dvh - 1rem) / var(--page-zoom, 1)));
+  }
+  [data-pos-billing-options] {
+    max-height: calc((100dvh - 1rem) / var(--page-zoom, 1));
+    overflow-y: auto;
+  }
+}
+
+[data-compact-overlay='true'] {
+  overflow: clip;
+}
+@media (max-width: 380px), (max-height: 520px), (max-width: 420px) and (max-height: 560px) {
+  [data-compact-overlay='true'] {
+    overflow: hidden auto;
+  }
+  [data-compact-overlay='true'] > form,
+  [data-compact-overlay='true'] [data-overlay-body] {
+    flex: none;
+    overflow: visible;
+  }
 }
 
 /* Màn POS cảm ứng: chạm nhanh (không zoom khi chạm đúp), không kéo-để-tải-lại (mất giỏ nháp),

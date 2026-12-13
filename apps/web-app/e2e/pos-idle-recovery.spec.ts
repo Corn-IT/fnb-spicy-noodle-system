@@ -60,29 +60,39 @@ test('settings schema error is classified separately from a React render excepti
   await page.screenshot({ path: testInfo.outputPath('schema-error-validation-fixed.png') });
 });
 
-test('two virtual hours on POS: existing polling survives and loaded cards remain', async ({ page }, testInfo) => {
+test('two virtual hours on POS: existing polling survives and loaded cards remain', async ({ page, browserName }, testInfo) => {
   await setupMockApi(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  let tableResponses = 0;
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname === '/api/v1/pos/tables' && response.ok()) {
+      tableResponses += 1;
+    }
+  });
   await page.clock.install();
   await page.goto('/pos/touch');
   await expect(page.getByTestId('touch-table-card-1')).toBeVisible();
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-  await cdp.send('HeapProfiler.collectGarbage');
-  const before = await cdp.send('Memory.getDOMCounters');
+  const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
+  await cdp?.send('HeapProfiler.collectGarbage');
+  const before = await cdp?.send('Memory.getDOMCounters');
+  let previousTableResponses = tableResponses;
   for (let minute = 1; minute <= 120; minute += 1) {
     await page.clock.fastForward(60_000);
     // Drain browser fetch callbacks between virtual minute boundaries.
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     if ([15, 30, 60, 120].includes(minute)) {
       await expect(page.getByTestId('touch-table-card-1')).toBeVisible();
+      await expect.poll(() => tableResponses).toBeGreaterThan(previousTableResponses);
+      previousTableResponses = tableResponses;
     }
   }
-  await cdp.send('HeapProfiler.collectGarbage');
-  const after = await cdp.send('Memory.getDOMCounters');
+  await cdp?.send('HeapProfiler.collectGarbage');
+  const after = await cdp?.send('Memory.getDOMCounters');
   expect(errors).toEqual([]);
-  const counters = JSON.stringify({ virtualMinutes: 120, before, after, pageErrors: errors }, null, 2);
+  const counters = JSON.stringify({
+    browserName, virtualMinutes: 120, tableResponses, before, after, pageErrors: errors,
+  }, null, 2);
   await writeFile(testInfo.outputPath('virtual-soak-counters.json'), counters);
   await testInfo.attach('virtual-soak-counters', { body: counters, contentType: 'application/json' });
 });

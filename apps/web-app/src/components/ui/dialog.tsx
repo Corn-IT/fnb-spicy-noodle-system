@@ -54,6 +54,7 @@ export const DialogContent = React.forwardRef<
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={ref}
+        data-compact-overlay={flush ? 'true' : undefined}
         className={cn(
           flush
             ? 'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] w-[calc(100vw-1rem)] sm:w-[calc(100vw-2rem)] max-w-lg touch-ui:min-w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden rounded-2xl border bg-background p-0 shadow-2xl'
@@ -130,6 +131,7 @@ export function DialogBody({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      data-overlay-body
       className={cn(
         'min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3.5 py-3 sm:px-4 sm:py-3.5',
         className,

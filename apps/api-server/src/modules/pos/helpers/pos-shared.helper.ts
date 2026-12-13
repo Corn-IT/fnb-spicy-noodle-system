@@ -624,7 +624,7 @@ export async function resolveOrderItems(
 ): Promise<ResolvedOrderItem[]> {
   const productIds = [...new Set(itemInputs.map(({ productId }) => productId))];
   const products = await tx.product.findMany({
-    where: { id: { in: productIds }, isAvailable: true, isHidden: false, sortOrder: { gte: 0 } },
+    where: { id: { in: productIds }, isHidden: false, sortOrder: { gte: 0 } },
     include: {
       modifierGroups: {
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -638,11 +638,19 @@ export async function resolveOrderItems(
       options.productNameMap.set(product.id, product.name);
     }
   }
-  if (products.length !== productIds.length) throw new NotFoundException({ message: 'Một hoặc nhiều món không tồn tại, đang tạm hết hoặc đang tạm ẩn' });
+  if (products.length !== productIds.length) {
+    throw new NotFoundException({ message: 'Một hoặc nhiều món không tồn tại hoặc đang tạm ẩn' });
+  }
 
   const resolvedItems = itemInputs.map((input) => {
     const product = productsById.get(input.productId);
     if (!product) throw new NotFoundException({ message: 'Không tìm thấy sản phẩm' });
+    if (product.isAvailable === false) {
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: `Món "${product.name}" đang tạm hết`,
+      });
+    }
     const selectedIds = new Set<number>();
     let modifierTotal = new Prisma.Decimal(0);
     const snapshots: Array<{

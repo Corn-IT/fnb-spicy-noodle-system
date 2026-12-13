@@ -58,6 +58,7 @@ export function InventoryImportDrawer({
   onOpenChange,
 }: InventoryImportDrawerProps) {
   const { notify, resolveErrorMessage } = useAppMessages();
+  const titleRef = React.useRef<HTMLHeadingElement>(null);
   const todayIso = React.useMemo(() => getBusinessDateIso(), []);
   const [importDate, setImportDate] = React.useState(todayIso);
   const [paymentSource, setPaymentSource] = React.useState<PaymentSource>('CASH_DRAWER');
@@ -180,9 +181,13 @@ export function InventoryImportDrawer({
         flush
         data-testid="inventory-import-drawer"
         className="w-full max-w-2xl sm:max-w-2xl"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
       >
         <SheetHeader flush>
-          <SheetTitle>Thêm mới Phiếu Nhập hàng Nguyên vật liệu</SheetTitle>
+          <SheetTitle ref={titleRef} tabIndex={-1}>Thêm mới Phiếu Nhập hàng Nguyên vật liệu</SheetTitle>
           <SheetDescription>
             Chọn nguyên liệu có sẵn để tự điền ĐVT & đơn giá gần nhất, hoặc gõ tên mới để hệ thống tự
             chuẩn hoá lưu vào Master Data (MDM).
@@ -269,8 +274,8 @@ export function InventoryImportDrawer({
 
           {/* Danh sách dòng nguyên vật liệu */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="min-w-0 text-sm font-bold text-foreground">
                 Danh sách mặt hàng ({lines.length} dòng)
               </h4>
               <Button
@@ -279,6 +284,7 @@ export function InventoryImportDrawer({
                 size="sm"
                 data-testid="add-import-row-btn"
                 onClick={addLine}
+                className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>Thêm dòng hàng</span>

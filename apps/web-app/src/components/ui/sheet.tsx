@@ -408,6 +408,7 @@ export const SheetContent = React.forwardRef<
           <DialogPrimitive.Content
             ref={setMergedRef}
             data-keyboard-open={side === 'bottom' && mobileKeyboard.isKeyboardOpen ? 'true' : undefined}
+            data-compact-overlay={flush && (side === 'right' || side === 'left') ? 'true' : undefined}
             style={mergedKeyboardStyle}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
@@ -503,6 +504,7 @@ export function SheetBody({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      data-overlay-body
       className={cn(
         'min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3.5 py-3 sm:px-4 sm:py-3.5',
         className,

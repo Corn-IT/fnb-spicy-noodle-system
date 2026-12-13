@@ -384,10 +384,6 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       const guestACtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
       const guestAPage = await guestACtx.newPage();
 
-      // Open a second sleeping tab on Bàn 2 (will go offline before transfers)
-      const sleepingCtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
-      const sleepingPage = await sleepingCtx.newPage();
-
       // Customer A scans Bàn 2 & submits order
       await guestAPage.goto(`/q/${t2.qrToken}`);
       await expect(guestAPage.getByTestId('qr-table-header')).toHaveText(t2.name);
@@ -405,22 +401,17 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       expect(storageOnBan2.local).toContain(String(order2.orderId));
       expect(storageOnBan2.local).toContain('"savedAt":');
 
-      // Sleeping tab joins Bàn 2 while order2 is active, then goes offline
+      // Restore the guest's own persisted session in a tab with an independent network state.
+      const guestDeviceStorage = await guestACtx.storageState();
+      const sleepingCtx = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 390, height: 844 },
+        storageState: guestDeviceStorage,
+      });
+      const sleepingPage = await sleepingCtx.newPage();
       await sleepingPage.goto(`/q/${t2.qrToken}`);
       await expect(sleepingPage.getByTestId('qr-placed-orders-bar')).toBeVisible();
       await sleepingCtx.setOffline(true);
-
-      // Force-closed phone tab simulation: captures localStorage pointer then closes context completely
-      const forceCloseSeedCtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
-      const forceCloseSeedPage = await forceCloseSeedCtx.newPage();
-      await forceCloseSeedPage.goto(`/q/${t2.qrToken}`);
-      await expect(forceCloseSeedPage.getByTestId('qr-placed-orders-bar')).toBeVisible();
-      const capturedLocalPointer = await forceCloseSeedPage.evaluate(
-        (tok) => localStorage.getItem(`fnb_qr_session_${tok}`),
-        t2.qrToken,
-      );
-      expect(capturedLocalPointer).toContain(String(order2.orderId));
-      await forceCloseSeedCtx.close();
 
       // Cashier approves order2 and logs into /pos UI to verify POS grid state
       await adminCtx.request.post(`/api/v1/pos/orders/${order2.orderId}/approve`, {
@@ -529,17 +520,12 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       // SCENARIO 2B: Force-closed phone browser (sessionStorage empty, localStorage kept)
       // reopens /q/ban02 after 2 -> 4 -> 1 -> redirects straight to Bàn 1 and purges old key
       // =====================================================================
-      const reopenedCtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
+      const reopenedCtx = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 390, height: 844 },
+        storageState: guestDeviceStorage,
+      });
       const reopenedPage = await reopenedCtx.newPage();
-      await reopenedPage.addInitScript(
-        ({ tok, payload }) => {
-          if (payload && !sessionStorage.getItem('__e2e_reopen_seeded')) {
-            sessionStorage.setItem('__e2e_reopen_seeded', '1');
-            localStorage.setItem(`fnb_qr_session_${tok}`, payload);
-          }
-        },
-        { tok: t2.qrToken, payload: capturedLocalPointer },
-      );
       await reopenedPage.goto(`/q/${t2.qrToken}`);
       await expect(reopenedPage).toHaveURL(new RegExp(`/q/${t1.qrToken}$`), { timeout: 12_000 });
       await expect(reopenedPage.getByTestId('qr-table-header')).toHaveText(t1.name);
@@ -589,7 +575,6 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       }
       await expect(racePage).toHaveURL(new RegExp(`/q/${t6.qrToken}$`), { timeout: 12_000 });
       await expect(racePage.getByTestId('qr-table-header')).toHaveText(t6.name);
-      await raceCtx.close();
 
       // =====================================================================
       // SCENARIO 4: SWAP, TO_TAKEAWAY, and TAKEAWAY -> MOVE -> DINE_IN
@@ -609,18 +594,13 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
         data: { approved: true },
       });
 
-      const swapCtx = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } });
-      const swapPage = await swapCtx.newPage();
-      await swapPage.goto(`/q/${t6.qrToken}`);
-      await expect(swapPage.getByTestId('qr-table-header')).toHaveText(t6.name);
-
       const swapRes = await adminCtx.request.post(`/api/v1/pos/orders/${order5.orderId}/table-action`, {
         headers: authHeaders,
         data: { action: 'SWAP', targetTableId: t7.id, reason: 'E2E Swap 6<->7' },
       });
       expect(swapRes.ok()).toBeTruthy();
-      await expect(swapPage).toHaveURL(new RegExp(`/q/${t7.qrToken}$`), { timeout: 10_000 });
-      await expect(swapPage.getByTestId('qr-table-header')).toHaveText(t7.name);
+      await expect(racePage).toHaveURL(new RegExp(`/q/${t7.qrToken}$`), { timeout: 10_000 });
+      await expect(racePage.getByTestId('qr-table-header')).toHaveText(t7.name);
 
       // TO_TAKEAWAY from t7 -> redirects to Takeaway QR URL and frees t7!
       const toTakeawayRes = await adminCtx.request.post(`/api/v1/pos/orders/${order5.orderId}/table-action`, {
@@ -628,8 +608,8 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
         data: { action: 'TO_TAKEAWAY', reason: 'E2E To Takeaway' },
       });
       expect(toTakeawayRes.ok()).toBeTruthy();
-      await expect(swapPage).toHaveURL(new RegExp(`/q/${takeawayToken}$`), { timeout: 10_000 });
-      await expect(swapPage.getByTestId('qr-table-header')).toContainText('Mang về');
+      await expect(racePage).toHaveURL(new RegExp(`/q/${takeawayToken}$`), { timeout: 10_000 });
+      await expect(racePage.getByTestId('qr-table-header')).toContainText('Mang về');
 
       // Now MOVE that Takeaway order back onto t5 -> redirects back to /q/t5 and clears takeaway localStorage!
       const moveBackRes = await adminCtx.request.post(`/api/v1/pos/orders/${order5.orderId}/table-action`, {
@@ -637,16 +617,16 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
         data: { action: 'MOVE', targetTableId: t5.id, reason: 'E2E Takeaway -> Bàn 5' },
       });
       expect(moveBackRes.ok()).toBeTruthy();
-      await expect(swapPage).toHaveURL(new RegExp(`/q/${t5.qrToken}$`), { timeout: 10_000 });
-      await expect(swapPage.getByTestId('qr-table-header')).toHaveText(t5.name);
+      await expect(racePage).toHaveURL(new RegExp(`/q/${t5.qrToken}$`), { timeout: 10_000 });
+      await expect(racePage.getByTestId('qr-table-header')).toHaveText(t5.name);
 
-      const localAfterMoveFromTakeaway = await swapPage.evaluate(
+      const localAfterMoveFromTakeaway = await racePage.evaluate(
         (tok) => localStorage.getItem(`fnb_qr_session_${tok}`),
         takeawayToken,
       );
       expect(localAfterMoveFromTakeaway).toBeNull();
 
-      await swapCtx.close();
+      await raceCtx.close();
       await posCtx.close();
     } finally {
       if (adminAccessToken) {

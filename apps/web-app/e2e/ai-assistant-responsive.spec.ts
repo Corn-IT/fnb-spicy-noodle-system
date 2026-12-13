@@ -91,6 +91,18 @@ test.describe('Trợ lý AI Lona — Responsive Drawer, NLU & Feature Toggles', 
     await expect(page.getByTestId('ai-assistant-drawer')).toBeVisible();
   });
 
+  test('keeps settings tabs and the navbar Lona launcher reachable on a short screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 240 });
+    await setupMockApi(page);
+    await page.goto('/settings');
+
+    await expect(page.getByRole('tab', { name: 'Thông báo', exact: true })).toBeVisible();
+    await expect(page.getByTestId('lona-floating-pet-wrapper')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Thông báo', exact: true }).click();
+    await page.getByTestId('navbar-ai-assistant-btn').click();
+    await expect(page.getByTestId('ai-assistant-drawer')).toBeVisible();
+  });
+
   test('opens Lona from the Touch subpage header and keeps Hub navigation reachable', async ({ page }) => {
     await page.setViewportSize({ width: 1023, height: 900 });
     await setupMockApi(page);

@@ -198,7 +198,7 @@ export function ThemeCustomizerPanel({
 
       {/* 3-mode selector: Light / Dark / System */}
       <div
-        className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/40 p-1 min-[340px]:grid min-[340px]:grid-cols-[1fr_1fr_1.35fr]"
+        className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/40 p-1"
         role="group"
         aria-label="Chọn chế độ Sáng hoặc Tối"
       >
@@ -214,7 +214,7 @@ export function ThemeCustomizerPanel({
               aria-pressed={isSelected}
               onClick={() => handleSelectMode(option.value)}
               className={cn(
-                'inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-all whitespace-nowrap',
+                'inline-flex min-h-9 min-w-0 max-w-full flex-auto items-center justify-center gap-1.5 whitespace-normal rounded-lg px-2 py-1.5 text-center text-xs font-semibold transition-all',
                 isSelected
                   ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:bg-background/70 hover:text-foreground',

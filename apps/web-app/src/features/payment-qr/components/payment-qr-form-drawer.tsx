@@ -7,15 +7,14 @@ import {
 } from '@fnb/shared';
 import { Check, ChevronDown, Lock, QrCode } from 'lucide-react';
 import * as React from 'react';
-import { createPortal } from 'react-dom';
 
 import { buildVietQrFallbackSvgDataUrl, buildVietQrImageUrl } from '@/components/print-slips';
-import { isToastTarget } from '@/utils/toast-target';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Sheet,
   SheetBody,
@@ -58,16 +57,6 @@ export function PaymentQrFormDrawer({
   const [label, setLabel] = React.useState('');
   const [bankCode, setBankCode] = React.useState<string>(VIETQR_BANKS[0].code);
   const [bankMenuOpen, setBankMenuOpen] = React.useState(false);
-  const [bankMenuCoords, setBankMenuCoords] = React.useState<{
-    top?: number;
-    bottom?: number;
-    left: number;
-    width: number;
-    maxHeight: number;
-  } | null>(null);
-  const bankTriggerRef = React.useRef<HTMLButtonElement | null>(null);
-  const bankListboxRef = React.useRef<HTMLDivElement | null>(null);
-  const menuPortalRef = React.useRef<HTMLDivElement | null>(null);
   const [accountNo, setAccountNo] = React.useState('');
   const [accountName, setAccountName] = React.useState('');
   const [isActive, setIsActive] = React.useState(true);
@@ -109,74 +98,6 @@ export function PaymentQrFormDrawer({
       setYearlyLimit('');
     }
   }, [open, editingAccount]);
-
-  const updateBankMenuCoords = React.useCallback(() => {
-    const trigger = bankTriggerRef.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const padding = 12;
-    const maxAllowedWidth = Math.max(240, window.innerWidth - padding * 2);
-    const width = Math.min(Math.max(rect.width, 460), maxAllowedWidth);
-    const left = Math.max(
-      padding,
-      Math.min(rect.left, window.innerWidth - width - padding),
-    );
-    const spaceBelow = window.innerHeight - rect.bottom - padding;
-    const spaceAbove = rect.top - padding;
-    const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(140, Math.min(288, (openUpward ? spaceAbove : spaceBelow) - 6));
-    setBankMenuCoords(
-      openUpward
-        ? {
-            bottom: window.innerHeight - rect.top + 4,
-            left,
-            width,
-            maxHeight,
-          }
-        : {
-            top: rect.bottom + 4,
-            left,
-            width,
-            maxHeight,
-          },
-    );
-  }, []);
-
-  React.useEffect(() => {
-    if (!bankMenuOpen) return;
-    updateBankMenuCoords();
-
-    const handleOutside = (event: PointerEvent) => {
-      if (isToastTarget(event.target)) return;
-      const target = event.target as Node | null;
-      if (
-        target &&
-        !bankTriggerRef.current?.contains(target) &&
-        !bankListboxRef.current?.contains(target)
-      ) {
-        setBankMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setBankMenuOpen(false);
-        bankTriggerRef.current?.focus();
-      }
-    };
-    const handleReposition = () => updateBankMenuCoords();
-
-    document.addEventListener('pointerdown', handleOutside, true);
-    window.addEventListener('keydown', handleKeyDown, true);
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutside, true);
-      window.removeEventListener('keydown', handleKeyDown, true);
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition, true);
-    };
-  }, [bankMenuOpen, updateBankMenuCoords]);
 
   const previewQrUrl = React.useMemo(() => {
     const cleanAccountNo = accountNo.trim();
@@ -351,43 +272,73 @@ export function PaymentQrFormDrawer({
                     title={!bankMenuOpen ? tooltipText : undefined}
                     data-testid="payment-qr-bank-tooltip-wrapper"
                   >
-                    <button
-                      ref={bankTriggerRef}
-                      id="qr-bank-select"
-                      type="button"
-                      role="combobox"
-                      aria-expanded={bankMenuOpen}
-                      aria-haspopup="listbox"
-                      data-testid="payment-qr-bank-select"
-                      disabled={isLockedBankFields}
-                      onClick={() => {
-                        if (isLockedBankFields) return;
-                        if (!bankMenuOpen) {
-                          updateBankMenuCoords();
-                          setBankMenuOpen(true);
-                        } else {
-                          setBankMenuOpen(false);
-                        }
-                      }}
-                      className={cn(
-                        'flex min-h-10 xl:min-h-9 xl:h-9 w-full min-w-0 items-center justify-between gap-2 whitespace-normal xl:whitespace-nowrap rounded-md border border-input bg-background px-3 py-2 text-left text-sm leading-snug shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'block min-w-0 flex-1 break-words xl:truncate text-left',
-                          !selectedBank && 'text-muted-foreground',
-                        )}
+                    <Popover open={bankMenuOpen} onOpenChange={setBankMenuOpen}>
+                      <PopoverTrigger asChild>
+                        <button
+                          id="qr-bank-select"
+                          type="button"
+                          role="combobox"
+                          aria-expanded={bankMenuOpen}
+                          aria-haspopup="listbox"
+                          data-testid="payment-qr-bank-select"
+                          disabled={isLockedBankFields}
+                          className={cn(
+                            'flex min-h-10 xl:min-h-9 xl:h-9 w-full min-w-0 items-center justify-between gap-2 whitespace-normal xl:whitespace-nowrap rounded-md border border-input bg-background px-3 py-2 text-left text-sm leading-snug shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'block min-w-0 flex-1 break-words xl:truncate text-left',
+                              !selectedBank && 'text-muted-foreground',
+                            )}
+                          >
+                            {selectedBankFullLabel || 'Chọn ngân hàng thụ hưởng'}
+                          </span>
+                          <ChevronDown
+                            className={cn(
+                              'h-4 w-4 shrink-0 opacity-50 transition-transform',
+                              bankMenuOpen && 'rotate-180',
+                            )}
+                          />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        role="listbox"
+                        aria-label="Ngân hàng thụ hưởng"
+                        data-testid="payment-qr-bank-listbox"
+                        data-payment-qr-bank-listbox
+                        align="start"
+                        collisionPadding={8}
+                        className="z-[60] w-[max(28.75rem,var(--radix-popover-trigger-width))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1"
                       >
-                        {selectedBankFullLabel || 'Chọn ngân hàng thụ hưởng'}
-                      </span>
-                      <ChevronDown
-                        className={cn(
-                          'h-4 w-4 shrink-0 opacity-50 transition-transform',
-                          bankMenuOpen && 'rotate-180',
-                        )}
-                      />
-                    </button>
+                        {VIETQR_BANKS.map((bank) => {
+                          const isSelected = bank.code === bankCode;
+                          return (
+                            <button
+                              key={bank.code}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              data-testid={`payment-qr-bank-option-${bank.code}`}
+                              onClick={() => {
+                                setBankCode(isSelected ? '' : bank.code);
+                                setBankMenuOpen(false);
+                                setFormError(null);
+                              }}
+                              className={cn(
+                                'flex min-h-9 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none',
+                                isSelected && 'bg-accent/70 font-semibold text-foreground',
+                              )}
+                            >
+                              <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">
+                                {bank.shortName} ({bank.code}) — {bank.name}
+                              </span>
+                              {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-accent-text" /> : null}
+                            </button>
+                          );
+                        })}
+                      </PopoverContent>
+                    </Popover>
                     {!bankMenuOpen ? (
                       <div
                         role="tooltip"
@@ -562,53 +513,6 @@ export function PaymentQrFormDrawer({
             </Button>
           </SheetFooter>
         </form>
-        <div ref={menuPortalRef} />
-        {bankMenuOpen && !isLockedBankFields && bankMenuCoords && menuPortalRef.current
-          ? createPortal(
-              <div
-                ref={bankListboxRef}
-                role="listbox"
-                aria-label="Ngân hàng thụ hưởng"
-                data-testid="payment-qr-bank-listbox"
-                style={{
-                  position: 'fixed',
-                  top: bankMenuCoords.top,
-                  bottom: bankMenuCoords.bottom,
-                  left: bankMenuCoords.left,
-                  width: bankMenuCoords.width,
-                  maxHeight: bankMenuCoords.maxHeight,
-                }}
-                className="z-[60] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl"
-              >
-                {VIETQR_BANKS.map((bank) => {
-                  const fullLabel = `${bank.shortName} (${bank.code}) — ${bank.name}`;
-                  const isSelected = bank.code === bankCode;
-                  return (
-                    <button
-                      key={bank.code}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      data-testid={`payment-qr-bank-option-${bank.code}`}
-                      onClick={() => {
-                        setBankCode(isSelected ? '' : bank.code);
-                        setBankMenuOpen(false);
-                        setFormError(null);
-                      }}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none',
-                        isSelected && 'bg-accent/70 font-semibold text-foreground',
-                      )}
-                    >
-                      <span className="leading-snug">{fullLabel}</span>
-                      {isSelected ? <Check className="h-3.5 w-3.5 shrink-0 text-accent-text" /> : null}
-                    </button>
-                  );
-                })}
-              </div>,
-              menuPortalRef.current,
-            )
-          : null}
       </SheetContent>
     </Sheet>
   );

@@ -40,6 +40,7 @@ import { useAppMessages } from '@/hooks/use-app-messages';
 import { exportToExcel, parseExcelFile } from '@/lib/excel-export';
 import { getStationBadgeClassName, parseStationOptions, useMenuSyncListener } from '@/lib/menu-sync';
 import { useAuthStore } from '@/stores/auth.store';
+import { cn } from '@/utils/cn';
 import { matchesVietnameseQuery, normalizeVietnameseText } from '@/utils/search';
 
 import {
@@ -845,7 +846,7 @@ export function MenuManagementPage() {
               size="sm"
               variant={selectedStation === st.code ? 'default' : 'outline'}
               data-testid={`menu-filter-station-${st.code}`}
-              className="h-8 px-3 text-xs font-bold"
+              className="h-auto min-h-8 max-w-full flex-wrap gap-1.5 whitespace-normal break-words px-3 py-1 text-center text-xs font-bold"
               onClick={() => {
                 setSelectedStation(st.code);
                 setSelectedCategoryId('ALL');
@@ -854,7 +855,7 @@ export function MenuManagementPage() {
             >
               <span>{st.name}</span>
               {st.isHidden ? (
-                <span className="ml-1 text-[10px] opacity-75">(Đang ẩn)</span>
+                <span className="text-[10px] opacity-75">(Đang ẩn)</span>
               ) : null}
             </Button>
           ))}
@@ -885,11 +886,10 @@ export function MenuManagementPage() {
                   size="sm"
                   variant={isSelected ? 'default' : 'outline'}
                   data-testid={`menu-filter-category-${cat.id}`}
-                  className={
-                    isSelected
-                      ? 'min-h-9 lg:min-h-8 rounded-lg px-2.5 text-xs font-semibold'
-                      : 'min-h-9 lg:min-h-8 rounded-lg border-border/70 bg-muted/30 px-2.5 text-xs font-semibold hover:bg-muted/60'
-                  }
+                  className={cn(
+                    'h-auto min-h-9 max-w-full flex-wrap gap-1.5 whitespace-normal break-words rounded-lg px-2.5 py-1 text-center text-xs font-semibold lg:min-h-8',
+                    !isSelected && 'border-border/70 bg-muted/30 hover:bg-muted/60',
+                  )}
                   onClick={() => {
                     setSelectedCategoryId(cat.id);
                     setPage(1);
@@ -897,7 +897,7 @@ export function MenuManagementPage() {
                 >
                   <span>{cat.name}</span>
                   {isCatHidden ? (
-                    <span className="ml-1 text-[10px] opacity-75">(Đang ẩn)</span>
+                    <span className="text-[10px] opacity-75">(Đang ẩn)</span>
                   ) : null}
                 </Button>
               );
@@ -1043,7 +1043,7 @@ export function MenuManagementPage() {
                 </div>
               ) : null}
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
                 <span className="font-mono text-sm font-extrabold text-price tabular-nums whitespace-nowrap">
                   {item.price.toLocaleString('vi-VN')} đ
                 </span>

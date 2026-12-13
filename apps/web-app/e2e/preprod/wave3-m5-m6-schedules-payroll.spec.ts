@@ -228,12 +228,14 @@ test.describe('Wave 3 — M5 Schedules & M6 Payroll Real-Stack E2E', () => {
     const m5Mobile320Dark = await captureAndAudit(page, 'M5', 'schedules_mobile320_dark');
     expect(m5Mobile320Dark, JSON.stringify(m5Mobile320Dark)).toEqual([]);
 
-    // RBAC check: thungan blocked from /schedules; adminview read-only
+    // RBAC check: thungan and adminview can read the schedule without modifying it.
     const tnContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const tnPage = await tnContext.newPage();
     await uiLogin(tnPage, 'thungan');
     await tnPage.goto('/schedules');
-    await expect(tnPage.getByTestId('schedule-matrix-table')).toHaveCount(0);
+    await expect(tnPage.getByTestId('schedule-matrix-table')).toBeVisible();
+    await expect(tnPage.getByTestId('save-schedule-btn')).toHaveCount(0);
+    await expect(tnPage.getByTestId('copy-prev-week-btn')).toHaveCount(0);
     await tnContext.close();
 
     const avContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });

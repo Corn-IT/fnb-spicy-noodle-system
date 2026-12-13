@@ -149,11 +149,11 @@ export function AppShell() {
   const isPosTouchRoute =
     canReceivePosAlerts && isPosTouchShellPath(location.pathname);
   const path = location.pathname.toLowerCase().replace(/\/+$/, '');
-  const isTabletOrDesktopForPet = useMediaQuery('(min-width: 768px)');
+  const canFitFloatingPet = useMediaQuery('(min-width: 768px) and (min-height: 421px)');
   const hasActiveErrorView = useHasActiveErrorView();
-  // Menu, Desktop POS (/pos), Touch Shell (/pos/touch*), active error screens, and phone screens (< 768px) use navbar/menu launchers so cards & bottom CTAs stay unobstructed.
+  // Menu, Desktop POS (/pos), Touch Shell (/pos/touch*), active error screens, and narrow or short screens use navbar/menu launchers so cards & bottom CTAs stay unobstructed.
   const showFloatingPet =
-    isTabletOrDesktopForPet &&
+    canFitFloatingPet &&
     !hasActiveErrorView &&
     path !== '/menu' &&
     path !== '/pos' &&

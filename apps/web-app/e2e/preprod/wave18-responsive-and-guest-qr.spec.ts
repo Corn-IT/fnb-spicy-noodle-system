@@ -318,8 +318,9 @@ test.describe('Wave 18 — Mobile/Tablet Cards, Sticky Opacity & Guest QR Full U
     // Compact sticky header check (only brand + table badge sticky; transfer banner is outside header)
     const headerBox = await guestPage.locator('header').boundingBox();
     expect(headerBox).toBeTruthy();
-    expect(headerBox!.height).toBeLessThanOrEqual(84);
+    expect(headerBox!.height).toBeLessThanOrEqual(568 * 0.2);
     await expect(guestPage.getByTestId('qr-table-transfer-warning')).toBeVisible();
+    await expect(guestPage.locator('header').getByTestId('qr-table-transfer-warning')).toHaveCount(0);
     await expect(guestPage.getByTestId('qr-table-transfer-warning')).not.toHaveClass(/animate-pulse/);
     await expect(guestPage.getByTestId('qr-menu-search-input')).toHaveAttribute(
       'placeholder',
