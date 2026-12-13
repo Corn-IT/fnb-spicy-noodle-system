@@ -85,6 +85,7 @@ Ngoài các test TypeScript, CI còn kiểm cú pháp script shell và chạy un
 - Quét chiều rộng CSS 280–5120 px theo bước 1 px ở 80%, 100%, 125% và 150% cho trạng thái có áp dụng tỷ lệ ứng dụng. Quét chiều cao CSS 240–2880 px theo bước 1 px ở các chiều rộng đại diện ghi trong ma trận. Kiểm đủ 15 mức tỷ lệ trong vùng rủi ro đã chọn trên Chromium và WebKit.
 - Ghi tên trạng thái, bộ máy, tỷ lệ, chủ đề, kích thước và bản dựng trong bằng chứng. Kiểm nhãn, chữ, nút, vùng chạm và cuộn đến hành động chính bằng cả phép đo lẫn thao tác. Khi sửa lỗi, chạy lại vùng ảnh hưởng và luồng liên quan trên cả hai bộ máy.
 - Kiểm riêng thanh công cụ dưới của trình duyệt khi mới mở tab, khi thu gọn và khi xoay màn hình. Ca `browser-toolbar-responsive.spec.ts` kiểm vị trí và thao tác trên nút thêm món, gửi đơn QR và thanh toán POS với cả vùng hiển thị bị thu hẹp lẫn lỗi Brave Android báo chiều cao như thể thanh dưới đã ẩn. Ghi rõ bằng chứng dùng mô phỏng hay trình duyệt trên thiết bị thật.
+- Kiểm cả nút và viền dưới của ngăn kéo, giỏ nổi. Khi có số đo `VisualViewport`, viền phải theo số đo. Phần đệm dự phòng của Brave Android nằm trong khung và không cộng thêm vào khoảng đệm an toàn hay khoảng cách thiết kế.
 - Ghi bằng chứng từ API cô lập, giả lập hệ điều hành và thiết bị tại quán theo môi trường đã dùng. Thử màn hình khóa, QR giấy, ứng dụng Zalo, máy in và két theo checklist triển khai. [Cách chạy](../../docs/development/testing.md) · [Ma trận nghiệm thu](../../docs/qa/responsive-acceptance-2026-12/README.md).
 
 ## 5. Pre-Completion Checklist

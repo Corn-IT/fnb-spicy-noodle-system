@@ -133,7 +133,7 @@ export function QrPlacedOrdersSheet({
       <SheetContent
         side="bottom"
         data-testid="qr-placed-orders-sheet"
-        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))] shadow-2xl flex flex-col gap-3"
       >
         <SheetHeader className="shrink-0 pb-3 border-b text-left pr-10">
           <SheetTitle className="text-lg font-bold flex items-center gap-2">

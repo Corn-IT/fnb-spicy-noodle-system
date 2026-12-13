@@ -157,7 +157,7 @@ export function QrFloatingActionBars({
   return (
     <div
       data-qr-floating-bars="true"
-      className="fixed inset-x-0 bottom-[var(--app-bottom-inset)] z-40 mx-auto max-w-md md:max-w-2xl lg:max-w-3xl space-y-2 px-3 pt-2 pb-safe"
+      className="fixed inset-x-0 bottom-[var(--app-visual-bottom-inset)] z-40 mx-auto max-w-md md:max-w-2xl lg:max-w-3xl space-y-2 px-3 pt-2 pb-safe"
     >
       {activeOrder ? (
         <div className="flex items-stretch gap-2">
@@ -370,7 +370,7 @@ export function QrCartSheet({
       <SheetContent
         side="bottom"
         data-testid="qr-cart-sheet"
-        className="group/qr-cart mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3 [@media(max-height:580px)]:gap-1.5 [@media(max-height:580px)]:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        className="group/qr-cart mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))] shadow-2xl flex flex-col gap-3 [@media(max-height:580px)]:gap-1.5 [@media(max-height:580px)]:pb-[max(0.5rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))]"
       >
         <SheetKeyboardScrollSync
           targetRef={takeawayNoteSectionRef}

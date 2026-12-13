@@ -537,7 +537,7 @@ export function QrMenuBrowser({
               style={{
                 top: 'calc(var(--qr-sticky-top, 58px) + 6px)',
                 maxHeight: hasBottomFloatingBar
-                  ? 'calc(var(--app-viewport-height) - var(--qr-sticky-top, 58px) - var(--qr-bottom-bar-height, 88px) - 8px)'
+                  ? 'calc(var(--app-viewport-height) + var(--browser-toolbar-fallback) - var(--qr-sticky-top, 58px) - var(--qr-bottom-bar-height, 88px) - 8px)'
                   : 'calc(var(--app-viewport-height) - var(--qr-sticky-top, 58px) - 16px)',
               }}
               className="sticky z-10 w-[100px] sm:w-32 md:w-36 shrink-0 overflow-y-auto overscroll-y-contain rounded-xl border border-border/70 bg-card/90 p-1 shadow-xs space-y-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -567,7 +567,7 @@ export function QrMenuBrowser({
 
             <div
               data-testid="qr-sidebar-content"
-              className="min-w-0 flex-1 space-y-4"
+              className="min-w-0 flex-1 space-y-4 [container-type:inline-size]"
             >
               {groupedCategorySections.map((section) => (
                 <section
@@ -581,7 +581,7 @@ export function QrMenuBrowser({
                   </h3>
                   <div
                     data-testid={`qr-sidebar-product-grid-${section.id}`}
-                    className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-2.5"
+                    className="qr-sidebar-product-grid grid grid-cols-1 gap-2 sm:gap-2.5"
                   >
                     {section.products.map((product) => (
                       <QrProductCard
