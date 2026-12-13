@@ -1,55 +1,49 @@
-const BRAVE_ANDROID_UNREPORTED_TOOLBAR_PX = 64;
-
-export function trackBrowserViewport() {
+export function trackBrowserViewport(): () => void {
   const root = document.documentElement;
   const viewport = window.visualViewport;
-  const appMode = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
-  const browser = navigator as Navigator & {
-    brave?: { isBrave?: () => Promise<boolean> };
-    standalone?: boolean;
-  };
-  let isBraveAndroid = false;
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.setAttribute('data-browser-viewport-probe', 'true');
+  probe.style.cssText =
+    'position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;z-index:-1;';
+  (document.body ?? root).appendChild(probe);
+
   let previousInset = 0;
   let previousEdge = 0;
-  let previousFallback = 0;
 
   const update = () => {
     const layoutHeight = window.innerHeight;
-    const reportedInset = viewport && Math.abs(viewport.scale - 1) < 0.01
-      ? Math.max(0, layoutHeight - Math.floor(viewport.height + viewport.offsetTop + 0.5))
-      : 0;
+    const probeBottom = probe.getBoundingClientRect().bottom;
+    const fixedBottom = probeBottom > 0 ? probeBottom : layoutHeight;
+    const reportedInset =
+      viewport && Math.abs(viewport.scale - 1) < 0.01
+        ? Math.max(0, Math.round(fixedBottom - Math.floor(viewport.height + viewport.offsetTop + 0.5)))
+        : 0;
     // Ignore a one-pixel discrepancy between integer and fractional viewport measurements.
     const visualInset = reportedInset > 1 ? reportedInset : 0;
-    const toolbarFallback = visualInset === 0 && isBraveAndroid && !appMode.matches && !browser.standalone
-      ? BRAVE_ANDROID_UNREPORTED_TOOLBAR_PX
-      : 0;
-    const inset = visualInset + toolbarFallback;
-    const edge = layoutHeight - inset;
+    const edge = Math.max(0, Math.round(fixedBottom - visualInset));
 
-    if (inset === previousInset && toolbarFallback === previousFallback && (!inset || edge === previousEdge)) return;
-    previousInset = inset;
+    if (visualInset === previousInset && (!visualInset || edge === previousEdge)) return;
+    previousInset = visualInset;
     previousEdge = edge;
-    previousFallback = toolbarFallback;
-    root.toggleAttribute('data-browser-bottom-inset', inset > 0);
+    root.toggleAttribute('data-browser-bottom-inset', visualInset > 0);
     root.style.setProperty('--browser-visual-inset', `${visualInset}px`);
-    root.style.setProperty('--browser-toolbar-fallback', `${toolbarFallback}px`);
-    if (inset > 0) root.style.setProperty('--browser-viewport-bottom', `${edge}px`);
+    if (visualInset > 0) root.style.setProperty('--browser-viewport-bottom', `${edge}px`);
     else root.style.removeProperty('--browser-viewport-bottom');
   };
 
   window.addEventListener('resize', update);
   viewport?.addEventListener('resize', update);
   viewport?.addEventListener('scroll', update);
-  appMode.addEventListener('change', update);
   update();
 
-  // Brave can report the same height across all viewport APIs while its bottom toolbar
-  // overlays the page on first navigation. Use the estimate only when no inset is reported.
-  // https://github.com/brave/brave-browser/issues/59940
-  if (/Android/i.test(browser.userAgent)) {
-    void browser.brave?.isBrave?.().catch(() => false).then((isBrave) => {
-      isBraveAndroid = isBrave;
-      update();
-    });
-  }
+  return () => {
+    window.removeEventListener('resize', update);
+    viewport?.removeEventListener('resize', update);
+    viewport?.removeEventListener('scroll', update);
+    probe.remove();
+    root.removeAttribute('data-browser-bottom-inset');
+    root.style.removeProperty('--browser-visual-inset');
+    root.style.removeProperty('--browser-viewport-bottom');
+  };
 }
