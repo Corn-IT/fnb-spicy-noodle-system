@@ -25,6 +25,13 @@ Script sẽ:
 Mở **Control Panel → Devices and Printers → Sapo SPR02 (XP-80C) → Printer Properties → Device Settings → Cash Select**:
 - Chọn **`No Cash Drawer`** (tương đương `Config:xpCashDrawer = Option1`) để tránh bung két nhầm khi in phiếu bếp/tạm tính hoặc bung 2 lần.
 
+### Cập nhật bản mới trên máy Windows đang chạy Bridge
+Sau khi `git pull` (hoặc chép bản mới thư mục `scripts/cash-drawer-bridge/` — dùng `-PayloadFile` để in phiếu raster 80mm dài không bị giới hạn dòng lệnh Windows), chạy lại đúng lệnh cài đặt:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\cash-drawer-bridge\install-windows-startup.ps1
+```
+Script sẽ giữ nguyên `token` cũ trong `%LOCALAPPDATA%\FnB-CashDrawer-Bridge\bridge-config.json` (không cần nhập lại Token trên Web POS) và khởi động lại dịch vụ nền bằng mã nguồn mới.
+
 ### Gỡ cài đặt trên Windows
 
 ```powershell

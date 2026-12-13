@@ -1,8 +1,8 @@
 param(
   [Parameter(Mandatory = $true)]
   [string]$PrinterName,
-  [Parameter(Mandatory = $true)]
-  [string]$PayloadBase64
+  [string]$PayloadFile = '',
+  [string]$PayloadBase64 = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,8 +80,15 @@ public static class RawPrinterHelper {
 "@
 
 try {
+  if ([string]::IsNullOrWhiteSpace($PayloadFile) -and [string]::IsNullOrWhiteSpace($PayloadBase64)) {
+    throw "Either PayloadFile or PayloadBase64 is required."
+  }
   Add-Type -TypeDefinition $code -Language CSharp | Out-Null
-  $bytes = [Convert]::FromBase64String($PayloadBase64)
+  if (-not [string]::IsNullOrWhiteSpace($PayloadFile)) {
+    $bytes = [System.IO.File]::ReadAllBytes($PayloadFile)
+  } else {
+    $bytes = [Convert]::FromBase64String($PayloadBase64)
+  }
   if ($bytes.Length -eq 0) {
     throw "Payload is empty."
   }
