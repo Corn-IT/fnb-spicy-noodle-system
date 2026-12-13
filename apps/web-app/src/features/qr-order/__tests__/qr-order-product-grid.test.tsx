@@ -161,7 +161,7 @@ describe('QrOrderPage 2-column product grid layout & cart feedback', () => {
     const card101 = await screen.findByTestId('qr-product-card-101');
     const badge101 = screen.getByTestId('qr-product-category-badge-101');
     expect(badge101).toHaveTextContent('Mỳ Cay Kim Chi Hàn Quốc');
-    expect(badge101).toHaveClass('truncate');
+    expect(badge101).not.toHaveClass('truncate');
     expect(within(card101).queryByTestId('qr-product-modifier-hint-101')).not.toBeInTheDocument();
     expect(within(card101).queryByText('(Thịt bò, tôm, mực, xúc xích, cá viên)')).not.toBeInTheDocument();
     expect(within(card101).getByRole('button', { name: 'Chọn' })).toBeInTheDocument();

@@ -46,7 +46,16 @@ export function ProfileSessionRevoke({ requiresTotp }: { requiresTotp: boolean }
   };
 
   if (!open) {
-    return <Button type="button" variant="outline" onClick={() => setOpen(true)}>Thu hồi phiên của tôi</Button>;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="h-auto min-h-9 max-w-full whitespace-normal py-1.5"
+        onClick={() => setOpen(true)}
+      >
+        Thu hồi phiên của tôi
+      </Button>
+    );
   }
 
   return (
@@ -66,7 +75,14 @@ export function ProfileSessionRevoke({ requiresTotp }: { requiresTotp: boolean }
       ) : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="destructive" disabled={revoke.isPending}>Xác nhận thu hồi phiên</Button>
+        <Button
+          type="submit"
+          variant="destructive"
+          className="h-auto min-h-9 max-w-full whitespace-normal py-1.5"
+          disabled={revoke.isPending}
+        >
+          Xác nhận thu hồi phiên
+        </Button>
         <Button type="button" variant="ghost" disabled={revoke.isPending} onClick={() => {
           setOpen(false);
           setError('');

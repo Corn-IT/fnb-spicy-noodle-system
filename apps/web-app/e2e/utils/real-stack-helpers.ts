@@ -76,6 +76,28 @@ export async function setUiTheme(page: Page, theme: 'light' | 'dark'): Promise<v
   await page.waitForTimeout(250);
 }
 
+export async function followSystemUiTheme(page: Page, triggerTestId: string): Promise<void> {
+  const trigger = page.getByTestId(triggerTestId);
+  await trigger.click();
+  const system = page.getByTestId('personal-theme-mode-system');
+  await system.click();
+  await expect(system).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(system).toBeHidden();
+}
+
+export async function emulateSystemUiTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.emulateMedia({ colorScheme: theme });
+  await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await Promise.allSettled(
+      document.getAnimations().filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.finished),
+    );
+  });
+}
+
 export async function apiLoginContext(
   context: BrowserContext,
   username: string,

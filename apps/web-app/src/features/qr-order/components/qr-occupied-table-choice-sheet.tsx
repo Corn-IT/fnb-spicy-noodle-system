@@ -52,7 +52,7 @@ export function QrOccupiedTableChoiceSheet({
         side="bottom"
         flush
         data-testid="qr-occupied-choice-sheet"
-        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background shadow-2xl"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] overflow-y-auto rounded-t-3xl border-t bg-background shadow-2xl"
       >
         <SheetHeader
           flush={false}
@@ -66,7 +66,7 @@ export function QrOccupiedTableChoiceSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <SheetBody className="space-y-2.5 px-4 py-2.5 sm:px-6">
+        <SheetBody className="flex-none space-y-2.5 overflow-visible px-4 py-2.5 sm:px-6">
           <button
             type="button"
             data-testid="qr-choice-new-guest-btn"

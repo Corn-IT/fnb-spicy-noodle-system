@@ -13,9 +13,6 @@ import {
   uiLogin,
 } from '../utils/real-stack-helpers';
 
-const LAB_SECRETS_FILE =
-  '/Users/minhtuan2109/.gemini/antigravity/brain/2e93603e-dad9-4b2e-95a8-1d5d568c5a59/scratch/lab-secrets.json';
-
 function crc32(buf: Buffer): number {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i += 1) {
@@ -66,10 +63,13 @@ function makeSolidPngBuffer(width = 128, height = 128): Buffer {
 }
 
 function runIsolatedLabSql(sql: string): string {
-  const secrets = JSON.parse(fs.readFileSync(LAB_SECRETS_FILE, 'utf8')) as { databaseUrl: string };
-  const url = new URL(secrets.databaseUrl);
-  if (!url.pathname.endsWith('fnb_pos_e2e_audit')) {
-    throw new Error(`Refusing SQL outside isolated DB: ${url.pathname}`);
+  const databaseUrl = process.env.FNB_E2E_ISOLATED_DATABASE_URL;
+  if (process.env.E2E_REAL_ISOLATED !== '1' || !databaseUrl) {
+    throw new Error('Wave 11C needs the connection URL of its isolated loopback database.');
+  }
+  const url = new URL(databaseUrl);
+  if (url.protocol !== 'postgresql:' || url.hostname !== '127.0.0.1' || url.pathname !== '/fnb_pos_e2e_audit') {
+    throw new Error('Wave 11C refuses to modify any database outside its isolated loopback lab.');
   }
   url.search = '';
   return execFileSync('psql', [url.toString(), '-t', '-A', '-c', sql], { encoding: 'utf8' });

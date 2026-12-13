@@ -27,6 +27,7 @@ describe('touch layout columns', () => {
   it('honours a fixed choice and reduces it only when tiles would get too narrow', () => {
     expect(resolveColumns('tables', 3, 1888)).toEqual({ columns: 3, clamped: false });
     expect(resolveColumns('menu', 5, 648)).toEqual({ columns: 4, clamped: true }); // 5 ô < 130px
+    expect(resolveColumns('menu', 5, 160)).toEqual({ columns: 1, clamped: true });
     expect(resolveColumns('menu', 5, 1288)).toEqual({ columns: 5, clamped: false });
   });
 

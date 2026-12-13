@@ -80,6 +80,12 @@ Ngoài các test TypeScript, CI còn kiểm cú pháp script shell và chạy un
 - **Shared & Backend:** `audit-diff.util.spec.ts`, `audit-change.util.spec.ts`, `session-audit.util.spec.ts`, `audit-log.controller-permissions.spec.ts`, `dashboard.service.spec.ts` cùng test audit của từng module (`pos`, `menu`, `mdm`, `discounts`, `invoices`, `inventory`, `cashflow`, `payment-qr`, `hr-schedule`, `payroll`, `store-settings`, `iam-rbac`). Đảm bảo `metadata.changes`/`context` schemaVersion 2 không chứa secret/base64/JSON thô và che `EMPLOYEES` với người thiếu `employees:update`.
 - **Frontend & E2E:** `audit-history-parser.test.ts`, `audit-history-detail-v2.test.tsx`, `audit-history-drawer.spec.tsx`, `dashboard-page.test.tsx` (đạt ngưỡng coverage `>= 95%` trên `src/components/audit-history-drawer/*.{ts,tsx}`), Playwright mock 13 module + Dashboard + `/pos/touch` (`audit-history-responsive.spec.ts`), ma trận full-size 38 `FULL_RESPONSIVE_VIEWPORTS` × Light/Dark × 4 `displayScale` (`audit-history-responsive-matrix.spec.ts`), và kiểm thử full-stack cô lập DB (`@real audit-history-before-after-smoke-real.spec.ts`).
 
+### 4.7. Nghiệm thu responsive POS và QR trước mở bán
+
+- Quét chiều rộng CSS 280–5120 px theo bước 1 px ở 80%, 100%, 125% và 150% cho trạng thái có áp dụng tỷ lệ ứng dụng. Quét chiều cao CSS 240–2880 px theo bước 1 px ở các chiều rộng đại diện ghi trong ma trận. Kiểm đủ 15 mức tỷ lệ trong vùng rủi ro đã chọn trên Chromium và WebKit.
+- Ghi tên trạng thái, bộ máy, tỷ lệ, chủ đề, kích thước và bản dựng trong bằng chứng. Kiểm nhãn, chữ, nút, vùng chạm và cuộn đến hành động chính bằng cả phép đo lẫn thao tác. Khi sửa lỗi, chạy lại vùng ảnh hưởng và luồng liên quan trên cả hai bộ máy.
+- Ghi bằng chứng từ API cô lập, giả lập hệ điều hành và thiết bị tại quán theo môi trường đã dùng. Thử màn hình khóa, QR giấy, ứng dụng Zalo, máy in và két theo checklist triển khai. [Cách chạy](../../docs/development/testing.md) · [Ma trận nghiệm thu](../../docs/qa/responsive-acceptance-2026-12/README.md).
+
 ## 5. Pre-Completion Checklist
 
 **TRƯỚC KHI** báo cáo hoàn thành bất kỳ thay đổi code nào, Agent **MUST** chạy:

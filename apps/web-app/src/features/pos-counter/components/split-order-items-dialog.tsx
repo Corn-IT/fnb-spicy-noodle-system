@@ -187,7 +187,7 @@ export function SplitOrderItemsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] max-w-xl flex-col overflow-hidden" data-testid="split-order-items-dialog">
+      <DialogContent className="flex max-h-[90dvh] max-w-xl flex-col" data-testid="split-order-items-dialog">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Split className="h-5 w-5 text-accent-text" />
@@ -204,8 +204,8 @@ export function SplitOrderItemsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
-        <div className="max-h-72 overflow-y-auto divide-y divide-border rounded-xl border border-border bg-card">
+        <div className="flex-none space-y-3">
+        <div className="divide-y divide-border rounded-xl border border-border bg-card">
           {activeItems.map((item) => {
             const selectedQty = selectedQtyById[item.id] ?? 0;
             const isChecked = selectedQty > 0;
@@ -214,7 +214,7 @@ export function SplitOrderItemsDialog({
                 key={item.id}
                 data-testid={`split-item-row-${item.id}`}
                 className={cn(
-                  'flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors',
+                  'flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition-colors',
                   isChecked ? 'bg-primary/5' : 'hover:bg-accent/40',
                 )}
               >
@@ -222,7 +222,7 @@ export function SplitOrderItemsDialog({
                   type="button"
                   data-testid={`split-item-toggle-${item.id}`}
                   onClick={() => toggleItem(item.id, item.quantity)}
-                  className="flex flex-1 items-start gap-2.5 text-left min-w-0"
+                  className="flex min-w-0 flex-[1_1_10rem] items-start gap-2.5 text-left [overflow-wrap:anywhere]"
                 >
                   <span
                     className={cn(
@@ -257,7 +257,7 @@ export function SplitOrderItemsDialog({
                   </div>
                 </button>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
                   <Button
                     type="button"
                     size="icon"
@@ -294,7 +294,7 @@ export function SplitOrderItemsDialog({
           })}
         </div>
 
-        <div className="rounded-xl border border-border bg-muted/30 p-3 flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1 rounded-xl border border-border bg-muted/30 p-3">
           <span className="text-xs sm:text-sm font-semibold text-muted-foreground">
             Tổng tiền các món đã chọn ({selectedItems.reduce((s, i) => s + i.quantity, 0)} phần):
           </span>
@@ -387,7 +387,7 @@ export function SplitOrderItemsDialog({
         )}
         </div>
 
-        <DialogFooter className="shrink-0 flex flex-col gap-2 border-t pt-3 sm:flex-row sm:justify-end">
+        <DialogFooter className="shrink-0 flex flex-col flex-wrap gap-2 border-t pt-3 sm:flex-row sm:justify-end [&>button]:h-auto [&>button]:min-h-9 [&>button]:whitespace-normal [&>button]:py-1.5">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ bỏ
           </Button>

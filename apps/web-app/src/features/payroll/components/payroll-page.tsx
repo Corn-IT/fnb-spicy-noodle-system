@@ -469,8 +469,8 @@ export function PayrollPage() {
         searchPlaceholder="Tìm theo tên nhân viên..."
         emptyMessage="Không có nhân viên nào phù hợp."
         toolbarLeft={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Tháng:</span>
               <Input
                 type="month"
@@ -486,10 +486,10 @@ export function PayrollPage() {
                     setPage(1);
                   }
                 }}
-                className="h-8 w-36 text-xs"
+                className="h-8 w-36 min-w-0 max-w-full text-xs"
               />
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Từ ngày:</span>
               <Input
                 type="date"
@@ -499,10 +499,10 @@ export function PayrollPage() {
                   setFromDate(e.target.value);
                   setPage(1);
                 }}
-                className="h-8 w-36 text-xs"
+                className="h-8 w-36 min-w-0 max-w-full text-xs"
               />
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Đến ngày:</span>
               <Input
                 type="date"
@@ -512,7 +512,7 @@ export function PayrollPage() {
                   setToDate(e.target.value);
                   setPage(1);
                 }}
-                className="h-8 w-36 text-xs"
+                className="h-8 w-36 min-w-0 max-w-full text-xs"
               />
             </div>
           </div>

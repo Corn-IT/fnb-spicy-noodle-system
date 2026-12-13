@@ -386,7 +386,7 @@ export function SettlementSummaryCard({
           (hasDetachedOrders && !acknowledgedDetached)
         }
         onClick={onSubmitSettlement}
-        className="w-full h-11 font-bold shadow-md active:scale-[0.99] touch-manipulation"
+        className="w-full h-auto min-h-11 whitespace-normal break-words py-2 text-center font-bold shadow-md active:scale-[0.99] touch-manipulation"
       >
         Xác nhận Kết ca & Chốt sổ Dòng tiền
       </Button>

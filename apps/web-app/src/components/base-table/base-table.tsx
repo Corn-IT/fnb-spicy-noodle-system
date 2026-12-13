@@ -320,7 +320,7 @@ export function BaseTable<TData>({
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{toolbarLeft}</div>
           <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto">
             {onSearchChange ? (
-              <div ref={search.containerRef} className="relative min-w-0 max-w-full flex-1 sm:flex-none sm:w-72 lg:w-80">
+              <div ref={search.containerRef} className="relative min-w-0 max-w-full flex-[1_1_9rem] sm:flex-none sm:w-72 lg:w-80">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground touch-ui:left-3 touch-ui:h-5 touch-ui:w-5" />
                 <Input
                   {...search.inputProps}

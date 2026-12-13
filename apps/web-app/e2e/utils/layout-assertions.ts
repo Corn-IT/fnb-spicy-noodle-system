@@ -119,11 +119,11 @@ export async function auditPageLayout(
 
       // Rule 2 & 3 & 4 & 6 on interactive / text elements
       const interactiveSelector = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="tab"], [role="button"]';
-      const interactives = Array.from(document.querySelectorAll(interactiveSelector));
+      const interactives = Array.from(document.querySelectorAll(interactiveSelector))
+        .filter((el) => !topDialog || topDialog.contains(el));
 
       for (const el of interactives) {
         if (!isVisible(el)) continue;
-        if (topDialog && !topDialog.contains(el)) continue;
         const rect = el.getBoundingClientRect();
         const style = window.getComputedStyle(el);
 
@@ -362,7 +362,7 @@ export async function auditPageLayout(
         while (tNode) {
           const val = (tNode.nodeValue ?? '').trim();
           const parent = tNode.parentElement;
-          if (parent && isVisible(parent) && /^\+?[\d.,]+\s*đ$/.test(val) && !parent.closest('pre, code, textarea')) {
+          if (parent && /^\+?[\d.,]+\s*đ$/.test(val) && !parent.closest('pre, code, textarea') && isVisible(parent)) {
             const range = document.createRange();
             range.selectNodeContents(tNode);
             const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5);
@@ -416,30 +416,62 @@ export async function auditPageLayout(
           }
         }
 
-        // Rule 10: Scroll container trapped inside open dialogs (exclude controls inside scrollable dialog body)
+        // Rule 10: Verify off-screen buttons in a dialog can be scrolled into its visible area.
         for (const dialog of Array.from(document.querySelectorAll('[role="dialog"]'))) {
           if (!isVisible(dialog)) continue;
           const dialogBtns = Array.from(dialog.querySelectorAll('button')).filter(isVisible);
           for (const btn of dialogBtns) {
-            let insideScrollableBody = false;
-            let p = btn.parentElement;
-            while (p && p !== dialog) {
-              const pStyle = window.getComputedStyle(p);
-              if (/(auto|scroll)/.test(pStyle.overflowY) && p.scrollHeight > p.clientHeight + tol) {
-                insideScrollableBody = true;
-                break;
-              }
-              p = p.parentElement;
-            }
-            if (insideScrollableBody) continue;
             const bRect = btn.getBoundingClientRect();
-            if (bRect.bottom > vh + tol || bRect.top < -tol) {
-              violations.push({
-                rule: 'SCROLL_CONTAINER_TRAPPED',
-                selector: describeEl(btn),
-                detail: `Dialog button outside vertical viewport (top=${Math.round(bRect.top)}, bottom=${Math.round(bRect.bottom)}, vh=${vh})`,
-              });
+            const dialogRect = dialog.getBoundingClientRect();
+            const withinVisibleDialog = (box: DOMRect) =>
+              box.top >= Math.max(0, dialogRect.top) - tol &&
+              box.bottom <= Math.min(vh, dialogRect.bottom) + tol;
+            if (withinVisibleDialog(bRect)) continue;
+
+            const scrollParents: Array<{ element: Element; top: number; left: number; scrollable: boolean }> = [];
+            let insideDialog = true;
+            for (let parent = btn.parentElement; parent; parent = parent.parentElement) {
+              const style = window.getComputedStyle(parent);
+              if (parent.scrollHeight > parent.clientHeight + tol || parent.scrollWidth > parent.clientWidth + tol) {
+                scrollParents.push({
+                  element: parent,
+                  top: parent.scrollTop,
+                  left: parent.scrollLeft,
+                  scrollable: insideDialog && /^(auto|scroll)$/.test(style.overflowY),
+                });
+              }
+              if (parent === dialog) insideDialog = false;
             }
+            const userScrollParents = scrollParents.filter(({ scrollable }) => scrollable);
+            if (userScrollParents.length > 0) {
+              if (!checkScroll) continue;
+              const reveal = (block: ScrollLogicalPosition) => {
+                btn.scrollIntoView({ block, inline: 'nearest', behavior: 'instant' });
+                for (const { element, top, left, scrollable } of scrollParents) {
+                  if (!scrollable) element.scrollTop = top;
+                  element.scrollLeft = left;
+                }
+                const button = btn.getBoundingClientRect();
+                const scrollerBounds = userScrollParents.map(({ element }) => element.getBoundingClientRect());
+                const top = Math.max(0, dialogRect.top, ...scrollerBounds.map((bounds) => bounds.top));
+                const bottom = Math.min(vh, dialogRect.bottom, ...scrollerBounds.map((bounds) => bounds.bottom));
+                if (bottom <= top) return false;
+                if (block === 'start') return button.top >= top - tol && button.top < bottom;
+                if (block === 'end') return button.bottom <= bottom + tol && button.bottom > top;
+                return button.top >= top - tol && button.bottom <= bottom + tol;
+              };
+              const reached = reveal('center') || (reveal('start') && reveal('end'));
+              for (const { element, top, left } of scrollParents) {
+                element.scrollTop = top;
+                element.scrollLeft = left;
+              }
+              if (reached) continue;
+            }
+            violations.push({
+              rule: 'SCROLL_CONTAINER_TRAPPED',
+              selector: describeEl(btn),
+              detail: `Dialog button cannot be reached vertically (top=${Math.round(bRect.top)}, bottom=${Math.round(bRect.bottom)}, vh=${vh})`,
+            });
           }
         }
 
@@ -451,20 +483,16 @@ export async function auditPageLayout(
           while (lNode) {
             const text = (lNode.nodeValue ?? '').trim();
             const parent = lNode.parentElement;
-            if (
-              text &&
-              parent &&
-              isVisible(parent) &&
-              !parent.closest('code, pre, script, style, textarea, input, [data-allow-raw-key], [data-testid="error-gallery-dialog"]')
+            const match = text.match(rawPattern);
+            if (match && parent &&
+              !parent.closest('code, pre, script, style, textarea, input, [data-allow-raw-key], [data-testid="error-gallery-dialog"]') &&
+              isVisible(parent)
             ) {
-              const m = text.match(rawPattern);
-              if (m) {
-                violations.push({
-                  rule: 'RAW_KEY_OR_UNLOCALIZED_LEAK',
-                  selector: describeEl(parent),
-                  detail: `Raw key/unlocalized text "${m[0]}" in "${text.slice(0, 60)}"`,
-                });
-              }
+              violations.push({
+                rule: 'RAW_KEY_OR_UNLOCALIZED_LEAK',
+                selector: describeEl(parent),
+                detail: `Raw key/unlocalized text "${match[0]}" in "${text.slice(0, 60)}"`,
+              });
             }
             lNode = leakWalker.nextNode();
           }
@@ -538,7 +566,6 @@ export async function auditPageLayout(
         // Rule 17: Interactive controls must not overflow bounded parent card / alert / sheet containers
         for (const el of interactives) {
           if (!isVisible(el)) continue;
-          if (topDialog && !topDialog.contains(el)) continue;
           if (insideIntendedScroll(el)) continue;
           const elStyle = window.getComputedStyle(el);
           if ((elStyle.position === 'absolute' || elStyle.position === 'fixed') && !el.closest('[role="alert"], [data-testid*="note-guard"]')) {
@@ -699,8 +726,16 @@ export async function auditPageLayout(
         for (const el of Array.from(document.querySelectorAll(contrastSelectors))) {
           if (!isVisible(el)) continue;
           if (el.getAttribute('aria-disabled') === 'true') continue;
-          const text = (el.textContent ?? '').trim();
-          if (!text) continue;
+          const textNodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let hasVisibleText = false;
+          for (let node = textNodes.nextNode(); node; node = textNodes.nextNode()) {
+            const parent = node.parentElement;
+            if (parent && node.textContent?.trim() && !parent.closest('.sr-only:not(.not-sr-only)') && isVisible(parent)) {
+              hasVisibleText = true;
+              break;
+            }
+          }
+          if (!hasVisibleText) continue;
           const st = window.getComputedStyle(el);
           if (parseFloat(st.opacity) < 0.75) continue;
           const fgRgba = toRgba(st.color);

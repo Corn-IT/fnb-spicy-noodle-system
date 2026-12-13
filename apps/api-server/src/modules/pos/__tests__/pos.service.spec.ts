@@ -130,6 +130,21 @@ function createPosService(harness: ReturnType<typeof createHarness>) {
 }
 
 describe('PosService', () => {
+  it('rejects a visible sold-out product without creating the order', async () => {
+    const harness = createHarness();
+    harness.tx.product.findMany.mockResolvedValue([{ ...product, isAvailable: false }]);
+    const service = createPosService(harness);
+
+    await expect(service.createOrder({
+      orderType: 'TAKEAWAY',
+      items: [{ productId: product.id, quantity: 1 }],
+    }, 3)).rejects.toMatchObject({
+      status: 422,
+      response: { code: ErrorCodes.VALIDATION_FAILED, message: expect.stringContaining('đang tạm hết') },
+    });
+    expect(harness.tx.order.create).not.toHaveBeenCalled();
+  });
+
   afterEach(() => vi.useRealTimers());
 
   it('should create a takeaway order without a table and allocate its first daily number', async () => {

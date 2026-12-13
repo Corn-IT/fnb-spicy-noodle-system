@@ -319,7 +319,6 @@ export function LoginPage() {
                 id="login-username"
                 name="username"
                 autoComplete="username"
-                placeholder="VD: superadmin, admin, thungan..."
                 value={username}
                 onChange={(e) => {
                   setUsername(e.target.value);
@@ -344,12 +343,15 @@ export function LoginPage() {
               id="login-password"
               name="password"
               autoComplete="current-password"
-              placeholder="Nhập mật khẩu (tối thiểu 6 ký tự)"
+              aria-describedby="login-password-hint"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               leftIcon={<Lock className="h-4 w-4" />}
               toggleTestId="toggle-login-password"
             />
+            <p id="login-password-hint" className="text-xs text-muted-foreground">
+              Tối thiểu 6 ký tự.
+            </p>
           </div>
 
           {showTotp ? (
@@ -411,7 +413,7 @@ export function LoginPage() {
       >
         <DialogContent data-testid="login-session-conflict-dialog">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+            <DialogTitle className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
               <ShieldAlert className="h-5 w-5 shrink-0" />
               <span>Tài khoản đang hoạt động ở nơi khác</span>
             </DialogTitle>

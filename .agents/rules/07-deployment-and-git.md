@@ -72,12 +72,14 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 ## 4. Production Deploy Checklist
 
 1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` tại local và đảm bảo GitHub Actions CI (`.github/workflows/ci.yml`: `Monorepo Quality Gate` & `Ops & Monitoring Checks`) xanh 100% trên PR trước khi merge vào `develop` / `main`.
-2. Chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
+2. Đối chiếu diff từ revision đang chạy. Khi có thay đổi migration hoặc schema, sao lưu và chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
 3. Seed cơ sở có thể chạy lại để bổ sung danh mục và cấu hình còn thiếu. Chỉ bootstrap Super Admin khi DB chưa có tài khoản. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
 4. Giữ `FNB_MFA_ENCRYPTION_KEY` hiện hành cho API để đọc các seed đã mã hóa. Kiểm tra tài khoản đã bật MFA và tài khoản chưa bật sau migration. Tài khoản tự quản lý MFA trong Hồ sơ.
 5. Khởi động API và Caddy. Kiểm tra `/api/v1/health` trả `200 OK` với `"status":"ok","database":"connected"`.
 6. Xác nhận `scripts/monitoring/health-probe.sh` chạy sạch (kiểm tra `/api/v1/health`, RAM/Disk và cảnh báo sớm hạn chứng chỉ Internal TLS `api-server.crt`, `postgres.crt`, `ca.crt` qua `FNB_INTERNAL_TLS_WARN_DAYS=21`, cooldown 12h) và `fail2ban` (`sshd` jail với `backend = systemd`, `maxretry = 5`) đang `active` trên VPS.
 
+
+Sau triển khai ghi revision đang chạy, health qua HTTPS và kết quả smoke. Chốt mở bán theo [checklist thực địa](../../docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 
 ## 5. MUST / NEVER Commit
 

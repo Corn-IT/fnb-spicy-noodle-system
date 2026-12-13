@@ -42,6 +42,8 @@ description: Core business logic for POS order creation, takeaway numbering, del
 
 ---
 
+Khi tạo hoặc cập nhật đơn qua bộ phân giải dòng món dùng chung, món đã ẩn hoặc không tồn tại trả `404`. Món tạm hết trả `422 VALIDATION_FAILED`, kể cả gửi từ giỏ POS hoặc QR đã mở trước đó.
+
 ## 2. Delta Split Đa Trạm Bếp & Huỷ/Sửa Món (Hard Invariant 3)
 
 **API:** `POST /api/v1/pos/orders/:id/split-kitchen` (In lại chủ động dùng `POST /api/v1/pos/orders/:id/reprint-kitchen`)

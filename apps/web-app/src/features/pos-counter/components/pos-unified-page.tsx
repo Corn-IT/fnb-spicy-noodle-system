@@ -109,10 +109,10 @@ export function PosUnifiedPage() {
   return (
     <div
       data-testid="pos-unified-screen"
-      className="relative flex flex-1 min-h-0 h-full w-full flex-col gap-3 overflow-hidden"
+      className="relative flex flex-1 min-h-0 h-full w-full flex-col gap-3 overflow-hidden [@media(max-height:420px)]:overflow-y-auto [@media(max-height:420px)]:overscroll-contain"
     >
       <PageHeader path="/pos" defaultTitle="Bán hàng POS" hideWhenDefault className="shrink-0" />
-      <div className="flex flex-1 min-h-0 w-full flex-col gap-3 min-[820px]:flex-row overflow-hidden">
+      <div className="flex flex-1 min-h-0 w-full flex-col gap-3 min-[820px]:flex-row overflow-hidden [@media(max-height:420px)]:h-[26rem] [@media(max-height:420px)]:flex-none">
       {/* Left Panel: Table Grid / Fast Menu (Expands to fill all remaining width) */}
       <div
         className={cn(
@@ -126,26 +126,26 @@ export function PosUnifiedPage() {
           className="flex flex-1 min-w-0 min-h-0 h-full w-full flex-col overflow-hidden"
         >
           <div className="flex min-w-0 w-full flex-wrap items-center justify-between gap-2 border-b px-2.5 sm:px-4 py-2 sm:py-2.5 shrink-0">
-            <TabsList className="grid w-full min-w-0 max-w-full flex-auto min-[820px]:basis-full 2xl:basis-auto 2xl:w-auto 2xl:flex-1 grid-cols-3 min-[820px]:grid-cols-2 h-auto p-1">
+            <TabsList className="grid h-auto w-full min-w-0 max-w-full flex-auto basis-full grid-cols-3 p-1 min-[820px]:grid-cols-2 2xl:w-auto 2xl:basis-72">
               <TabsTrigger
                 value="tables"
                 data-testid="pos-tab-tables"
-                className="h-auto min-w-0 min-h-9 min-[820px]:min-h-8 flex-col sm:flex-row gap-0.5 sm:gap-1 overflow-hidden px-1 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-sm"
+                className="h-auto min-h-9 min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1 text-center text-[11px] sm:flex-row sm:gap-1 sm:px-3 sm:py-1.5 sm:text-sm min-[820px]:min-h-8"
               >
                 <LayoutGrid className="h-3.5 w-3.5 shrink-0 sm:hidden" />
                 <span className="lg:hidden">Bàn</span>
-                <span className="hidden truncate lg:inline 2xl:hidden">Sơ đồ Bàn</span>
-                <span className="hidden truncate 2xl:inline">Sơ đồ Bàn &amp; Mang về</span>
+                <span className="hidden lg:inline 2xl:hidden">Sơ đồ Bàn</span>
+                <span className="hidden 2xl:inline">Sơ đồ Bàn &amp; Mang về</span>
               </TabsTrigger>
               <TabsTrigger
                 value="menu"
                 data-testid="pos-tab-menu"
-                className="h-auto min-w-0 min-h-9 min-[820px]:min-h-8 flex-col sm:flex-row gap-0.5 sm:gap-1 overflow-hidden px-1 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-sm"
+                className="h-auto min-h-9 min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1 text-center text-[11px] sm:flex-row sm:gap-1 sm:px-3 sm:py-1.5 sm:text-sm min-[820px]:min-h-8"
               >
                 <UtensilsCrossed className="h-3.5 w-3.5 shrink-0 sm:hidden" />
                 <span className="lg:hidden">Món</span>
-                <span className="hidden truncate lg:inline 2xl:hidden">Thực đơn</span>
-                <span className="hidden truncate 2xl:inline">Thực đơn Gọi món nhanh</span>
+                <span className="hidden lg:inline 2xl:hidden">Thực đơn</span>
+                <span className="hidden 2xl:inline">Thực đơn Gọi món nhanh</span>
               </TabsTrigger>
               <TabsTrigger
                 value="invoice"
@@ -243,11 +243,12 @@ export function PosUnifiedPage() {
       <div
         className={cn(
           'flex min-h-0 h-full w-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm min-[820px]:w-[clamp(210px,42%,310px)] lg:w-[clamp(230px,43%,330px)] xl:w-[clamp(290px,38%,350px)] 2xl:w-[380px] min-[820px]:flex-none shrink-0',
+          !currentOrder && draftTarget && 'overflow-y-auto',
           posTab !== 'invoice' && 'hidden min-[820px]:flex',
         )}
       >
         {/* Mobile Header for Invoice View */}
-        <div className="flex items-center justify-between gap-1 border-b px-2.5 py-2 bg-muted/40 min-[820px]:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 bg-muted/40 min-[820px]:hidden">
           <Button
             type="button"
             variant="ghost"
@@ -258,7 +259,7 @@ export function PosUnifiedPage() {
             <ChevronLeft className="h-4 w-4 shrink-0" />
             <span>Bàn</span>
           </Button>
-          <span className="text-xs font-bold text-foreground text-center leading-tight break-words px-1">
+          <span className="min-w-0 max-w-full px-1 text-center text-xs font-bold leading-tight text-foreground [overflow-wrap:anywhere]">
             {activeLabel}
           </span>
           <Button
@@ -331,12 +332,12 @@ export function PosUnifiedPage() {
       </div>
       </div>
 
-      {/* Floating Bottom Quick Action Bar on Mobile/Narrow Tablet */}
+      {/* Leave room for the order shortcut below the scrollable narrow workspace. */}
       {posTab !== 'invoice' && (currentOrder || draftItems.length > 0 || draftTarget) ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 p-2.5 sm:p-3 min-[820px]:hidden pb-safe">
-          <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-primary/30 bg-card/95 p-2.5 shadow-2xl backdrop-blur-md">
-            <div className="min-w-0 flex-1 pl-1">
-              <p className="text-xs font-bold text-foreground leading-snug break-words">
+        <div className="shrink-0 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-3 min-[820px]:hidden [@media(max-height:360px)]:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-primary/30 bg-card/95 p-2.5 shadow-2xl backdrop-blur-md">
+            <div className="min-w-0 flex-[1_1_7rem] pl-1">
+              <p className="text-xs font-bold text-foreground leading-snug [overflow-wrap:anywhere]">
                 {activeLabel} {activeBadgeCount > 0 ? `(${activeBadgeCount} món)` : ''}
               </p>
               <p className="text-sm font-extrabold text-price tabular-nums">

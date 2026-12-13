@@ -8,6 +8,7 @@ import { apiClient } from '@/lib/api-client';
 import { isIosDevice, isStandalonePwa } from '@/lib/mobile-audio-keepalive';
 
 export const POS_SERVICE_WORKER_PATH = '/sw.js';
+const PUSH_SETUP_TIMEOUT_MS = 15_000;
 
 export type WebPushPermissionState = NotificationPermission | 'unsupported';
 
@@ -74,7 +75,7 @@ export function detectDeviceLabel(): string {
   if (typeof navigator === 'undefined') return 'Trình duyệt Web';
   const ua = navigator.userAgent ?? '';
   if (/iPhone/i.test(ua)) return 'iPhone (iOS)';
-  if (/iPad/i.test(ua)) return 'iPad (iPadOS)';
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && isIosDevice())) return 'iPad (iPadOS)';
   if (/Android/i.test(ua)) return 'Điện thoại Android';
   if (/Macintosh/i.test(ua)) return 'macOS';
   if (/Windows/i.test(ua)) return 'Windows';
@@ -123,6 +124,22 @@ function serializeSubscriptionPayload(subscription: PushSubscription) {
   };
 }
 
+async function withPushSetupTimeout<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(
+          new Error('Dịch vụ thông báo phản hồi quá lâu. Hãy kiểm tra kết nối và thử lại.'),
+        ), PUSH_SETUP_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function subscribeDeviceToWebPush(): Promise<WebPushSubscribeResult> {
   const support = getWebPushSupportInfo();
   if (support.needsIosInstall) {
@@ -149,7 +166,15 @@ export async function subscribeDeviceToWebPush(): Promise<WebPushSubscribeResult
 
   let permission: NotificationPermission = window.Notification.permission;
   if (permission === 'default') {
-    permission = await window.Notification.requestPermission();
+    try {
+      permission = await window.Notification.requestPermission();
+    } catch {
+      return {
+        ok: false,
+        reason: 'error',
+        message: 'Không thể yêu cầu quyền thông báo. Hãy kiểm tra cài đặt thông báo rồi thử lại.',
+      };
+    }
   }
   if (permission !== 'granted') {
     return {
@@ -172,13 +197,13 @@ export async function subscribeDeviceToWebPush(): Promise<WebPushSubscribeResult
     const vapidRaw = await apiClient.get<unknown>('/api/v1/pos/push/vapid-public-key');
     const { publicKey } = WebPushVapidKeyResponseSchema.parse(vapidRaw);
 
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
+    const { pushManager } = registration;
+    const subscription = await withPushSetupTimeout(
+      pushManager.getSubscription().then((existing) => existing ?? pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-    }
+      })),
+    );
 
     const body = serializeSubscriptionPayload(subscription);
     const statusRaw = await apiClient.post<unknown>('/api/v1/pos/push/subscriptions', body);
@@ -200,14 +225,21 @@ export async function subscribeDeviceToWebPush(): Promise<WebPushSubscribeResult
 
 export async function unsubscribeDeviceFromWebPush(): Promise<boolean> {
   try {
-    const subscription = await getCurrentBrowserPushSubscription();
+    const registration = await navigator.serviceWorker?.getRegistration('/');
+    const pushManager = registration?.pushManager;
+    if (!pushManager) return true;
+    const subscription = await withPushSetupTimeout(pushManager.getSubscription());
     if (!subscription) return true;
 
     const endpoint = subscription.endpoint;
+    if (!await withPushSetupTimeout(subscription.unsubscribe()) &&
+        await withPushSetupTimeout(pushManager.getSubscription())) {
+      return false;
+    }
+
     await apiClient
       .delete('/api/v1/pos/push/subscriptions', { body: { endpoint } })
       .catch(() => undefined);
-    await subscription.unsubscribe().catch(() => undefined);
     return true;
   } catch {
     return false;

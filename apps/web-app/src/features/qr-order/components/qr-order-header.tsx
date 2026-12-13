@@ -84,9 +84,9 @@ export function QrOrderHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b bg-card/95 px-3 sm:px-4 py-2 shadow-xs backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <header className="relative top-0 z-30 border-b bg-card/95 px-3 sm:px-4 py-2 shadow-xs backdrop-blur-md [@media(min-height:421px)]:sticky">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-2.5">
             <StoreBrandLogo
               src={qrLogoUrl}
               storeName={qrStoreName}
@@ -105,7 +105,7 @@ export function QrOrderHeader({
               ) : null}
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5">
             {onChangeGuestTheme ? (
               <Popover open={themeOpen} onOpenChange={setThemeOpen}>
                 <PopoverTrigger asChild>
@@ -114,7 +114,7 @@ export function QrOrderHeader({
                     data-testid="qr-theme-switcher-btn"
                     aria-label="Đổi giao diện Sáng hoặc Tối"
                     title="Giao diện Sáng/Tối"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-primary/80 bg-primary/10 text-accent-text shadow-2xs transition-colors hover:border-primary hover:bg-primary/15 touch-manipulation"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/80 bg-primary/10 text-accent-text shadow-2xs transition-colors hover:border-primary hover:bg-primary/15 touch-manipulation"
                   >
                     {effectiveQrPreference === 'system' ? (
                       <DeviceIcon className="h-[18px] w-[18px]" />
@@ -173,7 +173,7 @@ export function QrOrderHeader({
             ) : null}
             <Badge
               data-testid="qr-table-header"
-              className="h-9 px-3.5 sm:px-4 py-0 rounded-lg bg-primary text-sm sm:text-base font-bold text-primary-foreground shadow-xs"
+              className="min-h-9 min-w-0 whitespace-normal rounded-lg bg-primary px-3.5 py-1 text-sm font-bold text-primary-foreground shadow-xs [overflow-wrap:anywhere] sm:px-4 sm:text-base"
             >
               {resolvedTableName}
             </Badge>

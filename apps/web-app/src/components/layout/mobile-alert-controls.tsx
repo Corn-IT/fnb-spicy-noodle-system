@@ -51,7 +51,7 @@ export function MobileAudioActivationBanner({ compact = false }: { compact?: boo
       data-testid="mobile-audio-unlock-banner"
       className={cn(
         'flex w-full shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/95 px-3 py-1.5 text-xs text-amber-950 shadow-xs backdrop-blur-xs dark:bg-amber-950/95 dark:text-amber-100',
-        compact && 'py-2 text-sm',
+        compact ? 'max-md:hidden py-2 text-sm' : '[@media(max-height:420px)]:hidden',
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">

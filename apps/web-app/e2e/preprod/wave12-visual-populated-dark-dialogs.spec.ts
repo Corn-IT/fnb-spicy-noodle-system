@@ -319,7 +319,11 @@ test.describe('Wave 12 — Populated Tables 39 Viewports, Dark Touch POS, Open D
     ]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.getByTestId('mobile-alerts-menu-trigger').click();
-      await expect(page.getByTestId('mobile-alerts-popover')).toBeVisible();
+      const popover = page.getByTestId('mobile-alerts-popover');
+      await expect(popover).toBeVisible();
+      await popover.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true })
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => animation.finished)));
       const v = await auditPageLayout16(page, { checkTouchTargets: vp.isTouch });
       expect(v, `Dialog mobile_alerts_popover @ ${vp.width}x${vp.height}: ${JSON.stringify(v)}`).toEqual([]);
       if (vp.width === 1366) {
@@ -467,15 +471,20 @@ test.describe('Wave 12 — Populated Tables 39 Viewports, Dark Touch POS, Open D
       const guestPage = await guestCtx.newPage();
       await guestPage.goto(`/q/${guestToken}`);
       await expect(guestPage.getByTestId('qr-product-grid')).toBeVisible();
-      const qrModBtn = guestPage.locator('[data-testid^="qr-product-card-"]').first();
-      await qrModBtn.click();
-      if (await guestPage.getByTestId('modifier-selector-sheet').isVisible({ timeout: 1500 }).catch(() => false)) {
-        const sheetLightAudit = await auditPageLayout16(guestPage, { checkTouchTargets: true });
-        expect(sheetLightAudit, `ModifierSelectorSheet @ 320px 150% Light: ${JSON.stringify(sheetLightAudit)}`).toEqual([]);
-        await setUiTheme(guestPage, 'dark');
-        const sheetDarkAudit = await auditPageLayout16(guestPage, { checkTouchTargets: true });
-        expect(sheetDarkAudit, `ModifierSelectorSheet @ 320px 150% Dark: ${JSON.stringify(sheetDarkAudit)}`).toEqual([]);
-      }
+      await guestPage.getByTestId(`qr-product-card-${productIdWithMods}`).click();
+      const modifierSheet = guestPage.getByTestId('modifier-selector-sheet');
+      await expect(modifierSheet).toBeVisible();
+      await expect.poll(() => guestPage.evaluate(() =>
+        Number(document.documentElement.style.getPropertyValue('--page-zoom')),
+      )).toBe(1.5);
+      await modifierSheet.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true })
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => animation.finished)));
+      const sheetLightAudit = await auditPageLayout16(guestPage, { checkTouchTargets: true });
+      expect(sheetLightAudit, `ModifierSelectorSheet @ 320px 150% Light: ${JSON.stringify(sheetLightAudit)}`).toEqual([]);
+      await setUiTheme(guestPage, 'dark');
+      const sheetDarkAudit = await auditPageLayout16(guestPage, { checkTouchTargets: true });
+      expect(sheetDarkAudit, `ModifierSelectorSheet @ 320px 150% Dark: ${JSON.stringify(sheetDarkAudit)}`).toEqual([]);
       await guestCtx.close();
     } finally {
       // Always restore 100% Display Scale & Light theme

@@ -554,6 +554,7 @@ async function assertFlushOverlayIntegrity(
 
       const contentRect = content.getBoundingClientRect();
       const contentStyle = window.getComputedStyle(content);
+      const compactScroll = content.dataset.compactOverlay === 'true' && contentStyle.overflowY === 'auto';
       const vw = window.innerWidth;
       const vh = window.innerHeight;
 
@@ -628,7 +629,15 @@ async function assertFlushOverlayIntegrity(
       if (footerEl) {
         const fr = footerEl.getBoundingClientRect();
         const fs = window.getComputedStyle(footerEl);
-        if (Math.abs(contentRect.bottom - borderBottomWidth - fr.bottom) > 2) {
+        if (compactScroll) {
+          const beforeScroll = content.scrollTop;
+          content.scrollTop = content.scrollHeight;
+          const afterScroll = footerEl.getBoundingClientRect();
+          content.scrollTop = beforeScroll;
+          if (afterScroll.bottom > contentRect.bottom + 2 || afterScroll.bottom > vh + 2) {
+            issues.push(`Footer cannot be reached by scrolling: bottom=${afterScroll.bottom}`);
+          }
+        } else if (Math.abs(contentRect.bottom - borderBottomWidth - fr.bottom) > 2) {
           issues.push(`Footer not flush to bottom: footer.bottom=${fr.bottom} vs content.bottom-border=${contentRect.bottom - borderBottomWidth}`);
         }
         if (Math.abs(fr.left - (contentRect.left + borderLeftWidth)) > 2) {

@@ -316,7 +316,7 @@ export function SchedulesMatrixPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="font-medium active:scale-[0.98]"
+                className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-center font-medium active:scale-[0.98]"
                 data-testid="copy-prev-week-btn"
                 onClick={handleCopyPreviousWeek}
                 disabled={copyWeek.isPending}

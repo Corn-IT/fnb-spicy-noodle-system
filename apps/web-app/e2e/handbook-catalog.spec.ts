@@ -35,7 +35,7 @@ for (const mode of ['light', 'dark'] as const) {
     page,
     request,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     const demoUrl = process.env.E2E_BASE_URL;
     const password = process.env.E2E_TEST_PASSWORD;
     test.skip(
@@ -73,7 +73,7 @@ for (const mode of ['light', 'dark'] as const) {
       }
     });
 
-    // 1. Decode all 30 articles on mobile viewport (auto = desktop-narrow, fixedSurface overrides to touch)
+    // 1. Decode every article on mobile (desktop-narrow or the article's fixed surface).
     let figures = 0;
     await page.goto('/handbook/' + sources[0]!.id);
     for (const [articleIndex, article] of sources.entries()) {
@@ -135,7 +135,7 @@ for (const mode of ['light', 'dark'] as const) {
       }
     }
 
-    // Ensure opposite theme was NEVER requested during the entire 30-article sweep
+    // Ensure the browser only requests images for the selected theme.
     if (mode === 'light') {
       expect(requestedFiles.some((f) => f.endsWith('-dark.webp'))).toBe(false);
     } else {
@@ -224,7 +224,7 @@ for (const mode of ['light', 'dark'] as const) {
     await page.setViewportSize(initialViewport);
 
     console.log(
-      `Handbook 30-article smoke (${mode}): ${sources.length} articles, ${figures} mobile placements + ${variantFigures} wide/touch variant placements decoded, ${ALL_SURFACES.length} surfaces verified.`,
+      `Handbook (${mode}): ${sources.length} articles, ${figures} mobile placements + ${variantFigures} wide/touch variant placements decoded, ${ALL_SURFACES.length} surfaces verified.`,
     );
   });
 }

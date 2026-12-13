@@ -16,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { cn } from '@/utils/cn';
 
@@ -129,7 +128,7 @@ export function TableActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="table-action-dialog" className="flex max-h-[90dvh] flex-col overflow-hidden">
+      <DialogContent data-testid="table-action-dialog" className="flex max-h-[90dvh] flex-col">
         <DialogHeader className="shrink-0">
           <DialogTitle>{dialogCopy.title}</DialogTitle>
           {dialogCopy.description ? (
@@ -137,13 +136,8 @@ export function TableActionDialog({
           ) : null}
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 py-2 pr-1">
-          <div
-            className={cn(
-              'grid grid-cols-1 gap-2',
-              isTakeaway ? 'sm:grid-cols-2' : 'sm:grid-cols-2',
-            )}
-          >
+        <div className="shrink-0 space-y-4 py-2 pr-1">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {availableActions.map((item) => (
               <button
                 key={item.type}
@@ -168,11 +162,11 @@ export function TableActionDialog({
                 Chọn bàn đích ({candidateTables.length} bàn khả dụng)
               </span>
               {candidateTables.length === 0 ? (
-                <p className="rounded border border-dashed p-3 text-xs text-muted-foreground">
-                  Không có bàn đích phù hợp cho thao tác {action}.
+                <p data-testid="table-action-no-target" className="rounded border border-dashed p-3 text-xs text-muted-foreground">
+                  Không có bàn đích phù hợp. Hãy chọn thao tác khác hoặc thử lại khi trạng thái bàn thay đổi.
                 </p>
               ) : (
-                <div className="grid max-h-40 grid-cols-3 sm:grid-cols-4 gap-2 overflow-y-auto overscroll-contain touch-ui:max-h-[min(16rem,40dvh)] touch-ui:sm:grid-cols-5">
+                <div className="grid max-h-40 grid-cols-3 sm:grid-cols-4 gap-2 overflow-y-auto touch-ui:max-h-[min(16rem,40dvh)] touch-ui:sm:grid-cols-5">
                   {candidateTables.map((t) => (
                     <button
                       key={t.id}
@@ -205,9 +199,12 @@ export function TableActionDialog({
             <label htmlFor="table-action-reason" className="text-xs font-semibold">
               Lý do thực hiện
             </label>
-            <Input
+            <textarea
               id="table-action-reason"
               data-testid="table-action-reason-input"
+              className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm touch-ui:text-base"
+              rows={3}
+              maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
@@ -224,7 +221,7 @@ export function TableActionDialog({
           ) : null}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="shrink-0 flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-9 [&>button]:whitespace-normal [&>button]:py-1.5">
           <Button
             type="button"
             variant="outline"

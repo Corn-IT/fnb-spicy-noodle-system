@@ -1,0 +1,20 @@
+Hạng mục,Lô đạt,Lô kế hoạch,Phép đo hợp lệ trong lô đạt
+36 tuyến và trạng thái mở đầu,5418,5418,1248978
+Xác nhận chuyển khoản,168,168,38728
+Huỷ đơn với lý do tự nhập,168,168,38728
+Ngăn nhập kho sau sửa,168,168,38728
+Quét trục chiều cao POS và QR,1292,1292,301074
+Quét trục chiều cao chín form quản trị,612,612,142614
+"Quét trục chiều cao QR, Touch và màn 403 bổ sung",476,476,110922
+Danh sách VietQR và nhãn nhân sự đang chọn,336,336,77456
+"Rủi ro ngăn nhập kho, sáng",30,30,3240
+"Rủi ro ngăn nhập kho, tối",30,30,3240
+"Rủi ro chuyển khoản và huỷ đơn, sáng",60,60,8640
+"Rủi ro chuyển khoản và huỷ đơn, tối",60,60,8640
+Màn thiếu quyền 403,168,168,38728
+"Rủi ro màn 403, sáng",30,30,4320
+"Rủi ro màn 403, tối",30,30,4320
+Lượt kiểm lại khu vực hẹp của thực đơn QR,80,80,18120
+Không có món khớp tìm kiếm QR,336,336,77456
+"Rủi ro tìm kiếm QR, sáng",60,60,8640
+"Rủi ro tìm kiếm QR, tối",60,60,8640

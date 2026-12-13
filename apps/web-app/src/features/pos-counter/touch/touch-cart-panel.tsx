@@ -56,7 +56,7 @@ export function TouchCartPanel({ workspace }: TouchCartPanelProps) {
   return (
     <aside
       data-testid="touch-cart-panel"
-      className="flex w-[320px] shrink-0 flex-col border-l bg-card min-[1100px]:w-[360px] xl:w-[400px]"
+      className="flex w-[320px] max-w-[56%] shrink-0 flex-col overflow-y-auto overscroll-contain border-l bg-card min-[1100px]:w-[360px] xl:w-[400px]"
     >
       {currentOrder ? (
         <LiveOrderCart workspace={workspace} order={currentOrder} askConfirm={confirm.ask} />
@@ -77,7 +77,7 @@ function DraftCart({ workspace, askConfirm }: { workspace: PosWorkspace; askConf
 
   return (
     <>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">
+      <div className="min-h-20 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3">
         {draftItems.length === 0 ? (
           <EmptyCart
             title="Chưa chọn món"
@@ -541,7 +541,7 @@ function LiveOrderCart({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
+      <div className="min-h-20 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
         {order.items.length === 0 ? (
           <EmptyCart title="Đơn chưa có món nào" hint="Chạm vào món bên trái để thêm." />
         ) : (
@@ -559,7 +559,7 @@ function LiveOrderCart({
                       data-testid={`touch-reprint-batch-${batchNo}`}
                       disabled={pending.isReprintPending}
                       onClick={() => void actions.reprintKitchen(batchNo)}
-                      className="gap-1 text-amber-700 dark:text-amber-400"
+                      className="gap-1 text-amber-800 dark:text-amber-400"
                     >
                       <Printer className="h-4 w-4" />
                       In lại
@@ -704,7 +704,7 @@ function LiveOrderCart({
                   onClick={() => void actions.splitKitchen()}
                   className={cn(
                     'bg-amber-700 font-bold text-white hover:bg-amber-800 disabled:bg-muted disabled:text-muted-foreground',
-                    isShortScreen ? 'h-12 gap-1 px-1 text-sm' : 'h-14 text-base',
+                    isShortScreen ? 'h-auto min-h-12 gap-1 whitespace-normal px-1 py-1.5 text-center text-sm leading-tight' : 'h-14 text-base',
                   )}
                 >
                   {pending.isSplitPending ? (
@@ -712,7 +712,7 @@ function LiveOrderCart({
                   ) : (
                     <ChefHat className="h-5 w-5" />
                   )}
-                  Gửi bếp{newItemCount > 0 ? ` (${newItemCount})` : ''}
+                  <span>Gửi bếp{newItemCount > 0 ? ` (${newItemCount})` : ''}</span>
                 </Button>
               ) : null}
               <Button
@@ -723,7 +723,7 @@ function LiveOrderCart({
                 onClick={() => void actions.printProvisionalBill()}
                 className={cn(
                   'font-bold',
-                  isShortScreen ? 'h-12 gap-1 px-1 text-sm' : 'h-14 text-base',
+                  isShortScreen ? 'h-auto min-h-12 gap-1 whitespace-normal px-1 py-1.5 text-center text-sm leading-tight' : 'h-14 text-base',
                   !canSplitKitchen && !isShortScreen && 'col-span-2',
                 )}
               >
@@ -732,7 +732,7 @@ function LiveOrderCart({
                 ) : (
                   <QrCode className="h-5 w-5" />
                 )}
-                Tạm tính
+                <span>Tạm tính</span>
               </Button>
               {isShortScreen ? (
                 <MoreButton disabled={moreActions.length === 0} compact onClick={() => setMoreOpen(true)} />
@@ -746,10 +746,12 @@ function LiveOrderCart({
                   data-testid="touch-table-action"
                   disabled={tableActionDisabled}
                   onClick={() => dialogs.setTableActionOpen(true)}
-                  className="h-14 flex-col gap-0.5 px-1 text-xs font-bold"
+                  className="h-auto min-h-14 min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]"
                 >
                   <ArrowLeftRight className="h-5 w-5" />
-                  {order.orderType === 'TAKEAWAY' ? 'Gán bàn' : 'Đổi/Gộp bàn'}
+                  <span className="max-w-full">
+                    {order.orderType === 'TAKEAWAY' ? 'Gán bàn' : <>Đổi/<wbr />Gộp bàn</>}
+                  </span>
                 </Button>
                 <Button
                   type="button"
@@ -757,10 +759,10 @@ function LiveOrderCart({
                   data-testid="touch-open-discount"
                   disabled={discountDisabled}
                   onClick={() => dialogs.setDiscountDialogOpen(true)}
-                  className="h-14 flex-col gap-0.5 px-1 text-xs font-bold"
+                  className="h-auto min-h-14 min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]"
                 >
                   <Tag className="h-5 w-5" />
-                  {hasDiscount ? 'Đổi ưu đãi' : 'Giảm giá'}
+                  <span className="max-w-full">{hasDiscount ? 'Đổi ưu đãi' : 'Giảm giá'}</span>
                 </Button>
                 <MoreButton disabled={moreActions.length === 0} onClick={() => setMoreOpen(true)} />
               </div>
@@ -972,7 +974,7 @@ function LiveItemRow({
               variant="outline"
               data-testid={`touch-cancel-printed-${item.id}`}
               onClick={onRemove}
-              className="border-rose-500 font-semibold text-rose-600 dark:text-rose-300"
+              className="border-rose-500 font-semibold text-rose-700 dark:text-rose-300"
             >
               Huỷ món bếp
             </Button>

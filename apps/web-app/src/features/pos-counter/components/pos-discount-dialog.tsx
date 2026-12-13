@@ -155,7 +155,7 @@ export function PosDiscountDialog({
         </DialogHeader>
 
         {/* Tab switcher */}
-        <div className="flex gap-2 border-b pb-2">
+        <div className="flex flex-wrap gap-2 border-b pb-2">
           <button
             type="button"
             data-testid="discount-tab-codes"
@@ -207,17 +207,24 @@ export function PosDiscountDialog({
         {activeTab === 'codes' ? (
           <div className="space-y-3">
             <form noValidate onSubmit={(e) => void handleApplyTypedCode(e)} className="flex gap-2">
-              <Input
-                data-testid="pos-discount-code-input"
-                value={typedCode}
-                disabled={isSubmitting}
-                onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
-                placeholder="Nhập nhanh mã giảm giá (VD: GIAM10)..."
-                className="font-mono uppercase"
-              />
+              <div className="min-w-0 flex-1">
+                <label htmlFor="pos-discount-code" className="mb-1 block text-xs font-semibold">
+                  Mã giảm giá
+                </label>
+                <Input
+                  id="pos-discount-code"
+                  data-testid="pos-discount-code-input"
+                  value={typedCode}
+                  disabled={isSubmitting}
+                  onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
+                  placeholder="VD: GIAM10"
+                  className="font-mono uppercase"
+                />
+              </div>
               <Button
                 type="submit"
                 size="sm"
+                className="h-auto min-h-9 self-end whitespace-normal"
                 data-testid="submit-pos-discount-code-btn"
                 disabled={isSubmitting || !typedCode.trim()}
               >
@@ -329,12 +336,13 @@ export function PosDiscountDialog({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">
+              <label htmlFor="pos-manual-discount-value" className="mb-1 block text-xs font-semibold text-foreground">
                 {manualValueType === 'PERCENT'
                   ? 'Phần trăm giảm (%) *'
                   : 'Số tiền giảm trực tiếp (đ) *'}
               </label>
               <Input
+                id="pos-manual-discount-value"
                 type="number"
                 min={1}
                 step="any"
@@ -347,37 +355,40 @@ export function PosDiscountDialog({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">
+              <label htmlFor="pos-manual-discount-reason" className="mb-1 block text-xs font-semibold text-foreground">
                 Lý do giảm giá (Bắt buộc lưu lịch sử thao tác) *
               </label>
-              <Input
+              <textarea
+                id="pos-manual-discount-reason"
                 data-testid="manual-discount-reason-input"
-                value={manualReason}
+                className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-base shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:text-sm touch-ui:text-base"
                 disabled={isSubmitting}
+                value={manualReason}
                 onChange={(e) => setManualReason(e.target.value)}
-                placeholder="VD: Khách quen, bù món phục vụ chậm..."
+                placeholder="VD: Bù món phục vụ chậm"
                 maxLength={255}
+                rows={2}
               />
             </div>
 
             {manualPreview ? (
               <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs space-y-1">
-                <div className="flex justify-between">
+                <div className="flex flex-wrap justify-between gap-x-2">
                   <span>Giảm dự kiến (làm tròn xuống 1.000đ):</span>
-                  <strong className="text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  <strong className="whitespace-nowrap text-emerald-700 dark:text-emerald-400 tabular-nums">
                     -{manualPreview.discountAmount.toLocaleString('vi-VN')} đ
                   </strong>
                 </div>
-                <div className="flex justify-between font-bold">
+                <div className="flex flex-wrap justify-between gap-x-2 font-bold">
                   <span>Khách cần thanh toán:</span>
-                  <span className="tabular-nums">
+                  <span className="whitespace-nowrap tabular-nums">
                     {manualPreview.totalAmount.toLocaleString('vi-VN')} đ
                   </span>
                 </div>
               </div>
             ) : null}
 
-            <div className="flex justify-end gap-2 border-t pt-3">
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-3 [&>button]:h-auto [&>button]:min-h-9 [&>button]:whitespace-normal [&>button]:py-1.5">
               <Button
                 type="button"
                 variant="outline"

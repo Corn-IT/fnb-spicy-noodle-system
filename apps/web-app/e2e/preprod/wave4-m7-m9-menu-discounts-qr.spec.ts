@@ -165,7 +165,7 @@ test.describe('Wave 4 — M7 Menu, M8 Discounts & M9 Payment QR Real-Stack E2E',
     await menuSearch.press('Enter');
     await page.getByTestId(`edit-product-btn-${createdProd.id}`).click();
     await expect(page.getByTestId('product-form-drawer')).toBeVisible();
-    await page.getByTestId('product-form-drawer').getByText('Đang mở bán').click();
+    await page.getByTestId('product-form-drawer').getByTestId('product-status-option-OUT_OF_STOCK').click();
     await page.getByTestId('modifier-unavailable-toggle-0-0').click();
     const updProdP = page.waitForResponse(
       (res) => res.url().includes(`/api/v1/menu/products/${createdProd.id}`) && res.request().method() === 'PUT',

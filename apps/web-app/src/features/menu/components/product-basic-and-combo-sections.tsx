@@ -90,12 +90,12 @@ export function ProductBasicInfoSection({
                   data-testid={`product-status-option-${opt.value}`}
                   onClick={() => onAvailabilityStatusChange(opt.value)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition-colors',
+                    'inline-flex min-h-10 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition-colors xl:min-h-8 touch-ui:min-h-11',
                     selected
                       ? opt.value === 'AVAILABLE'
-                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        ? 'bg-emerald-700 text-white shadow-2xs'
                         : opt.value === 'OUT_OF_STOCK'
-                          ? 'bg-amber-600 text-white shadow-2xs'
+                          ? 'bg-amber-700 text-white shadow-2xs'
                           : 'bg-slate-700 text-white shadow-2xs dark:bg-slate-200 dark:text-slate-900'
                       : 'text-muted-foreground hover:bg-background hover:text-foreground',
                   )}

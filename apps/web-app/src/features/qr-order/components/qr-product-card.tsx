@@ -59,15 +59,14 @@ export function QrProductCard({
         {showCategoryBadge && product.categoryName ? (
           <span
             data-testid={`qr-product-category-badge-${product.id}`}
-            title={product.categoryName}
-            className="inline-block max-w-full truncate rounded bg-muted px-2 py-0.5 text-[11px] sm:text-xs font-semibold text-muted-foreground"
+            className="inline-block max-w-full rounded bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground [overflow-wrap:anywhere] sm:text-xs"
           >
             {product.categoryName}
           </span>
         ) : null}
         <p
           className={cn(
-            'font-bold text-foreground leading-snug line-clamp-2 break-words',
+            'font-bold text-foreground leading-snug [overflow-wrap:anywhere]',
             isCompact ? 'text-[13px] sm:text-sm' : 'text-sm sm:text-[15px]',
             !isOrderable && 'line-through opacity-75',
           )}

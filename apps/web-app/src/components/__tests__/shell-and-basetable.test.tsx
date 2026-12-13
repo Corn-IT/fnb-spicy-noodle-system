@@ -120,7 +120,10 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
       expect(queryClient.getQueryData(['invoices', { page: 1 }])).toBeUndefined();
       expect(useAuthStore.getState().accessToken).toBeNull();
       expect(useAuthStore.getState().user).toBeNull();
-      expect(postSpy).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { sessionLockHeld: true });
+      expect(postSpy).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, {
+        sessionLockHeld: true,
+        skipAuthRefresh: true,
+      });
 
       const rawStored = localStorage.getItem(UI_PREFERENCES_STORAGE_KEY);
       expect(rawStored).not.toBeNull();
