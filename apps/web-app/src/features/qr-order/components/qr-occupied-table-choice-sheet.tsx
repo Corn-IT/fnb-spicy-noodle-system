@@ -112,7 +112,7 @@ export function QrOccupiedTableChoiceSheet({
 
         <SheetFooter
           flush
-          className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
+          className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))] sm:px-6"
         >
           {canJoinCurrent && onInspectCurrentOrder ? (
             <Button

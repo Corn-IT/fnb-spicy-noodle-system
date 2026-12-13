@@ -15,9 +15,15 @@ async function expectAboveToolbar(control: Locator, height = TOOLBAR_HEIGHT) {
   await expect(control).toBeVisible();
   await expect.poll(() => control.evaluate((element) => {
     const rect = element.getBoundingClientRect();
-    return Math.floor(window.innerHeight - rect.bottom);
+    return Math.round(window.innerHeight - rect.bottom);
   })).toBeGreaterThanOrEqual(height);
   await control.tap({ trial: true });
+}
+
+async function expectBottomEdge(panel: Locator, inset: number) {
+  await expect.poll(() => panel.evaluate((element, expected) =>
+    Math.abs(innerHeight - element.getBoundingClientRect().bottom - expected), inset,
+  )).toBeLessThanOrEqual(2);
 }
 
 for (const [path, scale] of [[QR_PATH, 100], [TAKEAWAY_PATH, 125]] as const) {
@@ -32,10 +38,13 @@ for (const [path, scale] of [[QR_PATH, 100], [TAKEAWAY_PATH, 125]] as const) {
       await installResponsiveFixture(page, path, scale);
       await page.getByTestId('qr-product-card-1').getByRole('button', { name: 'Chọn', exact: true }).tap();
       const add = page.getByTestId('confirm-modifier-btn');
+      await expectBottomEdge(page.getByTestId('modifier-selector-sheet'), 0);
       await expectAboveToolbar(add);
       await add.tap();
+      await expectBottomEdge(page.locator('[data-qr-floating-bars]'), 0);
       await expectAboveToolbar(page.getByTestId('qr-submit-order-btn'));
       await page.getByRole('button', { name: 'Xem chi tiết giỏ hàng' }).tap();
+      await expectBottomEdge(page.getByTestId('qr-cart-sheet'), 0);
       const submit = page.getByTestId('qr-cart-submit-btn');
       await submit.scrollIntoViewIfNeeded();
       await expectAboveToolbar(submit);
@@ -99,6 +108,7 @@ test('a reported visual viewport inset moves the QR sheet without activating key
     viewport.dispatchEvent(new Event('resize'));
   }, TOOLBAR_HEIGHT);
   await expect(sheet).not.toHaveAttribute('data-keyboard-open', 'true');
+  await expectBottomEdge(sheet, TOOLBAR_HEIGHT);
   await expect.poll(() => add.evaluate((element) => innerHeight - element.getBoundingClientRect().bottom))
     .toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
   await page.evaluate(() => {
@@ -108,6 +118,31 @@ test('a reported visual viewport inset moves the QR sheet without activating key
   });
   await expect.poll(() => add.evaluate((element) => innerHeight - element.getBoundingClientRect().bottom))
     .toBeLessThan(TOOLBAR_HEIGHT);
+  await add.click();
+  await expect(sheet).toBeHidden();
+});
+
+test('reported browser geometry replaces the Brave estimate even when the inset is smaller', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await simulateBraveToolbar(page);
+  await installResponsiveFixture(page, QR_PATH, 100);
+  await page.getByTestId('qr-product-card-1').getByRole('button', { name: 'Chọn', exact: true }).click();
+  const sheet = page.getByTestId('modifier-selector-sheet');
+  const add = sheet.getByTestId('confirm-modifier-btn');
+  await expectBottomEdge(sheet, 0);
+
+  for (const inset of [28, 64, 36]) {
+    await page.evaluate((height) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: innerHeight - height });
+      viewport.dispatchEvent(new Event('resize'));
+    }, inset);
+    await expectBottomEdge(sheet, inset);
+    await expect.poll(() => add.evaluate((element, expected) => {
+      const gap = innerHeight - element.getBoundingClientRect().bottom - expected;
+      return Math.abs(gap - 12);
+    }, inset)).toBeLessThanOrEqual(2);
+  }
   await add.click();
   await expect(sheet).toBeHidden();
 });

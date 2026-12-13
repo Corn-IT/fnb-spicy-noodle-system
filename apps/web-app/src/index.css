@@ -5,8 +5,11 @@
 @layer base {
   :root {
     color-scheme: light;
-    --browser-bottom-inset: 0px;
-    --app-bottom-inset: calc(var(--browser-bottom-inset) / var(--page-zoom, 1));
+    --browser-visual-inset: 0px;
+    --browser-toolbar-fallback: 0px;
+    --browser-bottom-inset: calc(var(--browser-visual-inset) + var(--browser-toolbar-fallback));
+    --app-visual-bottom-inset: calc(var(--browser-visual-inset) / var(--page-zoom, 1));
+    --app-toolbar-padding: calc(var(--browser-toolbar-fallback) / var(--page-zoom, 1));
     --app-viewport-height: min(100vh, var(--browser-viewport-bottom, 100vh));
     /* Warm Paper palette: eases eye strain vs stark #FFFFFF while keeping WCAG AA contrast */
     --background: 40 24% 94%;
@@ -135,7 +138,7 @@
 
   /* Apple iOS / iPadOS Safe-Area Insets (Home Indicator & Notch) */
   .pb-safe {
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom), var(--app-toolbar-padding));
   }
   .pt-safe {
     padding-top: env(safe-area-inset-top);
@@ -430,8 +433,12 @@ html[data-browser-bottom-inset] [data-viewport-dialog] {
 }
 
 html[data-browser-bottom-inset] [data-viewport-sheet='bottom'] {
-  bottom: var(--app-bottom-inset);
-  max-height: calc((var(--app-viewport-height) - 0.5rem) / var(--page-zoom, 1));
+  bottom: var(--app-visual-bottom-inset);
+  max-height: calc((var(--app-viewport-height) - 0.5rem) / var(--page-zoom, 1) + var(--app-toolbar-padding));
+}
+
+[data-viewport-sheet='bottom'][data-keyboard-open='true'] {
+  --app-toolbar-padding: 0px;
 }
 
 html[data-browser-bottom-inset] :is([data-viewport-sheet='left'], [data-viewport-sheet='right']) {
