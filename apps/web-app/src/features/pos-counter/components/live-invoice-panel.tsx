@@ -413,7 +413,7 @@ export function LiveInvoicePanel({
 
   if (!order) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-card p-6 text-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-card p-6 text-center">
         <p className="text-sm font-semibold text-foreground">Chưa chọn bàn hoặc đơn hàng</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {canCreate
@@ -475,8 +475,8 @@ export function LiveInvoicePanel({
         : order.orderSource;
 
   return (
-    <div className="flex h-full flex-col justify-between bg-card px-3 pb-3 pt-2 sm:px-4 sm:pb-4 sm:pt-2.5">
-      <div className="space-y-1.5 border-b pb-2">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-card px-3 pb-3 pt-2 sm:px-4 sm:pb-4 sm:pt-2.5">
+      <div className="shrink-0 space-y-1.5 border-b pb-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 data-testid="invoice-header-label" className="text-base sm:text-lg font-bold leading-snug break-words">
@@ -625,7 +625,7 @@ export function LiveInvoicePanel({
         <div
           data-testid="invoice-overdue-qr-alert"
           role="alert"
-          className="mt-2 flex items-start gap-2 rounded-lg border border-red-600 bg-red-600/15 px-2.5 py-2 text-xs font-bold text-red-900 dark:border-red-500 dark:bg-red-950/60 dark:text-red-100"
+          className="mt-2 flex shrink-0 items-start gap-2 rounded-lg border border-red-600 bg-red-600/15 px-2.5 py-2 text-xs font-bold text-red-900 dark:border-red-500 dark:bg-red-950/60 dark:text-red-100"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5 animate-pulse" />
           <div className="leading-snug">
@@ -649,7 +649,7 @@ export function LiveInvoicePanel({
         <div
           data-testid="pos-note-review-banner"
           role="status"
-          className="mt-2 space-y-1 rounded-lg border border-amber-500/70 bg-amber-50 px-2.5 py-2 text-xs text-amber-950 dark:border-amber-600/70 dark:bg-amber-950/40 dark:text-amber-100"
+          className="mt-2 shrink-0 space-y-1 rounded-lg border border-amber-500/70 bg-amber-50 px-2.5 py-2 text-xs text-amber-950 dark:border-amber-600/70 dark:bg-amber-950/40 dark:text-amber-100"
         >
           <div className="flex items-center gap-1.5 font-bold">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -667,7 +667,7 @@ export function LiveInvoicePanel({
         </div>
       ) : null}
 
-      <div className="my-2 flex-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain touch-pan-y pr-1">
+      <div className="my-2 min-h-20 flex-1 space-y-3 overflow-y-auto overscroll-contain touch-pan-y pr-1">
         {order.items.length === 0 ? (
           <div className="flex h-36 flex-col items-center justify-center rounded-xl border border-dashed text-center text-muted-foreground p-4">
             <ShoppingBag className="h-8 w-8 mb-2 opacity-40 text-muted-foreground" />
@@ -957,7 +957,7 @@ export function LiveInvoicePanel({
       )}
       </div>
 
-      <div className="border-t pt-2.5 sm:pt-3">
+      <div className="shrink-0 border-t pt-2.5 sm:pt-3">
         {(() => {
           const hasDiscount =
             Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0;
