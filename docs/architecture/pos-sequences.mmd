@@ -125,6 +125,9 @@ sequenceDiagram
             API->>DB: Kiểm đúng thu ngân và phiên, khoá đơn, đánh dấu grant chưa hết hạn là đã dùng
             alt LAN_ESCPOS
                 API->>Printer: Gửi xung tới đích két LAN đã cấu hình
+            else LOCAL_BRIDGE
+                API-->>PosUI: Cho phép driver Local Bridge (AuditLog AUTHORIZED_LOCAL_BRIDGE)
+                PosUI->>Printer: Gửi raw ESC @ + ESC p qua 127.0.0.1:40214 (WinSpool RAW / CUPS / LAN :9100)
             else RAWBT_USB
                 API-->>PosUI: Cho phép driver RawBT
                 PosUI->>Printer: Gửi xung qua driver thiết bị

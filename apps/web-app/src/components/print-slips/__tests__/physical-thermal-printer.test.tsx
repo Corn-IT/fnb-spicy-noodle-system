@@ -1,3 +1,4 @@
+import { UserPermissionsSchema } from '@fnb/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCashDrawerKickPayload,
   computeThermalPrintArea,
+  DesktopCashDrawerButton,
   dispatchLanEscPosPrint,
   dispatchRawbtUsbPrint,
   encodeMonochromeRasterBands,
@@ -44,6 +46,7 @@ function countSubsequenceOccurrences(haystack: Uint8Array, needle: Uint8Array): 
 describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/POS & RJ11 Cash Drawer)', () => {
   beforeEach(() => {
     localStorage.clear();
+    useThermalPrinterConfigStore.getState().setLocalBridgeToken('');
     useThermalPrinterConfigStore.getState().resetConfig();
   });
 
@@ -1050,6 +1053,363 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
           expect((leftDraw.x - offsetX) + (leftDraw.maxWidth ?? 0)).toBeLessThanOrEqual(contentWidth);
         }
       }
+    });
+  });
+
+  describe('5. PC Local Bridge (Independent Cash Drawer, 1-Touch Silent Print & Desktop Button)', () => {
+    it('rejects manual cash drawer in BROWSER mode when Local Bridge is disabled without calling backend or RawBT', async () => {
+      const postSpy = vi.spyOn(apiClient, 'post');
+      const wsSpy = vi.fn();
+      vi.stubGlobal('WebSocket', wsSpy);
+
+      const cfg = useThermalPrinterConfigStore.getState().config;
+      await expect(dispatchAuthorizedCashDrawer(cfg, undefined, '')).rejects.toThrow(/Local Bridge/i);
+      expect(postSpy).not.toHaveBeenCalled();
+      expect(wsSpy).not.toHaveBeenCalled();
+    });
+
+    it('authorizes manual LOCAL_BRIDGE drawer with backend and dispatches kick to Local Bridge with X-Bridge-Token', async () => {
+      useThermalPrinterConfigStore.getState().updateConfig({
+        driver: 'BROWSER',
+        localBridgeEnabled: true,
+        localBridgeUrl: 'http://127.0.0.1:40214',
+        localBridgeTargetType: 'OS_PRINTER',
+        localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+        localBridgePin: 0,
+      });
+      useThermalPrinterConfigStore.getState().setLocalBridgeToken('bridge-secret-token');
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ driver: 'LOCAL_BRIDGE' });
+      const fetchSpy = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          transport: 'OS_PRINTER',
+          target: 'Sapo SPR02 (XP-80C)',
+          bytesSent: 7,
+        }),
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const state = useThermalPrinterConfigStore.getState();
+      const res = await dispatchAuthorizedCashDrawer(state.config, undefined, state.localBridgeToken);
+
+      expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/print/cash-drawer', { driver: 'LOCAL_BRIDGE' });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'http://127.0.0.1:40214/cash-drawer/kick',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'Content-Type': 'application/json',
+            'X-Bridge-Token': 'bridge-secret-token',
+          }),
+        }),
+      );
+      expect(res).toEqual({
+        transport: 'LOCAL_BRIDGE_OS_PRINTER',
+        target: 'Sapo SPR02 (XP-80C)',
+        bytesSent: 7,
+      });
+    });
+
+    it('routes BROWSER print jobs through Local Bridge /print/escpos when localBridgeSilentPrint is enabled without window.print or ESC p', async () => {
+      useThermalPrinterConfigStore.getState().updateConfig({
+        driver: 'BROWSER',
+        localBridgeEnabled: true,
+        localBridgeSilentPrint: true,
+        localBridgeUrl: 'http://127.0.0.1:40214',
+        localBridgeTargetType: 'OS_PRINTER',
+        localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+      });
+      useThermalPrinterConfigStore.getState().setLocalBridgeToken('silent-print-token');
+
+      const windowPrintSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+      let sentBody: { targetType?: string; printerName?: string; payloadBase64?: string } = {};
+      const fetchSpy = vi.fn().mockImplementation(async (_url, init?: RequestInit) => {
+        sentBody = JSON.parse(String(init?.body ?? '{}'));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            transport: 'OS_PRINTER',
+            target: 'Sapo SPR02 (XP-80C)',
+            bytesSent: 120,
+          }),
+        };
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      function SilentPrintHarness() {
+        const printer = useThermalPrinter();
+        return (
+          <button
+            type="button"
+            data-testid="btn-silent-print-test"
+            onClick={() =>
+              printer.printOfficialReceipt({
+                orderCode: 'HD-BRIDGE-01',
+                tableLabel: 'BÀN 03',
+                paymentMethod: 'CASH',
+                cashAmount: 50000,
+                transferAmount: 0,
+                totalAmount: 50000,
+                items: [
+                  {
+                    name: 'Mì Cay Bò',
+                    quantity: 1,
+                    unitPrice: 50000,
+                    lineTotal: 50000,
+                    modifiers: [],
+                    note: null,
+                  },
+                ],
+              })
+            }
+          >
+            Print
+          </button>
+        );
+      }
+
+      render(
+        <ThermalPrintProvider>
+          <SilentPrintHarness />
+        </ThermalPrintProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-silent-print-test'));
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledWith(
+          'http://127.0.0.1:40214/print/escpos',
+          expect.objectContaining({
+            method: 'POST',
+            headers: expect.objectContaining({
+              'X-Bridge-Token': 'silent-print-token',
+            }),
+          }),
+        );
+      });
+      expect(windowPrintSpy).not.toHaveBeenCalled();
+      expect(sentBody.targetType).toBe('OS_PRINTER');
+      expect(sentBody.printerName).toBe('Sapo SPR02 (XP-80C)');
+      const decoded = Uint8Array.from(atob(sentBody.payloadBase64 ?? ''), (c) => c.charCodeAt(0));
+      expect(countSubsequenceOccurrences(decoded, ESC_POS_COMMANDS.CASH_DRAWER_KICK)).toBe(0);
+    });
+
+    it('renders DesktopCashDrawerButton according to RBAC and triggers 1-click Local Bridge drawer kick', async () => {
+      useAuthStore.getState().setAuth({
+        accessToken: 'tok',
+        user: {
+          id: 9,
+          employeeId: 9,
+          username: 'cashier-nodrawer',
+          fullName: 'Không quyền mở két',
+          isSuperAdmin: false,
+          permissions: UserPermissionsSchema.parse({ pos: { view: true, openCashDrawer: false } }),
+        },
+      });
+      const { rerender } = render(
+        <ThermalPrintProvider>
+          <DesktopCashDrawerButton />
+        </ThermalPrintProvider>,
+      );
+      expect(screen.queryByTestId('pos-desktop-open-cash-drawer-btn')).not.toBeInTheDocument();
+
+      useAuthStore.getState().setAuth({
+        accessToken: 'tok',
+        user: {
+          id: 10,
+          employeeId: 10,
+          username: 'cashier-drawer',
+          fullName: 'Có quyền mở két',
+          isSuperAdmin: false,
+          permissions: UserPermissionsSchema.parse({ pos: { view: true, openCashDrawer: true } }),
+        },
+      });
+      useThermalPrinterConfigStore.getState().updateConfig({
+        driver: 'BROWSER',
+        localBridgeEnabled: true,
+        localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+      });
+      useThermalPrinterConfigStore.getState().setLocalBridgeToken('desktop-btn-token');
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ driver: 'LOCAL_BRIDGE' });
+      const fetchSpy = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          transport: 'OS_PRINTER',
+          target: 'Sapo SPR02 (XP-80C)',
+          bytesSent: 7,
+        }),
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      rerender(
+        <ThermalPrintProvider>
+          <DesktopCashDrawerButton />
+        </ThermalPrintProvider>,
+      );
+
+      const btn = screen.getByTestId('pos-desktop-open-cash-drawer-btn');
+      fireEvent.click(btn);
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/print/cash-drawer', { driver: 'LOCAL_BRIDGE' });
+        expect(fetchSpy).toHaveBeenCalledWith(
+          'http://127.0.0.1:40214/cash-drawer/kick',
+          expect.anything(),
+        );
+      });
+      useAuthStore.getState().clearAuth();
+    });
+
+    it('configures Local Bridge controls in PrinterHardwareSettingsPanel (health check, printer list, silent print & drawer kick)', async () => {
+      useAuthStore.setState({ user: { ...useAuthStore.getState().user!, isSuperAdmin: true } });
+      const user = userEvent.setup();
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ driver: 'LOCAL_BRIDGE' });
+      const fetchSpy = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/health')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ok: true, version: '1.0.0', platform: 'win32', host: '127.0.0.1', port: 40214 }),
+          };
+        }
+        if (url.endsWith('/printers')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ok: true, platform: 'win32', printers: ['Sapo SPR02 (XP-80C)'] }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            transport: 'OS_PRINTER',
+            target: 'Sapo SPR02 (XP-80C)',
+            bytesSent: 7,
+          }),
+        };
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      render(
+        <ThermalPrintProvider>
+          <PrinterHardwareSettingsPanel />
+        </ThermalPrintProvider>,
+      );
+
+      expect(screen.getByTestId('printer-local-bridge-config-box')).toBeInTheDocument();
+      await user.click(screen.getByTestId('local-bridge-enabled-checkbox'));
+      expect(useThermalPrinterConfigStore.getState().config.localBridgeEnabled).toBe(true);
+
+      const tokenInput = screen.getByTestId('input-local-bridge-token');
+      fireEvent.change(tokenInput, { target: { value: 'panel-bridge-token' } });
+      expect(useThermalPrinterConfigStore.getState().localBridgeToken).toBe('panel-bridge-token');
+
+      await user.click(screen.getByTestId('btn-check-local-bridge-health'));
+      expect(await screen.findByTestId('local-bridge-check-note')).toHaveTextContent(/Local Bridge v1\.0\.0/i);
+
+      await user.click(screen.getByTestId('btn-fetch-local-bridge-printers'));
+      const chip = await screen.findByTestId('local-bridge-printer-chip-Sapo SPR02 (XP-80C)');
+      await user.click(chip);
+      expect(useThermalPrinterConfigStore.getState().config.localBridgePrinterName).toBe('Sapo SPR02 (XP-80C)');
+
+      await user.click(screen.getByTestId('local-bridge-silent-print-checkbox'));
+      expect(useThermalPrinterConfigStore.getState().config.localBridgeSilentPrint).toBe(true);
+
+      await user.click(screen.getByTestId('btn-test-cash-drawer-kick'));
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/print/cash-drawer', { driver: 'LOCAL_BRIDGE' });
+      });
+      expect(screen.getByTestId('printer-hardware-status-message')).toHaveTextContent(/Cầu nối PC/i);
+    });
+
+    it('preserves localBridgeToken across logout (Invariant 9) and covers LAN_TCP, invalid URL, token toggle, setup guide & error notes', async () => {
+      useAuthStore.getState().setAuth({
+        accessToken: 'tok-bridge',
+        user: {
+          id: 1,
+          employeeId: 1,
+          username: 'admin',
+          fullName: 'Quản trị',
+          isSuperAdmin: true,
+          permissions: UserPermissionsSchema.parse({ pos: { view: true, openCashDrawer: true, configureDevicePrinter: true } }),
+        },
+      });
+      const user = userEvent.setup();
+      const fetchSpy = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ error: 'X-Bridge-Token không đúng' }),
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      render(
+        <ThermalPrintProvider>
+          <PrinterHardwareSettingsPanel />
+        </ThermalPrintProvider>,
+      );
+
+      await user.click(screen.getByTestId('local-bridge-enabled-checkbox'));
+      const setupGuide = screen.getByTestId('local-bridge-setup-guide');
+      expect(setupGuide).toHaveTextContent(/install-windows-startup\.ps1/i);
+      expect(setupGuide).toHaveTextContent(/Private Network Access/i);
+
+      // Token visibility toggle & logout preservation (Invariant 9)
+      const tokenInput = screen.getByTestId('input-local-bridge-token') as HTMLInputElement;
+      expect(tokenInput.type).toBe('password');
+      await user.click(screen.getByTestId('btn-toggle-local-bridge-token'));
+      expect(tokenInput.type).toBe('text');
+
+      fireEvent.change(tokenInput, { target: { value: 'keep-after-logout-token' } });
+      useAuthStore.getState().clearAuth();
+      expect(useThermalPrinterConfigStore.getState().localBridgeToken).toBe('keep-after-logout-token');
+      expect(useThermalPrinterConfigStore.getState().config.localBridgeEnabled).toBe(true);
+
+      // Re-auth as SuperAdmin to test controls
+      useAuthStore.setState({
+        user: {
+          id: 1,
+          employeeId: 1,
+          username: 'admin',
+          fullName: 'Quản trị',
+          isSuperAdmin: true,
+          permissions: UserPermissionsSchema.parse({ pos: { view: true, openCashDrawer: true, configureDevicePrinter: true } }),
+        },
+      });
+
+      // Invalid Local Bridge URL -> displays inline error
+      fireEvent.change(screen.getByTestId('input-local-bridge-url'), {
+        target: { value: 'https://evil.example:40214' },
+      });
+      expect(screen.getByTestId('local-bridge-url-error')).toBeInTheDocument();
+
+      // Restore valid URL and test 401 health-check error surface
+      fireEvent.change(screen.getByTestId('input-local-bridge-url'), {
+        target: { value: 'http://127.0.0.1:40214' },
+      });
+      expect(screen.queryByTestId('local-bridge-url-error')).not.toBeInTheDocument();
+      await user.click(screen.getByTestId('btn-check-local-bridge-health'));
+      expect(await screen.findByTestId('local-bridge-check-note')).toHaveTextContent(/X-Bridge-Token không đúng/i);
+
+      // Switch Local Bridge target to LAN_TCP & select Pin 5
+      await user.click(screen.getByTestId('local-bridge-target-LAN_TCP'));
+      expect(useThermalPrinterConfigStore.getState().config.localBridgeTargetType).toBe('LAN_TCP');
+      await user.click(screen.getByTestId('local-bridge-pin-1'));
+      expect(useThermalPrinterConfigStore.getState().config.localBridgePin).toBe(1);
+
+      // Silent print with empty token shows clear error instead of crashing
+      useThermalPrinterConfigStore.getState().setLocalBridgeToken('');
+      await user.click(screen.getByTestId('local-bridge-silent-print-checkbox'));
+      await user.click(screen.getByTestId('btn-test-thermal-print'));
+      expect(screen.getByTestId('printer-hardware-status-message')).toHaveTextContent(/Token/i);
     });
   });
 });

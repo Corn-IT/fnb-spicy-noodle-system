@@ -82,7 +82,7 @@ http://{$DOMAIN:localhost} {
         root * /srv/web-app
         try_files {path} /index.html
         header Cache-Control "no-cache"
-        header {$FNB_WEB_CSP_HEADER:Content-Security-Policy} "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' data: blob:; connect-src 'self' wss://{hostport} ws://127.0.0.1:40213 ws://localhost:40213 {env.FNB_WEB_CSP_CONNECT_SOURCES}; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
+        header {$FNB_WEB_CSP_HEADER:Content-Security-Policy} "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' data: blob:; connect-src 'self' wss://{hostport} ws://127.0.0.1:40213 ws://localhost:40213 http://127.0.0.1:40214 http://localhost:40214 {env.FNB_WEB_CSP_CONNECT_SOURCES}; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
         file_server
     }
 }

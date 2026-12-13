@@ -144,6 +144,7 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
 
   afterEach(() => {
     cleanup();
+    printSlips.useThermalPrinterConfigStore.getState().setLocalBridgeToken('');
     printSlips.useThermalPrinterConfigStore.getState().resetConfig();
     useAuthStore.getState().clearAuth();
     vi.restoreAllMocks();
@@ -283,5 +284,88 @@ describe('usePosWorkspace — tự động bung két khi thanh toán tiền mặ
 
     expect(printReceiptMock).not.toHaveBeenCalled();
     expect(kickMock).not.toHaveBeenCalled();
+  });
+
+  it('sends LOCAL_BRIDGE cashDrawer grant on CASH/SPLIT checkout in BROWSER mode when Local Bridge is ready, and omits when disabled', async () => {
+    // 1. BROWSER with Local Bridge disabled -> does NOT request cashDrawer grant
+    printSlips.useThermalPrinterConfigStore.getState().updateConfig({
+      driver: 'BROWSER',
+      cashDrawerKick: true,
+      localBridgeEnabled: false,
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post');
+    const hook1 = await mountAndSelectOrder();
+    await act(async () => {
+      await hook1.result.current.actions.confirmCheckout({
+        paymentMethod: 'CASH',
+        cashAmount: 100000,
+        transferAmount: 0,
+        printReceipt: false,
+      });
+    });
+    expect(kickMock).not.toHaveBeenCalled();
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/v1/pos/orders/501/checkout',
+      expect.not.objectContaining({ cashDrawer: expect.anything() }),
+    );
+    hook1.unmount();
+
+    // 2. BROWSER with Local Bridge enabled + valid token/printer -> sends LOCAL_BRIDGE grant
+    postSpy.mockClear();
+    kickMock.mockClear();
+    printSlips.useThermalPrinterConfigStore.getState().updateConfig({
+      driver: 'BROWSER',
+      cashDrawerKick: true,
+      localBridgeEnabled: true,
+      localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+    });
+    printSlips.useThermalPrinterConfigStore.getState().setLocalBridgeToken('checkout-bridge-token');
+
+    const hook2 = await mountAndSelectOrder();
+    await act(async () => {
+      await hook2.result.current.actions.confirmCheckout({
+        paymentMethod: 'SPLIT',
+        cashAmount: 40000,
+        transferAmount: 60000,
+        printReceipt: false,
+      });
+    });
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/v1/pos/orders/501/checkout',
+      expect.objectContaining({
+        cashDrawer: expect.objectContaining({ driver: 'LOCAL_BRIDGE' }),
+      }),
+    );
+    expect(kickMock).toHaveBeenCalledExactlyOnceWith(501);
+    hook2.unmount();
+
+    // 3. Split-checkout also sends LOCAL_BRIDGE grant when BROWSER Local Bridge is ready
+    kickMock.mockClear();
+    const hook3 = await mountAndSelectOrder();
+    await act(async () => {
+      await hook3.result.current.actions.confirmSplitCheckout(
+        {
+          items: [{ orderItemId: 1, quantity: 1 }],
+          paymentMethod: 'CASH',
+          cashAmount: 50000,
+          transferAmount: 0,
+          printReceipt: false,
+        },
+        [
+          {
+            orderItemId: 1,
+            name: 'Mì Cay Hải Sản',
+            quantity: 1,
+            unitPrice: 50000,
+            lineTotal: 50000,
+            modifiers: [],
+            note: null,
+          },
+        ],
+        50000,
+      );
+    });
+    expect(kickMock).toHaveBeenCalledWith(502);
   });
 });

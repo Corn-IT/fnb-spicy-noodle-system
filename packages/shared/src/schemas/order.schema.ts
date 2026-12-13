@@ -568,7 +568,7 @@ export const ProvisionalBillResponseSchema = z.object({
 }, { message: 'Thông tin bàn và số mang về không khớp loại đơn' });
 export type ProvisionalBillResponse = z.infer<typeof ProvisionalBillResponseSchema>;
 
-export const CashDrawerDriverSchema = z.enum(['LAN_ESCPOS', 'RAWBT_USB']);
+export const CashDrawerDriverSchema = z.enum(['LAN_ESCPOS', 'RAWBT_USB', 'LOCAL_BRIDGE']);
 export type CashDrawerDriver = z.infer<typeof CashDrawerDriverSchema>;
 
 const CheckoutCashDrawerSchema = z.strictObject({
@@ -727,6 +727,36 @@ export function isAllowedLanPrinterHost(rawHost: string): boolean {
   return false;
 }
 
+export const LocalBridgeTargetTypeSchema = z.enum(['OS_PRINTER', 'LAN_TCP']);
+export type LocalBridgeTargetType = z.infer<typeof LocalBridgeTargetTypeSchema>;
+
+export const LocalBridgePinSchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
+export type LocalBridgePin = z.infer<typeof LocalBridgePinSchema>;
+
+/**
+ * Validates that a Local Bridge URL points strictly to loopback HTTP (`http://127.0.0.1:<port>` or `http://localhost:<port>`)
+ * without embedded credentials, subpaths, query strings, or hash fragments.
+ */
+export function isAllowedLocalBridgeUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:') return false;
+  if (parsed.username !== '' || parsed.password !== '') return false;
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') return false;
+  if (!parsed.port) return false;
+  const port = Number(parsed.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
+  if (parsed.pathname !== '' && parsed.pathname !== '/') return false;
+  if (parsed.search !== '' || parsed.hash !== '') return false;
+  return true;
+}
+
 export const ThermalPrinterDeviceConfigSchema = z.object({
   driver: ThermalPrinterDriverSchema.default('BROWSER'),
   paperWidthDots: ThermalPaperWidthDotsSchema.default(576),
@@ -739,6 +769,14 @@ export const ThermalPrinterDeviceConfigSchema = z.object({
   leftMarginMm: z.number().min(0).max(8).default(0),
   rightMarginMm: z.number().min(0).max(8).default(0),
   feedLinesBeforeCut: z.number().int().min(0).max(5).default(0),
+  localBridgeEnabled: z.boolean().default(false),
+  localBridgeSilentPrint: z.boolean().default(false),
+  localBridgeUrl: z.string().trim().min(1).max(200).default('http://127.0.0.1:40214'),
+  localBridgeTargetType: LocalBridgeTargetTypeSchema.default('OS_PRINTER'),
+  localBridgePrinterName: z.string().trim().max(120).default(''),
+  localBridgeLanHost: z.string().trim().max(64).default('192.168.1.200'),
+  localBridgeLanPort: z.number().int().min(1).max(65535).default(9100),
+  localBridgePin: LocalBridgePinSchema.default(0),
 }).strict();
 export type ThermalPrinterDeviceConfig = z.infer<typeof ThermalPrinterDeviceConfigSchema>;
 
@@ -754,6 +792,14 @@ export const DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG: ThermalPrinterDeviceConfig =
   leftMarginMm: 0,
   rightMarginMm: 0,
   feedLinesBeforeCut: 0,
+  localBridgeEnabled: false,
+  localBridgeSilentPrint: false,
+  localBridgeUrl: 'http://127.0.0.1:40214',
+  localBridgeTargetType: 'OS_PRINTER',
+  localBridgePrinterName: '',
+  localBridgeLanHost: '192.168.1.200',
+  localBridgeLanPort: 9100,
+  localBridgePin: 0,
 };
 
 export const THERMAL_PRINTER_EXPORT_SCHEMA_VERSION = 1 as const;
@@ -802,6 +848,7 @@ export type ManualCashDrawerRequest = z.infer<typeof ManualCashDrawerRequestSche
 export const CashDrawerReleaseResponseSchema = z.discriminatedUnion('driver', [
   z.strictObject({ driver: z.literal('LAN_ESCPOS'), print: LanEscPosPrintResponseSchema }),
   z.strictObject({ driver: z.literal('RAWBT_USB') }),
+  z.strictObject({ driver: z.literal('LOCAL_BRIDGE') }),
 ]);
 export type CashDrawerReleaseResponse = z.infer<typeof CashDrawerReleaseResponseSchema>;
 

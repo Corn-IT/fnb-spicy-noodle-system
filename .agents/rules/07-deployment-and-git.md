@@ -26,7 +26,7 @@ Image chạy API gồm mã đã build, Prisma Client đã sinh và các gói pro
 - Cổng public chỉ thuộc Caddy. Giữ `fnb_proxy` dành riêng cho Caddy và API, với địa chỉ Caddy cố định được truyền vào `FNB_TRUSTED_PROXY_IP`. Caddy ghi đè `X-Forwarded-For` bằng địa chỉ đã xác định và loại các header IP thay thế. Khi có Cloudflare, chỉ nhận `CF-Connecting-IP` từ dải origin được khai báo và kiểm soát ingress ngoài Docker.
 - `/assets/*` và `/audio/*` (JS/CSS hash & Vietnamese MP3 voice clips) → `Cache-Control: public, max-age=31536000, immutable`. Avatar và ảnh cửa hàng phục vụ qua API quét nội dung với ClamAV, chuẩn hóa dữ liệu ảnh và cho cache tối đa 300 giây.
 - SPA fallback (`try_files {path} /index.html`) → `Cache-Control: no-cache`.
-- Caddy cấp CSP cho frontend và service worker trong nhánh phục vụ file ứng dụng. Xác minh tải script cùng origin, WebSocket POS và giới hạn đích RawBT khi thay cấu hình.
+- Caddy cấp CSP cho frontend và service worker trong nhánh phục vụ file ứng dụng. Xác minh tải script cùng origin, WebSocket POS, đích RawBT (`:40213`) và đích Cầu nối PC Local Bridge (`:40214`) khi thay cấu hình.
 - Bắt buộc duy trì security headers: `HSTS`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Permissions-Policy` cho phép `geolocation=(self)` (phục vụ QR GPS Geofence).
 
 ---
