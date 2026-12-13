@@ -149,17 +149,24 @@ test.describe('@real POS UX Enhancements Full-Stack Smoke (Split Guard, Touch Bo
       const pageErrors: string[] = [];
       page.on('pageerror', (err) => pageErrors.push(err.message));
 
-      await page.goto(`${resolvedBaseUrl}/login`, { waitUntil: 'domcontentloaded' });
+      // Enter through the protected URL so sign-in returns to POS within the same document.
+      await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL(/\/login$/);
       await page.locator('#login-username').fill('admin');
       await page.locator('#login-password').fill(process.env.E2E_TEST_PASSWORD ?? 'Password@123');
+      const tableGridResponse = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === '/api/v1/pos/tables' &&
+        response.request().method() === 'GET' && response.ok(),
+      );
       await page.locator('button[type="submit"]').click();
       const forceBtn = page.getByTestId('confirm-force-login-btn');
       if (await forceBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
         await forceBtn.click();
       }
-      await page.waitForURL((u) => u.pathname !== '/login', { timeout: 15_000 });
+      await expect(page).toHaveURL(/\/pos$/);
+      await tableGridResponse;
+      const documentTimeOrigin = await page.evaluate(() => performance.timeOrigin);
 
-      await page.goto(`${resolvedBaseUrl}/pos`, { waitUntil: 'domcontentloaded' });
       await page.getByTestId(`table-card-${availTable!.id}`).click();
       await page.getByTestId('btn-provisional-bill').click();
       await expect(page.getByTestId('provisional-option-split')).toHaveCount(0);
@@ -178,7 +185,18 @@ test.describe('@real POS UX Enhancements Full-Stack Smoke (Split Guard, Touch Bo
         'data-phase',
         'idle',
       );
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
 
+      await page.getByTestId('touch-kiosk-menu-btn').click();
+      await page.getByTestId('touch-sheet-action-exit').click();
+      await expect(page).toHaveURL(/\/pos$/);
+      await expect(page.getByTestId('pos-unified-screen')).toBeVisible();
+      await expect(page.locator('html')).not.toHaveAttribute('data-pos-touch');
+      await expect(page.getByTestId('pos-mode-transition-overlay')).toHaveAttribute('data-phase', 'idle');
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
+
+      await page.getByTestId('pos-enter-touch-mode-btn').click();
+      await expect(page).toHaveURL(/\/pos\/touch$/);
       await page.getByTestId('touch-bottom-nav-hub').click();
       await page.getByTestId('touch-hub-bottom-nav-btn').click();
       await expect(page).toHaveURL(/\/pos\/touch\/settings\?tab=nav&section=touch-bottom-nav/);
@@ -256,6 +274,8 @@ test.describe('@real POS UX Enhancements Full-Stack Smoke (Split Guard, Touch Bo
       await page.getByTestId('touch-subpage-exit-desktop').click();
       await expect(page).toHaveURL(/\/settings/);
       await expect(page.locator('html')).not.toHaveAttribute('data-pos-touch');
+      await expect(page.getByTestId('pos-mode-transition-overlay')).toHaveAttribute('data-phase', 'idle');
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
       expect(pageErrors).toEqual([]);
     } finally {
       const headers = await loginRealStaff(apiCtx, resolvedBaseUrl, 'superadmin').catch(() => null);
