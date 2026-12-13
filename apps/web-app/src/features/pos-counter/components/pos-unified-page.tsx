@@ -250,7 +250,7 @@ export function PosUnifiedPage() {
         )}
       >
         {/* Mobile Header for Invoice View */}
-        <div className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 bg-muted/40 min-[820px]:hidden">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 bg-muted/40 min-[820px]:hidden">
           <Button
             type="button"
             variant="ghost"

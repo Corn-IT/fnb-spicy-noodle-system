@@ -1280,7 +1280,7 @@ export function ModifierSelectorSheet({
         </div>
 
         <SheetKeyboardHidden>
-          <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))] sm:px-5 [@media(max-height:360px)]:px-2 [@media(max-height:360px)]:pt-1.5 [@media(max-height:360px)]:pb-[max(0.25rem,env(safe-area-inset-bottom),var(--app-toolbar-padding))]">
+          <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 [@media(max-height:360px)]:px-2 [@media(max-height:360px)]:pt-1.5 [@media(max-height:360px)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
             <Button
               type="button"
               data-testid="confirm-modifier-btn"
