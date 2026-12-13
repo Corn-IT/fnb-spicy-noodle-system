@@ -226,7 +226,9 @@ Requires=docker.service
 [Service]
 Type=simple
 WorkingDirectory=${PROJECT_DIR}
-ExecStart=/usr/bin/docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-bot
+ExecStartPre=-/usr/bin/docker rm -f fnb-pos-biz-bot
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps --name fnb-pos-biz-bot -T biz-bot
+ExecStop=-/usr/bin/docker stop -t 10 fnb-pos-biz-bot
 Restart=on-failure
 RestartSec=5
 MemoryMax=96M
