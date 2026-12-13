@@ -5,6 +5,9 @@
 @layer base {
   :root {
     color-scheme: light;
+    --browser-bottom-inset: 0px;
+    --app-bottom-inset: calc(var(--browser-bottom-inset) / var(--page-zoom, 1));
+    --app-viewport-height: min(100vh, var(--browser-viewport-bottom, 100vh));
     /* Warm Paper palette: eases eye strain vs stark #FFFFFF while keeping WCAG AA contrast */
     --background: 40 24% 94%;
     --foreground: 27 14% 12%;
@@ -56,6 +59,12 @@
     --border: 24 10% 22%;
     --input: 24 10% 24%;
     --ring: 22.5 66.7% 51.1%;
+  }
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --app-viewport-height: min(100dvh, var(--browser-viewport-bottom, 100dvh));
   }
 }
 
@@ -412,6 +421,22 @@ html[data-pos-touch] [contenteditable='true'] {
 
 .dark .qr-food-wallpaper {
   background-image: url('/images/qr-food-pattern-dark.svg');
+}
+
+/* Fixed and portaled UI must fit above browser chrome, even when it covers the layout viewport. */
+html[data-browser-bottom-inset] [data-viewport-dialog] {
+  top: calc(var(--app-viewport-height) / 2);
+  max-height: calc((var(--app-viewport-height) - 1rem) / var(--page-zoom, 1));
+}
+
+html[data-browser-bottom-inset] [data-viewport-sheet='bottom'] {
+  bottom: var(--app-bottom-inset);
+  max-height: calc((var(--app-viewport-height) - 0.5rem) / var(--page-zoom, 1));
+}
+
+html[data-browser-bottom-inset] :is([data-viewport-sheet='left'], [data-viewport-sheet='right']) {
+  height: var(--app-viewport-height);
+  max-height: calc(var(--app-viewport-height) / var(--page-zoom, 1));
 }
 
 @media (prefers-reduced-motion: reduce) {
