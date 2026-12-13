@@ -1249,9 +1249,9 @@ export function ModifierSelectorSheet({
             ) : null}
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-lg border bg-muted/30 p-2 min-[360px]:p-3">
             <span className="text-[15px] font-medium">Số lượng</span>
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-3">
               <Button
                 type="button"
                 variant="outline"

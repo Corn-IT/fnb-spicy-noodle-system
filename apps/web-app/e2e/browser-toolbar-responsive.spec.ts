@@ -74,6 +74,18 @@ test('Brave toolbar leaves ordinary mobile POS order and checkout actions visibl
   }
 });
 
+test('the tablet POS rail fits above browser chrome after rotation', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 460 });
+  await simulateBraveToolbar(page);
+  await installResponsiveFixture(page, '/pos', 100);
+  const rail = page.getByTestId('tablet-icon-rail');
+  await expect(rail).toBeVisible();
+  await expect.poll(() => rail.evaluate((element) => innerHeight - element.getBoundingClientRect().bottom))
+    .toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
+  await rail.getByTestId('tablet-rail-expand-btn').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
 test('a reported visual viewport inset moves the QR sheet without activating keyboard mode', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await installResponsiveFixture(page, QR_PATH, 100);
