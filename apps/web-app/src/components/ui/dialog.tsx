@@ -54,6 +54,7 @@ export const DialogContent = React.forwardRef<
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={ref}
+        data-viewport-dialog="true"
         data-compact-overlay={flush ? 'true' : undefined}
         className={cn(
           flush

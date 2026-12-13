@@ -510,7 +510,7 @@ export function AppShell() {
     <div
       data-pos-wallpaper={wallpaperEnabled ? 'enabled' : 'disabled'}
       className={cn(
-        'fixed inset-0 flex h-dvh w-full overflow-hidden overscroll-none text-foreground',
+        'fixed inset-0 flex h-[var(--app-viewport-height)] w-full overflow-hidden overscroll-none text-foreground',
         wallpaperEnabled ? 'qr-food-wallpaper' : 'bg-background',
       )}
     >
@@ -527,8 +527,8 @@ export function AppShell() {
             role="status"
             data-testid="network-offline-banner"
             className={cn(
-              'pointer-events-none fixed bottom-3 left-1/2 z-50 flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center justify-center gap-2 rounded-full border border-amber-600/30 bg-amber-500/95 px-3.5 py-1.5 text-center text-xs font-bold text-amber-950 shadow-lg backdrop-blur-xs',
-              isPosTouchRoute && 'bottom-20 py-2 text-sm',
+              'pointer-events-none fixed bottom-[calc(var(--browser-bottom-inset)+0.75rem)] left-1/2 z-50 flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center justify-center gap-2 rounded-full border border-amber-600/30 bg-amber-500/95 px-3.5 py-1.5 text-center text-xs font-bold text-amber-950 shadow-lg backdrop-blur-xs',
+              isPosTouchRoute && 'bottom-[calc(var(--browser-bottom-inset)+5rem)] py-2 text-sm',
             )}
           >
             <WifiOff className="h-3.5 w-3.5 shrink-0" />

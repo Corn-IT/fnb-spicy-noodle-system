@@ -157,7 +157,7 @@ export function QrFloatingActionBars({
   return (
     <div
       data-qr-floating-bars="true"
-      className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md md:max-w-2xl lg:max-w-3xl space-y-2 px-3 pt-2 pb-safe"
+      className="fixed inset-x-0 bottom-[var(--app-bottom-inset)] z-40 mx-auto max-w-md md:max-w-2xl lg:max-w-3xl space-y-2 px-3 pt-2 pb-safe"
     >
       {activeOrder ? (
         <div className="flex items-stretch gap-2">
