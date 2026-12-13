@@ -407,7 +407,7 @@ export async function fetchLocalBridgePrinters(
 export async function dispatchLocalBridgeCashDrawer(
   config: ThermalPrinterDeviceConfig,
   token: string,
-  timeoutMs = 5000,
+  timeoutMs = 12000,
 ): Promise<PhysicalPrintDispatchResult> {
   const check = validateLocalBridgeReady(config, token);
   if (!check.ok) {
@@ -442,7 +442,7 @@ export async function dispatchLocalBridgeEscPosPrint(
   escPosBytes: Uint8Array,
   config: ThermalPrinterDeviceConfig,
   token: string,
-  timeoutMs = 8000,
+  timeoutMs = 20000,
 ): Promise<PhysicalPrintDispatchResult> {
   const check = validateLocalBridgeReady(config, token);
   if (!check.ok) {

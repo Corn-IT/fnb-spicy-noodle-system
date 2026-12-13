@@ -1,5 +1,6 @@
 import { waitForThermalContainerFonts } from './thermal-font.util';
 import * as React from 'react';
+import { toast } from '@/components/ui/toast';
 
 import { encodeThermalContainerToEscPos } from './escpos-encoder.util';
 import {
@@ -170,9 +171,15 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
           setLastPhysicalPrintResult(result);
         }
       } catch (err) {
+        const message = err instanceof Error ? err.message : 'Lỗi gửi lệnh in nhiệt ESC/POS';
         if (activePrintJobIdRef.current === jobId) {
-          setLastPhysicalPrintError(err instanceof Error ? err.message : 'Lỗi gửi lệnh in nhiệt ESC/POS');
+          setLastPhysicalPrintError(message);
         }
+        toast({
+          variant: 'destructive',
+          title: 'Không thể in phiếu nhiệt',
+          description: message,
+        });
       } finally {
         if (activePrintJobIdRef.current === jobId) activePrintJobIdRef.current = null;
         setPrintQueue((prev) => prev.filter((item) => item.id !== jobId));
