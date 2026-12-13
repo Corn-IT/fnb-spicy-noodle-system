@@ -1,7 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -183,7 +185,7 @@ function validateOsPrinterName(rawName) {
 
 function execFileAsync(command, args, options = {}) {
   return new Promise((resolve, reject) => {
-    execFile(command, args, { windowsHide: true, timeout: 10000, ...options }, (err, stdout, stderr) => {
+    execFile(command, args, { windowsHide: true, timeout: 25000, ...options }, (err, stdout, stderr) => {
       if (err) {
         const detail = (stderr || err.message || 'Command failed').toString().trim();
         reject(new Error(detail));
@@ -231,24 +233,31 @@ export async function sendRawToOsPrinter({
   printerName,
   bytes,
   win32ScriptPath = DEFAULT_WIN32_RAW_SCRIPT_PATH,
+  execWin32 = execFileAsync,
 }) {
   const safePrinterName = validateOsPrinterName(printerName);
   const payloadBuf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
 
   if (platform === 'win32') {
-    await execFileAsync('powershell.exe', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      win32ScriptPath,
-      '-PrinterName',
-      safePrinterName,
-      '-PayloadBase64',
-      payloadBuf.toString('base64'),
-    ]);
-    return payloadBuf.byteLength;
+    const tempFile = path.join(os.tmpdir(), `fnb-pos-raw-${crypto.randomUUID()}.bin`);
+    fs.writeFileSync(tempFile, payloadBuf, { mode: 0o600 });
+    try {
+      await execWin32('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        win32ScriptPath,
+        '-PrinterName',
+        safePrinterName,
+        '-PayloadFile',
+        tempFile,
+      ]);
+      return payloadBuf.byteLength;
+    } finally {
+      fs.rmSync(tempFile, { force: true });
+    }
   }
 
   await new Promise((resolve, reject) => {

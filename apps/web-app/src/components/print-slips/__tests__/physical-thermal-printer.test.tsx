@@ -21,6 +21,7 @@ import {
   useThermalPrinterConfigStore,
 } from '@/components/print-slips';
 import { PrinterHardwareSettingsPanel } from '@/features/store-settings/components/printer-hardware-settings-panel';
+import { useToastStore } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
 import { dispatchAuthorizedCashDrawer } from '../physical-print-transport.util';
@@ -46,6 +47,7 @@ function countSubsequenceOccurrences(haystack: Uint8Array, needle: Uint8Array): 
 describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/POS & RJ11 Cash Drawer)', () => {
   beforeEach(() => {
     localStorage.clear();
+    useToastStore.getState().clearToasts();
     useThermalPrinterConfigStore.getState().setLocalBridgeToken('');
     useThermalPrinterConfigStore.getState().resetConfig();
   });
@@ -1410,6 +1412,75 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       await user.click(screen.getByTestId('local-bridge-silent-print-checkbox'));
       await user.click(screen.getByTestId('btn-test-thermal-print'));
       expect(screen.getByTestId('printer-hardware-status-message')).toHaveTextContent(/Token/i);
+    });
+
+    it('surfaces destructive toast when silent Local Bridge print fails on /pos', async () => {
+      useThermalPrinterConfigStore.getState().updateConfig({
+        driver: 'BROWSER',
+        localBridgeEnabled: true,
+        localBridgeSilentPrint: true,
+        localBridgeUrl: 'http://127.0.0.1:40214',
+        localBridgeTargetType: 'OS_PRINTER',
+        localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+      });
+      useThermalPrinterConfigStore.getState().setLocalBridgeToken('silent-print-err-token');
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce({
+          ok: false,
+          status: 502,
+          json: async () => ({ error: 'WinSpool StartDocPrinter failed' }),
+        }),
+      );
+
+      function SilentPrintFailureHarness() {
+        const printer = useThermalPrinter();
+        return (
+          <button
+            type="button"
+            data-testid="btn-silent-print-fail"
+            onClick={() =>
+              printer.printOfficialReceipt({
+                orderCode: 'HD-BRIDGE-ERR',
+                tableLabel: 'BÀN 04',
+                paymentMethod: 'CASH',
+                cashAmount: 50000,
+                transferAmount: 0,
+                totalAmount: 50000,
+                items: [
+                  {
+                    name: 'Mì Cay Bò',
+                    quantity: 1,
+                    unitPrice: 50000,
+                    lineTotal: 50000,
+                    modifiers: [],
+                    note: null,
+                  },
+                ],
+              })
+            }
+          >
+            Print Fail
+          </button>
+        );
+      }
+
+      render(
+        <ThermalPrintProvider>
+          <SilentPrintFailureHarness />
+        </ThermalPrintProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-silent-print-fail'));
+      await waitFor(() => {
+        const destructive = useToastStore
+          .getState()
+          .toasts.find((item) => item.variant === 'destructive');
+        expect(destructive).toBeDefined();
+        expect(destructive?.title).toBe('Không thể in phiếu nhiệt');
+        expect(destructive?.description).toContain('WinSpool StartDocPrinter failed');
+      });
     });
   });
 });

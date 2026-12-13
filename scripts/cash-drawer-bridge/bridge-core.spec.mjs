@@ -11,6 +11,7 @@ import {
   isAllowedOrigin,
   isReceiptCommandStream,
   isValidBridgeToken,
+  sendRawToOsPrinter,
 } from './bridge-core.mjs';
 import { loadOrCreateBridgeConfig } from './server.mjs';
 
@@ -430,6 +431,49 @@ describe('Cash Drawer Local Bridge (bridge-core)', () => {
     });
     expect(spoolerErrRes.status).toBe(502);
     expect(await spoolerErrRes.json()).toMatchObject({ ok: false });
+  });
+
+  it('sendRawToOsPrinter passes large Win32 payloads via temp -PayloadFile and cleans up on both success and failure', async () => {
+    const largeReceipt = Buffer.alloc(65_000, 0xab);
+    let capturedArgs = null;
+    let fileBytesDuringExec = null;
+    let tempFilePath = null;
+
+    const sentBytes = await sendRawToOsPrinter({
+      platform: 'win32',
+      printerName: 'Sapo SPR02 (XP-80C)',
+      bytes: largeReceipt,
+      win32ScriptPath: 'C:\\bridge\\send-raw-win32.ps1',
+      execWin32: async (_cmd, args) => {
+        capturedArgs = args;
+        const flagIdx = args.indexOf('-PayloadFile');
+        expect(flagIdx).toBeGreaterThan(-1);
+        tempFilePath = args[flagIdx + 1];
+        fileBytesDuringExec = fs.readFileSync(tempFilePath);
+        return String(largeReceipt.byteLength);
+      },
+    });
+
+    expect(sentBytes).toBe(65_000);
+    expect(capturedArgs).not.toContain('-PayloadBase64');
+    expect(fileBytesDuringExec).toEqual(largeReceipt);
+    expect(fs.existsSync(tempFilePath)).toBe(false);
+
+    // Temp file is also removed when powershell execution fails
+    let failedTempPath = null;
+    await expect(
+      sendRawToOsPrinter({
+        platform: 'win32',
+        printerName: 'Sapo SPR02 (XP-80C)',
+        bytes: largeReceipt,
+        execWin32: async (_cmd, args) => {
+          failedTempPath = args[args.indexOf('-PayloadFile') + 1];
+          throw new Error('WinSpool StartDocPrinter failed');
+        },
+      }),
+    ).rejects.toThrow(/WinSpool StartDocPrinter failed/);
+    expect(failedTempPath).toBeTruthy();
+    expect(fs.existsSync(failedTempPath)).toBe(false);
   });
 });
 
