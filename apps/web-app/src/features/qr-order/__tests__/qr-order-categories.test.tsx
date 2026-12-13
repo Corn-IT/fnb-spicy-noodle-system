@@ -331,7 +331,7 @@ describe('QrOrderPage level-2 subcategories responsive & filtering behavior', ()
     expect(screen.getByTestId('qr-category-tab-ALL')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('switches among expanded, horizontal 2-row, and 2-column sidebar modes, persists choice in localStorage, and inherits store default', async () => {
+  it('switches among expanded, horizontal and adaptive sidebar layouts and persists the guest preference', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       orderMode: 'DINE_IN',
       table: { tableId: 1, tableName: 'Bàn 01', status: 'AVAILABLE', activeOrderId: null },
@@ -401,10 +401,10 @@ describe('QrOrderPage level-2 subcategories responsive & filtering behavior', ()
     expect(screen.getByTestId('qr-category-section-20')).toBeInTheDocument();
     expect(screen.queryByText('Món Đang Tạm Ẩn')).not.toBeInTheDocument();
 
-    // Switch to sidebar mode -> keeps 2-column grid with circular + add buttons
+    // Sidebar mode keeps its compact add buttons while the grid responds to the available width.
     fireEvent.click(screen.getByTestId('qr-menu-layout-option-sidebar'));
     expect(screen.getByTestId('qr-category-sidebar')).toBeInTheDocument();
-    expect(screen.getByTestId('qr-sidebar-product-grid-10')).toHaveClass('grid', 'grid-cols-2');
+    expect(screen.getByTestId('qr-sidebar-product-grid-10')).toHaveClass('grid', 'qr-sidebar-product-grid');
     expect(localStorage.getItem(QR_GUEST_MENU_LAYOUT_STORAGE_KEY)).toBe('sidebar');
 
     // Add item using compact + button (opens sheet cleanly for zero-modifier dish too)
