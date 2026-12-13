@@ -67,8 +67,10 @@ FNB_SWEEP_ACCESS=1 FNB_SWEEP_WIDTHS=280-282 FNB_SWEEP_HEIGHTS=240-242 FNB_SWEEP_
 
 ```bash
 pnpm --filter @fnb/web-app exec playwright test \
-  device-handoff-responsive.spec.ts zalo-ios-pwa-responsive.spec.ts \
+  device-handoff-responsive.spec.ts zalo-ios-pwa-responsive.spec.ts browser-toolbar-responsive.spec.ts \
   --project chromium-desktop --project webkit-mobile
 ```
 
 Bộ Playwright bao phủ đường dẫn QR bàn và mang về, trình duyệt nhúng hạn chế API, vùng bàn phím, tablet, quyền thông báo, đăng ký/hủy Push và xử lý thông báo trong service worker. Dùng hồ sơ Android Emulator hoặc iOS Simulator để xác minh bàn phím, xoay màn hình, chuyển ứng dụng và cài PWA trên hệ điều hành tương ứng. Ghi riêng việc nhận Push qua APNs, quét Zalo chính thức, mạng quán, máy in và két trên thiết bị thực. [Báo cáo nghiệm thu](../qa/responsive-acceptance-2026-12/README.md) · [Checklist thực địa](../qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
+
+Ca thanh công cụ kiểm toàn bộ chiều cao nút thêm món, giỏ nổi, gửi đơn và thanh toán POS. Ca mô phỏng Brave Android giữ chiều cao viewport nguyên để tái hiện trường hợp thanh dưới che nội dung nhưng trình duyệt vẫn báo toàn bộ chiều cao. Khi kiểm trên thiết bị thật, mở URL từ tab mới với thanh dưới bật, thao tác trước khi cuộn và kiểm lại sau khi thu gọn thanh hoặc xoay máy. [Sự cố Brave Android](https://github.com/brave/brave-browser/issues/59940).

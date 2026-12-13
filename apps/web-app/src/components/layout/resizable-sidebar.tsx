@@ -260,7 +260,7 @@ export function ResizableSidebar() {
         minWidth: sidebarCollapsed ? 68 : MIN_SIDEBAR_WIDTH,
         maxWidth: sidebarCollapsed ? 68 : MAX_SIDEBAR_WIDTH,
       }}
-      className="relative hidden h-screen shrink-0 select-none flex-col border-r bg-card text-card-foreground transition-[width] duration-75 lg:flex"
+      className="relative hidden h-full shrink-0 select-none flex-col border-r bg-card text-card-foreground transition-[width] duration-75 lg:flex"
     >
       <div
         className={cn(
@@ -363,7 +363,7 @@ export function TabletIconRail({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     <div
       role="complementary"
       data-testid="tablet-icon-rail"
-      className="hidden md:flex lg:hidden h-dvh w-16 shrink-0 select-none flex-col border-r bg-card text-card-foreground"
+      className="hidden md:flex lg:hidden h-full w-16 shrink-0 select-none flex-col border-r bg-card text-card-foreground"
     >
       <div className="flex h-14 items-center justify-center border-b px-2">
         <StoreBrandLogo

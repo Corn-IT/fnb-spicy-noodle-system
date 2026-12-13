@@ -384,7 +384,7 @@ export const SheetContent = React.forwardRef<
         bottom:
           mobileKeyboard.bottomOffsetPx > 0
             ? `${mobileKeyboard.bottomOffsetPx}px`
-            : style?.bottom,
+            : style?.bottom ?? 0,
         maxHeight:
           mobileKeyboard.sheetMaxHeightPx != null
             ? `${mobileKeyboard.sheetMaxHeightPx}px`
@@ -407,6 +407,7 @@ export const SheetContent = React.forwardRef<
         <SheetKeyboardContext.Provider value={mobileKeyboard}>
           <DialogPrimitive.Content
             ref={setMergedRef}
+            data-viewport-sheet={side}
             data-keyboard-open={side === 'bottom' && mobileKeyboard.isKeyboardOpen ? 'true' : undefined}
             data-compact-overlay={flush && (side === 'right' || side === 'left') ? 'true' : undefined}
             style={mergedKeyboardStyle}

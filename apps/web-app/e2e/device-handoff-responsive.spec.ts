@@ -327,7 +327,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
       }
 
       await installResponsiveFixture(page, QR_PATH, 150);
-      await page.getByTestId('qr-product-card-1').tap();
+      await page.getByTestId('qr-product-card-1').getByRole('button', { name: 'Chọn', exact: true }).tap();
       await page.getByTestId('confirm-modifier-btn').tap();
       await page.getByRole('button', { name: /Giỏ hàng/i }).tap();
       const cart = page.getByTestId('qr-cart-sheet');
