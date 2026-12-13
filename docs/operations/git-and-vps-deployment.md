@@ -51,6 +51,7 @@ Khi host bật giám sát, chuẩn bị Python 3, `procps` (lệnh `free`), `cor
 | `apps/api-server/prisma/` | Schema, quyền runtime và dữ liệu cơ sở | Sao lưu, chạy maintenance đúng revision, cấp lại quyền. Soát nội dung seed khi release có thay đổi về danh mục. |
 | Compose, TLS hoặc mẫu env | Mạng, volume, quyền đọc, cấu hình runtime | So sánh từng biến với cấu hình đang dùng, kiểm `docker compose config --quiet`, thay service bị ảnh hưởng. |
 | `scripts/monitoring/`, `scripts/ubuntu-security/` | Các job ngoài vòng đời API | Soát unit/timer, image bot và thiết lập host theo đúng file thay đổi. Kiểm thời điểm chạy tiếp theo bằng `systemctl list-timers 'fnb-*'`. |
+| `scripts/cash-drawer-bridge/` | Cầu nối PC thu ngân (Windows 11 / macOS) | **Không cài trên VPS.** Copy thư mục này sang PC tại quán có Node.js >= 20, chạy `install-windows-startup.ps1` và dán URL/Token vào `/pos/printer`. |
 
 ## Cài lần đầu trên host Linux
 
