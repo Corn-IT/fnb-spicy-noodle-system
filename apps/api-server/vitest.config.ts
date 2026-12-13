@@ -3,7 +3,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.spec.ts', 'src/**/__tests__/**/*.spec.ts', 'prisma/**/*.spec.ts'],
+    include: [
+      'src/**/*.spec.ts',
+      'src/**/__tests__/**/*.spec.ts',
+      'prisma/**/*.spec.ts',
+      '../../scripts/cash-drawer-bridge/**/*.spec.mjs',
+    ],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

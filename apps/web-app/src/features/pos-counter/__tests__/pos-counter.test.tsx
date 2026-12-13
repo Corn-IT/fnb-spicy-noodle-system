@@ -2475,5 +2475,78 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
       expect(cat10Pill.className).toContain('rounded-lg');
       expect(cat10Pill.className).toContain('text-xs');
     });
+
+    it('renders Desktop Mở két button next to Máy in thiết bị này on PosUnifiedPage strictly by RBAC (pos.openCashDrawer / isSuperAdmin)', async () => {
+      vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/pos/tables') {
+          return { tables: [], takeaways: [], counterSettlingOrders: [] };
+        }
+        if (url === '/api/v1/menu/products') return [];
+        if (url === '/api/v1/pos/drafts') return { drafts: [] };
+        return [];
+      });
+
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+      // 1. User without pos.openCashDrawer -> button hidden, printer button visible when configureDevicePrinter=true
+      useAuthStore.getState().setAuth({
+        accessToken: 'tok-no-drawer',
+        user: {
+          id: 30,
+          employeeId: 30,
+          username: 'cashier-nodrawer',
+          fullName: 'Không mở két',
+          isSuperAdmin: false,
+          permissions: UserPermissionsSchema.parse({
+            pos: { view: true, configureDevicePrinter: true, openCashDrawer: false },
+          }),
+        },
+      });
+      const { rerender } = render(
+        <QueryProvider client={qc}>
+          <SocketProvider>
+            <ThermalPrintProvider>
+              <MemoryRouter>
+                <PosUnifiedPage />
+              </MemoryRouter>
+            </ThermalPrintProvider>
+          </SocketProvider>
+        </QueryProvider>,
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('pos-desktop-device-printer-btn')).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('pos-desktop-open-cash-drawer-btn')).not.toBeInTheDocument();
+
+      // 2. User with pos.openCashDrawer=true -> button visible in header next to printer button
+      useAuthStore.getState().setAuth({
+        accessToken: 'tok-with-drawer',
+        user: {
+          id: 31,
+          employeeId: 31,
+          username: 'cashier-drawer',
+          fullName: 'Được mở két',
+          isSuperAdmin: false,
+          permissions: UserPermissionsSchema.parse({
+            pos: { view: true, configureDevicePrinter: true, openCashDrawer: true },
+          }),
+        },
+      });
+      rerender(
+        <QueryProvider client={qc}>
+          <SocketProvider>
+            <ThermalPrintProvider>
+              <MemoryRouter>
+                <PosUnifiedPage />
+              </MemoryRouter>
+            </ThermalPrintProvider>
+          </SocketProvider>
+        </QueryProvider>,
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('pos-desktop-open-cash-drawer-btn')).toBeInTheDocument();
+      });
+      expect(screen.getByTestId('pos-desktop-open-cash-drawer-btn')).toHaveTextContent('Mở két');
+    });
   });
 });

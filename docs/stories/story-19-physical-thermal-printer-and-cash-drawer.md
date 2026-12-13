@@ -55,3 +55,19 @@
 - [x] `apps/web-app/src/components/print-slips/physical-print-transport.util.ts` — Bộ truyền tải lệnh in qua RawBT WebSocket (`ws://127.0.0.1:40213/`), RawBT Android Intent (`rawbt:base64,...`) và LAN TCP `:9100`.
 - [x] `apps/web-app/src/components/print-slips/thermal-print-provider.tsx` — Điều phối đa chế độ in và cung cấp hàm `kickCashDrawerNow()`.
 - [x] `apps/web-app/src/features/store-settings/components/printer-hardware-settings-panel.tsx` — Giao diện chọn chế độ kết nối máy in, cấu hình khổ giấy, bật/tắt tự bung két tiền và 2 nút **`[In phiếu kiểm tra kết nối (80mm)]`** / **`[Test bung két tiền (RJ11)]`** trong trang Cài đặt (`/settings` → Tab `Phiếu in`).
+
+---
+
+## 4. MỞ RỘNG CẦU NỐI PC (`LOCAL_BRIDGE`) — MỞ KÉT ĐỘC LẬP & IN 1 CHẠM TRÊN WINDOWS/MACOS
+
+- **Mục tiêu:** Giải quyết cho PC Windows/macOS (như máy in USB **Sapo SPR02 / XP-80C** hoặc máy in LAN nội bộ từ PC khi `api-server` chạy trên VPS) khả năng:
+  1. **Mở két tiền độc lập (`POST /cash-drawer/kick`):** Gửi thẳng 7 bytes `ESC @ + ESC p` (Pin 2 / Pin 5 / Cả 2) qua Windows WinSpool `RAW` (`send-raw-win32.ps1`), CUPS `lp -o raw`, hoặc TCP `:9100` — **0 tốn giấy**, không mở hộp thoại in.
+  2. **In 1 chạm không hộp thoại (`POST /print/escpos`):** Công tắc `localBridgeSilentPrint` trong `/pos/printer` đẩy trực tiếp luồng raster 80mm từ `encodeThermalContainerToEscPos()` tới Local Bridge mà **không cần cờ `--kiosk-printing`**.
+- **Bảo mật & Kiểm soát:**
+  - Local Bridge chỉ bind `127.0.0.1:40214`, xác thực `X-Bridge-Token` bằng `crypto.timingSafeEqual`, kiểm tra `Origin` allowlist (`https://pos.anvattran.com`, `http://localhost:*`, `http://127.0.0.1:*`) + header Chrome Private Network Access (`Access-Control-Allow-Private-Network: true`).
+  - Endpoint `POST /print/escpos` chặn lệnh `ESC p` trong luồng byte in để mọi lệnh mở két (cả thủ công trên nút **Mở két** header `/pos` lẫn khi thanh toán `CASH`/`SPLIT`) đều đi qua kiểm tra RBAC + `CashDrawerGrant` + `AuditLog` (`AUTHORIZED_LOCAL_BRIDGE`) tại `CashDrawerService`.
+  - `localBridgeToken` lưu cục bộ trong `localStorage`, giữ nguyên khi đăng xuất (**Hard Invariant 9**), và bị loại khỏi payload Xuất/Nhập JSON.
+- **File bổ sung:**
+  - `scripts/cash-drawer-bridge/` (`bridge-core.mjs`, `server.mjs`, `send-raw-win32.ps1`, `install-windows-startup.ps1`, `uninstall-windows-startup.ps1`, `bridge-core.spec.mjs`, `README.md`)
+  - `apps/api-server/src/modules/pos/cash-drawer.service.ts` (`LOCAL_BRIDGE` driver & audit outcome `AUTHORIZED_LOCAL_BRIDGE`)
+  - `apps/web-app/src/components/print-slips/desktop-cash-drawer-button.tsx` (nút **Mở két** 1 chạm trên header `/pos`)

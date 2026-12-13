@@ -1,9 +1,14 @@
 import {
   DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG,
   isAllowedLanPrinterHost,
+  isAllowedLocalBridgeUrl,
+  LocalBridgePinSchema,
+  LocalBridgeTargetTypeSchema,
   THERMAL_PRINTER_EXPORT_SCHEMA_VERSION,
   ThermalPrinterConfigExportSchema,
   ThermalPrinterDeviceConfigSchema,
+  type LocalBridgePin,
+  type LocalBridgeTargetType,
   type ThermalPrinterConfigExport,
   type ThermalPrinterDeviceConfig,
   type ThermalPrinterDriver,
@@ -13,14 +18,17 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 export const THERMAL_PRINTER_CONFIG_STORAGE_KEY = 'fnb-thermal-printer-device-config' as const;
 export const MAX_DEVICE_LABEL_LENGTH = 80;
+export const MAX_LOCAL_BRIDGE_TOKEN_LENGTH = 128;
 export const MAX_PRINTER_IMPORT_FILE_BYTES = 64 * 1024;
 
 export interface ThermalPrinterConfigState {
   config: ThermalPrinterDeviceConfig;
   deviceLabel: string;
+  localBridgeToken: string;
   setDriver: (driver: ThermalPrinterDriver) => void;
   updateConfig: (partial: Partial<ThermalPrinterDeviceConfig>) => void;
   setDeviceLabel: (label: string) => void;
+  setLocalBridgeToken: (token: string) => void;
   resetConfig: () => void;
 }
 
@@ -59,6 +67,14 @@ function formatConfigFieldValue(
   if (key === 'lanTimeoutMs') {
     return `${value} ms`;
   }
+  if (key === 'localBridgeTargetType') {
+    return value === 'LAN_TCP' ? 'Máy in LAN nội bộ (:9100)' : 'Máy in Windows/macOS';
+  }
+  if (key === 'localBridgePin') {
+    if (value === 1) return 'Pin 5';
+    if (value === 2) return 'Pin 2 & Pin 5';
+    return 'Pin 2 (Mặc định)';
+  }
   return String(value);
 }
 
@@ -74,6 +90,14 @@ const CONFIG_FIELD_LABELS: Record<keyof ThermalPrinterDeviceConfig, string> = {
   leftMarginMm: 'Lề trái',
   rightMarginMm: 'Lề phải',
   feedLinesBeforeCut: 'Đẩy giấy trước khi cắt',
+  localBridgeEnabled: 'Bật Cầu nối PC (Local Bridge)',
+  localBridgeSilentPrint: 'In 1 chạm qua Local Bridge',
+  localBridgeUrl: 'URL Local Bridge',
+  localBridgeTargetType: 'Đích Local Bridge',
+  localBridgePrinterName: 'Tên máy in OS (Local Bridge)',
+  localBridgeLanHost: 'IP máy in LAN (Local Bridge)',
+  localBridgeLanPort: 'Cổng LAN (Local Bridge)',
+  localBridgePin: 'Chân kích két tiền (Pin RJ11)',
 };
 
 /** Tạo payload JSON chuẩn (không kèm tên thiết bị cục bộ) để xuất file sao lưu. */
@@ -130,6 +154,22 @@ export function parseThermalPrinterImportJson(
     return {
       ok: false,
       error: 'Địa chỉ RawBT WebSocket trong file JSON phải bắt đầu bằng ws:// hoặc wss://.',
+    };
+  }
+
+  if (!isAllowedLocalBridgeUrl(result.data.config.localBridgeUrl)) {
+    return {
+      ok: false,
+      error:
+        'URL Local Bridge trong file JSON không hợp lệ (chỉ cho phép http://127.0.0.1:<cổng> hoặc http://localhost:<cổng>).',
+    };
+  }
+
+  if (!isAllowedLanPrinterHost(result.data.config.localBridgeLanHost)) {
+    return {
+      ok: false,
+      error:
+        'Địa chỉ IP máy in LAN cho Local Bridge trong file JSON không hợp lệ (chỉ cho phép IP nội bộ).',
     };
   }
 
@@ -228,6 +268,39 @@ function sanitizePrinterConfig(
       merged.feedLinesBeforeCut <= 5
         ? merged.feedLinesBeforeCut
         : current.feedLinesBeforeCut,
+    localBridgeEnabled:
+      typeof merged.localBridgeEnabled === 'boolean'
+        ? merged.localBridgeEnabled
+        : current.localBridgeEnabled,
+    localBridgeSilentPrint:
+      typeof merged.localBridgeSilentPrint === 'boolean'
+        ? merged.localBridgeSilentPrint
+        : current.localBridgeSilentPrint,
+    localBridgeUrl:
+      typeof merged.localBridgeUrl === 'string' && merged.localBridgeUrl.trim().length > 0
+        ? merged.localBridgeUrl.trim().slice(0, 200)
+        : current.localBridgeUrl,
+    localBridgeTargetType: LocalBridgeTargetTypeSchema.safeParse(merged.localBridgeTargetType).success
+      ? (merged.localBridgeTargetType as LocalBridgeTargetType)
+      : current.localBridgeTargetType,
+    localBridgePrinterName:
+      typeof merged.localBridgePrinterName === 'string'
+        ? merged.localBridgePrinterName.trim().slice(0, 120)
+        : current.localBridgePrinterName,
+    localBridgeLanHost:
+      typeof merged.localBridgeLanHost === 'string'
+        ? merged.localBridgeLanHost.trim().slice(0, 64)
+        : current.localBridgeLanHost,
+    localBridgeLanPort:
+      typeof merged.localBridgeLanPort === 'number' &&
+      Number.isInteger(merged.localBridgeLanPort) &&
+      merged.localBridgeLanPort >= 1 &&
+      merged.localBridgeLanPort <= 65535
+        ? merged.localBridgeLanPort
+        : current.localBridgeLanPort,
+    localBridgePin: LocalBridgePinSchema.safeParse(merged.localBridgePin).success
+      ? (merged.localBridgePin as LocalBridgePin)
+      : current.localBridgePin,
   };
 }
 
@@ -236,6 +309,7 @@ export const useThermalPrinterConfigStore = create<ThermalPrinterConfigState>()(
     (set) => ({
       config: { ...DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG },
       deviceLabel: '',
+      localBridgeToken: '',
       setDriver: (driver) =>
         set((state) => ({
           config: sanitizePrinterConfig(state.config, { driver }),
@@ -248,6 +322,10 @@ export const useThermalPrinterConfigStore = create<ThermalPrinterConfigState>()(
         set({
           deviceLabel: label.slice(0, MAX_DEVICE_LABEL_LENGTH),
         }),
+      setLocalBridgeToken: (token) =>
+        set({
+          localBridgeToken: token.trim().slice(0, MAX_LOCAL_BRIDGE_TOKEN_LENGTH),
+        }),
       resetConfig: () =>
         set({
           config: { ...DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG },
@@ -259,6 +337,7 @@ export const useThermalPrinterConfigStore = create<ThermalPrinterConfigState>()(
       partialize: (state) => ({
         config: state.config,
         deviceLabel: state.deviceLabel,
+        localBridgeToken: state.localBridgeToken,
       }),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<ThermalPrinterConfigState> | undefined;
@@ -267,10 +346,15 @@ export const useThermalPrinterConfigStore = create<ThermalPrinterConfigState>()(
           typeof persisted?.deviceLabel === 'string'
             ? persisted.deviceLabel.slice(0, MAX_DEVICE_LABEL_LENGTH)
             : currentState.deviceLabel;
+        const localBridgeToken =
+          typeof persisted?.localBridgeToken === 'string'
+            ? persisted.localBridgeToken.trim().slice(0, MAX_LOCAL_BRIDGE_TOKEN_LENGTH)
+            : currentState.localBridgeToken;
         return {
           ...currentState,
           config: parsed.success ? parsed.data : currentState.config,
           deviceLabel,
+          localBridgeToken,
         };
       },
     },
@@ -283,12 +367,20 @@ export function syncPrinterConfigFromStorage(event: StorageEvent): void {
   try {
     const raw = localStorage.getItem(THERMAL_PRINTER_CONFIG_STORAGE_KEY);
     if (!raw) return;
-    const stored = JSON.parse(raw) as { state?: { config?: unknown; deviceLabel?: unknown } };
+    const stored = JSON.parse(raw) as {
+      state?: { config?: unknown; deviceLabel?: unknown; localBridgeToken?: unknown };
+    };
     const parsed = ThermalPrinterDeviceConfigSchema.safeParse(stored.state?.config);
     if (!parsed.success) return;
     if (
       stored.state?.deviceLabel !== undefined &&
       typeof stored.state.deviceLabel !== 'string'
+    ) {
+      return;
+    }
+    if (
+      stored.state?.localBridgeToken !== undefined &&
+      typeof stored.state.localBridgeToken !== 'string'
     ) {
       return;
     }

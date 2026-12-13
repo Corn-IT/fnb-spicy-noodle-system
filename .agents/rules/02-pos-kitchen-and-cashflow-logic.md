@@ -66,7 +66,7 @@ Khi tạo hoặc cập nhật đơn qua bộ phân giải dòng món dùng chung
 
 ### Mở két theo lần thanh toán
 
-Khi client yêu cầu mở két trong checkout và số tiền mặt dương, transaction lưu grant gắn với hoá đơn, phiên và driver. Sau commit, `POST /api/v1/pos/orders/:id/cash-drawer` kiểm đúng thu ngân, phiên còn hiệu lực, hoá đơn đã trả và grant còn hạn 120 giây. Backend tiêu thụ grant trước khi phát lệnh LAN hoặc trả quyền cho client RawBT. Mở két thủ công có endpoint riêng và quyền riêng. [CashDrawerService](../../apps/api-server/src/modules/pos/cash-drawer.service.ts)
+Khi client yêu cầu mở két trong checkout và số tiền mặt dương, transaction lưu grant gắn với hoá đơn, phiên và driver. Sau commit, `POST /api/v1/pos/orders/:id/cash-drawer` kiểm đúng thu ngân, phiên còn hiệu lực, hoá đơn đã trả và grant còn hạn 120 giây. Backend tiêu thụ grant trước khi phát lệnh LAN hoặc trả quyền cho client (`RAWBT_USB` / `LOCAL_BRIDGE`). Mở két thủ công có endpoint riêng và quyền riêng. [CashDrawerService](../../apps/api-server/src/modules/pos/cash-drawer.service.ts)
 
 ### Xem và in tạm tính (`GET/HEAD/POST /api/v1/pos/orders/:id/provisional-bill` & `POST /api/v1/pos/orders/:id/split-provisional-bill`)
 - **MUST** giữ `order.status = 'SERVING'` và bàn `'OCCUPIED'`.

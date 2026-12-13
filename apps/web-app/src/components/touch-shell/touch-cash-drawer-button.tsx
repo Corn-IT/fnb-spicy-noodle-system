@@ -48,13 +48,19 @@ export function TouchCashDrawerButton({ className }: TouchCashDrawerButtonProps)
     setIsKicking(true);
     try {
       const res = await kickCashDrawerNow();
+      let description = 'Đã phát xung RJ11 mở ngăn kéo tiền mặt trên máy POS.';
+      if (res?.transport === 'LAN_ESCPOS') {
+        description = `Đã phát xung RJ11 qua máy in LAN (${config.lanHost}:${config.lanPort}).`;
+      } else if (res?.transport === 'LOCAL_BRIDGE_OS_PRINTER') {
+        description = `Đã phát xung RJ11 qua Cầu nối PC tới máy in "${res.target ?? config.localBridgePrinterName}".`;
+      } else if (res?.transport === 'LOCAL_BRIDGE_LAN_TCP') {
+        description = `Đã phát xung RJ11 qua Cầu nối PC tới máy in LAN (${res.target ?? `${config.localBridgeLanHost}:${config.localBridgeLanPort}`}).`;
+      }
+
       toast({
         variant: 'success',
         title: 'Đã gửi lệnh mở két tiền',
-        description:
-          res?.transport === 'LAN_ESCPOS'
-            ? `Đã phát xung RJ11 qua máy in LAN (${config.lanHost}:${config.lanPort}).`
-            : 'Đã phát xung RJ11 mở ngăn kéo tiền mặt trên máy POS.',
+        description,
         duration: 2500,
       });
     } catch (err) {

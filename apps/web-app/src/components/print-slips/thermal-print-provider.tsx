@@ -11,6 +11,7 @@ import { OfficialReceiptSlip, type OfficialReceiptSlipProps } from './official-r
 import {
   dispatchAuthorizedCashDrawer,
   dispatchLanEscPosPrint,
+  dispatchLocalBridgeEscPosPrint,
   dispatchRawbtUsbPrint,
   type PhysicalPrintDispatchResult,
 } from './physical-print-transport.util';
@@ -130,13 +131,18 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
     const containerEl = containerRef.current;
     if (!containerEl) return;
     const printerConfig = useThermalPrinterConfigStore.getState().config;
+    const localBridgeToken = useThermalPrinterConfigStore.getState().localBridgeToken;
     // Snapshot each job before awaiting fonts so replacement jobs cannot change its raster.
     const snapshot = containerEl.cloneNode(true) as HTMLElement;
     pendingPrintJobs.current.add(jobId);
     void (async () => {
       try {
         setLastPhysicalPrintError(null);
-        if (printerConfig.driver === 'BROWSER') {
+        const useLocalBridgePrint =
+          printerConfig.driver === 'BROWSER' &&
+          printerConfig.localBridgeEnabled &&
+          printerConfig.localBridgeSilentPrint;
+        if (printerConfig.driver === 'BROWSER' && !useLocalBridgePrint) {
           const liveFontKeys = () => Array.from(containerEl.querySelectorAll<HTMLElement>('[data-thermal-font]'))
             .map((ticket) => ticket.dataset.thermalFont).sort().join(',');
           let fontKeys: string;
@@ -156,9 +162,11 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
             feedLinesBeforeCut: printerConfig.feedLinesBeforeCut,
           });
           if (activePrintJobIdRef.current !== jobId) return;
-          const result = printerConfig.driver === 'RAWBT_USB'
-            ? await dispatchRawbtUsbPrint(escPosBytes, { wsUrl: printerConfig.rawbtWsUrl, fallbackToIntent: printerConfig.rawbtFallbackToIntent })
-            : await dispatchLanEscPosPrint(escPosBytes, printerConfig);
+          const result = useLocalBridgePrint
+            ? await dispatchLocalBridgeEscPosPrint(escPosBytes, printerConfig, localBridgeToken)
+            : printerConfig.driver === 'RAWBT_USB'
+              ? await dispatchRawbtUsbPrint(escPosBytes, { wsUrl: printerConfig.rawbtWsUrl, fallbackToIntent: printerConfig.rawbtFallbackToIntent })
+              : await dispatchLanEscPosPrint(escPosBytes, printerConfig);
           setLastPhysicalPrintResult(result);
         }
       } catch (err) {
@@ -187,11 +195,11 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
   }, [activeJobId, executeBrowserPrintAndDequeue]);
 
   const openCashDrawer = React.useCallback(async (paidOrderId?: number): Promise<PhysicalPrintDispatchResult | null> => {
-    const printerConfig = useThermalPrinterConfigStore.getState().config;
+    const { config: printerConfig, localBridgeToken } = useThermalPrinterConfigStore.getState();
     setLastPhysicalPrintError(null);
 
     try {
-      const res = await dispatchAuthorizedCashDrawer(printerConfig, paidOrderId);
+      const res = await dispatchAuthorizedCashDrawer(printerConfig, paidOrderId, localBridgeToken);
       setLastPhysicalPrintResult(res);
       return res;
     } catch (err) {

@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
 import { SystemErrorView } from '@/components/error-display';
 import { PageHeader } from '@/components/layout/page-header';
+import { DesktopCashDrawerButton } from '@/components/print-slips';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { transitionBetweenPosModes } from '@/components/touch-shell';
@@ -166,6 +167,7 @@ export function PosUnifiedPage() {
               </TabsTrigger>
             </TabsList>
             <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1.5 min-[820px]:w-auto">
+              <DesktopCashDrawerButton />
               {canConfigureDevicePrinter ? (
                 <Button
                   type="button"

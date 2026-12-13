@@ -1475,9 +1475,9 @@
       {
         "title": "Chọn chế độ kết nối",
         "paragraphs": [
-          "In qua Trình duyệt dùng máy in đã được hệ điều hành cài đặt. Chọn đúng máy, khổ giấy 80 mm và kiểm tra chữ ở cả hai mép.",
+          "In qua Trình duyệt dùng máy in đã được hệ điều hành cài đặt (chọn đúng máy, khổ giấy 80 mm và kiểm tra chữ ở cả hai mép). Khi bật Cầu nối PC (Local Bridge tại 127.0.0.1:40214) trên Windows/macOS, hệ thống hỗ trợ mở két tiền độc lập không tốn giấy và tuỳ chọn In 1 chạm không hiện hộp thoại trình duyệt (không cần gắn cờ --kiosk-printing). Trên driver Windows (ví dụ Sapo SPR02 / XP-80C), đặt Cash Select về No Cash Drawer để tránh bung két nhầm khi in bếp hoặc tạm tính.",
           "RawBT trên Android (USB / Wi-Fi / LAN) dùng ứng dụng RawBT Print Service tại quầy. Trong RawBT, chọn USB hoặc kết nối mạng theo máy in đã cài. Khi dùng mạng, xác nhận Android và máy in có thể kết nối trong mạng của quán.",
-          "Mạng nội bộ LAN / Wi-Fi qua Server (:9100) cần máy chủ kết nối được tới IP nội bộ của máy in. Trang cấu hình cảnh báo máy chủ trên VPS thường không truy cập được IP nội bộ tại quán. Khi đó dùng trình duyệt hoặc RawBT tại quầy."
+          "Mạng nội bộ LAN / Wi-Fi qua Server (:9100) cần máy chủ kết nối được tới IP nội bộ của máy in. Trang cấu hình cảnh báo máy chủ trên VPS thường không truy cập được IP nội bộ tại quán. Khi đó dùng trình duyệt kèm Cầu nối PC hoặc RawBT tại quầy."
         ],
         "images": [
           {
@@ -1566,7 +1566,7 @@
         "title": "Trường cấu hình máy in",
         "paragraphs": [
           "Tên thiết bị này (Cục bộ) giúp phân biệt các máy. Độ rộng đầu in nhiệt chọn theo thông số đầu in. Hiệu chỉnh lề trái và phải dùng khi dòng in chạm mép. Đẩy giấy trước khi cắt giúp tránh cắt vào dòng cuối. Chỉnh từng giá trị rồi in thử lại.",
-          "Xuất JSON lưu bản dự phòng. Nhập JSON mở bản xem trước của các thay đổi. Chọn Xác nhận áp dụng khi đúng cấu hình, rồi in thử. Khôi phục mặc định đưa máy về in qua trình duyệt. Tên thiết bị cục bộ được giữ khi nhập cấu hình."
+          "Xuất JSON lưu bản dự phòng (không kèm Tên thiết bị cục bộ và Token Cầu nối PC). Nhập JSON mở bản xem trước của các thay đổi. Chọn Xác nhận áp dụng khi đúng cấu hình, rồi in thử. Khôi phục mặc định đưa máy về in qua trình duyệt. Tên thiết bị cục bộ và Token Cầu nối PC được giữ nguyên trên máy khi nhập cấu hình hoặc đăng xuất."
         ],
         "images": [
           {
@@ -1712,9 +1712,9 @@
         }
       },
       {
-        "title": "Mở két từ màn bán hàng cảm ứng",
+        "title": "Mở két nhanh 1 chạm trên màn bán hàng",
         "paragraphs": [
-          "Trên màn bán hàng POS cảm ứng, nút Mở két gửi lệnh ngay khi bấm. Nút nằm gần báo đơn trên thiết bị và chỉ hiện với người được cấp quyền Mở két tiền tự do."
+          "Trên cả thanh đầu màn bán hàng POS thường (/pos) và POS cảm ứng (/pos/touch), nút Mở két gửi lệnh ngay khi bấm (1 chạm). Nút đặt cạnh nút Máy in thiết bị này (ở POS thường) hoặc cạnh biểu tượng loa (ở POS cảm ứng) và chỉ hiển thị với tài khoản có quyền Mở két tiền tự do (pos.openCashDrawer) hoặc Super Admin."
         ],
         "images": [
           {
@@ -1730,7 +1730,7 @@
         ],
         "variants": {
           "desktop-wide": {
-            "availabilityNote": "Nút Mở két 1 chạm trên thanh đầu màn bán hàng chỉ có ở giao diện POS cảm ứng (/pos/touch, từ 768 px trở lên). Trên POS thường, mở két thủ công tại trang Máy in thiết bị này (/pos/printer).",
+            "availabilityNote": "Trên POS thường (/pos), nút Mở két 1 chạm nằm cạnh nút Máy in thiết bị này. Trên POS cảm ứng (/pos/touch), nút nằm cạnh biểu tượng loa.",
             "images": [
               {
                 "file": "guide-pos-touch-cash-drawer.webp",
@@ -1741,7 +1741,7 @@
             ]
           },
           "desktop-narrow": {
-            "availabilityNote": "Nút Mở két 1 chạm trên thanh đầu màn bán hàng chỉ có ở giao diện POS cảm ứng (/pos/touch, từ 768 px trở lên). Trên điện thoại/màn hẹp, mở két thủ công tại trang Máy in thiết bị này (/pos/printer).",
+            "availabilityNote": "Trên điện thoại/màn hẹp POS thường (/pos), nút Mở két 1 chạm hiển thị dạng biểu tượng trên thanh công cụ; ngoài ra có thể mở két thủ công tại trang Máy in thiết bị này (/pos/printer).",
             "images": [
               {
                 "file": "guide-pos-touch-cash-drawer.webp",

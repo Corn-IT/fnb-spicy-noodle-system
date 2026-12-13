@@ -68,9 +68,13 @@ describe('grantCheckoutDrawer & CashDrawerService', () => {
     ).rejects.toMatchObject({ status: 401 });
   });
 
-  it('creates cash drawer grant for LAN_ESCPOS and RAWBT_USB and throws conflict on duplicate', async () => {
+  it('creates cash drawer grant for LAN_ESCPOS, RAWBT_USB, and LOCAL_BRIDGE and throws conflict on duplicate', async () => {
     vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', '192.168.1.200:9100');
-    const createMany = vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    const createMany = vi
+      .fn()
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
     const tx = { cashDrawerGrant: { createMany } } as never;
     const paidAt = new Date('2026-12-04T10:00:00.000Z');
 
@@ -84,11 +88,20 @@ describe('grantCheckoutDrawer & CashDrawerService', () => {
     );
 
     await expect(
+      grantCheckoutDrawer(tx, 78, { requestId: '33333333-3333-4333-8333-333333333333', driver: 'LOCAL_BRIDGE' }, 'sess-1', 90_000, paidAt),
+    ).resolves.toBe(true);
+    expect(createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ driver: 'LOCAL_BRIDGE', lanEndpoint: null }),
+      }),
+    );
+
+    await expect(
       grantCheckoutDrawer(tx, 77, { requestId: '22222222-2222-4222-8222-222222222222', driver: 'RAWBT_USB' }, 'sess-1', 120_000, paidAt),
     ).rejects.toMatchObject({ status: 409 });
   });
 
-  it('enforces RBAC on manual cash drawer open and audits RAWBT vs LAN failure/success', async () => {
+  it('enforces RBAC on manual cash drawer open and audits RAWBT, LOCAL_BRIDGE, and LAN failure/success', async () => {
     vi.stubEnv('FNB_LAN_PRINTER_ENDPOINTS', '192.168.1.200:9100');
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
     const lan = {
@@ -103,6 +116,7 @@ describe('grantCheckoutDrawer & CashDrawerService', () => {
       permissions: UserPermissionsSchema.parse({ pos: { view: true, openCashDrawer: false } }),
     });
     await expect(service.manual('RAWBT_USB', deniedActor)).rejects.toThrow(ForbiddenException);
+    await expect(service.manual('LOCAL_BRIDGE', deniedActor)).rejects.toThrow(ForbiddenException);
 
     const settingsManager = buildActor({
       permissions: UserPermissionsSchema.parse({ settings: { update: true } }),
@@ -110,6 +124,20 @@ describe('grantCheckoutDrawer & CashDrawerService', () => {
     await expect(service.manual('RAWBT_USB', settingsManager)).resolves.toEqual({ driver: 'RAWBT_USB' });
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ metadata: expect.objectContaining({ outcome: 'AUTHORIZED_RAWBT', source: 'MANUAL' }) }),
+    );
+
+    await expect(service.manual('LOCAL_BRIDGE', buildActor())).resolves.toEqual({ driver: 'LOCAL_BRIDGE' });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          outcome: 'AUTHORIZED_LOCAL_BRIDGE',
+          source: 'MANUAL',
+          driver: 'LOCAL_BRIDGE',
+          context: expect.arrayContaining([
+            expect.objectContaining({ label: 'Cổng kết nối (Driver)', value: 'Cầu nối PC (Local Bridge)' }),
+          ]),
+        }),
+      }),
     );
 
     const superAdmin = buildActor({ isSuperAdmin: true });
@@ -194,5 +222,30 @@ describe('grantCheckoutDrawer & CashDrawerService', () => {
       driver: 'LAN_ESCPOS',
       print: { host: '127.0.0.1', port: 9100, bytesSent: 5 },
     });
+
+    // Happy checkout LOCAL_BRIDGE release (does not invoke LAN socket)
+    lan.openCashDrawer.mockClear();
+    baseTx.cashDrawerGrant.findUnique.mockResolvedValueOnce({
+      orderId: 11,
+      sessionId: 'sess-1',
+      driver: 'LOCAL_BRIDGE',
+      lanEndpoint: null,
+      consumedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+      order: { cashierId: 11, orderCode: 'HD-4', status: 'PAID', paymentMethod: 'SPLIT', cashAmount: { lte: () => false } },
+    });
+    baseTx.cashDrawerGrant.updateMany.mockResolvedValueOnce({ count: 1 });
+    await expect(service.checkout(11, buildActor())).resolves.toEqual({ driver: 'LOCAL_BRIDGE' });
+    expect(lan.openCashDrawer).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: 'HD-4',
+        metadata: expect.objectContaining({
+          driver: 'LOCAL_BRIDGE',
+          outcome: 'AUTHORIZED_LOCAL_BRIDGE',
+          source: 'CHECKOUT',
+        }),
+      }),
+    );
   });
 });
