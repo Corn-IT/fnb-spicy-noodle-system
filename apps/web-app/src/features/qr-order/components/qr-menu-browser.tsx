@@ -537,7 +537,7 @@ export function QrMenuBrowser({
               style={{
                 top: 'calc(var(--qr-sticky-top, 58px) + 6px)',
                 maxHeight: hasBottomFloatingBar
-                  ? 'calc(var(--app-viewport-height) - var(--qr-sticky-top, 58px) - var(--qr-bottom-bar-height, 88px) - 8px)'
+                  ? 'calc(var(--app-viewport-height) + var(--browser-toolbar-fallback) - var(--qr-sticky-top, 58px) - var(--qr-bottom-bar-height, 88px) - 8px)'
                   : 'calc(var(--app-viewport-height) - var(--qr-sticky-top, 58px) - 16px)',
               }}
               className="sticky z-10 w-[100px] sm:w-32 md:w-36 shrink-0 overflow-y-auto overscroll-y-contain rounded-xl border border-border/70 bg-card/90 p-1 shadow-xs space-y-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

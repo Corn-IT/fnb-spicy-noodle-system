@@ -846,7 +846,7 @@ function QrOrderSession({ token }: { token: string }) {
       data-qr-order-root="true"
       style={{
         paddingBottom: hasFloatingBar
-          ? `calc(var(--qr-bottom-bar-height, ${fallbackBottomPx}px) + var(--app-bottom-inset) + 4px)`
+          ? `calc(var(--qr-bottom-bar-height, ${fallbackBottomPx}px) + var(--app-visual-bottom-inset) + 4px)`
           : '16px',
       }}
       className="mx-auto min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl text-foreground"
