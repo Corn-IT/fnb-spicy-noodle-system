@@ -236,7 +236,7 @@ export function LiveInvoicePanel({
                 <div
                   key={`${item.productId}-${idx}`}
                   data-testid={`draft-item-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-sm"
                 >
                   {canCreate && onEditDraftItem ? (
                     <button
@@ -244,7 +244,7 @@ export function LiveInvoicePanel({
                       data-testid={`edit-draft-item-${idx}`}
                       onClick={() => onEditDraftItem(idx)}
                       title="Bấm để chỉnh sửa tuỳ chọn, số lượng hoặc ghi chú"
-                      className="min-w-0 flex-1 pr-2 text-left rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 transition-colors cursor-pointer group"
+                      className="min-w-0 flex-[1_1_7rem] pr-2 text-left rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 transition-colors cursor-pointer group"
                     >
                       <p className="font-semibold flex items-center gap-1.5 group-hover:text-accent-text transition-colors">
                         <span className="min-w-0 break-words">{displayName}</span>
@@ -265,7 +265,7 @@ export function LiveInvoicePanel({
                       </p>
                     </button>
                   ) : (
-                    <div className="min-w-0 flex-1 pr-2">
+                    <div className="min-w-0 flex-[1_1_7rem] pr-2">
                       <p className="font-semibold">{displayName}</p>
                       {remainingModifiers.length > 0 ? (
                         <p className="text-xs text-muted-foreground">
@@ -283,28 +283,30 @@ export function LiveInvoicePanel({
                     </div>
                   )}
                   {canCreate ? (
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        aria-label={`Giảm số lượng ${item.name}`}
-                        className="h-7 w-7"
-                        onClick={() => onUpdateDraftQty(idx, -1)}
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </Button>
-                      <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        aria-label={`Tăng số lượng ${item.name}`}
-                        className="h-7 w-7"
-                        onClick={() => onUpdateDraftQty(idx, 1)}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </Button>
+                    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          aria-label={`Giảm số lượng ${item.name}`}
+                          className="h-7 w-7"
+                          onClick={() => onUpdateDraftQty(idx, -1)}
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
+                        <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          aria-label={`Tăng số lượng ${item.name}`}
+                          className="h-7 w-7"
+                          onClick={() => onUpdateDraftQty(idx, 1)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                       <Popover
                         open={confirmDeleteDraftIndex === idx}
                         onOpenChange={(open) => setConfirmDeleteDraftIndex(open ? idx : null)}

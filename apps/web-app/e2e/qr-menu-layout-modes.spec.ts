@@ -255,7 +255,7 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     await expect(page.getByRole('dialog')).toBeHidden();
   });
 
-  test('supports expanded (default), 2-row horizontal scroll, and 2-column sidebar layouts with 0 layout/a11y violations across Light & Dark', async ({
+  test('supports expanded, horizontal, and adaptive sidebar layouts across Light and Dark', async ({
     page,
   }) => {
     await setupRichQrMenuMock(page);
@@ -298,11 +298,19 @@ test.describe('QR Guest Menu 3 Layout Modes, Compact Cards & 16-Rule Responsive 
     await page.getByTestId('qr-horizontal-cat-tab-9').click();
     await expect(page.getByTestId('qr-category-section-9')).toBeInViewport();
 
-    // 3. Switch to sidebar mode -> verify 2-column grid with circular + buttons + cart add
+    // 3. The sidebar grid changes column count as the space for product cards changes.
     await page.getByTestId('qr-menu-layout-option-sidebar').click();
     await expect(page.getByTestId('qr-category-sidebar')).toBeVisible();
     const sidebarGrid1 = page.getByTestId('qr-sidebar-product-grid-1');
-    await expect(sidebarGrid1).toHaveClass(/grid-cols-2/);
+    const viewport = page.viewportSize()!;
+    const columnCount = () => sidebarGrid1.evaluate((grid) =>
+      getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+    );
+    await expect.poll(columnCount).toBeGreaterThan(1);
+    await page.setViewportSize({ ...viewport, width: 280 });
+    await expect.poll(columnCount).toBe(1);
+    await page.setViewportSize(viewport);
+    await expect.poll(columnCount).toBeGreaterThan(1);
 
     // Audit sidebar in Light & Dark
     const sidebarLightViolations = await auditPageLayout16(page, { checkTouchTargets: true });
