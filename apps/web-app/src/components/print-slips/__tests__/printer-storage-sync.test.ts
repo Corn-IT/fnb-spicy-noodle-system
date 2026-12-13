@@ -13,6 +13,7 @@ describe('printer device storage synchronization', () => {
   beforeEach(() => {
     localStorage.clear();
     useThermalPrinterConfigStore.getState().setDeviceLabel('');
+    useThermalPrinterConfigStore.getState().setLocalBridgeToken('');
     useThermalPrinterConfigStore.getState().resetConfig();
   });
   it('adopts validated configuration saved by another tab and ignores malformed data', () => {
@@ -125,7 +126,7 @@ describe('printer device storage synchronization', () => {
 
     // Cross-tab storage sync updates deviceLabel alongside config
     const syncedPayload = JSON.stringify({
-      state: { config: customConfig, deviceLabel: 'Quầy Bếp Tầng 2' },
+      state: { config: customConfig, deviceLabel: 'Quầy Bếp Tầng 2', localBridgeToken: 'bridge-tok-123' },
       version: 0,
     });
     localStorage.setItem(THERMAL_PRINTER_CONFIG_STORAGE_KEY, syncedPayload);
@@ -133,5 +134,66 @@ describe('printer device storage synchronization', () => {
       new StorageEvent('storage', { key: THERMAL_PRINTER_CONFIG_STORAGE_KEY, newValue: syncedPayload }),
     );
     expect(useThermalPrinterConfigStore.getState().deviceLabel).toBe('Quầy Bếp Tầng 2');
+    expect(useThermalPrinterConfigStore.getState().localBridgeToken).toBe('bridge-tok-123');
+  });
+
+  it('persists localBridgeToken across resetConfig, excludes it from JSON export, and rejects invalid bridge import URLs', () => {
+    const store = useThermalPrinterConfigStore.getState();
+    store.setLocalBridgeToken('super-secret-local-token');
+    store.updateConfig({
+      driver: 'BROWSER',
+      localBridgeEnabled: true,
+      localBridgeSilentPrint: true,
+      localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+      localBridgePin: 1,
+    });
+    store.resetConfig();
+    expect(useThermalPrinterConfigStore.getState().localBridgeToken).toBe('super-secret-local-token');
+    expect(useThermalPrinterConfigStore.getState().config.localBridgeEnabled).toBe(false);
+
+    const exported = buildThermalPrinterExportPayload({
+      ...DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG,
+      localBridgeEnabled: true,
+      localBridgeSilentPrint: true,
+      localBridgePrinterName: 'Sapo SPR02 (XP-80C)',
+      localBridgePin: 2,
+    });
+    expect('localBridgeToken' in exported).toBe(false);
+    expect('localBridgeToken' in exported.config).toBe(false);
+
+    const diffs = summarizePrinterConfigDiff(DEFAULT_THERMAL_PRINTER_DEVICE_CONFIG, exported.config);
+    expect(diffs.map((d) => d.key)).toEqual([
+      'localBridgeEnabled',
+      'localBridgeSilentPrint',
+      'localBridgePrinterName',
+      'localBridgePin',
+    ]);
+
+    expect(
+      parseThermalPrinterImportJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          config: { ...exported.config, localBridgeToken: 'leaked' },
+        }),
+      ).ok,
+    ).toBe(false);
+
+    expect(
+      parseThermalPrinterImportJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          config: { ...exported.config, localBridgeUrl: 'https://evil.example:40214' },
+        }),
+      ).ok,
+    ).toBe(false);
+
+    expect(
+      parseThermalPrinterImportJson(
+        JSON.stringify({
+          schemaVersion: 1,
+          config: { ...exported.config, localBridgeLanHost: '8.8.8.8' },
+        }),
+      ).ok,
+    ).toBe(false);
   });
 });

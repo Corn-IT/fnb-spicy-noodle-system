@@ -72,7 +72,13 @@ export class CashDrawerService {
       }
       return grant;
     });
-    return this.release(grant.driver === 'LAN_ESCPOS' ? 'LAN_ESCPOS' : 'RAWBT_USB', grant.lanEndpoint, actor, {
+    const resolvedDriver: CashDrawerDriver =
+      grant.driver === 'LAN_ESCPOS'
+        ? 'LAN_ESCPOS'
+        : grant.driver === 'LOCAL_BRIDGE'
+          ? 'LOCAL_BRIDGE'
+          : 'RAWBT_USB';
+    return this.release(resolvedDriver, grant.lanEndpoint, actor, {
       orderId, orderCode: grant.order.orderCode,
     });
   }
@@ -90,13 +96,20 @@ export class CashDrawerService {
     actor: AuthPrincipal,
     order?: { orderId: number; orderCode: string },
   ): Promise<CashDrawerReleaseResponse> {
-    const outcomeLabels: Record<'SENT' | 'AUTHORIZED_RAWBT' | 'FAILED', string> = {
+    type CashDrawerOutcome = 'SENT' | 'AUTHORIZED_RAWBT' | 'AUTHORIZED_LOCAL_BRIDGE' | 'FAILED';
+    const outcomeLabels: Record<CashDrawerOutcome, string> = {
       SENT: 'Đã phát xung mở két thành công',
       AUTHORIZED_RAWBT: 'Đã cấp quyền mở két qua RawBT USB',
+      AUTHORIZED_LOCAL_BRIDGE: 'Đã cấp quyền mở két qua Cầu nối PC (Local Bridge)',
       FAILED: 'Gửi lệnh mở két thất bại',
     };
-    const driverLabel = driver === 'RAWBT_USB' ? 'RawBT USB (Android)' : 'LAN ESC/POS (TCP :9100)';
-    const audit = (outcome: 'SENT' | 'AUTHORIZED_RAWBT' | 'FAILED') => {
+    const driverLabel =
+      driver === 'RAWBT_USB'
+        ? 'RawBT USB (Android)'
+        : driver === 'LOCAL_BRIDGE'
+          ? 'Cầu nối PC (Local Bridge)'
+          : 'LAN ESC/POS (TCP :9100)';
+    const audit = (outcome: CashDrawerOutcome) => {
       const context: AuditContextEntry[] = [];
       addContext(context, 'Nguồn kích hoạt', order ? `Thanh toán đơn ${order.orderCode}` : 'Mở két thủ công', { group: 'Chi tiết mở két' });
       addContext(context, 'Cổng kết nối (Driver)', driverLabel, { group: 'Chi tiết mở két' });
@@ -117,6 +130,10 @@ export class CashDrawerService {
     };
     if (driver === 'RAWBT_USB') {
       await audit('AUTHORIZED_RAWBT');
+      return { driver };
+    }
+    if (driver === 'LOCAL_BRIDGE') {
+      await audit('AUTHORIZED_LOCAL_BRIDGE');
       return { driver };
     }
     try {

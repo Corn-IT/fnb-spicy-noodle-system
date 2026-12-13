@@ -972,6 +972,35 @@ describe('@fnb/shared contracts', () => {
         durationMs: 15,
       }).success,
     ).toBe(true);
+
+    // Local Bridge contracts & loopback URL guard
+    expect(contracts.CashDrawerDriverSchema.safeParse('LOCAL_BRIDGE').success).toBe(true);
+    expect(
+      contracts.CashDrawerReleaseResponseSchema.safeParse({ driver: 'LOCAL_BRIDGE' }).success,
+    ).toBe(true);
+    expect(contracts.LocalBridgeTargetTypeSchema.safeParse('OS_PRINTER').success).toBe(true);
+    expect(contracts.LocalBridgeTargetTypeSchema.safeParse('LAN_TCP').success).toBe(true);
+    expect(contracts.LocalBridgePinSchema.safeParse(0).success).toBe(true);
+    expect(contracts.LocalBridgePinSchema.safeParse(1).success).toBe(true);
+    expect(contracts.LocalBridgePinSchema.safeParse(2).success).toBe(true);
+    expect(contracts.LocalBridgePinSchema.safeParse(3).success).toBe(false);
+
+    expect(contracts.isAllowedLocalBridgeUrl('http://127.0.0.1:40214')).toBe(true);
+    expect(contracts.isAllowedLocalBridgeUrl(' http://localhost:40214/ ')).toBe(true);
+    expect(contracts.isAllowedLocalBridgeUrl('https://127.0.0.1:40214')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('http://user:pass@127.0.0.1:40214')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('http://192.168.1.5:40214')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('http://127.0.0.1')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('http://127.0.0.1:40214/path')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('http://127.0.0.1:40214/?a=1')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('not-a-url')).toBe(false);
+
+    // Reject secret leakage inside ThermalPrinterDeviceConfigSchema
+    expect(
+      contracts.ThermalPrinterDeviceConfigSchema.safeParse({
+        localBridgeToken: 'secret',
+      }).success,
+    ).toBe(false);
   });
 
   it('validates TO_TAKEAWAY table action, isTakeaway item flag, and drink size formatting helpers', () => {

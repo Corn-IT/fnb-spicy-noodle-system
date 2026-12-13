@@ -26,16 +26,29 @@ export {
   type OfficialReceiptSlipProps,
 } from './official-receipt-slip';
 export {
+  DesktopCashDrawerButton,
+  type DesktopCashDrawerButtonProps,
+} from './desktop-cash-drawer-button';
+export {
+  checkLocalBridgeHealth,
+  dispatchAuthorizedCashDrawer,
   dispatchLanEscPosPrint,
+  dispatchLocalBridgeCashDrawer,
+  dispatchLocalBridgeEscPosPrint,
   dispatchRawbtUsbPrint,
+  fetchLocalBridgePrinters,
   sendEscPosViaRawbtWebSocket,
   triggerRawbtIntentUri,
+  validateLocalBridgeReady,
+  type LocalBridgeHealthResult,
+  type LocalBridgePrintersResult,
   type PhysicalPrintDispatchResult,
   type RawbtDispatchOptions,
 } from './physical-print-transport.util';
 export {
   buildThermalPrinterExportPayload,
   MAX_DEVICE_LABEL_LENGTH,
+  MAX_LOCAL_BRIDGE_TOKEN_LENGTH,
   MAX_PRINTER_IMPORT_FILE_BYTES,
   parseThermalPrinterImportJson,
   summarizePrinterConfigDiff,

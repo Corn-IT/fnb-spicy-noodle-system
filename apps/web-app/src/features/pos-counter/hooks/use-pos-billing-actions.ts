@@ -14,7 +14,11 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 
-import { useThermalPrinter, useThermalPrinterConfigStore } from '@/components/print-slips';
+import {
+  useThermalPrinter,
+  useThermalPrinterConfigStore,
+  validateLocalBridgeReady,
+} from '@/components/print-slips';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -379,8 +383,13 @@ export function usePosBillingActions({
 
   const buildDrawerRequest = (paymentMethod: PaymentMethod): CheckoutCashDrawer | undefined => {
     if (paymentMethod === 'TRANSFER') return undefined;
-    const printerConfig = useThermalPrinterConfigStore.getState().config;
-    if (printerConfig.driver === 'BROWSER' || !printerConfig.cashDrawerKick) return undefined;
+    const { config: printerConfig, localBridgeToken } = useThermalPrinterConfigStore.getState();
+    if (!printerConfig.cashDrawerKick) return undefined;
+    if (printerConfig.driver === 'BROWSER') {
+      if (!printerConfig.localBridgeEnabled) return undefined;
+      if (!validateLocalBridgeReady(printerConfig, localBridgeToken).ok) return undefined;
+      return { driver: 'LOCAL_BRIDGE', requestId: crypto.randomUUID() };
+    }
     return { driver: printerConfig.driver, requestId: crypto.randomUUID() };
   };
 

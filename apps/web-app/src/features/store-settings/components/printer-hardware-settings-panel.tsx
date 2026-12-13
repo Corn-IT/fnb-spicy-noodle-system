@@ -1,5 +1,7 @@
 import {
   isAllowedLanPrinterHost,
+  isAllowedLocalBridgeUrl,
+  type LocalBridgePin,
   type PublicStoreSettingsResponse,
   type ThermalPaperWidthDots,
   type ThermalPrinterDeviceConfig,
@@ -10,9 +12,13 @@ import {
   Cable,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
+  Loader2,
   Monitor,
   Network,
   Printer,
+  RefreshCw,
   RotateCcw,
   Upload,
   Vault,
@@ -21,12 +27,16 @@ import * as React from 'react';
 
 import {
   buildThermalPrinterExportPayload,
+  checkLocalBridgeHealth,
+  fetchLocalBridgePrinters,
   MAX_DEVICE_LABEL_LENGTH,
+  MAX_LOCAL_BRIDGE_TOKEN_LENGTH,
   MAX_PRINTER_IMPORT_FILE_BYTES,
   parseThermalPrinterImportJson,
   summarizePrinterConfigDiff,
   useThermalPrinter,
   useThermalPrinterConfigStore,
+  validateLocalBridgeReady,
   type PrinterConfigDiffItem,
 } from '@/components/print-slips';
 import {
@@ -65,10 +75,10 @@ const DRIVER_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: 'BROWSER',
-    title: 'In qua Trình duyệt (window.print)',
-    badge: 'PC / Windows Kiosk',
+    title: 'In qua Trình duyệt / Cầu nối PC (Local Bridge)',
+    badge: 'PC Windows / macOS',
     description:
-      'Dành cho máy tính Windows/macOS cài driver máy in trong hệ điều hành kèm cờ --kiosk-printing.',
+      'In qua window.print() hoặc bật Cầu nối PC (Local Bridge) để mở két tiền độc lập (0 tốn giấy) và in 1 chạm không cần --kiosk-printing.',
     icon: Monitor,
   },
   {
@@ -115,9 +125,11 @@ export function PrinterHardwareSettingsPanel({
     );
   const config = useThermalPrinterConfigStore((s) => s.config);
   const deviceLabel = useThermalPrinterConfigStore((s) => s.deviceLabel);
+  const localBridgeToken = useThermalPrinterConfigStore((s) => s.localBridgeToken);
   const setDriver = useThermalPrinterConfigStore((s) => s.setDriver);
   const updateConfig = useThermalPrinterConfigStore((s) => s.updateConfig);
   const setDeviceLabel = useThermalPrinterConfigStore((s) => s.setDeviceLabel);
+  const setLocalBridgeToken = useThermalPrinterConfigStore((s) => s.setLocalBridgeToken);
   const resetConfig = useThermalPrinterConfigStore((s) => s.resetConfig);
   const drawerConfirm = useTouchConfirm();
   const importInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -134,6 +146,14 @@ export function PrinterHardwareSettingsPanel({
     text: string;
   } | null>(null);
   const [isKickingDrawer, setIsKickingDrawer] = React.useState(false);
+  const [showBridgeToken, setShowBridgeToken] = React.useState(false);
+  const [isCheckingBridge, setIsCheckingBridge] = React.useState(false);
+  const [isLoadingBridgePrinters, setIsLoadingBridgePrinters] = React.useState(false);
+  const [bridgePrinters, setBridgePrinters] = React.useState<string[]>([]);
+  const [bridgeCheckNote, setBridgeCheckNote] = React.useState<{
+    tone: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
   const [storagePersistence, setStoragePersistence] = React.useState<
     'checking' | 'persisted' | 'denied' | 'unsupported'
   >('checking');
@@ -182,6 +202,60 @@ export function PrinterHardwareSettingsPanel({
     () => isAllowedLanPrinterHost(config.lanHost),
     [config.lanHost],
   );
+  const isBridgeUrlValid = React.useMemo(
+    () => isAllowedLocalBridgeUrl(config.localBridgeUrl),
+    [config.localBridgeUrl],
+  );
+  const isBridgeLanHostValid = React.useMemo(
+    () => isAllowedLanPrinterHost(config.localBridgeLanHost),
+    [config.localBridgeLanHost],
+  );
+
+  const handleCheckBridgeHealth = async () => {
+    setBridgeCheckNote(null);
+    setIsCheckingBridge(true);
+    try {
+      const res = await checkLocalBridgeHealth(config.localBridgeUrl, localBridgeToken);
+      setBridgeCheckNote({
+        tone: 'success',
+        text: `Kết nối Local Bridge v${res.version} thành công (${res.platform} · ${res.host}:${res.port}).`,
+      });
+    } catch (err) {
+      setBridgeCheckNote({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Không thể kết nối Local Bridge.',
+      });
+    } finally {
+      setIsCheckingBridge(false);
+    }
+  };
+
+  const handleFetchBridgePrinters = async () => {
+    setBridgeCheckNote(null);
+    setIsLoadingBridgePrinters(true);
+    try {
+      const res = await fetchLocalBridgePrinters(config.localBridgeUrl, localBridgeToken);
+      setBridgePrinters(res.printers);
+      if (res.printers.length === 0) {
+        setBridgeCheckNote({
+          tone: 'info',
+          text: 'Local Bridge kết nối thành công nhưng chưa tìm thấy máy in nào trong hệ điều hành.',
+        });
+      } else {
+        setBridgeCheckNote({
+          tone: 'success',
+          text: `Đã tải ${res.printers.length} máy in từ hệ điều hành. Bấm vào tên máy in để chọn.`,
+        });
+      }
+    } catch (err) {
+      setBridgeCheckNote({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Không thể tải danh sách máy in từ Local Bridge.',
+      });
+    } finally {
+      setIsLoadingBridgePrinters(false);
+    }
+  };
 
   const handleExportConfig = () => {
     if (!canEdit) return;
@@ -201,7 +275,7 @@ export function PrinterHardwareSettingsPanel({
     }
     setStatusNote({
       tone: 'info',
-      text: 'Đã xuất file cấu hình máy in JSON (không kèm tên thiết bị cục bộ).',
+      text: 'Đã xuất file cấu hình máy in JSON (không kèm tên thiết bị cục bộ và Token Local Bridge).',
     });
   };
 
@@ -262,6 +336,16 @@ export function PrinterHardwareSettingsPanel({
       return;
     }
 
+    const useLocalBridgeSilentPrint =
+      config.driver === 'BROWSER' && config.localBridgeEnabled && config.localBridgeSilentPrint;
+    if (useLocalBridgeSilentPrint) {
+      const bridgeCheck = validateLocalBridgeReady(config, localBridgeToken);
+      if (!bridgeCheck.ok) {
+        setStatusNote({ tone: 'error', text: bridgeCheck.error });
+        return;
+      }
+    }
+
     const normalizedDeviceLabel = deviceLabel.trim();
     printOfficialReceipt({
       orderCode: 'HD-TEST-ITP6',
@@ -290,8 +374,13 @@ export function PrinterHardwareSettingsPanel({
 
     setStatusNote({
       tone: 'info',
-      text:
-        config.driver === 'BROWSER'
+      text: useLocalBridgeSilentPrint
+        ? `Đã mã hoá phiếu test ESC/POS (${config.paperWidthDots} dots) và gửi in 1 chạm qua Cầu nối PC (${
+            config.localBridgeTargetType === 'LAN_TCP'
+              ? `${config.localBridgeLanHost}:${config.localBridgeLanPort}`
+              : config.localBridgePrinterName
+          }).`
+        : config.driver === 'BROWSER'
           ? 'Đã gửi lệnh window.print() kiểm tra khổ 80mm trên trình duyệt.'
           : config.driver === 'RAWBT_USB'
             ? `Đã mã hoá phiếu test ESC/POS (${config.paperWidthDots} dots) và gửi tới cầu nối RawBT trên thiết bị Android.`
@@ -312,15 +401,19 @@ export function PrinterHardwareSettingsPanel({
     setIsKickingDrawer(true);
     try {
       const res = await kickCashDrawerNow();
+      let transportLabel = 'RawBT Android Intent';
+      if (res?.transport === 'LAN_ESCPOS') {
+        transportLabel = `LAN ${config.lanHost}:${config.lanPort}`;
+      } else if (res?.transport === 'RAWBT_WS') {
+        transportLabel = 'RawBT WebSocket';
+      } else if (res?.transport === 'LOCAL_BRIDGE_OS_PRINTER') {
+        transportLabel = `Cầu nối PC (${res.target ?? config.localBridgePrinterName})`;
+      } else if (res?.transport === 'LOCAL_BRIDGE_LAN_TCP') {
+        transportLabel = `Cầu nối PC LAN (${res.target ?? `${config.localBridgeLanHost}:${config.localBridgeLanPort}`})`;
+      }
       setStatusNote({
         tone: 'success',
-        text: `Đã phát xung mở két tiền RJ11 (ESC p 0 50 250 — ${res?.bytesSent ?? 7} bytes) qua ${
-          res?.transport === 'LAN_ESCPOS'
-            ? `LAN ${config.lanHost}:${config.lanPort}`
-            : res?.transport === 'RAWBT_WS'
-              ? 'RawBT WebSocket'
-              : 'RawBT Android Intent'
-        }.`,
+        text: `Đã phát xung mở két tiền RJ11 (ESC p — ${res?.bytesSent ?? 7} bytes) qua ${transportLabel}.`,
       });
     } catch (err) {
       setStatusNote({
@@ -639,6 +732,371 @@ export function PrinterHardwareSettingsPanel({
             </p>
           </div>
         </div>
+
+        {/* Contextual Config for BROWSER + Local Bridge (PC Windows / macOS) */}
+        {config.driver === 'BROWSER' ? (
+          <div
+            data-testid="printer-local-bridge-config-box"
+            className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3.5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-1">
+                <h4 className="text-sm font-bold text-foreground">
+                  Cầu nối PC (Local Bridge) — Mở két độc lập &amp; In 1 chạm
+                </h4>
+                <p className="text-xs text-muted-foreground">
+                  Chạy nền tại <code>127.0.0.1:40214</code> trên PC để mở két trực tiếp (0 tốn giấy) và tuỳ chọn in 1 chạm không hiện hộp thoại trình duyệt.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <label className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-md border bg-background/80 p-2.5 text-xs font-medium text-foreground">
+                <Checkbox
+                  disabled={!canEdit}
+                  data-testid="local-bridge-enabled-checkbox"
+                  checked={config.localBridgeEnabled}
+                  onCheckedChange={(checked) => {
+                    const enabled = Boolean(checked);
+                    updateConfig({
+                      localBridgeEnabled: enabled,
+                      ...(enabled ? {} : { localBridgeSilentPrint: false }),
+                    });
+                  }}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong>Bật Cầu nối PC (Local Bridge)</strong> cho mở két độc lập &amp; tự bung két khi thu tiền mặt/kết hợp.
+                </span>
+              </label>
+
+              <label
+                className={cn(
+                  'flex min-h-9 items-start gap-2.5 rounded-md border bg-background/80 p-2.5 text-xs font-medium text-foreground',
+                  !canEdit || !config.localBridgeEnabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                )}
+              >
+                <Checkbox
+                  disabled={!canEdit || !config.localBridgeEnabled}
+                  data-testid="local-bridge-silent-print-checkbox"
+                  checked={config.localBridgeSilentPrint}
+                  onCheckedChange={(checked) =>
+                    updateConfig({ localBridgeSilentPrint: Boolean(checked) })
+                  }
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong>In 1 chạm không hiện hộp thoại qua Local Bridge</strong> (gửi trực tiếp ESC/POS, không cần cờ <code>--kiosk-printing</code>; tắt để dùng <code>window.print()</code>).
+                </span>
+              </label>
+            </div>
+
+            {config.localBridgeEnabled ? (
+              <div className="space-y-3 rounded-md border bg-background/90 p-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="local-bridge-url-input"
+                      className="block text-xs font-semibold text-foreground"
+                    >
+                      Địa chỉ Cầu nối PC (Loopback)
+                    </label>
+                    <Input
+                      id="local-bridge-url-input"
+                      data-testid="input-local-bridge-url"
+                      disabled={!canEdit}
+                      value={config.localBridgeUrl}
+                      onChange={(e) => updateConfig({ localBridgeUrl: e.target.value })}
+                      placeholder="http://127.0.0.1:40214"
+                      className="font-mono text-xs"
+                    />
+                    {!isBridgeUrlValid ? (
+                      <p
+                        data-testid="local-bridge-url-error"
+                        className="text-[11px] font-medium text-destructive"
+                      >
+                        Chỉ cho phép URL loopback http://127.0.0.1:&lt;cổng&gt; hoặc http://localhost:&lt;cổng&gt;.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="local-bridge-token-input"
+                      className="block text-xs font-semibold text-foreground"
+                    >
+                      Token cục bộ (<code>X-Bridge-Token</code>)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="local-bridge-token-input"
+                        data-testid="input-local-bridge-token"
+                        type={showBridgeToken ? 'text' : 'password'}
+                        disabled={!canEdit}
+                        maxLength={MAX_LOCAL_BRIDGE_TOKEN_LENGTH}
+                        value={localBridgeToken}
+                        onChange={(e) => setLocalBridgeToken(e.target.value)}
+                        placeholder="Dán token từ bridge-config.json"
+                        className="font-mono text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        data-testid="btn-toggle-local-bridge-token"
+                        aria-label={showBridgeToken ? 'Ẩn token' : 'Hiện token'}
+                        onClick={() => setShowBridgeToken((v) => !v)}
+                        className="h-9 w-9 shrink-0"
+                      >
+                        {showBridgeToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Chỉ lưu trên trình duyệt này, tự động giữ khi đăng xuất và <strong>không nằm trong file Xuất JSON</strong>.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="btn-check-local-bridge-health"
+                    disabled={isCheckingBridge}
+                    onClick={() => void handleCheckBridgeHealth()}
+                    className="h-8 gap-1.5 text-xs font-semibold"
+                  >
+                    {isCheckingBridge ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>Kiểm tra kết nối</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="btn-fetch-local-bridge-printers"
+                    disabled={isLoadingBridgePrinters}
+                    onClick={() => void handleFetchBridgePrinters()}
+                    className="h-8 gap-1.5 text-xs font-semibold"
+                  >
+                    {isLoadingBridgePrinters ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span>Tải danh sách máy in</span>
+                  </Button>
+                </div>
+
+                {bridgeCheckNote ? (
+                  <p
+                    data-testid="local-bridge-check-note"
+                    className={cn(
+                      'rounded-md border px-2.5 py-1.5 text-xs font-medium',
+                      bridgeCheckNote.tone === 'error'
+                        ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                        : bridgeCheckNote.tone === 'success'
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                          : 'border-border bg-muted/40 text-foreground',
+                    )}
+                  >
+                    {bridgeCheckNote.text}
+                  </p>
+                ) : null}
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-foreground">
+                      Đích nhận lệnh của Cầu nối PC
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!canEdit}
+                        variant={config.localBridgeTargetType === 'OS_PRINTER' ? 'default' : 'outline'}
+                        data-testid="local-bridge-target-OS_PRINTER"
+                        onClick={() => updateConfig({ localBridgeTargetType: 'OS_PRINTER' })}
+                        className="h-8 text-xs font-semibold"
+                      >
+                        Máy in Windows / macOS (USB)
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!canEdit}
+                        variant={config.localBridgeTargetType === 'LAN_TCP' ? 'default' : 'outline'}
+                        data-testid="local-bridge-target-LAN_TCP"
+                        onClick={() => updateConfig({ localBridgeTargetType: 'LAN_TCP' })}
+                        className="h-8 text-xs font-semibold"
+                      >
+                        Máy in LAN nội bộ (:9100)
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-foreground">
+                      Chân kích két RJ11 (<code>ESC p</code>)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          { pin: 0, label: 'Pin 2 (Mặc định)' },
+                          { pin: 1, label: 'Pin 5' },
+                          { pin: 2, label: 'Cả Pin 2 & 5' },
+                        ] as ReadonlyArray<{ pin: LocalBridgePin; label: string }>
+                      ).map((opt) => (
+                        <Button
+                          key={opt.pin}
+                          type="button"
+                          size="sm"
+                          disabled={!canEdit}
+                          variant={config.localBridgePin === opt.pin ? 'default' : 'outline'}
+                          data-testid={`local-bridge-pin-${opt.pin}`}
+                          onClick={() => updateConfig({ localBridgePin: opt.pin })}
+                          className="h-8 text-xs"
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {config.localBridgeTargetType === 'OS_PRINTER' ? (
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="local-bridge-printer-name-input"
+                      className="block text-xs font-semibold text-foreground"
+                    >
+                      Tên máy in trong Windows / macOS
+                    </label>
+                    <Input
+                      id="local-bridge-printer-name-input"
+                      data-testid="input-local-bridge-printer-name"
+                      disabled={!canEdit}
+                      maxLength={120}
+                      value={config.localBridgePrinterName}
+                      onChange={(e) => updateConfig({ localBridgePrinterName: e.target.value })}
+                      placeholder="Vd: Sapo SPR02 (XP-80C)"
+                      className="font-mono text-xs"
+                    />
+                    {bridgePrinters.length > 0 ? (
+                      <div
+                        data-testid="local-bridge-printers-list"
+                        className="flex flex-wrap gap-1.5 pt-0.5"
+                      >
+                        {bridgePrinters.map((printerName) => (
+                          <Button
+                            key={printerName}
+                            type="button"
+                            size="sm"
+                            disabled={!canEdit}
+                            variant={config.localBridgePrinterName === printerName ? 'default' : 'outline'}
+                            data-testid={`local-bridge-printer-chip-${printerName}`}
+                            onClick={() => updateConfig({ localBridgePrinterName: printerName })}
+                            className="h-7 text-[11px]"
+                          >
+                            {printerName}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1 sm:col-span-2">
+                      <label
+                        htmlFor="local-bridge-lan-host-input"
+                        className="block text-xs font-semibold text-foreground"
+                      >
+                        IP nội bộ máy in LAN (từ PC)
+                      </label>
+                      <Input
+                        id="local-bridge-lan-host-input"
+                        data-testid="input-local-bridge-lan-host"
+                        disabled={!canEdit}
+                        value={config.localBridgeLanHost}
+                        onChange={(e) => updateConfig({ localBridgeLanHost: e.target.value })}
+                        placeholder="192.168.1.200"
+                        className="font-mono text-xs"
+                      />
+                      {!isBridgeLanHostValid ? (
+                        <p className="text-[11px] font-medium text-destructive">
+                          Chỉ cho phép IP mạng nội bộ LAN (192.168.x.x, 10.x.x.x, 172.16-31.x.x hoặc 127.0.0.1).
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="local-bridge-lan-port-input"
+                        className="block text-xs font-semibold text-foreground"
+                      >
+                        Cổng TCP LAN
+                      </label>
+                      <Input
+                        id="local-bridge-lan-port-input"
+                        data-testid="input-local-bridge-lan-port"
+                        disabled={!canEdit}
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={config.localBridgeLanPort}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (Number.isInteger(val) && val >= 1 && val <= 65535) {
+                            updateConfig({ localBridgeLanPort: val });
+                          }
+                        }}
+                        className="font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  data-testid="local-bridge-setup-guide"
+                  className="rounded-md border bg-muted/20 p-2.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                  <p className="font-bold text-foreground">
+                    Hướng dẫn cài đặt nhanh 1 lần trên PC (Windows 11 / macOS):
+                  </p>
+                  <ol className="mt-1 list-decimal space-y-1 pl-4">
+                    <li>
+                      Trên laptop Windows 11, mở PowerShell tại thư mục dự án và chạy:{' '}
+                      <code className="break-all rounded bg-muted px-1 py-0.5 text-[11px] text-foreground">
+                        powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\cash-drawer-bridge\install-windows-startup.ps1
+                      </code>{' '}
+                      (không cần quyền Admin; trên macOS chạy{' '}
+                      <code className="break-all rounded bg-muted px-1 py-0.5 text-[11px] text-foreground">
+                        node scripts/cash-drawer-bridge/server.mjs --print-config
+                      </code>
+                      ).
+                    </li>
+                    <li>
+                      Dán <strong>URL</strong> (<code>http://127.0.0.1:40214</code>) và <strong>Token</strong> vào 2 ô phía trên ➔ bấm <strong>Kiểm tra kết nối</strong> &amp; <strong>Tải danh sách máy in</strong> ➔ chọn đúng máy in (vd: <code>Sapo SPR02 (XP-80C)</code>).
+                    </li>
+                    <li>
+                      <strong>Lưu ý trình duyệt Chrome/Edge lần đầu:</strong> Khi mở từ <code>https://pos.anvattran.com</code>, nếu trình duyệt hỏi quyền truy cập thiết bị trên mạng cục bộ (<em>Local / Private Network Access</em>), hãy bấm <strong>Cho phép (Allow)</strong> để gửi lệnh xuống <code>127.0.0.1:40214</code>.
+                    </li>
+                  </ol>
+                </div>
+
+                <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    <strong>Lưu ý Windows Driver (Sapo SPR02 / XP-80C):</strong> Hãy đặt <code>Cash Select</code> về <strong>No Cash Drawer</strong> trong <em>Printer Properties → Device Settings</em> để két không tự bung nhầm khi in phiếu bếp/tạm tính và không bị bung 2 lần.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Contextual Config for RAWBT_USB (Android USB / Wi-Fi / LAN) */}
         {config.driver === 'RAWBT_USB' ? (
