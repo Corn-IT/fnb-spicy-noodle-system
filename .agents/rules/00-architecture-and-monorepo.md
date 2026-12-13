@@ -82,7 +82,7 @@ apps/web-app/src/
 │   └── layout/                        # AppShell, Sidebar, TopNavbar, PageHeader, RbacRouteGuard
 ├── hooks/                             # Shared hooks (use-store-settings, use-screen-wake-lock, use-qr-voice-toggle...)
 ├── utils/                             # currency, search, store-theme, qr-export, permission-catalog...
-└── features/                          # 16 feature modules (§2.3)
+└── features/                          # 17 feature modules (§2.3)
 ```
 
 ### 2.2. Feature Module Structure
@@ -103,7 +103,7 @@ Mỗi `src/features/<feature>/` **MUST** có:
 - Shadcn/UI components **MUST** ở `src/components/ui/`. **NEVER** trong feature folder.
 - **MUST** dùng path alias `@/` → `src/`.
 
-### 2.3. 16 Feature Modules Thực tế
+### 2.3. 17 Feature Modules Thực tế
 
 | # | Folder | Routes | Chức năng chính |
 |:-:|:---|:---|:---|
@@ -123,6 +123,7 @@ Mỗi `src/features/<feature>/` **MUST** có:
 | 14 | `rbac/` | `/rbac` | Quản trị tài khoản (tách Drawer Thông tin tài khoản & Drawer Phân quyền 14 phân hệ), lịch sử phiên/IP, thu hồi phiên |
 | 15 | `store-settings/` | `/settings`, `/pos/touch/settings`, `/pos/printer`, `/pos/touch/printer` | Cài đặt cửa hàng động: thương hiệu, logo/favicon, màu sắc, 5 mẫu phiếu in 80mm, message catalog, thẻ QR, `displayScale`, phần cứng in & QR Security |
 | 16 | `profile/` | `/login`, `/profile`, `/pos/touch/profile` | Đăng nhập (Single-Session conflict), hồ sơ cá nhân JOIN 1-1, đổi mật khẩu, avatar, reset cài đặt cá nhân |
+| 17 | `handbook/` | `/handbook/:articleId?` | Cẩm nang vận hành, tìm kiếm, bài theo quyền và ảnh theo khổ màn hình |
 
 ### 2.4. State Management & Routing
 
@@ -165,11 +166,11 @@ apps/api-server/
     └── modules/                       # 12 domain modules (§3.2)
 ```
 
-### 3.2. NestJS Modules (18 module nội bộ được nhập trong `app.module.ts`)
+### 3.2. NestJS Modules (19 module nội bộ được nhập trong `app.module.ts`)
 
 - **6 Infrastructure Modules:** `PrismaModule`, `AuditLogModule`, `RealtimeModule`, `HealthModule`, `MonitoringModule`, `InternalBizModule`.
-- **12 Domain Modules (`src/modules/*`):**
-  `iam`, `mdm`, `menu`, `payment-qr`, `discounts`, `pos` (gồm POS orders, Invoices, KitchenSplit, TableTransfer, QrAutoCancel, ThermalLanPrint, WebPush), `inventory`, `cashflow`, `hr-schedule` (gồm Employees, Schedules, Payroll), `store-settings`, `dashboard`, `ai-assistant`.
+- **13 Domain Modules (`src/modules/*`):**
+  `iam`, `mdm`, `menu`, `payment-qr`, `discounts`, `pos` (gồm POS orders, Invoices, KitchenSplit, TableTransfer, QrAutoCancel, ThermalLanPrint, WebPush), `inventory`, `cashflow`, `hr-schedule` (gồm Employees, Schedules, Payroll), `store-settings`, `dashboard`, `ai-assistant`, `handbook`.
 - **FORBIDDEN** đăng ký controller/service nghiệp vụ trực tiếp ở `AppModule`.
 - Cross-module dependency chỉ đi qua `imports: [OtherModule]` rõ ràng, Prisma `$transaction` hoặc `PosSocketGateway`.
 

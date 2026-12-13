@@ -53,3 +53,7 @@
 - [ ] **Xác nhận biến môi trường Build Production trước khi `docker compose up -d`:**
   - Đảm bảo `.env.production` cấu hình đầy đủ: `POSTGRES_PASSWORD`, `FNB_JWT_SECRET` (`>= 64` ký tự), `FNB_QR_SESSION_SECRET` (`!= FNB_JWT_SECRET`, `>= 64` ký tự), `FNB_MFA_ENCRYPTION_KEY` (64 hex), `FNB_DOMAIN` thực tế của quán, `VITE_API_BASE_URL=""` (same-origin sau Caddy), `FNB_LAN_PRINTER_ENDPOINTS` đúng IP máy in, và file chứng chỉ nội bộ PostgreSQL/API (`sslmode=require&sslaccept=strict`).
   - Kiểm tra chứng chỉ HTTPS thật (Let's Encrypt / Cloudflare Origin Cert) hợp lệ xanh trên cả Safari iOS và Chrome Android trước giờ mở bán.
+
+## 5. Xác nhận ca mở bán trên bản triển khai
+
+Ghi mã phiên bản đang dùng, thiết bị, trình duyệt, kích thước CSS và tỷ lệ hiển thị của cửa sổ thực tế. Trên điện thoại nhỏ/lớn và tablet dọc/ngang, kiểm gõ ghi chú, nhập tiền và cuộn tới nút xác nhận. Với laptop sẽ dùng, kiểm ở cửa sổ tối đa và kéo hẹp. Chạy một đơn thử từ Camera hoặc Zalo chính thức tới POS, bếp, thanh toán, trả bàn và đối soát. Trên iPhone cài PWA, xác minh cả nhận thông báo khi khóa màn hình và chạm mở đúng đơn. [Bảng còn chờ của đợt responsive](../responsive-acceptance-2026-12/README.md).

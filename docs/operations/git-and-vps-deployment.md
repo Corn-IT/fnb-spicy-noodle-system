@@ -1,6 +1,6 @@
 # Từ Git đến VPS phục vụ quán
 
-Tài liệu theo Compose và các script của `main` tại `b7a63a5`. Người vận hành cần biết mình đang chuẩn bị host lần đầu, đang cập nhật checkout hay đang thay bản mà khách sử dụng. `git pull` chỉ cập nhật file trong checkout. API chạy từ image, web nằm trong image Caddy, còn dữ liệu ở volume PostgreSQL.
+Người vận hành cần biết mình đang chuẩn bị host lần đầu, đang cập nhật checkout hay đang thay bản mà khách sử dụng. `git pull` chỉ cập nhật file trong checkout. API chạy từ image, web nằm trong image Caddy, còn dữ liệu ở volume PostgreSQL.
 
 ## Git và phạm vi của CI
 
@@ -84,8 +84,10 @@ Khi host bật giám sát, chuẩn bị Python 3, `procps` (lệnh `free`), `cor
 1. Ghi lại commit, container/image đang chạy, cấu hình Compose dùng khi khởi động và bản backup có thể phục hồi. Dùng `git status --short --branch`, `git rev-parse HEAD` và các lệnh inspect bên dưới. Duy trì đúng checkout và project Compose để dùng đúng volume dữ liệu.
 2. Lấy bản đã duyệt. Khi theo nhánh phát hành dùng `git pull --ff-only` và đối chiếu `git rev-parse HEAD` với SHA dự kiến. Xem `git diff --name-status <sha-cu> <sha-moi>` cho migration, Dockerfile, Compose, mẫu env, script TLS, quyền DB, monitoring, web và API. Bổ sung biến mới từ mẫu vào tệp thực tế, giữ giá trị hiện hành của khoá/DSN. Nếu thay TLS, chuẩn bị bộ mới riêng và chuyển đồng bộ các bên dùng CA.
 3. Dựng hoặc nạp các image tương ứng với phần thay đổi. Với bản vá gói hệ điều hành trong image, dùng build `--pull --no-cache` theo rule triển khai. Nếu bản phát hành có hồ sơ API, kiểm `SHA256SUMS`, nạp `api-image.tar` và dùng overlay `compose.api-release.yml` của gói khi khởi động API với `--no-build --pull never`. Web mới cần dựng và thay container Caddy. [Quy trình release](../../README.md#hồ-sơ-truy-vết-và-rollback-của-api)
-4. Áp dụng migration bằng image maintenance khớp revision, cấp lại quyền cho runtime, bổ sung seed cơ sở nếu cần. Cập nhật thành phần đã đổi trong cửa sổ triển khai. Sau đó kiểm health, web, đăng nhập và tính năng thay đổi. Khi script giám sát hoặc unit thay đổi, đối chiếu cấu hình thực đang chạy trước khi áp dụng installer.
+4. Nếu diff có thay đổi schema hoặc migration, áp dụng bằng image maintenance khớp revision và cấp lại quyền runtime. Bổ sung seed cơ sở khi bản phát hành thay đổi dữ liệu mặc định. Cập nhật thành phần đã đổi trong cửa sổ triển khai. Sau đó kiểm health, web, đăng nhập và tính năng thay đổi. Khi script giám sát hoặc unit thay đổi, đối chiếu cấu hình thực đang chạy trước khi áp dụng installer.
 5. Để quay lui, dùng gói phát hành trước đã xác minh, kiểm tương thích với schema hiện tại. Nếu migration làm bản cũ không tương thích, lập phương án phục hồi DB từ bản sao đã diễn tập và tính tới giao dịch phát sinh sau backup.
+
+Sau khi đồng bộ hai nhánh và đưa bản lên VPS, kiểm lại HTTPS, trang đăng nhập, service worker, manifest và route công khai. Ghi bản đang chạy để dùng cho [ca thực địa trước mở bán](../qa/responsive-acceptance-2026-12/README.md).
 
 ## Đối chiếu image đang phục vụ với Git
 

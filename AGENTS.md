@@ -8,7 +8,7 @@
 
 - **Tên:** Hệ thống POS & Quản trị Vận hành cho Quán Mì Cay
 - **Quy mô:** 20–30 bàn, 3+ khu vực bếp (mở rộng động `BEP_*`), 200–600 đơn/ngày, 1–2 developer
-- **Kiến trúc:** Modular Monolith trong Turborepo Monorepo (22 bảng Prisma / 18 module nội bộ được AppModule nhập / 16 Frontend features / 14 nhóm quyền RBAC)
+- **Kiến trúc:** Modular Monolith trong Turborepo Monorepo (22 bảng Prisma / 19 module nội bộ được AppModule nhập / 17 phân hệ frontend / 14 nhóm quyền RBAC)
 - **Ngôn ngữ:** TypeScript cho frontend, backend và shared. Bot/monitoring dùng thêm Python, shell và systemd. Migration và provision PostgreSQL dùng SQL.
 
 ## 2. CẤU TRÚC MONOREPO
@@ -69,12 +69,14 @@ cd apps/api-server && npx prisma db seed
 pnpm -r lint
 ```
 
+Tiêu chí nghiệm thu theo [ma trận responsive và checklist thực địa](docs/qa/responsive-acceptance-2026-12/README.md).
+
 ## 5. 10 QUY TẮC BẤT BIẾN (HARD INVARIANTS)
 
 > **Violation = Reject. Không có ngoại lệ.**
 
 ### Invariant 1: Cô lập Module
-Mỗi feature trong `apps/web-app/src/features/*` (16 features) là một module độc lập. **FORBIDDEN** import trực tiếp giữa các feature folders (kể cả trong Touch Shell `/pos/touch/*` — chỉ ghép route qua `React.lazy()` ở `router.tsx` / `route-prefetch.ts`). Mọi shared logic PHẢI đặt trong `packages/shared/`, `apps/web-app/src/components/`, `src/hooks/`, `src/lib/` hoặc `src/utils/`.
+Mỗi feature trong `apps/web-app/src/features/*` (17 phân hệ) là một module độc lập. **FORBIDDEN** import trực tiếp giữa các feature folders (kể cả trong Touch Shell `/pos/touch/*` — chỉ ghép route qua `React.lazy()` ở `router.tsx` / `route-prefetch.ts`). Mọi shared logic PHẢI đặt trong `packages/shared/`, `apps/web-app/src/components/`, `src/hooks/`, `src/lib/` hoặc `src/utils/`.
 
 ### Invariant 2: Đơn Mang về (TAKEAWAY)
 Khi `order_type = 'TAKEAWAY'`: `table_id` **MUST** là `NULL` và `takeaway_number` **MUST NOT** là `NULL` (tự tăng từ 1 và reset hàng ngày theo giờ Việt Nam `+07:00`). Ngược lại khi `order_type = 'DINE_IN'`: `table_id` **MUST NOT** là `NULL` và `takeaway_number` **MUST** là `NULL`. Được enforce bởi CHECK constraint `chk_order_type_target` ở tầng Database. Bảng `dining_tables` **CHỈ** lưu bàn vật lý (`Bàn 01`..`Bàn N`), **FORBIDDEN** tạo bản ghi bàn `"Mang về"` trong `dining_tables`.

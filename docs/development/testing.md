@@ -32,3 +32,43 @@ Lần đầu trên máy test, cài browser cho Playwright bằng `pnpm --filter 
 - Một test handler hoặc service xác nhận nhánh nghiệp vụ trong điều kiện fixture. Test giao diện mock xác nhận phản ứng của web với response được cấp. Kiểm DB trống và migration bằng PostgreSQL riêng để bắt khác biệt schema, seed hoặc quyền.
 - Test phần cứng trong lab có thể xác nhận phiếu hoặc lệnh đã tạo. Kết quả giấy in, xung két, âm thanh và thông báo hệ điều hành được ghi theo thiết bị đã dùng. [Checklist thiết bị](../qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md)
 - `scripts/load-test-40vus.js` và `scripts/seed-load-test-20k.ts` dành cho thử tải và dữ liệu thử. Đọc đầu vào, URL và yêu cầu dữ liệu của script trước khi chạy trên lab. [Kịch bản tải](../../scripts/load-test-40vus.js) · [Dữ liệu tải](../../scripts/seed-load-test-20k.ts)
+## Quét responsive trước khi mở bán
+
+`playwright.responsive.config.ts` chạy riêng các ca nghiệm thu trên Chromium và WebKit. Mặc định dùng 20 cặp kích thước để kiểm nhanh các ngưỡng POS và QR. Các ca `Landing` kiểm trang mở đầu theo route với tài khoản fixture. Ca theo nghiệp vụ dùng một trạng thái có tên riêng trong báo cáo.
+
+```bash
+# Chạy thử ghi chú QR và thao tác POS ở các ngưỡng thay đổi bố cục
+pnpm --filter @fnb/web-app exec playwright test -c playwright.responsive.config.ts
+
+# Một lượt quét đủ 4.841 chiều rộng của thực đơn QR ở chiều cao 800 px
+FNB_SWEEP_WIDTHS=280-5120 FNB_SWEEP_HEIGHTS=800 FNB_SWEEP_SCALES=80,100,125,150 \
+  pnpm --filter @fnb/web-app exec playwright test -c playwright.responsive.config.ts -g 'QR menu full product names'
+
+# Quét các cặp rộng × cao quanh một ngưỡng của màn tuỳ chọn QR ở cả 15 mức
+FNB_SWEEP_WIDTHS=339-341 FNB_SWEEP_HEIGHTS=240-242 FNB_SWEEP_SCALES=80-150 \
+  pnpm --filter @fnb/web-app exec playwright test -c playwright.responsive.config.ts -g 'QR options sheet'
+
+# Kiểm các trạng thái giao dịch ở kích thước mẫu, gồm màn 280 × 240 px
+FNB_SWEEP_SCALES=100,150 pnpm --filter @fnb/web-app exec playwright test \
+  -c playwright.responsive.config.ts responsive-transaction-states
+
+# Kiểm màn thiếu quyền của thu ngân ở đủ 15 tỷ lệ trong vùng màn hình hẹp
+FNB_SWEEP_ACCESS=1 FNB_SWEEP_WIDTHS=280-282 FNB_SWEEP_HEIGHTS=240-242 FNB_SWEEP_SCALES=80-150 \
+  pnpm --filter @fnb/web-app exec playwright test -c playwright.responsive.config.ts -g 'Cashier access denied at'
+```
+
+- Thiết lập cả `FNB_SWEEP_WIDTHS` và `FNB_SWEEP_HEIGHTS` để chọn cặp ngoài danh sách mặc định. Mỗi biến nhận số hoặc khoảng nguyên, phân cách bằng dấu phẩy. Chiều rộng hợp lệ là 280–5120 px và chiều cao hợp lệ là 240–2880 px. Đặt `FNB_SWEEP_THEME=dark` để kiểm giao diện tối. Thêm `FNB_SWEEP_ROUTES=1` và chọn `-g 'Landing'` để chạy nhóm route.
+- Playwright chia tối đa 240 cặp cho mỗi ca. Dùng `--shard` hoặc chọn lại lô theo tên nếu cần chạy tiếp. Tệp `responsive-coverage.json` được lưu khi mỗi lô kết thúc, kể cả khi cả lượt chạy bị ngắt sau đó. Tệp ghi kích thước yêu cầu và đo được, bộ máy, tỷ lệ, chủ đề và kết quả kiểm bố cục. Dùng `--reporter=list,json` cùng `PLAYWRIGHT_JSON_OUTPUT_NAME` và thư mục `--output` riêng cho từng lượt để giữ báo cáo và bằng chứng. Đặt `FNB_SWEEP_SCREENSHOT=1` khi cần ảnh cả ở các ca đạt, hoặc `FNB_SWEEP_TRACE=1` khi chạy lại lô cần điều tra bằng Playwright Trace Viewer.
+- Đối chiếu tập đã đo với tập dự kiến cho từng trạng thái, bộ máy, tỷ lệ và chủ đề trước khi ghi đạt. Mỗi báo cáo chỉ xác nhận đúng cấu hình và trạng thái đã chạy. Dùng ca `@real` với stack cô lập và lưu riêng bằng chứng thao tác trên thiết bị thật.
+- `responsive-transaction-states.sweep.ts` mở từng trạng thái giao dịch trước khi quét. Các trạng thái gồm giỏ tại bàn, đơn đã gửi, bàn có khách, thực đơn QR dạng ngang và cột bên, màn mã sai và giới hạn mạng hoặc vị trí, đơn nháp POS, xác nhận thanh toán, tạm tính và thanh toán tách món, chuyển bàn và nhập mã giảm giá. Các ca thao tác ở 280 × 240 px dùng cuộn và bấm đích tại vị trí thật trong trình duyệt.
+- `responsive-office-states.sweep.ts` kiểm form tạo món, mã giảm giá, phiếu nhập, tài khoản nhận tiền, nhân viên, tài khoản nhân viên, Master Data, cấu hình lương và ngân sách mặc định. Khi chạy nhiều lô, khởi động preview của bản build trước rồi đặt `E2E_BASE_URL` trỏ tới preview. Cấu hình quét sẽ dùng địa chỉ đã chỉ định mà không tự khởi động Vite dev.
+
+## Kiểm QR và Web Push trên mobile
+
+```bash
+pnpm --filter @fnb/web-app exec playwright test \
+  device-handoff-responsive.spec.ts zalo-ios-pwa-responsive.spec.ts \
+  --project chromium-desktop --project webkit-mobile
+```
+
+Bộ Playwright bao phủ đường dẫn QR bàn và mang về, trình duyệt nhúng hạn chế API, vùng bàn phím, tablet, quyền thông báo, đăng ký/hủy Push và xử lý thông báo trong service worker. Dùng hồ sơ Android Emulator hoặc iOS Simulator để xác minh bàn phím, xoay màn hình, chuyển ứng dụng và cài PWA trên hệ điều hành tương ứng. Ghi riêng việc nhận Push qua APNs, quét Zalo chính thức, mạng quán, máy in và két trên thiết bị thực. [Báo cáo nghiệm thu](../qa/responsive-acceptance-2026-12/README.md) · [Checklist thực địa](../qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).

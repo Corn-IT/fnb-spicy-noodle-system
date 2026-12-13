@@ -1,6 +1,6 @@
 # Tài liệu hệ thống POS Mì Cay
 
-Chọn tài liệu theo công việc. Các hướng dẫn kỹ thuật lấy mã nguồn trên nhánh `main` tại commit `b7a63a5` làm mốc đối chiếu.
+Chọn tài liệu theo công việc. Các hướng dẫn kỹ thuật đối chiếu với mã nguồn và cấu hình đi cùng checkout.
 
 | Công việc | Tài liệu |
 |---|---|
@@ -15,6 +15,8 @@ Chọn tài liệu theo công việc. Các hướng dẫn kỹ thuật lấy mã
 | Từ một file Git tìm tài liệu phụ trách | [Danh mục từng file tại commit gốc](qa/source-audit-2026-12/tracked-files.tsv) |
 | Tìm yêu cầu và tiêu chí nghiệm thu của một story | [Mục lục 21 stories](stories/README.md) |
 | Tra kết quả kiểm thử, bằng chứng hoặc mục còn chờ xác minh | [Mục lục QA](qa/README.md) · [Biên bản đối soát source](qa/source-audit-2026-12/README.md) |
+
+[Báo cáo nghiệm thu responsive POS và QR](qa/responsive-acceptance-2026-12/README.md) ghi phạm vi tự động đã đạt và các mục thực địa trước khi mở bán.
 
 ## Đặt tên và chọn thư mục
 

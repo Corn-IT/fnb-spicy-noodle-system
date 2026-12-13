@@ -102,7 +102,13 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 4. `provisional` — Phiếu tạm tính kèm mã VietQR động xoay vòng (giữ nguyên `SERVING` — Invariant 4).
 5. `official` — Hoá đơn thanh toán chính thức (`PAID`, cấm in lại hoá đơn `VOIDED`).
 
-## 7. Unsaved Changes Guard (`/schedules`)
+## 7. Bố cục ở màn nhỏ và báo đơn mobile
+
+- Tại chiều rộng CSS dưới 768 px, giữ nút mở giao diện thường từ POS Touch và chuyển về tuyến tương ứng. Với màn thấp hoặc có bàn phím, giữ tiêu đề, trường cần nhập và hành động chính có thể cuộn tới và chạm được.
+- Hiển thị yêu cầu nhập liệu bên cạnh trường bằng văn bản có thể xuống dòng và mô tả truy cập. Nội dung phụ dài có thể thu gọn khi có dấu hiệu rõ và chạm một lần để đọc toàn văn.
+- Hướng dẫn iPhone/iPad mở POS từ Màn hình chính để bật Web Push. Xin quyền từ thao tác người dùng. Khi quyền, đăng ký hoặc hủy đăng ký gặp lỗi, hiển thị phản hồi và cho thử lại. Giữ trạng thái đang bật khi trình duyệt chưa hủy được. Xác nhận nhận Push và âm thanh qua checklist thiết bị thật.
+
+## 8. Unsaved Changes Guard (`/schedules`)
 
 - Bắt buộc duy trì đồng thời: `window.addEventListener('beforeunload', ...)` + React Router navigation blocker + hộp thoại xác nhận khi đổi tuần chưa lưu.
 

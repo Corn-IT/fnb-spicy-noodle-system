@@ -27,6 +27,8 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 
 ---
 
+- Khi đăng xuất, nếu access token và cookie refresh đều xác thực nhưng thuộc hai phiên khác nhau, trả `409 AUTH_SESSION_COOKIE_MISMATCH` và bảo toàn cookie đang dùng. Kiểm ca tab cũ đăng xuất sau khi một tài khoản khác vào cùng trình duyệt.
+
 ## 2. RBAC Permission Model — 14 Nhóm Quyền (`rbac.schema.ts`)
 
 `UserPermissionsSchema` (có `normalizeLegacyPermissions` tự chuyển đổi dữ liệu cũ `mdm.write` / `rbac.manage`):
@@ -76,7 +78,7 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 | `401` | Thiếu token, token hỏng/hết hạn, sai mật khẩu, phiên single-session bị thu hồi | `AUTH_TOKEN_EXPIRED`, `AUTH_SESSION_REVOKED` |
 | `403` | Đã xác thực hợp lệ nhưng thiếu quyền / không phải Super Admin | `RBAC_PERMISSION_DENIED`, `RBAC_SUPER_ADMIN_REQUIRED` |
 | `404` | Resource không tồn tại | Order/Employee/Discount ID không tồn tại |
-| `409` | Xung đột phiên online hoặc vi phạm quy tắc nghiệp vụ | `AUTH_SESSION_CONFLICT_ONLINE`, `POS_TABLE_NOT_AVAILABLE`, `PAYMENT_QR_IN_USE` |
+| `409` | Xung đột phiên online hoặc vi phạm quy tắc nghiệp vụ | `AUTH_SESSION_CONFLICT_ONLINE`, `AUTH_SESSION_COOKIE_MISMATCH`, `POS_TABLE_NOT_AVAILABLE`, `PAYMENT_QR_IN_USE` |
 | `422` | Sai Zod Schema validation | `VALIDATION_FAILED` |
 
 ---
