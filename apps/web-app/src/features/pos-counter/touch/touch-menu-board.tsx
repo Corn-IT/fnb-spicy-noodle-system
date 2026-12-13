@@ -78,7 +78,7 @@ export function TouchMenuBoard({
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <nav
         aria-label="Danh mục món"
-        className="flex w-44 shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain border-r bg-muted/30 p-2.5 xl:w-52"
+        className="flex w-[clamp(4.5rem,36%,11rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain border-r bg-muted/30 p-2.5 xl:w-52"
       >
         <CategoryButton
           label="Tất cả"
@@ -176,7 +176,7 @@ export function TouchMenuBoard({
                     <span className="block min-w-0">
                       <span
                         className={cn(
-                          'block text-base font-bold leading-snug line-clamp-3',
+                          'block text-base font-bold leading-snug [overflow-wrap:anywhere]',
                           !isOrderable && 'line-through opacity-75',
                         )}
                       >
@@ -248,7 +248,7 @@ function CategoryButton({ label, testId, isActive, onSelect }: CategoryButtonPro
       aria-pressed={isActive}
       onClick={onSelect}
       className={cn(
-        'min-h-14 w-full shrink-0 rounded-xl px-3 py-2 text-left text-sm font-bold uppercase leading-snug transition-transform active:scale-[0.97]',
+        'min-h-14 w-full shrink-0 rounded-xl px-3 py-2 text-left text-sm font-bold uppercase leading-snug [overflow-wrap:anywhere] transition-transform active:scale-[0.97]',
         isActive
           ? 'bg-primary text-primary-foreground shadow-sm'
           : 'bg-card text-foreground border border-border/70',

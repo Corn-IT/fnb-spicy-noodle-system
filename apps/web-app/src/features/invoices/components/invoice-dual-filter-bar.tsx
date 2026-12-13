@@ -195,7 +195,7 @@ export function InvoiceDualFilterBar({
           <option value="discount_code">Mã giảm giá</option>
         </select>
 
-        <div ref={keywordSearch.containerRef} className="relative flex-1 min-w-[200px] sm:w-56">
+        <div ref={keywordSearch.containerRef} className="relative w-full min-w-0 sm:w-56 sm:min-w-[200px] sm:flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground touch-ui:left-3 touch-ui:top-3.5 touch-ui:h-5 touch-ui:w-5" />
           <Input
             data-testid="invoice-keyword-input"

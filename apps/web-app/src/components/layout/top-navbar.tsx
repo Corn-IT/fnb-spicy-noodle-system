@@ -1,4 +1,4 @@
-import { StoreAssetKind } from '@fnb/shared';
+import { ErrorCodes, StoreAssetKind } from '@fnb/shared';
 import { type QueryClient } from '@tanstack/react-query';
 import { ChevronDown, LogOut, Menu, Search, Sparkles, User } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { buildStoreAssetUrl, resolveNavLabel, useStoreSettings } from '@/hooks/use-store-settings';
-import { apiClient } from '@/lib/api-client';
+import { ApiClientError, apiClient } from '@/lib/api-client';
 import { changeBrowserSession } from '@/lib/browser-session-lock';
 import { clearBrowserSession } from '@/lib/clear-browser-session';
 import { useAiAssistantStore } from '@/stores/ai-assistant.store';
@@ -31,12 +31,13 @@ import { resolvePublicAssetUrl } from '@/utils/asset-url';
 export async function executeCleanLogout(queryClient: QueryClient): Promise<boolean> {
   return changeBrowserSession(async (options) => {
     try {
-      await apiClient.post('/api/v1/auth/logout', undefined, options);
-    } catch {
-      // Clear the local session even if the server is unreachable.
-    } finally {
-      clearBrowserSession(queryClient);
+      await apiClient.post('/api/v1/auth/logout', undefined, { ...options, skipAuthRefresh: true });
+    } catch (error) {
+      if (error instanceof ApiClientError && error.code === ErrorCodes.AUTH_SESSION_COOKIE_MISMATCH) {
+        return false;
+      }
     }
+    clearBrowserSession(queryClient);
     return true;
   }).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === 'AbortError') return false;

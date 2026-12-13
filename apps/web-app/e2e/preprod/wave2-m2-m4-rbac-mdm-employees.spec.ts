@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   apiLoginContext,
   captureAndAudit,
@@ -9,6 +9,17 @@ import {
   uiLogin,
   waitForNextTotpStep,
 } from '../utils/real-stack-helpers';
+
+async function visitAfterRequests(page: Page, path: string): Promise<void> {
+  await page.waitForLoadState('networkidle');
+  await page.goto(path, { waitUntil: 'domcontentloaded' });
+}
+
+async function reloadAtViewport(page: Page, width: number, height: number): Promise<void> {
+  await page.waitForLoadState('networkidle');
+  await page.setViewportSize({ width, height });
+  await page.reload({ waitUntil: 'networkidle' });
+}
 
 test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', () => {
   test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
@@ -31,7 +42,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
     try {
       await uiLogin(saPage, 'superadmin', DEFAULT_DEMO_PASSWORD);
-      await saPage.goto('/rbac', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(saPage, '/rbac');
       await expect(saPage.getByTestId('create-user-btn')).toBeVisible();
 
       // Audit Light & Dark Desktop + Mobile 320x568 + 390x844
@@ -39,9 +50,9 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
       await setUiTheme(saPage, 'dark');
       expect(await captureAndAudit(saPage, 'M2', 'rbac_desktop')).toEqual([]);
       await setUiTheme(saPage, 'light');
-      await saPage.setViewportSize({ width: 390, height: 844 });
+      await reloadAtViewport(saPage, 390, 844);
       expect(await captureAndAudit(saPage, 'M2', 'rbac_mobile390')).toEqual([]);
-      await saPage.setViewportSize({ width: 1366, height: 768 });
+      await reloadAtViewport(saPage, 1366, 768);
 
       // 1. Verify Super Admin row is readonly in PermissionsDrawer & AccountDetailsDrawer
       const saRow = saPage.locator('tbody tr', { hasText: 'superadmin' }).first();
@@ -80,7 +91,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
       // 3. Realtime Permissions Sync: qaUser logs in on staffPage, opens /master-data
       await uiLogin(staffPage, 'qa_rbac_realtime', strongPwd);
-      await staffPage.goto('/master-data', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(staffPage, '/master-data');
       await expect(staffPage.getByTestId('mdm-tab-list')).toBeVisible();
 
       // SuperAdmin turns OFF mdm.view for qaUser
@@ -109,7 +120,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
       await saPage.keyboard.press('Escape');
 
       // Enable MFA on superadmin via UI (/profile) in saPage so session stays single-session intact!
-      await saPage.goto('/profile', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(saPage, '/profile');
       const mfaSec = saPage.locator('#profile-security');
       await mfaSec.getByRole('button', { name: 'Bật xác thực hai bước' }).click();
       await mfaSec.locator('#profile-mfa-password').fill(DEFAULT_DEMO_PASSWORD);
@@ -123,7 +134,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
       await mfaSec.getByRole('button', { name: 'Đã lưu mã' }).click();
 
       // Return to /rbac -> reset-password WITH valid SuperAdmin TOTP succeeds!
-      await saPage.goto('/rbac', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(saPage, '/rbac');
       await saPage.getByTestId(`open-account-details-btn-${qaUser.id}`).click();
       await expect(saPage.getByTestId('reset-password-input')).toBeVisible();
       await saPage.getByTestId('reset-password-input').fill('NewStrongPass@2026!');
@@ -148,7 +159,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
       // 6. RBAC checks: adminview readonly on /rbac, thungan forbidden
       await uiLogin(roPage, 'adminview', DEFAULT_DEMO_PASSWORD);
-      await roPage.goto('/rbac', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(roPage, '/rbac');
       await expect(roPage.getByTestId('create-user-btn')).toHaveCount(0);
       const roAuth = await apiLoginContext(roCtx, 'adminview');
       const roPutRes = await roCtx.request.put(`${LAB_BASE_URL}/api/v1/users/${qaUser.id}/permissions`, {
@@ -158,7 +169,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
       expect(roPutRes.status()).toBe(403);
 
       // Disable superadmin MFA cleanly via /profile so subsequent tests work without TOTP
-      await saPage.goto('/profile', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(saPage, '/profile');
       const mfaSec2 = saPage.locator('#profile-security');
       await mfaSec2.getByRole('button', { name: 'Tắt xác thực hai bước' }).click();
       await mfaSec2.locator('#profile-mfa-password').fill(DEFAULT_DEMO_PASSWORD);
@@ -185,7 +196,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
     try {
       await uiLogin(adminPage, 'admin', DEFAULT_DEMO_PASSWORD);
-      await adminPage.goto('/master-data', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(adminPage, '/master-data');
       await expect(adminPage.getByTestId('mdm-tab-list')).toBeVisible();
 
       // 1. Check all 6 tabs on /master-data render cleanly & audit Light/Dark + Mobile 320px/390px
@@ -199,9 +210,9 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
       await setUiTheme(adminPage, 'dark');
       expect(await captureAndAudit(adminPage, 'M3', 'mdm_desktop')).toEqual([]);
       await setUiTheme(adminPage, 'light');
-      await adminPage.setViewportSize({ width: 320, height: 568 });
+      await reloadAtViewport(adminPage, 320, 568);
       expect(await captureAndAudit(adminPage, 'M3', 'mdm_mobile320')).toEqual([]);
-      await adminPage.setViewportSize({ width: 1366, height: 768 });
+      await reloadAtViewport(adminPage, 1366, 768);
 
       // 2. Test Invariant 7 normalization & deduplication on INGREDIENT
       await adminPage.getByTestId('mdm-tab-INGREDIENT').click();
@@ -229,7 +240,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
       // 3. Verify Hard Invariant 8: thungan can call GET /mdm/lookup (200) while GET /mdm & UI return 403
       await uiLogin(cashierPage, 'thungan', DEFAULT_DEMO_PASSWORD);
-      await cashierPage.goto('/master-data', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(cashierPage, '/master-data');
       await expect(cashierPage.getByTestId('rbac-forbidden-screen')).toBeVisible();
       const cashierAuth = await apiLoginContext(cashierCtx, 'thungan');
       const lookupCashier = await cashierCtx.request.get(`${LAB_BASE_URL}/api/v1/mdm/lookup?category=INGREDIENT`, {
@@ -258,16 +269,16 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
     try {
       await uiLogin(adminPage, 'admin', DEFAULT_DEMO_PASSWORD);
-      await adminPage.goto('/employees', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(adminPage, '/employees');
       await expect(adminPage.getByTestId('create-employee-btn')).toBeVisible();
 
       expect(await captureAndAudit(adminPage, 'M4', 'employees_desktop')).toEqual([]);
       await setUiTheme(adminPage, 'dark');
       expect(await captureAndAudit(adminPage, 'M4', 'employees_desktop')).toEqual([]);
       await setUiTheme(adminPage, 'light');
-      await adminPage.setViewportSize({ width: 390, height: 844 });
+      await reloadAtViewport(adminPage, 390, 844);
       expect(await captureAndAudit(adminPage, 'M4', 'employees_mobile390')).toEqual([]);
-      await adminPage.setViewportSize({ width: 1366, height: 768 });
+      await reloadAtViewport(adminPage, 1366, 768);
 
       // 1. Open EmployeeFormDrawer as non-SuperAdmin admin -> create-account-checkbox must be hidden
       await adminPage.getByTestId('create-employee-btn').click();
@@ -316,7 +327,7 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
 
       // 4. Test RBAC view-only (adminview): hides create/edit/delete/toggle, opens summary dialog (hides CCCD/Bank), keeps export
       await uiLogin(roPage, 'adminview', DEFAULT_DEMO_PASSWORD);
-      await roPage.goto('/employees', { waitUntil: 'domcontentloaded' });
+      await visitAfterRequests(roPage, '/employees');
       await expect(roPage.getByTestId('create-employee-btn')).toHaveCount(0);
       await expect(roPage.getByTestId('export-employees-excel-btn')).toBeVisible();
       await expect(roPage.getByTestId(`view-employee-btn-${emp1.id}`)).toBeVisible();

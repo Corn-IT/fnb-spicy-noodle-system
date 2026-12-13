@@ -556,10 +556,10 @@ export function ModifierSelectorSheet({
           targetRef={noteSectionRef}
           scrollOnClose={autoSelectedItems.length > 0 || uiAnalysis.blockingIssues.length > 0}
         />
-        <SheetHeader flush={false} className="shrink-0 border-b pl-4 pr-14 pt-1.5 pb-3 text-left sm:pl-5 sm:pr-12 sm:pt-2">
+        <SheetHeader flush={false} className="max-h-[calc(42dvh/var(--page-zoom,1))] shrink-0 overflow-y-auto overscroll-contain border-b [@media(max-height:360px)]:max-h-[calc(28dvh/var(--page-zoom,1))] pl-4 pr-14 pt-1.5 pb-3 text-left sm:pl-5 sm:pr-12 sm:pt-2">
           <SheetTitle className="flex flex-wrap items-baseline gap-2 text-xl font-bold">
             <Flame className="h-5 w-5 text-accent-text self-center shrink-0" />
-            <span>{product.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{product.name}</span>
             {product.subtitle ? (
               <span className="text-[15px] font-semibold text-muted-foreground">
                 ({product.subtitle})
@@ -1280,13 +1280,13 @@ export function ModifierSelectorSheet({
         </div>
 
         <SheetKeyboardHidden>
-          <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+          <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 [@media(max-height:360px)]:px-2 [@media(max-height:360px)]:pt-1.5 [@media(max-height:360px)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
             <Button
               type="button"
               data-testid="confirm-modifier-btn"
               disabled={!isAllRequiredSelected || uiAnalysis.hasBlockingIssue}
               onClick={handleSubmit}
-              className="h-auto min-h-12 w-full whitespace-normal bg-primary px-4 py-2 text-[15px] font-bold leading-snug text-primary-foreground hover:bg-primary/90"
+              className="h-auto min-h-12 w-full whitespace-normal bg-primary px-4 py-2 text-[15px] font-bold leading-snug text-primary-foreground hover:bg-primary/90 [@media(max-height:360px)]:min-h-10 [@media(max-height:360px)]:px-2 [@media(max-height:360px)]:py-1 [@media(max-height:360px)]:text-xs"
             >
               {confirmLabel ?? 'Thêm vào giỏ'} — {lineTotal.toLocaleString('vi-VN')} đ
             </Button>

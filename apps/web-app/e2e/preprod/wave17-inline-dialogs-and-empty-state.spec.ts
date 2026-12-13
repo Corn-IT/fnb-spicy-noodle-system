@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import {
   apiLoginContext,
+  DEFAULT_DEMO_PASSWORD,
+  emulateSystemUiTheme,
   ensureModuleScreenshotDir,
+  followSystemUiTheme,
   generateTotpFromBase32,
   setUiTheme,
   uiLogin,
@@ -25,7 +28,12 @@ test.describe('Wave 17B — First-Boot Clean Empty States (SuperAdmin Bootstrap 
     page,
   }) => {
     test.setTimeout(240_000);
-    const mfaInfoPath = '/Users/minhtuan2109/.gemini/antigravity/brain/2e93603e-dad9-4b2e-95a8-1d5d568c5a59/scratch/wave17-founder-mfa.json';
+    const mfaInfoPath = process.env.FNB_E2E_EMPTY_FOUNDER_FILE;
+    test.skip(
+      process.env.E2E_REAL_ISOLATED !== '1' || !mfaInfoPath,
+      'Requires an isolated baseline database and FNB_E2E_EMPTY_FOUNDER_FILE',
+    );
+    if (!mfaInfoPath) throw new Error('The empty-database founder fixture is required.');
     const founder = JSON.parse(fs.readFileSync(mfaInfoPath, 'utf8')) as {
       username: string;
       password: string;
@@ -173,11 +181,8 @@ async function seedWave17InlineDialogsState(browser: Browser): Promise<{
       isAvailable: true,
     },
   });
-  let deletableProdId = simpleProd.id;
-  if (createProdRes.ok()) {
-    const pJson = (await createProdRes.json()) as { id: number };
-    deletableProdId = pJson.id;
-  }
+  expect(createProdRes.status(), await createProdRes.text()).toBe(201);
+  const { id: deletableProdId } = (await createProdRes.json()) as { id: number };
 
   const grid = (await (await ctx.request.get('/api/v1/pos/tables', { headers })).json()) as {
     tables: Array<{ id: number; status: string }>;
@@ -282,7 +287,7 @@ async function seedWave17InlineDialogsState(browser: Browser): Promise<{
       headers: h2,
       data: {
         label: 'TK Chính W17',
-        bankId: 'VCB',
+        bankCode: 'VCB',
         accountNo: '1012023034',
         accountName: 'MI CAY W17',
         dailyLimit: 5000000,
@@ -290,21 +295,24 @@ async function seedWave17InlineDialogsState(browser: Browser): Promise<{
         yearlyLimit: 500000000,
       },
     });
+    expect(r.status(), await r.text()).toBe(201);
     qrAccountId = ((await r.json()) as { id: number }).id;
   }
   const r2 = await ctx.request.post('/api/v1/payment-qr', {
     headers: h2,
     data: {
       label: 'TK Phụ Test W17',
-      bankId: 'TCB',
+      bankCode: 'TCB',
       accountNo: '19033445566',
       accountName: 'MI CAY PHU W17',
+      isActive: false,
       dailyLimit: 2000000,
       monthlyLimit: 20000000,
       yearlyLimit: 200000000,
     },
   });
-  const qrAccountSecondaryId = r2.ok() ? ((await r2.json()) as { id: number }).id : qrAccountId;
+  expect(r2.status(), await r2.text()).toBe(201);
+  const { id: qrAccountSecondaryId } = (await r2.json()) as { id: number };
 
   // Create a discount so delete-discount-dialog has a safe target
   const discRes = await ctx.request.post('/api/v1/discounts', {
@@ -344,8 +352,8 @@ async function seedWave17InlineDialogsState(browser: Browser): Promise<{
   };
 }
 
-test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode Audit', () => {
-  test('17A: Audit all inline page Dialogs, CommandPalette (Ctrl+K) & Schedule Popover across 3 viewports in Dark Mode', async ({
+test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Audit', () => {
+  test('17A: Audit 20 inline overlays in light and dark modes, including the 280 × 240 viewport', async ({
     browser,
     page,
   }, testInfo) => {
@@ -353,21 +361,33 @@ test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode A
     const seed = await seedWave17InlineDialogsState(browser);
 
     const vps = [
+      { width: 280, height: 240, isTouch: true },
       { width: 320, height: 568, isTouch: true },
       { width: 768, height: 1024, isTouch: true },
       { width: 1366, height: 768, isTouch: false },
+      { width: 5120, height: 2880, isTouch: false },
     ];
-    const findings: Array<{ label: string; vp: string; violations: unknown[] }> = [];
+    const findings: Array<{ label: string; theme: string; vp: string; violations: unknown[] }> = [];
     const checkedOverlays: string[] = [];
 
-    const checkOpenOverlay = async (targetPage: Page, label: string) => {
+    const checkOpenOverlay = async (
+      targetPage: Page,
+      label: string,
+      overlay = targetPage.getByRole('dialog').last(),
+      reopen?: () => Promise<void>,
+    ) => {
       checkedOverlays.push(label);
-      for (const vp of vps) {
-        await targetPage.setViewportSize({ width: vp.width, height: vp.height });
-        await targetPage.waitForTimeout(120);
-        const violations = await auditPageLayout16(targetPage, { checkTouchTargets: vp.isTouch });
-        if (violations.length > 0) {
-          findings.push({ label, vp: `${vp.width}x${vp.height}`, violations });
+      for (const theme of ['light', 'dark'] as const) {
+        await emulateSystemUiTheme(targetPage, theme);
+        for (const vp of vps) {
+          await targetPage.setViewportSize({ width: vp.width, height: vp.height });
+          await targetPage.waitForTimeout(120);
+          if (reopen && !(await overlay.isVisible())) await reopen();
+          await expect(overlay, label).toBeVisible();
+          const violations = await auditPageLayout16(targetPage, { checkTouchTargets: vp.isTouch });
+          if (violations.length > 0) {
+            findings.push({ label, theme, vp: `${vp.width}x${vp.height}`, violations });
+          }
         }
       }
       await targetPage.setViewportSize({ width: 1366, height: 768 });
@@ -378,47 +398,39 @@ test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode A
     const activePage = await activeCtx.newPage();
     await uiLogin(activePage, 'adminview');
     const loginPage = await (await browser.newContext()).newPage();
+    await loginPage.setViewportSize({ width: 1366, height: 768 });
     await loginPage.goto('/login', { waitUntil: 'domcontentloaded' });
-    await setUiTheme(loginPage, 'dark');
+    await followSystemUiTheme(loginPage, 'login-theme-toggle');
     await loginPage.locator('#login-username').fill('adminview');
-    await loginPage.locator('#login-password').fill('Password@123');
+    await loginPage.locator('#login-password').fill(DEFAULT_DEMO_PASSWORD);
     await loginPage.locator('button[type="submit"]').click();
     await expect(loginPage.getByTestId('login-session-conflict-dialog')).toBeVisible({ timeout: 10_000 });
     await checkOpenOverlay(loginPage, 'login_session_conflict_dialog');
     await loginPage.context().close();
     await activeCtx.close();
 
-    // Main superadmin dark-mode UI session
+    // Main superadmin UI session
+    await page.setViewportSize({ width: 1366, height: 768 });
     await uiLogin(page, 'superadmin');
-    await setUiTheme(page, 'dark');
+    await followSystemUiTheme(page, 'theme-switcher-trigger');
 
     // 2. CommandPalette (Ctrl+K)
     await navigateSpa(page, '/dashboard');
     await page.keyboard.press('Control+k');
-    const cmdInput = page.locator('[cmdk-input], input[placeholder*="Tìm"], input[placeholder*="màn hình"]').first();
+    const cmdInput = page.locator('[cmdk-input]');
     await expect(cmdInput).toBeVisible({ timeout: 5_000 });
     await checkOpenOverlay(page, 'command_palette_ctrl_k');
     await page.keyboard.press('Escape');
 
-    // 3. POS discard-draft confirm dialog (create quick draft item via Menu tab)
+    // 3. POS discard confirmation with a populated takeaway draft
     await navigateSpa(page, '/pos');
-    await page.getByTestId('pos-tab-menu').click();
-    const firstMenuItem = page.locator('[data-testid^="pos-menu-card-"], [data-testid^="menu-product-card-"]').first();
-    if (await firstMenuItem.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await firstMenuItem.click();
-      // Handle modifier dialog if it opens
-      const addModBtn = page.getByTestId('pos-mod-add-btn');
-      if (await addModBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
-        await addModBtn.click();
-      }
-      const discardBtn = page.locator('[data-testid^="pos-discard-draft-btn"]').first();
-      if (await discardBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await discardBtn.click();
-        await expect(page.getByTestId('confirm-discard-draft')).toBeVisible();
-        await checkOpenOverlay(page, 'pos_discard_draft_confirm_dialog');
-        await page.keyboard.press('Escape');
-      }
-    }
+    await page.getByTestId('create-takeaway-btn').click();
+    await page.getByTestId('pos-menu-search-input').fill('Món Test Xoá W17');
+    await page.getByTestId(`pos-menu-product-${seed.productId}`).click();
+    await page.getByTestId('pos-discard-draft-btn').click();
+    await expect(page.getByTestId('confirm-discard-draft')).toBeVisible();
+    await checkOpenOverlay(page, 'pos_discard_draft_confirm_dialog');
+    await page.keyboard.press('Escape');
 
     // 4. Invoices inline dialogs: edit-payment-method, review-payment-edit, void-invoice
     await navigateSpa(page, '/invoices');
@@ -476,9 +488,9 @@ test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode A
     const cellTrigger = page.locator('[data-testid="schedule-cell-trigger"]:visible').first();
     await expect(cellTrigger).toBeVisible();
     await cellTrigger.click();
-    const popover = page.locator('[data-radix-popper-content-wrapper]').filter({ hasText: /Chọn nhân viên/i }).first();
+    const popover = page.getByTestId('schedule-employee-picker');
     await expect(popover).toBeVisible({ timeout: 5000 });
-    await checkOpenOverlay(page, 'schedule_cell_multiselect_popover');
+    await checkOpenOverlay(page, 'schedule_cell_multiselect_popover', popover, () => cellTrigger.click());
     if (!(await popover.isVisible().catch(() => false))) {
       await page.locator('[data-testid="schedule-cell-trigger"]:visible').first().click();
       await expect(popover).toBeVisible({ timeout: 5000 });
@@ -555,20 +567,12 @@ test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode A
     await checkOpenOverlay(page, 'payment_qr_deactivate_dialog');
     await page.keyboard.press('Escape');
 
-    let delQrBtn = page.locator('[data-testid^="qr-delete-"]:not([disabled])').first();
-    if (!(await delQrBtn.isVisible({ timeout: 1500 }).catch(() => false))) {
-      const secToggle = page.locator(`[data-testid="qr-status-btn-${seed.qrAccountSecondaryId}"]`).first();
-      if (await secToggle.isVisible().catch(() => false)) {
-        await secToggle.click();
-        delQrBtn = page.locator('[data-testid^="qr-delete-"]:not([disabled])').first();
-      }
-    }
-    if (await delQrBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await delQrBtn.click();
-      await expect(page.getByTestId('payment-qr-delete-dialog')).toBeVisible();
-      await checkOpenOverlay(page, 'payment_qr_delete_dialog');
-      await page.keyboard.press('Escape');
-    }
+    const delQrBtn = page.getByTestId(`qr-delete-${seed.qrAccountSecondaryId}`);
+    await expect(delQrBtn).toBeEnabled();
+    await delQrBtn.click();
+    await expect(page.getByTestId('payment-qr-delete-dialog')).toBeVisible();
+    await checkOpenOverlay(page, 'payment_qr_delete_dialog');
+    await page.keyboard.press('Escape');
 
     // 14. RBAC revoke-session-dialog
     await navigateSpa(page, '/rbac');
@@ -580,7 +584,15 @@ test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Dark Mode A
     await page.keyboard.press('Escape');
 
     testInfo.annotations.push({ type: 'checked-inline-overlays', description: checkedOverlays.join(', ') });
-    expect(checkedOverlays.length, 'Expected >= 16 inline overlays audited').toBeGreaterThanOrEqual(16);
-    expect(findings, `Inline dialog / Dark Mode violations:\n${JSON.stringify(findings, null, 2)}`).toEqual([]);
+    expect(checkedOverlays).toEqual([
+      'login_session_conflict_dialog', 'command_palette_ctrl_k', 'pos_discard_draft_confirm_dialog',
+      'void_invoice_dialog', 'review_payment_edit_dialog', 'edit_payment_method_dialog',
+      'compensate_settlement_dialog', 'payroll_config_dialog', 'edit_employee_payroll_dialog',
+      'schedule_cell_multiselect_popover', 'unsaved_week_switch_dialog', 'delete_import_confirm_dialog',
+      'mdm_upsert_dialog', 'delete_mdm_dialog', 'delete_product_dialog', 'discount_delete_dialog',
+      'employee_status_confirm_dialog', 'payment_qr_deactivate_dialog', 'payment_qr_delete_dialog',
+      'revoke_session_dialog',
+    ]);
+    expect(findings, `Inline overlay violations:\n${JSON.stringify(findings, null, 2)}`).toEqual([]);
   });
 });

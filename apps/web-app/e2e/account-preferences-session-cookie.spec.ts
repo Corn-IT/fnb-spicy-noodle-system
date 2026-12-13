@@ -1,6 +1,6 @@
 import { createServer, request as proxyRequest } from 'node:http';
 import { expect, test } from '@playwright/test';
-import { AuthResponseSchema } from '@fnb/shared';
+import { AuthResponseSchema, ErrorCodes } from '@fnb/shared';
 
 const labPage = `<!doctype html><script type="module">
   import runtime from '/@react-refresh';
@@ -130,6 +130,15 @@ test.describe('Browser session cookies on a shared terminal', () => {
           received.push('alpha-responds');
           responded.resolve();
         }
+        const cookieUser = /(?:^|;\s*)refreshToken=(alpha|beta)(?:;|$)/.exec(cookie ?? '')?.[1];
+        const bearerUser = /^Bearer access-(alpha|beta)$/.exec(bearer ?? '')?.[1];
+        if (operation === 'logout' && bearerUser && cookieUser && bearerUser !== cookieUser) {
+          response.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({
+            statusCode: 409, error: 'Conflict', code: ErrorCodes.AUTH_SESSION_COOKIE_MISMATCH,
+            message: 'The browser is using a different session.',
+          }));
+          return;
+        }
         const signsOut = operation === 'logout' || operation === 'revoke';
         const cookieHeader = signsOut ? 'refreshToken=; Max-Age=0' : 'refreshToken=' + account;
         response.setHeader('set-cookie', cookieHeader + '; Path=/api/v1/auth; HttpOnly; SameSite=Strict');
@@ -179,7 +188,7 @@ test.describe('Browser session cookies on a shared terminal', () => {
           release.resolve();
           await Promise.all([previousOperation, nextOperation]);
           if (activity) expect(await activity).toBe('AbortError');
-          expect(await queuedLogout).toBe(false);
+          expect(await queuedLogout, JSON.stringify(received)).toBe(false);
           expect(received).toEqual(['alpha-pending', 'alpha-responds', 'beta-login']);
         }
         // The old tab still has its prior in-memory session. Confirm a stale logout is discarded.

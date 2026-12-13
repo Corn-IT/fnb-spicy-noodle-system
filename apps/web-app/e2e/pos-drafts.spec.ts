@@ -170,6 +170,8 @@ async function mockTablesWithQrOccupiedTable10(page: Page) {
 }
 
 test.describe('POS drafts — Desktop', () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
   test('parks an unassigned cart, resumes it, assigns a free table, and submits once', async ({ page }) => {
     await setupMockApi(page);
     const draftApi = await mockDraftApi(page);
@@ -240,6 +242,46 @@ test.describe('POS drafts — Desktop', () => {
     expect(draftApi.getDraft()).toMatchObject({ tableId: 3, revision: 3 });
     expect(draftApi.getOrderCreateCalls()).toBe(0);
   });
+});
+
+test.describe('POS drafts — Phone', () => {
+  test.use({ hasTouch: true });
+
+  for (const { width, height, scale } of [
+    { width: 280, height: 240, scale: 100 },
+    { width: 280, height: 240, scale: 150 },
+    { width: 390, height: 844, scale: 100 },
+  ]) {
+    test(`parks and resumes a draft at ${width}×${height}, ${scale}%`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await setupMockApi(page, {
+        storeSettingsOverride: { displayScale: { globalPercent: scale, perPath: {}, qrOrderPercent: scale } },
+      });
+      const draftApi = await mockDraftApi(page);
+      await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+      await expect.poll(() => page.evaluate(() =>
+        Number(document.documentElement.style.getPropertyValue('--page-zoom') || 1),
+      )).toBe(scale / 100);
+
+      const invoiceTab = page.getByTestId('pos-tab-invoice');
+      const draftItem = page.getByTestId('draft-item-0');
+      const savedDraft = page.getByTestId('pos-resume-draft-draft-e2e-1');
+
+      await page.getByTestId('create-untargeted-draft-btn').tap();
+      await page.getByTestId('pos-quick-add-product-1').tap();
+      await invoiceTab.tap();
+      await draftItem.scrollIntoViewIfNeeded();
+      await expect(draftItem).toBeInViewport();
+      await page.getByTestId('pos-save-draft-btn').tap();
+      await expect(savedDraft).toBeVisible();
+      expect(draftApi.getDraft()?.items).toHaveLength(1);
+
+      await savedDraft.tap();
+      await invoiceTab.tap();
+      await draftItem.scrollIntoViewIfNeeded();
+      await expect(draftItem).toBeInViewport();
+    });
+  }
 });
 
 test.describe('POS drafts — Touch', () => {
@@ -463,7 +505,8 @@ for (const touch of [false, true]) {
 
     test('renders a saved card with the same title and footer hierarchy as table cards', async ({ page }, testInfo) => {
       const api = await setupCashierDraftApi(page);
-      api.setTableName('Bàn khu vực phục vụ có nhãn rất dài để kiểm tra tràn chữ và nút xóa');
+      const longName = 'Bàn khu vực phục vụ có nhãn rất dài để kiểm tra tràn chữ và nút xóa';
+      api.setTableName(longName);
       if (touch) {
         await page.addInitScript(() => localStorage.setItem('fnb-pos-touch-layout', JSON.stringify({ tableColumns: 4, menuColumns: 'auto' })));
         await page.route('**/api/v1/pos/tables', (route) => {
@@ -500,12 +543,18 @@ for (const touch of [false, true]) {
         await page.setViewportSize({ width, height: 900 });
         await expect.poll(async () => {
           const cardBox = await card.boundingBox();
-          if (!cardBox) return 100;
-          if (!touch) return cardBox.height >= 144 ? 0 : 100;
+          if (!cardBox) return -Infinity;
+          if (!touch) return cardBox.height - 144;
           const takeawayBox = await page.getByTestId('touch-takeaway-card-201').boundingBox();
           const tableBox = await page.getByTestId('touch-table-card-1').boundingBox();
-          return takeawayBox && tableBox ? Math.max(Math.abs(cardBox.height - takeawayBox.height), Math.abs(cardBox.height - tableBox.height)) : 100;
-        }).toBeLessThan(2);
+          return takeawayBox && tableBox ? cardBox.height - Math.max(takeawayBox.height, tableBox.height) : -Infinity;
+        }).toBeGreaterThanOrEqual(-1);
+
+        const label = resume.getByText(longName, { exact: true });
+        await expect(label).toBeVisible();
+        await expect.poll(() => label.evaluate((element) =>
+          element.scrollHeight <= element.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1,
+        )).toBe(true);
       }
       await expect(resume).toBeVisible();
       await expect(resume.locator('span').first()).toHaveText('Lưu tạm');

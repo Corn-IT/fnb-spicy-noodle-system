@@ -256,10 +256,13 @@ export function EmployeeFormDrawer({
 
           <FieldRow label="Chức vụ *">
             <Select value={form.positionId} onValueChange={(v) => update('positionId', v)} disabled={isReadonly}>
-              <SelectTrigger data-testid="emp-position-select">
+              <SelectTrigger
+                data-testid="emp-position-select"
+                className="h-auto min-h-9 gap-2 whitespace-normal text-left [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere] [&>svg]:shrink-0"
+              >
                 <SelectValue placeholder="Chọn chức vụ" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="[overflow-wrap:anywhere]">
                 {positions.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
                     {p.name}
@@ -271,10 +274,13 @@ export function EmployeeFormDrawer({
 
           <FieldRow label="Chuyên môn *">
             <Select value={form.specialtyId} onValueChange={(v) => update('specialtyId', v)} disabled={isReadonly}>
-              <SelectTrigger data-testid="emp-specialty-select">
+              <SelectTrigger
+                data-testid="emp-specialty-select"
+                className="h-auto min-h-9 gap-2 whitespace-normal text-left [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere] [&>svg]:shrink-0"
+              >
                 <SelectValue placeholder="Chọn chuyên môn" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="[overflow-wrap:anywhere]">
                 {specialties.map((s) => (
                   <SelectItem key={s.id} value={String(s.id)}>
                     {s.name}
@@ -313,17 +319,19 @@ export function EmployeeFormDrawer({
 
           {isCreate && isSuperAdmin ? (
             <div className="mt-2 rounded-lg border p-3">
-              <div className="flex items-center gap-2">
+              <label
+                htmlFor="create-account-checkbox"
+                className="flex min-h-11 cursor-pointer items-center gap-2 py-1 text-sm font-medium"
+              >
                 <Checkbox
                   id="create-account-checkbox"
                   data-testid="create-account-checkbox"
+                  className="shrink-0"
                   checked={form.createAccount}
                   onCheckedChange={(checked) => update('createAccount', !!checked)}
                 />
-                <label htmlFor="create-account-checkbox" className="text-sm font-medium">
-                  Tạo tài khoản đăng nhập (liên kết 1-1)
-                </label>
-              </div>
+                <span>Tạo tài khoản đăng nhập (liên kết 1-1)</span>
+              </label>
               {form.createAccount ? (
                 <div className="mt-3 flex flex-col gap-2">
                   <FieldRow label="Tên đăng nhập">

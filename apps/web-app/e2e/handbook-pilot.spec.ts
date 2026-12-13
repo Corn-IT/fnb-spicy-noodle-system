@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { OrderDetailResponse } from '@fnb/shared';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { apiLoginContext, LAB_BASE_URL, uiLogin } from './utils/real-stack-helpers';
 
@@ -412,7 +413,7 @@ test('sends a waiting QR order straight to the kitchen and settles separate quan
 
   const guest = await browser.newContext({
     baseURL: LAB_BASE_URL,
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 280, height: 240 },
     isMobile: true,
     hasTouch: true,
   });
@@ -428,14 +429,18 @@ test('sends a waiting QR order straight to the kitchen and settles separate quan
     }
     const phone = await guest.newPage();
     await phone.goto(`/q/${table.qrToken}`);
-    await expect(phone.getByTestId('qr-table-header')).toContainText(table.name);
+    await expect(phone.getByTestId('qr-table-header')).toContainText(table.name, { timeout: 30_000 });
     await addCoca(phone, 2);
     const orderId = await submitQr(phone);
     expect(await getOrder(orderId)).toMatchObject({ status: 'PENDING', totalAmount: 30_000 });
+    await phone.getByTestId('qr-placed-orders-bar').tap();
+    const placedItems = phone.getByTestId('qr-placed-orders-sheet');
+    await expect(placedItems.getByText(/2x.*Coca/)).toBeVisible();
 
     await uiLogin(page, 'thungan', password);
     await page.goto('/pos');
     const card = page.getByTestId(`table-card-${table.id}`);
+    await expect(card).toContainText('30.000');
     await card.click();
     await expect(page.getByTestId('approve-qr-order-btn')).toBeVisible();
     await page.getByTestId('btn-split-kitchen').click();
@@ -483,29 +488,24 @@ test('sends a waiting QR order straight to the kitchen and settles separate quan
     expect(await getOrder(orderId)).toMatchObject({ status: 'SERVING', totalAmount: 30_000 });
     await dismissToasts(page);
 
-    async function splitCheckout(selectedQuantity: 'one' | 'all') {
-      await page.getByTestId('btn-checkout').click();
-      const checkoutEntry = page.getByTestId('checkout-option-split');
-      if (selectedQuantity === 'one') await capture(posScreen, 'split-checkout-entry');
-      await checkoutEntry.click();
-      const dialog = page.getByTestId('split-order-items-dialog');
-      await dialog.locator('[data-testid^="split-item-toggle-"]').click();
-      if (selectedQuantity === 'one') {
-        await dialog.getByRole('button', { name: /Giảm số lượng tách/ }).click();
-      }
-      await expect(dialog.getByTestId('split-selected-total')).toContainText('15.000');
-      await capture(dialog, selectedQuantity === 'one' ? 'split-checkout-one' : 'split-checkout-all');
-      const response = page.waitForResponse((result) =>
-        result.url().endsWith('/split-checkout') && result.request().method() === 'POST',
-      );
-      await dialog.getByTestId('confirm-split-checkout-noprint-btn').click();
-      const settled = await response;
-      expect(settled.ok()).toBeTruthy();
-      await expect(dialog).toBeHidden();
-      return (await settled.json()) as { paidOrderId: number; remainingOrderId: number | null; remainingTotalAmount: number };
-    }
-
-    const partial = await splitCheckout('one');
+    await page.getByTestId('btn-checkout').click();
+    const checkoutEntry = page.getByTestId('checkout-option-split');
+    await expect(checkoutEntry).toBeVisible();
+    await capture(posScreen, 'split-checkout-entry');
+    await checkoutEntry.click();
+    const dialog = page.getByTestId('split-order-items-dialog');
+    await dialog.locator('[data-testid^="split-item-toggle-"]').click();
+    await dialog.getByRole('button', { name: /Giảm số lượng tách/ }).click();
+    await expect(dialog.getByTestId('split-selected-total')).toContainText('15.000');
+    await capture(dialog, 'split-checkout-one');
+    const response = page.waitForResponse((result) =>
+      result.url().endsWith('/split-checkout') && result.request().method() === 'POST',
+    );
+    await dialog.getByTestId('confirm-split-checkout-noprint-btn').click();
+    const settled = await response;
+    expect(settled.ok()).toBeTruthy();
+    await expect(dialog).toBeHidden();
+    const partial = (await settled.json()) as { paidOrderId: number; remainingOrderId: number | null; remainingTotalAmount: number };
     expect(partial).toMatchObject({ remainingOrderId: orderId, remainingTotalAmount: 15_000 });
     expect(partial.paidOrderId).not.toBe(orderId);
     expect(await getOrder(partial.paidOrderId)).toMatchObject({
@@ -523,8 +523,13 @@ test('sends a waiting QR order straight to the kitchen and settles separate quan
     await dismissToasts(page);
     await capture(posScreen, 'split-checkout-remaining');
 
-    const final = await splitCheckout('all');
-    expect(final).toMatchObject({ paidOrderId: orderId, remainingOrderId: null, remainingTotalAmount: 0 });
+    await page.getByTestId('btn-checkout').click();
+    const finalDialog = page.getByTestId('checkout-confirm-dialog');
+    await expect(finalDialog).toBeVisible();
+    await expect(checkoutEntry).toHaveCount(0);
+    await capture(finalDialog, 'split-checkout-all');
+    await finalDialog.getByTestId('checkout-confirm-noprint-btn').click();
+    await expect(finalDialog).toBeHidden();
     expect(await getOrder(orderId)).toMatchObject({ status: 'PAID', totalAmount: 15_000 });
     await expect(card).toContainText('Bàn trống');
     await capture(posScreen, 'split-checkout-released');
@@ -534,7 +539,7 @@ test('sends a waiting QR order straight to the kitchen and settles separate quan
   }
 });
 
-test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and touch surfaces @real', async ({
+test('verifies Split Order end-to-end across desktop, phone and Touch POS @real', async ({
   page,
   browser,
 }) => {
@@ -603,6 +608,12 @@ test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and t
         partialMethod: 'CASH' as const,
       },
       {
+        surface: 'phone-minimum' as const,
+        tableName: 'Bàn 11',
+        viewport: { width: 280, height: 240 },
+        partialMethod: 'SPLIT' as const,
+      },
+      {
         surface: 'touch' as const,
         tableName: 'Bàn 10',
         viewport: { width: 1024, height: 768 },
@@ -657,7 +668,7 @@ test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and t
         } else {
           await page.goto('/pos');
           await expect(page.getByTestId('pos-unified-screen')).toBeVisible();
-          if (cfg.surface === 'desktop-narrow') {
+          if (cfg.viewport.width < 820) {
             await page.getByTestId('pos-tab-tables').click();
           }
           await page.getByTestId(`table-card-${table.id}`).click();
@@ -867,29 +878,18 @@ test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and t
       await dismissToasts(page);
       verifiedPaidInvoiceIds.push(partialData.paidOrderId);
 
-      // === POINT 4: Final remaining split checkout closes original order to PAID & releases table to AVAILABLE ===
-      const finalDialog = await openSplitDialog('CHECKOUT');
-      await finalDialog.locator('[data-testid^="split-item-toggle-"]').click();
-      await expect(finalDialog.getByTestId('split-selected-total')).toContainText(
-        unitPrice.toLocaleString('vi-VN'),
-      );
+      // The last remaining portion uses the standard checkout and releases the table.
+      await page.getByTestId(cfg.surface === 'touch' ? 'touch-checkout' : 'btn-checkout').click();
+      const finalDialog = page.getByTestId('checkout-confirm-dialog');
+      await expect(finalDialog).toBeVisible();
+      await expect(page.getByTestId('split-order-items-dialog')).toHaveCount(0);
       const finalWait = page.waitForResponse(
-        (res) => res.url().endsWith('/split-checkout') && res.request().method() === 'POST',
+        (res) => res.url().endsWith(`/orders/${orderId}/checkout`) && res.request().method() === 'POST',
       );
-      await finalDialog.getByTestId('confirm-split-checkout-noprint-btn').click();
+      await finalDialog.getByTestId('checkout-confirm-noprint-btn').click();
       const finalRes = await finalWait;
-      expect(finalRes.ok(), `final split checkout on ${cfg.surface}`).toBeTruthy();
-      const finalData = (await finalRes.json()) as {
-        paidOrderId: number;
-        remainingOrderId: number | null;
-        remainingTotalAmount: number;
-      };
+      expect(finalRes.ok(), `final checkout on ${cfg.surface}`).toBeTruthy();
       await expect(finalDialog).toBeHidden();
-      expect(finalData).toMatchObject({
-        paidOrderId: orderId,
-        remainingOrderId: null,
-        remainingTotalAmount: 0,
-      });
 
       const closedOrder = await getOrder(orderId);
       expect(closedOrder).toMatchObject({ status: 'PAID', totalAmount: unitPrice });
@@ -901,7 +901,7 @@ test('verifies Split Order end-to-end across desktop-wide, desktop-narrow, and t
       verifiedPaidInvoiceIds.push(orderId);
     }
 
-    // Verify all 6 paid invoices (3 partial + 3 final across all 3 surfaces) appear accurately in /invoices UI
+    // Check that each partial and final payment is visible in the invoice list.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/invoices');
     for (const invoiceId of verifiedPaidInvoiceIds) {
@@ -1024,8 +1024,14 @@ test('verifies core POS flows and all management module screens & permissions ac
     await phone.goto(`/q/${tableA.qrToken}`);
     await addCoca(phone, 1);
     const qrOrderId = await submitQr(phone);
+    const pendingQrResponse = await manager.request.get(`/api/v1/pos/orders/${qrOrderId}`, { headers });
+    expect(pendingQrResponse.ok()).toBeTruthy();
+    const pendingQr = (await pendingQrResponse.json()) as Pick<OrderDetailResponse, 'status' | 'totalAmount'>;
+    expect(pendingQr.status).toBe('PENDING');
     await page.getByTestId('pos-tab-tables').click();
-    await page.getByTestId(`table-card-${tableA.id}`).click();
+    const qrTableCard = page.getByTestId(`table-card-${tableA.id}`);
+    await expect(qrTableCard).toContainText(`${pendingQr.totalAmount.toLocaleString('vi-VN')} đ`);
+    await qrTableCard.click();
     await expect(page.getByTestId('approve-qr-order-btn')).toBeVisible();
     await page.getByTestId('approve-qr-order-btn').click();
     await expect(page.getByTestId('invoice-status-badge')).toContainText('Đang phục vụ');

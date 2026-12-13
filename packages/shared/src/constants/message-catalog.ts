@@ -2746,6 +2746,14 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     defaultDescription: 'Xác nhận nếu bạn muốn đăng xuất phiên kia để tiếp tục đăng nhập trên thiết bị này.',
   }),
   defineMessage({
+    key: `error.${ErrorCodes.AUTH_SESSION_COOKIE_MISMATCH}`,
+    module: 'SYSTEM_ERROR',
+    kind: 'error',
+    label: 'Tab cũ gửi yêu cầu đăng xuất (AUTH_SESSION_COOKIE_MISMATCH)',
+    defaultTitle: 'Trình duyệt đang dùng phiên đăng nhập khác',
+    defaultDescription: 'Phiên đang dùng ở tab khác vẫn hoạt động.',
+  }),
+  defineMessage({
     key: `error.${ErrorCodes.RBAC_PERMISSION_DENIED}`,
     module: 'SYSTEM_ERROR',
     kind: 'error',

@@ -4,10 +4,12 @@ import {
   PayrollSummaryResponseSchema,
   buildModuleAwareAiSuggestions,
   parseAiModuleContext,
+  type PublicMenuActiveOrder,
 } from '@fnb/shared';
 import type { Page } from '@playwright/test';
 
 export const MOCK_QR_TOKEN = 'a'.repeat(64);
+export const MOCK_TAKEAWAY_QR_TOKEN = 'b'.repeat(64);
 
 export const MOCK_SUPER_ADMIN = {
   id: 1,
@@ -34,6 +36,13 @@ export const MOCK_SUPER_ADMIN = {
 
 export interface MockApiOptions {
   authenticated?: boolean;
+  qrProductNames?: readonly [string, string];
+  firstQrProductPrice?: number;
+  firstQrCategoryName?: string;
+  qrTakeaway?: boolean;
+  qrExistingOrder?: PublicMenuActiveOrder;
+  qrOrderSubmission?: PublicMenuActiveOrder;
+  firstPosTableName?: string;
   storeSettingsOverride?: Record<string, unknown>;
 }
 
@@ -42,6 +51,8 @@ export interface MockApiOptions {
  * with realistic + stress-test data matching @fnb/shared Zod contracts.
  */
 export async function setupMockApi(page: Page, options: MockApiOptions = {}): Promise<void> {
+  let existingQrOrder = options.qrExistingOrder;
+  const firstTableName = options.firstPosTableName ?? 'Bàn 01';
   await page.routeWebSocket('**/socket.io/**', (socket) => socket.close({ code: 1000, reason: 'Mock API: realtime disabled' }));
   await page.route('**/socket.io/**', (route) => route.abort());
 
@@ -90,7 +101,7 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
     if (pathname.endsWith('/pos/tables')) {
       const tables = Array.from({ length: 24 }, (_, idx) => ({
         id: idx + 1,
-        name: `Bàn ${String(idx + 1).padStart(2, '0')}`,
+        name: idx === 0 ? firstTableName : `Bàn ${String(idx + 1).padStart(2, '0')}`,
         qrToken: `${String(idx + 1).padStart(2, '0')}${'a'.repeat(62)}`,
         status: idx === 0 ? 'OCCUPIED' : idx === 1 ? 'PENDING' : 'AVAILABLE',
         activeOrderId: idx === 0 ? 101 : idx === 1 ? 102 : null,
@@ -101,7 +112,7 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
                 orderCode: 'HD-20261123-0001',
                 orderType: 'DINE_IN',
                 tableId: 1,
-                tableLabel: 'Bàn 01',
+                tableLabel: firstTableName,
                 takeawayNumber: null,
                 status: 'SERVING',
                 subtotalAmount: 299000,
@@ -111,11 +122,15 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
               }
             : null,
       }));
-      return json({ tables, takeaways: [], takeawayQrToken: 'b'.repeat(64) });
+      return json({ tables, takeaways: [], takeawayQrToken: MOCK_TAKEAWAY_QR_TOKEN });
     }
 
     if (pathname.endsWith('/pos/drafts') && method === 'GET') {
       return json({ drafts: [] });
+    }
+
+    if (pathname.endsWith('/payment-qr') && method === 'GET') {
+      return json([]);
     }
 
     if (/\/pos\/orders\/\d+$/.test(pathname)) {
@@ -125,7 +140,7 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
         orderType: 'DINE_IN',
         orderSource: 'POS_COUNTER',
         tableId: 1,
-        tableLabel: 'Bàn 01',
+        tableLabel: firstTableName,
         takeawayNumber: null,
         status: 'SERVING',
         paymentMethod: null,
@@ -224,22 +239,47 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
       },
     ];
 
-    if (pathname.endsWith('/public/menu')) {
+    if (pathname.endsWith('/public/orders/qr') && method === 'POST' && options.qrOrderSubmission) {
+      existingQrOrder = options.qrOrderSubmission;
       return json({
-        orderMode: 'DINE_IN',
+        orderId: existingQrOrder.orderId,
+        activeOrderId: existingQrOrder.orderId,
+        orderCode: existingQrOrder.orderCode,
+        orderType: options.qrTakeaway ? 'TAKEAWAY' : 'DINE_IN',
+        guestSessionToken: 'mock-qr-sweep-guest-session',
+        currentTableLabel: existingQrOrder.tableLabel,
+        status: existingQrOrder.status,
+        batchNo: 1,
+        totalAmount: existingQrOrder.totalAmount,
+      }, 201);
+    }
+
+    if (pathname.endsWith('/public/menu')) {
+      const firstCategoryName = options.firstQrCategoryName ?? mockProducts[0].categoryName;
+      const activeOrder = existingQrOrder && url.searchParams.get('activeOrderId') === String(existingQrOrder.orderId)
+        ? existingQrOrder
+        : null;
+      return json({
+        orderMode: options.qrTakeaway ? 'TAKEAWAY' : 'DINE_IN',
         table: {
-          tableId: 1,
-          tableName: 'Bàn 01',
-          status: 'AVAILABLE',
-          activeOrderId: null,
+          tableId: options.qrTakeaway ? null : 1,
+          tableName: options.qrTakeaway ? activeOrder?.tableLabel ?? 'Mang về' : 'Bàn 01',
+          status: existingQrOrder ? (existingQrOrder.status === 'PENDING' ? 'PENDING' : 'OCCUPIED') : 'AVAILABLE',
+          activeOrderId: activeOrder?.orderId ?? null,
+          isJoinCurrentAvailable: !activeOrder && existingQrOrder?.status === 'SERVING',
         },
         categories: [
-          { id: 1, code: 'MI_CAY', name: 'Mì Cay 7 Cấp Độ', sortOrder: 1 },
+          { id: 1, code: 'MI_CAY', name: firstCategoryName, sortOrder: 1 },
           { id: 2, code: 'LAU_HQ', name: 'Lẩu Hàn Quốc', sortOrder: 2 },
           { id: 3, code: 'DO_UONG', name: 'Đồ Uống', sortOrder: 3 },
         ],
-        activeOrder: null,
-        products: mockProducts,
+        activeOrder,
+        products: mockProducts.map((product, index) => {
+          const name = options.qrProductNames?.[index];
+          const price = index === 0 ? options.firstQrProductPrice ?? product.price : product.price;
+          if (name) return { ...product, price, name, categoryId: 1, categoryName: firstCategoryName };
+          return { ...product, price, categoryName: index === 0 ? firstCategoryName : product.categoryName };
+        }),
         updatedAt: '2026-11-23T06:00:00.000Z',
       });
     }

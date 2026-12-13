@@ -580,7 +580,7 @@ export function TableManageDialog({
                       /q/{takeawayQrToken}
                     </button>
                   </div>
-                  <p className="text-xs text-muted-foreground truncate">
+                  <p className="text-xs text-muted-foreground">
                     Dán tại quầy hoặc mặt tiền — mỗi lượt quét tạo 1 đơn Mang về độc lập.
                   </p>
                 </div>
@@ -643,7 +643,7 @@ export function TableManageDialog({
                     onClick={() =>
                       setConfirmRotateQrTarget({ id: 'TAKEAWAY', name: 'Mã QR Mang về' })
                     }
-                    className="h-8 px-2.5 text-xs gap-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                    className="h-8 px-2.5 text-xs gap-1 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     <span>Đổi mã</span>
@@ -711,8 +711,8 @@ export function TableManageDialog({
                       editingTable?.id === t.id && 'ring-2 ring-primary border-primary',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                      <span className="font-bold text-sm text-foreground truncate">{t.name}</span>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="min-w-0 text-sm font-bold text-foreground [overflow-wrap:anywhere]">{t.name}</span>
                       <span
                         className={cn(
                           'inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold shrink-0',
@@ -767,7 +767,7 @@ export function TableManageDialog({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-9 2xl:h-7 px-2 text-xs gap-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                            className="h-9 2xl:h-7 px-2 text-xs gap-1 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
                             data-testid={`rotate-pos-table-qr-btn-${t.id}`}
                             disabled={rotateQrMutation.isPending}
                             onClick={() =>
@@ -993,7 +993,7 @@ export function TableManageDialog({
             <div className="space-y-2.5">
               <div
                 data-testid="thermal-table-qr-slip"
-                className="mx-auto flex w-[280px] flex-col items-center rounded-xl border border-dashed border-border bg-white p-4 text-center text-black shadow-xs"
+                className="mx-auto flex w-full max-w-[280px] min-w-0 flex-col items-center rounded-xl border border-dashed border-border bg-white p-4 text-center text-black shadow-xs [overflow-wrap:anywhere]"
               >
                 {effectiveQrLogoUrl ? (
                   <img
@@ -1019,10 +1019,10 @@ export function TableManageDialog({
                   <img
                     src={qrImageDataUrl}
                     alt={`QR ${resolvedPrintTarget.name}`}
-                    className="my-3 h-44 w-44 rounded border border-neutral-200 p-1"
+                    className="my-3 aspect-square h-auto w-44 max-w-full rounded border border-neutral-200 p-1"
                   />
                 ) : (
-                  <div className="my-3 flex h-44 w-44 items-center justify-center rounded border border-neutral-200 text-xs text-neutral-500">
+                  <div className="my-3 flex aspect-square w-44 max-w-full items-center justify-center rounded border border-neutral-200 text-xs text-neutral-500">
                     Đang tạo mã QR...
                   </div>
                 )}
@@ -1046,7 +1046,7 @@ export function TableManageDialog({
                     size="sm"
                     data-testid="preview-edit-qr-template-btn"
                     onClick={() => setQrCustomizerOpen(true)}
-                    className="h-9 2xl:h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
+                    className="h-auto min-h-9 max-w-full gap-1 whitespace-normal text-xs text-muted-foreground hover:text-foreground 2xl:min-h-7"
                   >
                     <SlidersHorizontal className="h-3 w-3" />
                     <span>Tuỳ chỉnh nội dung & màu thẻ QR</span>
@@ -1074,7 +1074,7 @@ export function TableManageDialog({
                     qrToken: resolvedPrintTarget.qrToken,
                   });
                 }}
-                className="gap-1.5 font-semibold"
+                className="h-auto min-h-9 max-w-full gap-1.5 whitespace-normal font-semibold"
               >
                 <Download className="h-4 w-4" />
                 <span>{downloadingQrKey === 'preview' ? 'Đang tải...' : 'Tải ảnh PNG'}</span>
@@ -1097,7 +1097,7 @@ export function TableManageDialog({
                     logoUrl: effectiveQrLogoUrl,
                   });
                 }}
-                className="gap-1.5 font-bold"
+                className="h-auto min-h-9 max-w-full gap-1.5 whitespace-normal font-bold"
               >
                 <Printer className="h-4 w-4" />
                 <span>In mã QR 80mm</span>

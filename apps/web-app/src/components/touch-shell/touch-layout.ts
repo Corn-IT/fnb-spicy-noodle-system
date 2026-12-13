@@ -97,7 +97,8 @@ export function resolveColumns(kind: GridKind, choice: ColumnChoice, width: numb
     return { columns: choice === 'auto' ? FALLBACK_AUTO[kind] : choice, clamped: false };
   }
   const wanted = choice === 'auto' ? autoColumns(kind, width) : choice;
-  const maxFit = Math.max(2, Math.floor((width + GAP_PX[kind]) / (MIN_TILE_PX[kind] + GAP_PX[kind])));
+  const minColumns = kind === 'menu' ? 1 : 2;
+  const maxFit = Math.max(minColumns, Math.floor((width + GAP_PX[kind]) / (MIN_TILE_PX[kind] + GAP_PX[kind])));
   const columns = Math.min(wanted, maxFit);
   return { columns, clamped: choice !== 'auto' && columns < wanted };
 }

@@ -72,6 +72,7 @@ describe('@fnb/shared contracts', () => {
       'AUTH_TOKEN_MISSING', 'AUTH_TOKEN_EXPIRED', 'AUTH_TOKEN_INVALID', 'AUTH_CREDENTIALS_INVALID',
       'AUTH_MFA_REQUIRED', 'AUTH_MFA_INVALID', 'AUTH_MFA_SETUP_REQUIRED',
       'AUTH_SESSION_REPLACED', 'AUTH_ORIGIN_NOT_ALLOWED', 'AUTH_SESSION_REVOKED', 'AUTH_SESSION_CONFLICT_ONLINE',
+      'AUTH_SESSION_COOKIE_MISMATCH',
       'RBAC_PERMISSION_DENIED', 'RBAC_SUPER_ADMIN_REQUIRED', 'POS_TABLE_NOT_AVAILABLE', 'POS_TABLE_NOT_OCCUPIED',
       'POS_ORDER_NOT_ACTIVE', 'POS_NO_NEW_ITEMS_TO_SPLIT', 'POS_TAKEAWAY_CANNOT_MERGE', 'POS_CONCURRENT_MODIFICATION',
       'POS_SPLIT_QUOTE_CHANGED',
@@ -663,6 +664,10 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.VIETQR_BANKS.length).toBeGreaterThanOrEqual(20);
     expect(contracts.findVietQrBank('vpb')?.shortName).toBe('VPBank');
     expect(contracts.getVietQrBankShortName('VCB')).toBe('Vietcombank');
+    expect(contracts.getVietQrBankShortName(' legacy ')).toBe('LEGACY');
+    expect(contracts.getVietQrBankBin(' vcb ')).toBe('970436');
+    expect(contracts.getVietQrBankBin(' 970436 ')).toBe('970436');
+    expect(contracts.getVietQrBankBin('bad-bin')).toBeUndefined();
 
     expect(contracts.CreatePaymentAccountRequestSchema.parse({
       label: 'TK Chính',
@@ -721,6 +726,31 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.SplitProvisionalBillRequestSchema.safeParse({
       items: [],
     }).success).toBe(false);
+  });
+
+  it('keeps valid original cash counts and omits incompatible historical denomination data', () => {
+    const denominations = {
+      '500000': 1, '200000': 0, '100000': 0, '50000': 0, '20000': 0,
+      '10000': 0, '5000': 0, '2000': 0, '1000': 2,
+    };
+    expect(contracts.getSettlementCashBreakdown(denominations, 504_500.5)).toEqual({
+      denominationsDetail: denominations,
+      originalCountedCash: 502_000,
+      cashAdjustmentAmount: 2_500.5,
+    });
+    const unavailable = { denominationsDetail: null, originalCountedCash: null, cashAdjustmentAmount: null };
+    expect(contracts.getSettlementCashBreakdown(null, 504_500)).toEqual(unavailable);
+    expect(contracts.getSettlementCashBreakdown({ ...denominations, '500000': 100_000_000 }, 504_500)).toEqual(unavailable);
+  });
+
+  it('recognizes normalized presets and keeps customized account palettes distinct', () => {
+    const preset = contracts.THEME_PRESETS[0]!;
+    expect(contracts.getThemePresetById(preset.id)).toEqual(preset);
+    expect(contracts.getThemePresetById(undefined)).toBeNull();
+    expect(contracts.getThemePresetById('deleted-preset')).toBeNull();
+    expect(contracts.findMatchingThemePreset({ ...preset, brandColor: ` ${preset.brandColor.toLowerCase()} ` })).toEqual(preset);
+    expect(contracts.findMatchingThemePreset({ ...preset, brandColor: 'orange' })).toBeNull();
+    expect(contracts.findMatchingThemePreset({ ...preset, priceColor: { ...preset.priceColor, dark: '#000001' } })).toBeNull();
   });
 
   it('validates user session history query and response contracts', () => {

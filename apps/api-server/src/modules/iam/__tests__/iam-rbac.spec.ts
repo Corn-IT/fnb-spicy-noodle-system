@@ -851,6 +851,30 @@ describe('IAM and MDM controller access boundaries', () => {
     },
   );
 
+  it.each([4, 9])('preserves a newer browser cookie for user %s when an older tab tries to log out', async (newUserId) => {
+    const iamService = { logout: vi.fn() };
+    const jwtService = { verifyAsync: vi.fn()
+      .mockResolvedValueOnce({ sub: 4, sid: 'old-session', tokenType: 'access' })
+      .mockResolvedValueOnce({ sub: newUserId, sid: 'new-session', tokenType: 'refresh' }) };
+    const controller = new IamController(
+      iamService as never,
+      { get: (key: string) => key === 'corsOrigin' ? 'https://pos.example.test' : 'test' } as never,
+      jwtService as never,
+    );
+    const response = { clearCookie: vi.fn() };
+    const request = {
+      headers: { origin: 'https://pos.example.test', authorization: 'Bearer old-access' },
+      cookies: { refreshToken: 'new-refresh' },
+    };
+
+    await expect(controller.logout(response as never, request as never)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'AUTH_SESSION_COOKIE_MISMATCH' },
+    });
+    expect(response.clearCookie).not.toHaveBeenCalled();
+    expect(iamService.logout).not.toHaveBeenCalled();
+  });
+
   it('should accept the refresh token from the request body when no cookie is present', async () => {
     const iamService = { refreshAccessToken: vi.fn().mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh', user: {} }) };
     const controller = new IamController(iamService as never, { get: vi.fn((key: string) => key === 'jwtRefreshExpiresIn' ? '7d' : 'test') } as never);
@@ -868,7 +892,7 @@ describe('IAM and MDM controller access boundaries', () => {
       status: 401,
       response: { code: 'AUTH_TOKEN_MISSING' },
     });
-    controller.logout(response as never);
+    await controller.logout(response as never);
     expect(response.clearCookie).toHaveBeenCalledWith('refreshToken', {
       httpOnly: true, secure: false, sameSite: 'strict', path: '/api/v1/auth',
     });

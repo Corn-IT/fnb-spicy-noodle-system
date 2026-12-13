@@ -1,4 +1,4 @@
-import type { Product, PublicMenuResponse } from '@fnb/shared';
+import { ErrorCodes, type Product, type PublicMenuResponse } from '@fnb/shared';
 import { expect, test, type BrowserContext } from '@playwright/test';
 
 async function loginRealAdmin(context: BrowserContext, baseURL: string) {
@@ -24,7 +24,7 @@ test.describe('@real Menu Modifier ID Preservation, Out-of-Stock Visibility & Or
     'Requires an isolated seeded database and E2E_REAL_ISOLATED=1',
   );
 
-  test('persists modifier IDs on PUT, exposes isAvailable=false products in public menu, and blocks invalid ordering (422)', async ({
+  test('persists modifier IDs on PUT, shows out-of-stock products, and rejects orders for them', async ({
     browser,
     baseURL,
   }) => {
@@ -162,7 +162,7 @@ test.describe('@real Menu Modifier ID Preservation, Out-of-Stock Visibility & Or
       expect(updated.modifierGroups[1]!.modifiers[0]!.id).toBe(g0.modifiers[0]!.id);
       expect(updated.modifierGroups[1]!.modifiers[0]!.name).toBe('Cấp 1 Nhẹ');
 
-      // 3. Toggle product out-of-stock -> public menu STILL includes it with isAvailable=false, QR page displays "Tạm hết" disabled, API rejects order (422)
+      // 3. Verify the public badge and check the product-availability error on submit.
       const oosRes = await admin.request.put(`/api/v1/menu/products/${createdProductId}`, {
         headers,
         data: { isAvailable: false },
@@ -180,22 +180,50 @@ test.describe('@real Menu Modifier ID Preservation, Out-of-Stock Visibility & Or
 
       const guestPage = await guest.newPage();
       await guestPage.setViewportSize({ width: 390, height: 844 });
-      await guestPage.goto(`/q/${qrToken}`, { waitUntil: 'domcontentloaded' });
-      await expect(guestPage.getByTestId(`qr-product-card-${createdProductId}`)).toHaveAttribute(
-        'data-orderable',
-        'false',
-      );
-      await expect(guestPage.getByTestId(`qr-product-out-of-stock-${createdProductId}`)).toHaveText(
-        'Tạm hết',
-      );
+      for (const prefix of ['/q', '/qr']) {
+        await guestPage.goto(`${prefix}/${qrToken}`, { waitUntil: 'domcontentloaded' });
+        await expect(guestPage.getByTestId(`qr-product-card-${createdProductId}`)).toHaveAttribute(
+          'data-orderable',
+          'false',
+        );
+        await expect(guestPage.getByTestId(`qr-product-out-of-stock-${createdProductId}`)).toHaveText(
+          'Tạm hết',
+        );
+      }
 
-      const blockedOrderRes = await guest.request.post('/api/v1/public/orders/qr', {
-        data: {
-          qrToken,
-          items: [{ productId: createdProductId, quantity: 1, modifiers: [] }],
-        },
+      const items = [{ productId: createdProductId, quantity: 1, modifiers: [] }];
+      const submitQr = () => guest.request.post('/api/v1/public/orders/qr', {
+        data: { qrToken, items },
       });
-      expect(blockedOrderRes.status()).toBe(422);
+      const submitPos = () => admin.request.post('/api/v1/pos/orders', {
+        headers,
+        data: { orderType: 'TAKEAWAY', items },
+      });
+      for (const submit of [submitQr, submitPos]) {
+        const response = await submit();
+        expect(response.status()).toBe(422);
+        expect(await response.json()).toMatchObject({
+          code: ErrorCodes.VALIDATION_FAILED,
+          message: expect.stringContaining(`${created.name}" đang tạm hết`),
+        });
+      }
+
+      const hidden = await admin.request.put(`/api/v1/menu/products/${createdProductId}`, {
+        headers,
+        data: { isHidden: true },
+      });
+      expect(hidden.status()).toBe(200);
+      await guestPage.reload({ waitUntil: 'domcontentloaded' });
+      await expect(guestPage.getByTestId('qr-product-grid')).toBeVisible();
+      await expect(guestPage.getByTestId(`qr-product-card-${createdProductId}`)).toHaveCount(0);
+
+      for (const submit of [submitQr, submitPos]) {
+        const response = await submit();
+        expect(response.status()).toBe(404);
+        expect(await response.json()).toMatchObject({
+          message: expect.stringContaining('không tồn tại hoặc đang tạm ẩn'),
+        });
+      }
     } finally {
       if (createdProductId !== null) {
         const headers = await loginRealAdmin(admin, resolvedBaseUrl).catch(() => null);

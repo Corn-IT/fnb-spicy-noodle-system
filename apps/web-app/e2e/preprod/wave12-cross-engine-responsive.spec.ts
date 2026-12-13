@@ -66,36 +66,40 @@ test.describe('Wave 12 Cross-Engine Responsive Closure (Chromium Android + WebKi
     await setUiTheme(page, 'light');
   });
 
-  test('12E: Chromium Mobile (Android Pixel 7 412x915) Touch & Guest QR Rules 1–16', async ({
+  test('12E: Phone profiles audit Touch POS, Dashboard and Guest QR on their browser engines', async ({
     browser,
-  }) => {
-    test.skip(test.info().project.name !== 'chromium-desktop', 'Runs Android Pixel 7 emulation under chromium engine');
+    browserName,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'chromium-mobile', 'The Chromium desktop project creates the Pixel 7 context.');
     test.setTimeout(90_000);
-    const androidCtx = await browser.newContext({ ...devices['Pixel 7'] });
-    const page = await androidCtx.newPage();
+    const profile = browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7';
+    const mobileContext = await browser.newContext({ ...devices[profile] });
+    try {
+      const page = await mobileContext.newPage();
 
-    await uiLogin(page, 'admin');
-    await setUiTheme(page, 'dark');
-    for (const p of ['/pos/touch', '/pos/touch/hub', '/dashboard']) {
-      await page.evaluate((target) => {
-        window.history.pushState({}, '', target);
-        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
-      }, p);
-      await page.waitForFunction((target) => window.location.pathname === target, p, { timeout: 10_000 });
-      await page.waitForLoadState('networkidle').catch(() => {});
-      await page.waitForTimeout(200);
-      const v = await auditPageLayout16(page, { checkTouchTargets: true });
-      expect(v, `Android Pixel 7 ${p} (dark): ${JSON.stringify(v)}`).toEqual([]);
+      await uiLogin(page, 'admin');
+      await setUiTheme(page, 'dark');
+      for (const p of ['/pos/touch', '/pos/touch/hub', '/dashboard']) {
+        await page.evaluate((target) => {
+          window.history.pushState({}, '', target);
+          window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+        }, p);
+        await page.waitForFunction((target) => window.location.pathname === target, p, { timeout: 10_000 });
+        await page.waitForLoadState('networkidle').catch(() => {});
+        await page.waitForTimeout(200);
+        const violations = await auditPageLayout16(page, { checkTouchTargets: true });
+        expect(violations, `${profile} ${p} (dark): ${JSON.stringify(violations)}`).toEqual([]);
+      }
+      await captureAndAudit(page, 'W12', `${browserName}_phone_touch_dark`);
+
+      const qrPath = await getFirstQrPathFromUi(page);
+      expect(qrPath).toBeTruthy();
+      await page.goto(qrPath!);
+      await expect(page.getByTestId('qr-product-grid')).toBeVisible();
+      const violations = await auditPageLayout16(page, { checkTouchTargets: true });
+      expect(violations, `${profile} Guest QR: ${JSON.stringify(violations)}`).toEqual([]);
+    } finally {
+      await mobileContext.close();
     }
-    await captureAndAudit(page, 'W12', 'android_pixel7_touch_dark');
-
-    const qrPath = await getFirstQrPathFromUi(page);
-    expect(qrPath).toBeTruthy();
-    await page.goto(qrPath!);
-    await expect(page.getByTestId('qr-product-grid')).toBeVisible();
-    const vQr = await auditPageLayout16(page, { checkTouchTargets: true });
-    expect(vQr, `Android Pixel 7 Guest QR: ${JSON.stringify(vQr)}`).toEqual([]);
-
-    await androidCtx.close();
   });
 });

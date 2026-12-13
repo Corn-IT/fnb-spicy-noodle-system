@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { expect, test, type BrowserContext, type Download, type Page } from '@playwright/test';
-import { apiLoginContext, ensureModuleScreenshotDir, uiLogin } from '../utils/real-stack-helpers';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { apiLoginContext, DEFAULT_DEMO_PASSWORD, ensureModuleScreenshotDir, uiLogin } from '../utils/real-stack-helpers';
 
 async function navigateSpa(page: Page, targetPath: string): Promise<void> {
   await page.evaluate((p) => {
@@ -323,16 +323,63 @@ test.describe('Wave 15B — Resilience, @media print 6 Slips, Real .xlsx Parse, 
   });
 
   test('15B-3: Parse & Validate Binary OOXML (.xlsx) Integrity across 7 Export Modules', async ({
+    browser,
     page,
   }, testInfo) => {
     test.setTimeout(120_000);
+    const seedContext = await browser.newContext();
+    try {
+      const { accessToken } = await apiLoginContext(seedContext, 'admin');
+      const headers = { Authorization: `Bearer ${accessToken}` };
+      const products = await seedContext.request.get('/api/v1/menu/products', { headers });
+      expect(products.ok()).toBe(true);
+      type ExportProduct = {
+        id: number;
+        modifierGroups?: Array<{ isRequired: boolean }>;
+        isAvailable?: boolean;
+      };
+      const menuResult = (await products.json()) as ExportProduct[] | { items: ExportProduct[] };
+      const menu = Array.isArray(menuResult) ? menuResult : menuResult.items;
+      const product = menu.find((item) => item.isAvailable !== false && !item.modifierGroups?.some((group) => group.isRequired));
+      expect(product).toBeDefined();
+      const created = await seedContext.request.post('/api/v1/pos/orders', {
+        headers,
+        data: { orderType: 'TAKEAWAY', items: [{ productId: product!.id, quantity: 1 }] },
+      });
+      expect(created.ok()).toBe(true);
+      const order = await created.json() as { orderId: number; totalAmount: number };
+      const kitchen = await seedContext.request.post(`/api/v1/pos/orders/${order.orderId}/split-kitchen`, { headers });
+      expect(kitchen.ok()).toBe(true);
+      const checkout = await seedContext.request.post(`/api/v1/pos/orders/${order.orderId}/checkout`, {
+        headers,
+        data: {
+          paymentMethod: 'CASH',
+          totalAmount: order.totalAmount,
+          cashAmount: order.totalAmount,
+          transferAmount: 0,
+          printReceipt: false,
+        },
+      });
+      expect(checkout.ok()).toBe(true);
+      const receipt = await seedContext.request.post('/api/v1/inventory-imports', {
+        headers,
+        data: {
+          importDate: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }),
+          paymentSource: 'EXTERNAL',
+          supplierName: 'Nhà cung cấp thử Excel',
+          items: [{ ingredientName: 'Nguyên liệu thử Excel', unitName: 'Gói', unitPrice: 20000, quantity: 2 }],
+        },
+      });
+      expect(receipt.ok()).toBe(true);
+    } finally {
+      await seedContext.close();
+    }
+
     await page.setViewportSize({ width: 1366, height: 768 });
     await uiLogin(page, 'superadmin');
 
-    const saveAndInspect = async (label: string, triggerDownload: () => Promise<Download>, minRows = 0) => {
-      const dlPromise = page.waitForEvent('download');
-      await triggerDownload();
-      const dl = await dlPromise;
+    const saveAndInspect = async (label: string, triggerDownload: () => Promise<void>, minRows = 0) => {
+      const [dl] = await Promise.all([page.waitForEvent('download'), triggerDownload()]);
       expect(dl.suggestedFilename()).toMatch(/\.xlsx$/i);
       const outPath = testInfo.outputPath(`${label}-${dl.suggestedFilename()}`);
       await dl.saveAs(outPath);
@@ -381,7 +428,7 @@ test.describe('Wave 15B — Resilience, @media print 6 Slips, Real .xlsx Parse, 
     await page.keyboard.type('superadmin');
     await page.keyboard.press('Tab');
     await expect(page.locator('#login-password')).toBeFocused();
-    await page.keyboard.type('Password@123');
+    await page.keyboard.type(DEFAULT_DEMO_PASSWORD);
     await page.keyboard.press('Enter');
     const forceBtn = page.getByTestId('confirm-force-login-btn');
     if (await forceBtn.isVisible({ timeout: 2000 }).catch(() => false)) {

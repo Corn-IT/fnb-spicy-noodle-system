@@ -205,8 +205,8 @@ export function LiveInvoicePanel({
           : 'Giỏ chưa gán bàn';
 
     return (
-      <div className="flex flex-1 min-h-0 h-full flex-col justify-between bg-card p-3 sm:p-4">
-        <div className="flex-1 min-h-0 flex flex-col">
+      <div className="flex min-h-min flex-1 flex-col bg-card p-3 sm:p-4">
+        <div className="flex min-h-min flex-1 flex-col">
           <div className="flex items-center justify-between border-b pb-2.5 sm:pb-3 shrink-0">
             <div className="min-w-0 flex-1 pr-2">
               <h2 data-testid="invoice-header-label" className="text-base sm:text-lg font-bold leading-snug break-words">
@@ -221,7 +221,7 @@ export function LiveInvoicePanel({
             </Badge>
           </div>
 
-          <div className="mt-3 flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain touch-pan-y pr-1">
+          <div className="mt-3 min-h-28 flex-1 space-y-2.5 overflow-y-auto touch-pan-y pr-1">
             {draftItems.length === 0 ? (
               <p className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                 Chưa có món trong giỏ. Vui lòng chọn món bên Tab Thực đơn.
@@ -358,15 +358,15 @@ export function LiveInvoicePanel({
           </div>
         </div>
 
-        <div className="border-t pt-3">
-          <div className="mb-3 flex items-center justify-between">
+        <div className="shrink-0 border-t pt-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-muted-foreground">Tổng cộng tạm tính</span>
             <span className="text-lg font-bold text-price">
               {draftTotal.toLocaleString('vi-VN')} đ
             </span>
           </div>
           {draftItems.length > 0 ? (
-            <Button type="button" variant="outline" className="mb-2 w-full" disabled={isDraftPending} onClick={onChooseDraftTarget}>
+            <Button type="button" variant="outline" className="mb-2 h-auto min-h-9 w-full whitespace-normal" disabled={isDraftPending} onClick={onChooseDraftTarget}>
               {draftTarget.orderType === null || (draftTarget.orderType === 'DINE_IN' && draftTarget.tableId === null)
                 ? 'Gán bàn hoặc chọn Mang về'
                 : 'Đổi bàn hoặc chọn Mang về'}
@@ -386,7 +386,7 @@ export function LiveInvoicePanel({
                   variant="outline"
                   disabled={draftItems.length === 0 || isDraftPending || isSavingDraft}
                   onClick={onSaveDraft}
-                  className="h-10 font-bold"
+                  className="h-auto min-h-10 whitespace-normal font-bold"
                 >
                   {isSavingDraft ? 'Đang lưu...' : 'Lưu tạm'}
                 </Button>
@@ -397,7 +397,7 @@ export function LiveInvoicePanel({
                   data-testid="pos-submit-new-order-btn"
                   disabled={draftItems.length === 0 || isDraftPending || isSubmittingDraft || draftTarget.orderType === null || (draftTarget.orderType === 'DINE_IN' && draftTarget.tableId === null)}
                   onClick={onSubmitDraftOrder}
-                  className="h-10 bg-primary font-bold text-primary-foreground hover:bg-primary/90 active:scale-[0.99] touch-manipulation shadow-sm"
+                  className="h-auto min-h-10 whitespace-normal bg-primary font-bold text-primary-foreground hover:bg-primary/90 active:scale-[0.99] touch-manipulation shadow-sm"
                 >
                   {isSubmittingDraft ? 'Đang tạo đơn...' : 'Xác nhận Tạo Đơn'}
                 </Button>
@@ -687,7 +687,7 @@ export function LiveInvoicePanel({
                     data-testid={`btn-reprint-batch-${batchNo}`}
                     disabled={isReprintPending}
                     onClick={() => onReprintKitchen?.(batchNo)}
-                    className="h-6 px-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-100/60 dark:hover:bg-amber-950/40 gap-1 flex items-center"
+                    className="h-6 px-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-400 hover:bg-amber-100/60 dark:hover:bg-amber-950/40 gap-1 flex items-center"
                     title={`In lại phiếu bếp Lượt ${batchNo}`}
                   >
                     <Printer className="h-3 w-3" />
@@ -938,7 +938,7 @@ export function LiveInvoicePanel({
                             variant="outline"
                             data-testid={`cancel-printed-item-${item.id}`}
                             onClick={() => onRemoveOrCancelOrderItem(item.id)}
-                            className="h-8 px-2.5 border-rose-500 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-400/70 dark:text-rose-300 dark:hover:bg-rose-950/50 whitespace-nowrap"
+                            className="h-8 px-2.5 border-rose-500 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-400/70 dark:text-rose-300 dark:hover:bg-rose-950/50 whitespace-nowrap"
                           >
                             Huỷ món bếp
                           </Button>
@@ -1038,12 +1038,12 @@ export function LiveInvoicePanel({
         onChangeAddonIsTakeaway ? (
           <div
             data-testid="invoice-addon-serving-mode-selector"
-            className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
+            className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
           >
             <span className="text-[11px] font-bold text-muted-foreground">
               Lượt gọi thêm:
             </span>
-            <div className="inline-flex rounded-md border bg-background p-0.5">
+            <div className="inline-flex max-w-full rounded-md border bg-background p-0.5">
               <button
                 type="button"
                 data-testid="invoice-addon-mode-dine-in"
@@ -1221,10 +1221,11 @@ export function LiveInvoicePanel({
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
+                    data-pos-billing-options
                     side="top"
                     align="start"
                     sideOffset={6}
-                    className="w-52 p-2 space-y-1.5 shadow-xl border bg-popover text-popover-foreground"
+                    className="w-52 space-y-1.5 border bg-popover p-2 text-popover-foreground shadow-xl [&>button]:h-auto [&>button]:min-h-8 [&>button]:whitespace-normal [&>button]:py-1.5 [&>button]:text-left"
                   >
                     <p className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                       Chọn chế độ In tạm tính
@@ -1313,10 +1314,11 @@ export function LiveInvoicePanel({
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent
+                      data-pos-billing-options
                       side="top"
                       align="end"
                       sideOffset={6}
-                      className="w-52 p-2 space-y-1.5 shadow-xl border bg-popover text-popover-foreground"
+                      className="w-52 space-y-1.5 border bg-popover p-2 text-popover-foreground shadow-xl [&>button]:h-auto [&>button]:min-h-8 [&>button]:whitespace-normal [&>button]:py-1.5 [&>button]:text-left"
                     >
                       <p className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                         Chọn chế độ Thanh toán

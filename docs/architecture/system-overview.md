@@ -1,6 +1,8 @@
 # Kiến trúc POS Mì Cay
 
-Mốc đối chiếu là `main` tại `b7a63a5`. Ba workspace chia sẻ một hợp đồng TypeScript. Trình duyệt tải ứng dụng React từ Caddy. Caddy chuyển HTTP API và Socket.io qua TLS tới một tiến trình NestJS. Prisma kết nối PostgreSQL. Phiếu in có thể đi qua trình duyệt, RawBT trên thiết bị hoặc API in LAN tùy driver. [Workspace](../../pnpm-workspace.yaml) · [Compose](../../docker-compose.yml) · [Caddyfile](../../Caddyfile)
+Ba workspace chia sẻ một hợp đồng TypeScript. Trình duyệt tải ứng dụng React từ Caddy. Caddy chuyển HTTP API và Socket.io qua TLS tới một tiến trình NestJS. Prisma kết nối PostgreSQL. Phiếu in có thể đi qua trình duyệt, RawBT trên thiết bị hoặc API in LAN tùy driver. [Workspace](../../pnpm-workspace.yaml) · [Compose](../../docker-compose.yml) · [Caddyfile](../../Caddyfile)
+
+Cây giao diện có 17 thư mục tính năng. AppModule nhập 19 module nội bộ, gồm Cẩm nang, cùng ConfigModule của NestJS. [Bảng tuyến và module](../../.agents/rules/00-architecture-and-monorepo.md) · [Đối chiếu kiểm thử từng phân hệ](../qa/responsive-acceptance-2026-12/README.md).
 
 ## Công nghệ theo nơi chạy
 

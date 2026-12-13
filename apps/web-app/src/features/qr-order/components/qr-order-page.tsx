@@ -365,10 +365,10 @@ function QrOrderSession({ token }: { token: string }) {
 
     const syncLayoutVars = () => {
       if (headerEl) {
-        const headerHeight = Math.round(headerEl.getBoundingClientRect().height);
-        if (headerHeight > 0) {
-          rootEl.style.setProperty('--qr-sticky-top', `${headerHeight}px`);
-        }
+        const headerHeight = getComputedStyle(headerEl).position === 'sticky'
+          ? Math.round(headerEl.getBoundingClientRect().height)
+          : 0;
+        rootEl.style.setProperty('--qr-sticky-top', `${headerHeight}px`);
       }
       const barHeight = floatingBarEl
         ? Math.round(floatingBarEl.getBoundingClientRect().height)
@@ -377,13 +377,14 @@ function QrOrderSession({ token }: { token: string }) {
     };
 
     syncLayoutVars();
-    if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver(syncLayoutVars);
-      if (headerEl) observer.observe(headerEl);
-      if (floatingBarEl) observer.observe(floatingBarEl);
-      return () => observer.disconnect();
-    }
-    return undefined;
+    window.addEventListener('resize', syncLayoutVars);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(syncLayoutVars) : null;
+    if (headerEl) observer?.observe(headerEl);
+    if (floatingBarEl) observer?.observe(floatingBarEl);
+    return () => {
+      window.removeEventListener('resize', syncLayoutVars);
+      observer?.disconnect();
+    };
   }, [
     isReconnecting,
     ephemeralNotices.length,

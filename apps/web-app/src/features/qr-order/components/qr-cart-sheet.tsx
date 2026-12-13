@@ -175,7 +175,7 @@ export function QrFloatingActionBars({
                 <div className="text-[13px] sm:text-sm font-bold text-foreground">
                   Món đã gọi ({placedTotalQty} món)
                 </div>
-                <div className="text-xs sm:text-[13px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">
+                <div className="text-xs sm:text-[13px] font-semibold text-emerald-600 dark:text-emerald-400 [overflow-wrap:anywhere]">
                   Tạm tính: {activeOrder.totalAmount.toLocaleString('vi-VN')} đ
                   <span className="hidden sm:inline"> • Bấm xem chi tiết</span>
                 </div>
@@ -206,11 +206,11 @@ export function QrFloatingActionBars({
               onChange={onAddonModeChange}
             />
           ) : null}
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <button
               type="button"
               onClick={onOpenCart}
-              className="flex items-center gap-2.5 text-left transition active:scale-[0.98] min-w-0"
+              className="flex min-w-0 max-w-full items-center gap-2.5 text-left transition active:scale-[0.98]"
               aria-label="Xem chi tiết giỏ hàng"
             >
               <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
@@ -224,7 +224,7 @@ export function QrFloatingActionBars({
                   <span className="text-[13px] sm:text-sm font-semibold text-foreground whitespace-nowrap">Giỏ hàng</span>
                   <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </div>
-                <p className="text-[15px] sm:text-base font-extrabold text-price truncate tabular-nums">
+                <p className="text-[15px] sm:text-base font-extrabold text-price tabular-nums [overflow-wrap:anywhere]">
                   {cartTotal.toLocaleString('vi-VN')} đ
                 </p>
               </div>
@@ -235,7 +235,7 @@ export function QrFloatingActionBars({
               data-testid="qr-submit-order-btn"
               disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked || isDetachedReadOnly}
               onClick={onSubmitOrder}
-              className="h-12 rounded-xl bg-primary px-3.5 sm:px-4 text-[13px] sm:text-sm font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] shrink-0"
+              className="ml-auto h-auto min-h-12 max-w-full whitespace-normal rounded-xl bg-primary px-3.5 py-2 text-[13px] font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] sm:px-4 sm:text-sm"
             >
               {isSubmitting ? (
                 <>
@@ -370,13 +370,14 @@ export function QrCartSheet({
       <SheetContent
         side="bottom"
         data-testid="qr-cart-sheet"
-        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3"
+        className="group/qr-cart mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3 [@media(max-height:580px)]:gap-1.5 [@media(max-height:580px)]:pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
         <SheetKeyboardScrollSync
           targetRef={takeawayNoteSectionRef}
           scrollOnClose={liveTakeawayAnalysis.blockingIssues.length > 0}
         />
-        <SheetHeader className="shrink-0 pb-3 border-b text-left pr-10">
+        <div className="contents [@media(max-height:520px)]:flex [@media(max-height:520px)]:min-h-0 [@media(max-height:520px)]:flex-1 [@media(max-height:520px)]:flex-col [@media(max-height:520px)]:gap-1.5 [@media(max-height:520px)]:overflow-y-auto [@media(max-height:520px)]:group-data-[keyboard-open=true]/qr-cart:overflow-hidden">
+        <SheetHeader className="max-h-[calc(32dvh/var(--page-zoom,1))] shrink-0 overflow-y-auto overscroll-contain border-b pb-3 pr-10 text-left [@media(max-height:580px)]:pb-1.5 [@media(max-height:520px)]:max-h-none [@media(max-height:520px)]:group-data-[keyboard-open=true]/qr-cart:max-h-[calc(32dvh/var(--page-zoom,1))]">
           <SheetTitle className="text-lg font-bold flex flex-wrap items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-accent-text shrink-0" />
             <span>Giỏ hàng ({cartCount} món)</span>
@@ -394,7 +395,7 @@ export function QrCartSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 py-2.5 pr-1">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto py-2.5 pr-1 [@media(max-height:520px)]:flex-none [@media(max-height:520px)]:overflow-visible [@media(max-height:520px)]:group-data-[keyboard-open=true]/qr-cart:flex-1 [@media(max-height:520px)]:group-data-[keyboard-open=true]/qr-cart:overflow-y-auto">
           <div className="flex items-center justify-between px-0.5">
             <span className="text-[13px] font-semibold text-muted-foreground">
               Món đã chọn ({cartCount})
@@ -407,7 +408,7 @@ export function QrCartSheet({
                 onClearCart();
                 onOpenChange(false);
               }}
-              className="h-10 px-3 text-[13px] font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
+              className="h-10 px-3 text-[13px] font-semibold text-rose-700 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 active:scale-95"
             >
               <Trash2 className="h-4 w-4" />
               <span>Xoá tất cả</span>
@@ -444,7 +445,7 @@ export function QrCartSheet({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="font-semibold text-[15px] text-foreground leading-snug break-words">{displayName}</p>
+                    <p className="font-semibold text-[15px] text-foreground leading-snug [overflow-wrap:anywhere]">{displayName}</p>
                     {item.isUnavailable ? (
                       <Badge
                         variant="outline"
@@ -492,7 +493,7 @@ export function QrCartSheet({
                   </p>
                 </div>
 
-                <div className="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-center">
+                <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 self-end sm:shrink-0 sm:self-center">
                   {onEditItem && !item.isUnavailable ? (
                     <Button
                       type="button"
@@ -669,7 +670,7 @@ export function QrCartSheet({
         </div>
 
         <SheetKeyboardHidden>
-          <div className="shrink-0 border-t pt-3 space-y-2.5">
+          <div className="shrink-0 space-y-2.5 border-t pt-3 [@media(max-height:580px)]:space-y-1 [@media(max-height:580px)]:pt-1.5">
             {isAddonForDineIn ? (
               <AddonServingModeToggle
                 variant="sheet"
@@ -677,7 +678,7 @@ export function QrCartSheet({
                 onChange={onAddonModeChange}
               />
             ) : null}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
               <span className="text-[15px] font-semibold text-muted-foreground">Tổng cộng</span>
               <span className="text-xl font-extrabold text-price tabular-nums">
                 {cartTotal.toLocaleString('vi-VN')} đ
@@ -700,7 +701,7 @@ export function QrCartSheet({
                 onOpenChange(false);
                 onSubmitOrder();
               }}
-              className="w-full min-h-12 h-auto py-3 px-3 bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug"
+              className="w-full min-h-12 h-auto py-3 px-3 bg-primary text-[15px] font-bold text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl active:scale-[0.98] touch-manipulation whitespace-normal text-center leading-snug [@media(max-height:580px)]:min-h-10 [@media(max-height:580px)]:px-2 [@media(max-height:580px)]:py-1.5 [@media(max-height:580px)]:text-xs"
             >
               {isSubmitting ? (
                 <>
@@ -724,6 +725,7 @@ export function QrCartSheet({
             </Button>
           </div>
         </SheetKeyboardHidden>
+        </div>
       </SheetContent>
     </Sheet>
   );

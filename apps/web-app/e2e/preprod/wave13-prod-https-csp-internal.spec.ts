@@ -5,9 +5,7 @@ import { DEFAULT_DEMO_PASSWORD, setUiTheme } from '../utils/real-stack-helpers';
 
 const HTTPS_ORIGIN = process.env.WAVE13_ORIGIN ?? 'https://127.0.0.1:8443';
 const DIRECT_API_TLS_ORIGIN = process.env.WAVE13_DIRECT_API ?? 'https://127.0.0.1:3101';
-const BIZ_SOCKET_PATH =
-  process.env.WAVE13_BIZ_SOCKET ??
-  '/Users/minhtuan2109/.gemini/antigravity/brain/2e93603e-dad9-4b2e-95a8-1d5d568c5a59/scratch/wave13-runtime/biz-report.sock';
+const BIZ_SOCKET_PATH = process.env.WAVE13_BIZ_SOCKET;
 const BOT_TOKEN = `bot.${'a'.repeat(64)}`;
 
 test.use({
@@ -58,6 +56,13 @@ function tlsGet(urlStr: string): Promise<{ status: number; headers: http.Incomin
 }
 
 test.describe('Wave 13 — Production HTTPS + Caddy CSP Parity + __Host-refreshToken + Internal Biz Socket', () => {
+  test.skip(
+    process.env.E2E_REAL_ISOLATED !== '1' ||
+      ![HTTPS_ORIGIN, DIRECT_API_TLS_ORIGIN].every((origin) =>
+        new URL(origin).origin === origin && origin.startsWith('https://127.0.0.1:'),
+      ),
+    'Requires an isolated HTTPS stack bound to loopback',
+  );
   test('13A: Caddy security headers, CSP 0 violations, __Host-refreshToken, wss://, sw.js & F5 restore', async ({
     browser,
     context,
@@ -207,6 +212,8 @@ test.describe('Wave 13 — Production HTTPS + Caddy CSP Parity + __Host-refreshT
   });
 
   test('13B: /internal/biz returns 404 publicly, 403 over HTTPS direct, 401/404 invalid socket, and 200 over Unix socket with scoped token', async () => {
+    test.skip(!BIZ_SOCKET_PATH, 'Requires the isolated Unix socket path in WAVE13_BIZ_SOCKET');
+    if (!BIZ_SOCKET_PATH) throw new Error('The lab socket path is required.');
     // 1. Public HTTPS proxy blocks /internal/* with 404 (Caddyfile parity)
     const publicRes = await tlsGet(`${HTTPS_ORIGIN}/internal/biz/overview`);
     expect(publicRes.status).toBe(404);

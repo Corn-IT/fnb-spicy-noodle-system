@@ -1,5 +1,6 @@
 import {
   BASE_URL,
+  captureLoginConflict,
   dismissToasts,
   freezeClock,
   loginUi,
@@ -29,9 +30,11 @@ const MOBILE_MAIN_MODULES = [
 ];
 
 async function goTables(page) {
-  const b = page.getByRole('button', { name: 'Bàn', exact: true });
-  if (await b.isVisible({ timeout: 500 }).catch(() => false)) await b.click();
-  else await page.getByTestId('pos-tab-tables').click();
+  await page.getByRole('button', { name: 'Bàn', exact: true })
+    .or(page.getByTestId('pos-tab-tables'))
+    .filter({ visible: true })
+    .first()
+    .click();
   await page.waitForTimeout(200);
 }
 
@@ -98,25 +101,12 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
     await loginUi(page, 'superadmin');
 
     if (wants('auth')) {
-      const ctxLogin = await browser.newContext({
-        baseURL: BASE_URL,
+      await captureLoginConflict(browser, rec, 'guide-m-staff-login', {
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 1,
         isMobile: true,
         hasTouch: true,
       });
-      try {
-        const lp = await ctxLogin.newPage();
-        await freezeClock(lp);
-        await lp.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
-        await lp.locator('#login-username').fill('admin');
-        await lp.locator('#login-password').fill('HandbookLab!2026#9');
-        await lp.locator('button[type="submit"]').click();
-        await lp.getByTestId('login-session-conflict-dialog').waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
-        await rec.shotFullPair(lp, 'guide-m-staff-login');
-      } finally {
-        await ctxLogin.close();
-      }
     }
 
     if (wants('profile')) {

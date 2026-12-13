@@ -36,7 +36,7 @@ function Time24Select({
 }: Time24SelectProps) {
   const [hour, minute] = parseTime24(value, fallback);
   const selectCls =
-    'h-6 rounded border bg-background px-1 text-[11px] font-medium tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-primary';
+    'h-10 rounded border bg-background px-1 text-[11px] font-medium tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-primary';
 
   return (
     <div data-testid={testId} className="inline-flex items-center gap-0.5">
@@ -262,12 +262,18 @@ export function ScheduleCellMultiselect({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-2.5" align="start">
-        <div className="mb-1.5 flex items-center gap-1.5 border-b pb-1.5 text-[11px] font-semibold text-muted-foreground">
-          <Clock className="h-3.5 w-3.5" />
+      <PopoverContent
+        data-schedule-employee-picker
+        data-testid="schedule-employee-picker"
+        className="flex w-80 max-w-[calc(100vw-1rem)] flex-col p-2.5"
+        align="start"
+        collisionPadding={8}
+      >
+        <div className="mb-1.5 flex shrink-0 items-center gap-1.5 border-b pb-1.5 text-[11px] font-semibold text-muted-foreground">
+          <Clock className="h-3.5 w-3.5 shrink-0" />
           <span>Chọn nhân viên & Giờ làm việc (Chấm công)</span>
         </div>
-        <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-0.5">
+        <div className="flex min-h-0 max-h-64 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5">
           {employees
             .filter((emp) => !emp.isDeleted || selectedIds.includes(emp.id))
             .map((emp) => {
@@ -285,7 +291,7 @@ export function ScheduleCellMultiselect({
               >
                 <label
                   data-testid={`schedule-option-${emp.id}`}
-                  className="flex cursor-pointer items-center gap-2"
+                  className="flex min-h-10 cursor-pointer items-center gap-2"
                 >
                   <Checkbox
                     checked={isChecked}
@@ -295,14 +301,14 @@ export function ScheduleCellMultiselect({
                   <Badge
                     variant="outline"
                     className={cn(
-                      'px-1.5 py-0.5 text-[10px]',
+                      'max-w-[45%] whitespace-normal px-1.5 py-0.5 text-[10px] [overflow-wrap:anywhere]',
                       getTagClasses(resolveEmployeeSpecialty(emp), emp.isDeleted),
                     )}
                   >
                     {emp.shortName}
                     {emp.isDeleted ? ' (Đã nghỉ)' : ''}
                   </Badge>
-                  <span className={cn('truncate font-medium', emp.isDeleted && 'line-through')}>
+                  <span className={cn('min-w-0 font-medium [overflow-wrap:anywhere]', emp.isDeleted && 'line-through')}>
                     {emp.fullName}
                   </span>
                 </label>
@@ -310,14 +316,14 @@ export function ScheduleCellMultiselect({
                 {isChecked ? (
                   <div className="mt-2 space-y-1.5 text-[11px]">
                     {isFullTimeRow ? (
-                      <div className="flex items-center gap-1 rounded-md border bg-background p-0.5 w-fit">
+                      <div className="flex w-fit max-w-full flex-wrap items-center gap-1 rounded-md border bg-background p-0.5">
                         <button
                           type="button"
                           disabled={disabled}
                           data-testid={`schedule-mode-full-${emp.id}`}
                           onClick={() => setEmployeeMode(emp.id, 'FULL_SHIFT')}
                           className={cn(
-                            'rounded px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                            'min-h-10 rounded px-2 py-1 text-[11px] font-semibold transition-colors',
                             isFullShiftMode(att)
                               ? 'bg-primary text-primary-foreground shadow-2xs'
                               : 'text-muted-foreground hover:text-foreground',
@@ -331,7 +337,7 @@ export function ScheduleCellMultiselect({
                           data-testid={`schedule-mode-custom-${emp.id}`}
                           onClick={() => setEmployeeMode(emp.id, 'CUSTOM_HOURS')}
                           className={cn(
-                            'rounded px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                            'min-h-10 rounded px-2 py-1 text-[11px] font-semibold transition-colors',
                             !isFullShiftMode(att)
                               ? 'bg-primary text-primary-foreground shadow-2xs'
                               : 'text-muted-foreground hover:text-foreground',

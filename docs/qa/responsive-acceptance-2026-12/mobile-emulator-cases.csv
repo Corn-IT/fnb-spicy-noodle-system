@@ -1,0 +1,44 @@
+Hệ điều hành,Thiết bị,Ca kiểm,Kết quả,Tệp kết quả trong bộ bằng chứng nội bộ
+Android,Điện thoại nhỏ,Chrome Android và bản dựng đã nghiệm thu,Đạt,android-small-run8/result.json
+Android,Điện thoại nhỏ,"QR bàn mở đúng chỗ, giữ ghi chú khi đóng bàn phím và gửi đơn",Đạt,android-small-run8/result.json
+Android,Điện thoại nhỏ,QR mang về nhận số chờ,Đạt,android-small-run8/result.json
+Android,Điện thoại nhỏ,QR giữ giỏ qua mất kết nối và gửi lại,Đạt,android-small-run8/result.json
+Android,Điện thoại nhỏ,QR khóa Wi-Fi và xác minh vị trí mô phỏng trong Chrome Android,Đạt,android-small-run8/result.json
+Android,Điện thoại nhỏ,"POS nhận đơn QR, kiểm giao diện điện thoại và tablet khi xoay",Đạt,android-small-run8/result.json
+Android,Điện thoại nhỏ,POS nhập tiền bằng bàn phím Android và hoàn tất thanh toán thử,Đạt,android-small-run8/result.json
+Android,Pixel 9 Pro XL,Chrome Android và bản dựng đã nghiệm thu,Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,"QR bàn mở đúng chỗ, giữ ghi chú khi đóng bàn phím và gửi đơn",Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,QR mang về nhận số chờ,Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,QR giữ giỏ qua mất kết nối và gửi lại,Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,QR khóa Wi-Fi và xác minh vị trí mô phỏng trong Chrome Android,Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,"POS nhận đơn QR, kiểm giao diện điện thoại và tablet khi xoay",Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,Khách gọi thêm vào cùng đơn sau khi POS duyệt,Đạt,android-large-accepted/result.json
+Android,Pixel 9 Pro XL,POS nhập tiền bằng bàn phím Android và hoàn tất thanh toán thử,Đạt,android-large-accepted/result.json
+Android,Pixel Tablet,Chrome Android và bản dựng đã nghiệm thu,Đạt,android-tablet-run8/result.json
+Android,Pixel Tablet,"QR bàn mở đúng chỗ, giữ ghi chú khi đóng bàn phím và gửi đơn",Đạt,android-tablet-run8/result.json
+Android,Pixel Tablet,QR mang về nhận số chờ,Đạt,android-tablet-run8/result.json
+Android,Pixel Tablet,QR giữ giỏ qua mất kết nối và gửi lại,Đạt,android-tablet-run8/result.json
+Android,Pixel Tablet,QR khóa Wi-Fi và xác minh vị trí mô phỏng trong Chrome Android,Đạt,android-tablet-gps/result.json
+Android,Pixel Tablet,"POS nhận đơn QR, kiểm giao diện điện thoại và tablet khi xoay",Đạt,android-tablet-run8/result.json
+Android,Pixel Tablet,POS nhập tiền bằng bàn phím Android và hoàn tất thanh toán thử,Đạt,android-tablet-run8/result.json
+Android,Pixel 9 Pro XL,"Đọc mã bằng camera ảo, ban",Đạt,android-large-camera-ban-final/result.json
+Android,Pixel 9 Pro XL,"Đọc mã bằng camera ảo, mang-ve",Đạt,android-large-camera-takeaway-final/result.json
+Android,Điện thoại nhỏ,Web Push Android qua Chrome và màn thông báo của máy ảo,Đạt,android-small-push5/result.json
+Android,Điện thoại nhỏ,Web Push Android tới khi màn hình máy ảo đang tắt,Đạt,android-small-push-sleep/result.json
+iOS,iPhone SE,Safari Simulator mở đúng bàn và đo viewport,Đạt,ios-small-final/result.json
+iOS,iPhone SE,"QR bàn mở bàn phím iOS, giữ ghi chú đã nhập và gửi đơn",Đạt,ios-small-final/result.json
+iOS,iPhone SE,QR mang về nhận số chờ,Đạt,ios-small-final/result.json
+iOS,iPhone SE,POS giữ thao tác khi dọc/ngang và duyệt đơn QR,Đạt,ios-small-final/result.json
+iOS,iPhone SE,POS mở bàn phím số iOS và xác nhận thanh toán thử,Đạt,ios-small-final/result.json
+iOS,iPhone 18 Pro Max,Safari Simulator mở đúng bàn và đo viewport,Đạt,ios-large-release/result.json
+iOS,iPhone 18 Pro Max,"QR bàn mở bàn phím iOS, giữ ghi chú đã nhập và gửi đơn",Đạt,ios-large-release/result.json
+iOS,iPhone 18 Pro Max,QR mang về nhận số chờ,Đạt,ios-large-release/result.json
+iOS,iPhone 18 Pro Max,POS giữ thao tác khi dọc/ngang và duyệt đơn QR,Đạt,ios-large-release/result.json
+iOS,iPhone 18 Pro Max,POS mở bàn phím số iOS và xác nhận thanh toán thử,Đạt,ios-large-release/result.json
+iOS,iPhone 18 Pro Max,Safari hiển thị màn khóa Wi-Fi khi IP thử nằm ngoài cấu hình,Đạt,ios-large-release/result.json
+iOS,iPhone 18 Pro Max,Safari nhận GPS ảo từ Core Location và mở đúng thực đơn,Đạt,ios-large-gps-final/result.json
+iOS,iPad (A16),Safari Simulator mở đúng bàn và đo viewport,Đạt,ios-tablet-fixed/result.json
+iOS,iPad (A16),"QR bàn mở bàn phím iOS, giữ ghi chú đã nhập và gửi đơn",Đạt,ios-tablet-fixed/result.json
+iOS,iPad (A16),QR mang về nhận số chờ,Đạt,ios-tablet-fixed/result.json
+iOS,iPad (A16),POS giữ thao tác khi dọc/ngang và duyệt đơn QR,Đạt,ios-tablet-fixed/result.json
+iOS,iPad (A16),POS mở bàn phím số iOS và xác nhận thanh toán thử,Đạt,ios-tablet-fixed/result.json

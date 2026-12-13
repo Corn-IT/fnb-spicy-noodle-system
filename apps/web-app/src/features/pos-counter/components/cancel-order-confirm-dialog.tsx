@@ -5,6 +5,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -70,12 +71,9 @@ export function CancelOrderConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="cancel-order-confirm-dialog"
-        className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-md"
-      >
-        <DialogHeader className="shrink-0">
-          <DialogTitle className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
+      <DialogContent flush data-testid="cancel-order-confirm-dialog" className="sm:max-w-md">
+        <DialogHeader flush>
+          <DialogTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
             <Trash2 className="h-5 w-5 shrink-0" />
             <span>{isTakeaway ? 'Huỷ đơn mang về' : 'Huỷ đơn & Giải phóng bàn'}</span>
           </DialogTitle>
@@ -84,7 +82,7 @@ export function CancelOrderConfirmDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+        <DialogBody className="space-y-3">
           {/* Order summary */}
           <div className="rounded-lg border bg-muted/30 p-3 text-xs sm:text-sm space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -177,9 +175,9 @@ export function CancelOrderConfirmDialog({
               </div>
             ) : null}
           </div>
-        </div>
+        </DialogBody>
 
-        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-2">
+        <DialogFooter flush>
           <Button
             type="button"
             variant="outline"

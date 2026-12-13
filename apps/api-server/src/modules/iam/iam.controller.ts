@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   HttpCode,
   HttpStatus,
@@ -42,6 +43,7 @@ import {
 import { assertSessionRequestOrigin } from './session-origin.util';
 
 type CookieRequest = Request & { cookies?: Record<string, unknown> };
+type LogoutSession = { userId: number; sessionId: string };
 
 @Controller('api/v1/auth')
 export class IamController {
@@ -100,8 +102,8 @@ export class IamController {
     @Req() request?: CookieRequest,
   ): Promise<void> {
     this.assertOrigin(request);
-    clearRefreshCookie(response, this.config);
     const sessionInfo = await this.extractLogoutSessionInfo(request);
+    clearRefreshCookie(response, this.config);
     if (sessionInfo) {
       clearAiSessionsForUser(sessionInfo.userId);
       if (typeof this.iamService.logout === 'function') {
@@ -120,38 +122,48 @@ export class IamController {
     assertSessionRequestOrigin(request, hasSessionCookie, this.config.get('corsOrigin'), nodeEnv);
   }
 
-  private async extractLogoutSessionInfo(
-    request?: CookieRequest,
-  ): Promise<{ userId: number; sessionId?: string | null } | null> {
-    if (!request || !this.jwtService) return null;
+  private async extractLogoutSessionInfo(request?: CookieRequest): Promise<LogoutSession | null> {
+    if (!request) return null;
 
-    const candidates: Array<{ token: string; type: 'access' | 'refresh' }> = [];
-    const authHeader = request.headers?.authorization;
-    if (typeof authHeader === 'string') {
-      const match = /^Bearer\s+(\S+)$/i.exec(authHeader);
-      if (match?.[1]) candidates.push({ token: match[1], type: 'access' });
+    const authorization = request.headers?.authorization;
+    const accessToken = typeof authorization === 'string' ? /^Bearer\s+(\S+)$/i.exec(authorization)?.[1] : undefined;
+    const refreshToken = readRefreshCookie(request.cookies, this.config.get('nodeEnv'));
+    const [accessSession, cookieSession] = await Promise.all([
+      this.verifyLogoutCredential(accessToken, 'access'),
+      this.verifyLogoutCredential(refreshToken, 'refresh'),
+    ]);
+
+    if (accessSession && cookieSession &&
+        (accessSession.userId !== cookieSession.userId || accessSession.sessionId !== cookieSession.sessionId)) {
+      throw new ConflictException({
+        code: ErrorCodes.AUTH_SESSION_COOKIE_MISMATCH,
+        message: 'Trình duyệt đang dùng phiên đăng nhập khác. Phiên đó vẫn hoạt động.',
+      });
     }
-    const cookieToken = readRefreshCookie(request.cookies, this.config.get('nodeEnv'));
-    if (cookieToken) candidates.push({ token: cookieToken, type: 'refresh' });
+    return accessSession ?? cookieSession;
+  }
 
-    for (const { token, type } of candidates) {
-      try {
-        const claims = await this.jwtService.verifyAsync<{
-          sub?: unknown;
-          sid?: unknown;
-          tokenType?: unknown;
-        }>(token, {
-          audience: type === 'access' ? STAFF_ACCESS_AUDIENCE : STAFF_REFRESH_AUDIENCE,
-          ignoreExpiration: true,
-        });
-        const userId = typeof claims.sub === 'number' ? claims.sub : Number(claims.sub);
-        const sessionId = extractTokenSessionId(claims);
-        if (claims.tokenType === type && sessionId && Number.isSafeInteger(userId) && userId >= 1) {
-          return { userId, sessionId };
-        }
-      } catch {
-        // Ignore invalid/forged tokens during logout
+  private async verifyLogoutCredential(
+    token: string | undefined,
+    type: 'access' | 'refresh',
+  ): Promise<LogoutSession | null> {
+    if (!token || !this.jwtService) return null;
+    try {
+      const claims = await this.jwtService.verifyAsync<{
+        sub?: unknown;
+        sid?: unknown;
+        tokenType?: unknown;
+      }>(token, {
+        audience: type === 'access' ? STAFF_ACCESS_AUDIENCE : STAFF_REFRESH_AUDIENCE,
+        ignoreExpiration: true,
+      });
+      const userId = typeof claims.sub === 'number' ? claims.sub : Number(claims.sub);
+      const sessionId = extractTokenSessionId(claims);
+      if (claims.tokenType === type && sessionId && Number.isSafeInteger(userId) && userId >= 1) {
+        return { userId, sessionId };
       }
+    } catch {
+      // Logout can proceed using the other credential if this token is invalid.
     }
     return null;
   }

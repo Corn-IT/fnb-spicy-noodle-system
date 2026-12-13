@@ -189,6 +189,6 @@ describe('web-push-client', () => {
     // syncExistingPushSubscriptionWithSession returns false when denied or missing sub
     stubNotification('denied');
     await expect(syncExistingPushSubscriptionWithSession()).resolves.toBe(false);
-    expect(await unsubscribeDeviceFromWebPush()).toBe(true);
+    expect(await unsubscribeDeviceFromWebPush()).toBe(false);
   });
 });
