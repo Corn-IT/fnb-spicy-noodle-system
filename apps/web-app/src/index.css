@@ -426,6 +426,18 @@ html[data-pos-touch] [contenteditable='true'] {
   background-image: url('/images/qr-food-pattern-dark.svg');
 }
 
+@container (min-width: 11rem) {
+  .qr-sidebar-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 24rem) {
+  .qr-sidebar-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Fixed and portaled UI must fit above browser chrome, even when it covers the layout viewport. */
 html[data-browser-bottom-inset] [data-viewport-dialog] {
   top: calc(var(--app-viewport-height) / 2);

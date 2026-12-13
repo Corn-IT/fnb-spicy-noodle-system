@@ -567,7 +567,7 @@ export function QrMenuBrowser({
 
             <div
               data-testid="qr-sidebar-content"
-              className="min-w-0 flex-1 space-y-4"
+              className="min-w-0 flex-1 space-y-4 [container-type:inline-size]"
             >
               {groupedCategorySections.map((section) => (
                 <section
@@ -581,7 +581,7 @@ export function QrMenuBrowser({
                   </h3>
                   <div
                     data-testid={`qr-sidebar-product-grid-${section.id}`}
-                    className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-2.5"
+                    className="qr-sidebar-product-grid grid grid-cols-1 gap-2 sm:gap-2.5"
                   >
                     {section.products.map((product) => (
                       <QrProductCard
