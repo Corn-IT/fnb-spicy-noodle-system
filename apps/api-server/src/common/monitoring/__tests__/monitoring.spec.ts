@@ -831,5 +831,70 @@ describe('MonitoringModule & TelegramAlertService', () => {
       occurrenceCount: 2,
     });
     expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // SECURITY_AUTH bypasses cooldown so every wrong password / MFA attempt alerts immediately
+    await service.sendTrackedErrorAlert({
+      alertType: 'NEW',
+      fingerprint: 'fp-auth-mfa',
+      source: 'API',
+      severity: 'WARNING',
+      statusCode: 401,
+      errorCode: 'AUTH_MFA_INVALID',
+      method: 'POST',
+      route: '/api/v1/auth/login',
+      errorMessage: 'Mã MFA sai',
+      actorSummary: 'Tài khoản "superadmin" · IP 113.161.10.1',
+      occurrenceCount: 1,
+    });
+    await service.sendTrackedErrorAlert({
+      alertType: 'REPEAT',
+      fingerprint: 'fp-auth-mfa',
+      source: 'API',
+      severity: 'WARNING',
+      statusCode: 401,
+      errorCode: 'AUTH_MFA_INVALID',
+      method: 'POST',
+      route: '/api/v1/auth/login',
+      errorMessage: 'Mã MFA sai',
+      actorSummary: 'Tài khoản "superadmin" · IP 113.161.10.1',
+      occurrenceCount: 2,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    const mfaMsg = JSON.parse(String(fetchMock.mock.calls[5]?.[1]?.body)) as { text: string };
+    expect(mfaMsg.text).toContain('BẢO MẬT &amp; ĐĂNG NHẬP');
+    expect(mfaMsg.text).toContain('Tác động &amp; Gợi ý');
+
+    // QR guest alert embeds qrTableName in headline and HARDWARE_PRINT formats printer domain
+    await service.sendTrackedErrorAlert({
+      alertType: 'NEW',
+      fingerprint: 'fp-qr-table',
+      source: 'API',
+      severity: 'WARNING',
+      statusCode: 403,
+      errorCode: 'QR_WIFI_REQUIRED',
+      method: 'POST',
+      route: '/api/v1/public/orders/qr',
+      errorMessage: 'Vui lòng vào Wi-Fi quán',
+      actorSummary: 'Khách QR · Bàn 05',
+      qrTableName: 'Bàn 05',
+      occurrenceCount: 1,
+    });
+    const qrMsg = JSON.parse(String(fetchMock.mock.calls[6]?.[1]?.body)) as { text: string };
+    expect(qrMsg.text).toContain('KHÁCH QR (Bàn 05)');
+    expect(qrMsg.text).toContain('Bàn 05');
+
+    await service.sendTrackedErrorAlert({
+      alertType: 'NEW',
+      fingerprint: 'fp-print',
+      source: 'WEB_STAFF',
+      severity: 'WARNING',
+      errorCode: 'PRINT_HARDWARE_ERROR',
+      route: '/pos/touch',
+      errorMessage: 'Local Bridge offline',
+      actorSummary: 'thungan01',
+      occurrenceCount: 1,
+    });
+    const printMsg = JSON.parse(String(fetchMock.mock.calls[7]?.[1]?.body)) as { text: string };
+    expect(printMsg.text).toContain('IN ẤN &amp; KÉT TIỀN');
   });
 });

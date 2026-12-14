@@ -1,6 +1,12 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  classifySystemErrorCategory,
+  getSystemErrorCategoryMeta,
+  getSystemErrorImpactHint,
+  type SystemErrorCategory,
+} from '@fnb/shared';
 import { redactSensitiveUrl } from '../security/redact.util';
 
 export type MonitoringFetchFn = typeof fetch;
@@ -38,6 +44,8 @@ export interface TrackedErrorAlertInput {
   handler?: string | null;
   errorMessage: string;
   actorSummary: string;
+  qrTableName?: string | null;
+  category?: SystemErrorCategory;
   requestId?: string | null;
   occurrenceCount: number;
   affectedActorCount?: number;
@@ -631,12 +639,27 @@ export class TelegramAlertService {
       return;
     }
 
-    const bypassCooldown = input.alertType === 'REOPENED' || input.alertType === 'STAFF_NOTE';
+    const category =
+      input.category ??
+      classifySystemErrorCategory({
+        source: input.source,
+        route: input.route,
+        errorCode: input.errorCode,
+        statusCode: input.statusCode,
+        qrTableName: input.qrTableName,
+      });
+    const categoryMeta = getSystemErrorCategoryMeta(category);
+    const bypassCooldown =
+      input.alertType === 'REOPENED' ||
+      input.alertType === 'STAFF_NOTE' ||
+      category === 'SECURITY_AUTH';
     const cooldownWindowMs = input.statusCode === 429
       ? 900_000
-      : input.severity === 'FATAL' || input.severity === 'ERROR'
-        ? 60_000
-        : 300_000;
+      : category === 'REALTIME_PUSH'
+        ? 120_000
+        : input.severity === 'FATAL' || input.severity === 'ERROR' || category === 'HARDWARE_PRINT'
+          ? 60_000
+          : 300_000;
 
     let suppressedCount = 0;
     if (!bypassCooldown) {
@@ -654,16 +677,23 @@ export class TelegramAlertService {
       ? `HTTP ${input.statusCode}`
       : input.errorCode || input.severity;
 
+    const safeTableName = input.qrTableName ? sanitizeSingleLine(input.qrTableName, 40) : null;
+    const domainLabel =
+      category === 'QR_GUEST' && safeTableName
+        ? `KHÁCH QR (${safeTableName})`
+        : categoryMeta.label;
+    const escapedProject = escapeTelegramHtml(config.projectName);
+    const escapedDomain = escapeTelegramHtml(domainLabel);
+    const escapedBadge = escapeTelegramHtml(statusBadge);
+
     const headerTitle =
       effectiveAlertType === 'REOPENED'
-        ? `🚨 <b>[${escapeTelegramHtml(config.projectName)}] TÁI PHÁT SAU KHI ĐÃ SỬA · ${escapeTelegramHtml(statusBadge)}</b>`
+        ? `🚨 <b>[${escapedProject}] TÁI PHÁT SAU KHI ĐÃ SỬA · ${escapedDomain} · ${escapedBadge}</b>`
         : effectiveAlertType === 'STAFF_NOTE'
-          ? `💬 <b>[${escapeTelegramHtml(config.projectName)}] GHI CHÚ MỚI TỪ NHÂN VIÊN · ${escapeTelegramHtml(statusBadge)}</b>`
+          ? `💬 <b>[${escapedProject}] GHI CHÚ MỚI TỪ NHÂN VIÊN · ${escapedDomain} · ${escapedBadge}</b>`
           : effectiveAlertType === 'REPEAT' || (input.occurrenceCount > 1 && suppressedCount > 0)
-            ? `🔁 <b>[${escapeTelegramHtml(config.projectName)}] LỖI LẶP LẠI (+${Math.max(1, suppressedCount)} lần) · ${escapeTelegramHtml(statusBadge)}</b>`
-            : input.severity === 'WARNING'
-              ? `⚠️ <b>[${escapeTelegramHtml(config.projectName)}] CẢNH BÁO LỖI · ${escapeTelegramHtml(statusBadge)}</b>`
-              : `🔥 <b>[${escapeTelegramHtml(config.projectName)}] LỖI MỚI · ${escapeTelegramHtml(statusBadge)}</b>`;
+            ? `${categoryMeta.icon} <b>[${escapedProject}] ${escapedDomain} · LỖI LẶP LẠI (+${Math.max(1, suppressedCount)} lần) · ${escapedBadge}</b>`
+            : `${categoryMeta.icon} <b>[${escapedProject}] ${escapedDomain} · LỖI MỚI · ${escapedBadge}</b>`;
 
     const sourceLabel =
       input.source === 'API' || input.source === 'PROCESS'
@@ -683,6 +713,13 @@ export class TelegramAlertService {
         ? `[${input.errorCode}] ${scrubbedMessage}`
         : scrubbedMessage;
 
+    const impactHint = getSystemErrorImpactHint({
+      category,
+      errorCode: input.errorCode,
+      statusCode: input.statusCode,
+      qrTableName: safeTableName,
+    });
+
     const deepLink =
       input.eventId && config.publicAppUrl
         ? `${config.publicAppUrl}/system-errors?id=${encodeURIComponent(input.eventId)}`
@@ -691,12 +728,13 @@ export class TelegramAlertService {
     const lines = [
       headerTitle,
       '────────────────',
-      `• Dự án: ${escapeTelegramHtml(config.projectName)} (${escapeTelegramHtml(config.envLabel)})`,
+      `• Dự án: ${escapedProject} (${escapeTelegramHtml(config.envLabel)})`,
       `• Nguồn: <code>${escapeTelegramHtml(sourceLabel)}</code>${input.dbDegraded ? ' <b>[DB tạm gián đoạn]</b>' : ''}`,
       `• Đường dẫn: <code>${escapeTelegramHtml(sanitizeSingleLine(routeDisplay, 160))}</code>`,
       ...(input.handler ? [`• Handler: <code>${escapeTelegramHtml(sanitizeSingleLine(input.handler, 100))}</code>`] : []),
       `• Lỗi: <b>${escapeTelegramHtml(sanitizeSingleLine(errorDetailLine, 240))}</b>`,
       `• Người thao tác: ${escapeTelegramHtml(sanitizeSingleLine(input.actorSummary || 'Ẩn danh', 120))}`,
+      `• Tác động &amp; Gợi ý: ${escapeTelegramHtml(sanitizeSingleLine(impactHint, 240))}`,
       ...(input.occurrenceCount > 1
         ? [
             `• Tần suất: <b>${input.occurrenceCount} lần</b>${

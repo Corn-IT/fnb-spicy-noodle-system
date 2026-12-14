@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_STORE_NAV_PATHS,
+  classifySystemErrorCategory,
+  getSystemErrorCategoryMeta,
+  getSystemErrorImpactHint,
   isIgnorableClientNoiseError,
   ListSystemErrorsQuerySchema,
   ReportClientErrorRequestSchema,
@@ -234,5 +237,24 @@ describe('system-error.schema', () => {
         stackTrace: 'ReferenceError: ...\n    at init (https://pos.anvattran.com/assets/main-abc.js:10:5)',
       }),
     ).toBe(false);
+  });
+
+  it('classifies all 8 operational error categories and resolves Vietnamese impact hints', () => {
+    expect(classifySystemErrorCategory({ errorCode: 'AUTH_CREDENTIALS_INVALID', statusCode: 401 })).toBe('SECURITY_AUTH');
+    expect(classifySystemErrorCategory({ errorCode: 'AUTH_MFA_INVALID', route: '/api/v1/auth/login', statusCode: 401 })).toBe('SECURITY_AUTH');
+    expect(classifySystemErrorCategory({ errorCode: 'PRINT_HARDWARE_ERROR', route: '/pos/touch' })).toBe('HARDWARE_PRINT');
+    expect(classifySystemErrorCategory({ route: '/api/v1/pos/print/lan-escpos', statusCode: 500 })).toBe('HARDWARE_PRINT');
+    expect(classifySystemErrorCategory({ route: '/api/v1/ai-assistant/chat', statusCode: 500 })).toBe('AI_ASSISTANT');
+    expect(classifySystemErrorCategory({ errorCode: 'STORE_ASSET_SCAN_REJECTED', route: '/api/v1/settings/assets/logo' })).toBe('MEDIA_UPLOAD');
+    expect(classifySystemErrorCategory({ errorCode: 'WEB_PUSH_DELIVERY_FAILED', route: 'internal://web-push' })).toBe('REALTIME_PUSH');
+    expect(classifySystemErrorCategory({ errorCode: 'QR_WIFI_REQUIRED', source: 'API', route: '/api/v1/public/orders/qr', statusCode: 403, qrTableName: 'Bàn 05' })).toBe('QR_GUEST');
+    expect(classifySystemErrorCategory({ source: 'API', route: '/api/v1/pos/orders', statusCode: 500 })).toBe('SYSTEM');
+    expect(classifySystemErrorCategory({ source: 'API', route: '/api/v1/discounts', statusCode: 400 })).toBe('BUSINESS_4XX');
+
+    expect(getSystemErrorCategoryMeta('SECURITY_AUTH').icon).toBe('🔐');
+    expect(getSystemErrorCategoryMeta('QR_GUEST').badgeClass).not.toContain('text-primary');
+    expect(getSystemErrorImpactHint({ category: 'QR_GUEST', errorCode: 'QR_WIFI_REQUIRED', qrTableName: 'Bàn 05' })).toContain('Bàn 05');
+    expect(getSystemErrorImpactHint({ category: 'SECURITY_AUTH', errorCode: 'AUTH_MFA_INVALID' })).toContain('MFA');
+    expect(getSystemErrorImpactHint({ category: 'MEDIA_UPLOAD', errorCode: 'STORE_ASSET_SCAN_UNAVAILABLE', statusCode: 503 })).toContain('ClamAV');
   });
 });

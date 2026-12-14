@@ -2,6 +2,7 @@ import { SocketNamespace } from '@fnb/shared';
 import { io, type Socket } from 'socket.io-client';
 
 import { env } from '@/config/env';
+import { reportClientError } from '@/lib/error-telemetry';
 
 export type SocketAuthMode =
   | {
@@ -18,6 +19,14 @@ export type SocketAuthMode =
 
 let activeStaffSocket: Socket | null = null;
 let activeGuestSocket: Socket | null = null;
+let staffDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearStaffDisconnectTimer(): void {
+  if (staffDisconnectTimer !== null) {
+    clearTimeout(staffDisconnectTimer);
+    staffDisconnectTimer = null;
+  }
+}
 
 export function connectPosSocket(authConfig: SocketAuthMode): Socket {
   if (authConfig.mode === 'staff') {
@@ -63,6 +72,31 @@ export function connectPosSocket(authConfig: SocketAuthMode): Socket {
 
   if (authConfig.mode === 'staff') {
     activeStaffSocket = instance;
+    if (typeof instance.on === 'function') {
+      const scheduleDisconnectAlert = () => {
+        if (staffDisconnectTimer !== null) return;
+        staffDisconnectTimer = setTimeout(() => {
+          staffDisconnectTimer = null;
+          if (!instance.connected) {
+            void reportClientError({
+              kind: 'REALTIME_ERROR',
+              errorCode: 'POS_SOCKET_DISCONNECTED',
+              errorName: 'SocketError',
+              errorMessage: 'Kết nối Realtime POS (Socket.io) bị gián đoạn quá 15 giây',
+            });
+          }
+        }, 15_000);
+      };
+      instance.on('connect', () => clearStaffDisconnectTimer());
+      instance.on('connect_error', () => scheduleDisconnectAlert());
+      instance.on('disconnect', (reason: string) => {
+        if (reason === 'io client disconnect') {
+          clearStaffDisconnectTimer();
+          return;
+        }
+        scheduleDisconnectAlert();
+      });
+    }
   } else {
     activeGuestSocket = instance;
   }
@@ -78,6 +112,7 @@ export function getPosSocket(mode?: 'staff' | 'qr_guest'): Socket | null {
 
 export function disconnectPosSocket(mode?: 'staff' | 'qr_guest'): void {
   if (mode === 'staff') {
+    clearStaffDisconnectTimer();
     if (activeStaffSocket) {
       activeStaffSocket.disconnect();
       activeStaffSocket = null;
@@ -91,6 +126,7 @@ export function disconnectPosSocket(mode?: 'staff' | 'qr_guest'): void {
     }
     return;
   }
+  clearStaffDisconnectTimer();
   if (activeStaffSocket) {
     activeStaffSocket.disconnect();
     activeStaffSocket = null;
