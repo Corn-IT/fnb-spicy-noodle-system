@@ -116,6 +116,9 @@ interface QrPlacedOrdersSheetProps {
   isTakeaway: boolean;
   placedTotalQty: number;
   placedBatches: Array<{ batchNo: number; items: PublicMenuActiveOrder['items'] }>;
+  isJoinPreview?: boolean;
+  onConfirmJoinPreview?: () => void;
+  onDeclineJoinPreview?: () => void;
 }
 
 /** Bottom drawer listing all placed batches, kitchen statuses, modifiers, and bill totals. */
@@ -127,15 +130,18 @@ export function QrPlacedOrdersSheet({
   isTakeaway,
   placedTotalQty,
   placedBatches,
+  isJoinPreview = false,
+  onConfirmJoinPreview,
+  onDeclineJoinPreview,
 }: QrPlacedOrdersSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
         data-testid="qr-placed-orders-sheet"
-        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-3"
+        className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl h-auto max-h-[90vh] supports-[height:90dvh]:max-h-[90dvh] overflow-y-auto rounded-t-3xl border-t bg-background px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3 sm:pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-2"
       >
-        <SheetHeader className="shrink-0 pb-3 border-b text-left pr-10">
+        <SheetHeader className="shrink-0 pb-2 border-b text-left pr-10">
           <SheetTitle className="text-lg font-bold flex items-center gap-2">
             <ClipboardList className="h-5 w-5 text-emerald-600" />
             Món đã gọi — {resolvedTableName}
@@ -153,6 +159,14 @@ export function QrPlacedOrdersSheet({
                 }`
               : ''}
           </SheetDescription>
+          {isJoinPreview ? (
+            <p
+              data-testid="qr-placed-preview-notice"
+              className="mt-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-900 dark:text-sky-100 leading-relaxed"
+            >
+              Đây là các món hiện có tại bàn (chế độ xem trước — chưa gắn vào máy bạn).
+            </p>
+          ) : null}
           {activeOrder?.note ? (
             <p
               data-testid="qr-placed-order-note"
@@ -163,7 +177,7 @@ export function QrPlacedOrdersSheet({
           ) : null}
         </SheetHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-3 pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pr-1">
           {placedBatches.map((batch) => (
             <div key={batch.batchNo} className="space-y-2">
               <div className="flex items-center justify-between text-[13px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -235,7 +249,7 @@ export function QrPlacedOrdersSheet({
         </div>
 
         {activeOrder ? (
-          <div className="border-t pt-3 space-y-1.5">
+          <div className="shrink-0 border-t pt-2.5 space-y-1.5">
             {(activeOrder.discountAmount ?? 0) > 0 ? (
               <>
                 <div className="flex items-center justify-between text-[13px] text-muted-foreground">
@@ -260,6 +274,27 @@ export function QrPlacedOrdersSheet({
                 {activeOrder.totalAmount.toLocaleString('vi-VN')} đ
               </span>
             </div>
+            {isJoinPreview ? (
+              <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="qr-preview-decline-join-btn"
+                  onClick={onDeclineJoinPreview}
+                  className="min-h-11 h-auto whitespace-normal py-2 flex-1 font-semibold"
+                >
+                  Không phải — Tôi là khách mới
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="qr-preview-confirm-join-btn"
+                  onClick={onConfirmJoinPreview}
+                  className="min-h-11 h-auto whitespace-normal py-2 flex-1 font-bold"
+                >
+                  Đúng, đây là đơn nhóm tôi
+                </Button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </SheetContent>

@@ -6,7 +6,10 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 
-import { shouldEmitDeduplicatedOrderAlert } from '@/components/layout/app-shell';
+import {
+  buildOrderAlertDedupKey,
+  shouldEmitDeduplicatedOrderAlert,
+} from '@/components/layout/app-shell';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { enqueueQrVoiceAlert } from '@/lib/qr-voice-announcer';
 import { usePosSocketContext } from '@/providers/socket-provider';
@@ -89,7 +92,12 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
       const payload = raw as QrOrderSocketPayload;
       const tableLabel = payload?.tableLabel ?? 'Bàn';
       const isQueued = payload?.tableSeatState === 'QUEUED';
-      const dedupKey = `${isQueued ? 'QUEUED' : 'NEW'}:${tableLabel.trim().toLowerCase()}:${payload?.orderId ?? 1}`;
+      const dedupKey = buildOrderAlertDedupKey({
+        kind: 'NEW',
+        tableLabel,
+        orderId: payload?.orderId,
+        isQueued,
+      });
       if (shouldEmitDeduplicatedOrderAlert(dedupKey)) {
         void enqueueQrVoiceAlert({
           tableLabel: isQueued ? `${tableLabel} (khách mới)` : tableLabel,
@@ -120,7 +128,12 @@ export function usePosCashierSocket(options?: UsePosCashierSocketOptions) {
           [payload.orderId!]: batchNo,
         }));
       }
-      const dedupKey = `ADDON:${tableLabel.trim().toLowerCase()}:${batchNo}`;
+      const dedupKey = buildOrderAlertDedupKey({
+        kind: 'ADDON',
+        tableLabel,
+        orderId: payload?.orderId,
+        batchNo,
+      });
       if (shouldEmitDeduplicatedOrderAlert(dedupKey)) {
         void enqueueQrVoiceAlert({ tableLabel, kind: 'ADDON' });
         notifyRef.current('pos.socket.qrAppendItems', {

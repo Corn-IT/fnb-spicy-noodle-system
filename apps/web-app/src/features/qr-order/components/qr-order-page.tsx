@@ -7,6 +7,7 @@ import {
   normalizeQrToken,
   type Product,
   type PublicMenuActiveOrder,
+  type PublicMenuResponse,
   type QrGuestIntent,
   type QrMenuLayoutMode,
 } from '@fnb/shared';
@@ -30,6 +31,7 @@ import {
 } from '@/lib/qr-draft-storage';
 import {
   fetchPublicMenu,
+  markPublicMenuQueriedOrderId,
   qrOrderQueryKeys,
   usePublicMenuQuery,
   useSubmitQrOrderMutation,
@@ -274,6 +276,12 @@ function QrOrderSession({ token }: { token: string }) {
   const [placedOrdersSheetOpen, setPlacedOrdersSheetOpen] = React.useState(false);
   const [occupiedChoiceOpen, setOccupiedChoiceOpen] = React.useState(false);
   const [isJoiningCurrent, setIsJoiningCurrent] = React.useState(false);
+  const [pendingJoinPreview, setPendingJoinPreview] = React.useState<{
+    response: PublicMenuResponse;
+    activeOrder: PublicMenuActiveOrder;
+    guestSessionToken: string;
+    origin: 'header' | 'choice-sheet';
+  } | null>(null);
   const [selectingProduct, setSelectingProduct] = React.useState<Product | null>(null);
   const [guestMenuLayoutPref, setGuestMenuLayoutPref] = React.useState<QrMenuLayoutMode | null>(
     () => readQrGuestMenuLayoutPreference(),
@@ -418,10 +426,15 @@ function QrOrderSession({ token }: { token: string }) {
     [activeOrder, placedTotalQty, kitchenCounts],
   );
 
-  const placedBatches = React.useMemo(() => {
-    if (!activeOrder) return [];
+  const sheetActiveOrder = pendingJoinPreview?.activeOrder ?? activeOrder;
+  const sheetPlacedTotalQty = React.useMemo(
+    () => (sheetActiveOrder ? sheetActiveOrder.items.reduce((sum, item) => sum + item.quantity, 0) : 0),
+    [sheetActiveOrder],
+  );
+  const sheetPlacedBatches = React.useMemo(() => {
+    if (!sheetActiveOrder) return [];
     const byBatch = new Map<number, PublicMenuActiveOrder['items']>();
-    for (const item of activeOrder.items) {
+    for (const item of sheetActiveOrder.items) {
       const list = byBatch.get(item.batchNo) ?? [];
       list.push(item);
       byBatch.set(item.batchNo, list);
@@ -429,7 +442,7 @@ function QrOrderSession({ token }: { token: string }) {
     return Array.from(byBatch.entries())
       .sort(([a], [b]) => a - b)
       .map(([batchNo, items]) => ({ batchNo, items }));
-  }, [activeOrder]);
+  }, [sheetActiveOrder]);
 
   const cartTotal = reconciledCart.reduce(
     (sum, item) => sum + item.effectiveUnitPrice * item.quantity,
@@ -588,24 +601,20 @@ function QrOrderSession({ token }: { token: string }) {
     });
   };
 
-  const handleJoinCurrentOrder = async (openPlacedAfterJoin = true) => {
+  const handlePreviewCurrentOrder = async (origin: 'header' | 'choice-sheet') => {
     if (isJoiningCurrent || isTakeaway) return;
     setIsJoiningCurrent(true);
     try {
       const joined = await fetchPublicMenu(token, coordsForQuery, { joinCurrentOrder: true });
-      queryClient.setQueryData(qrOrderQueryKeys.publicMenu(token, coordsForQuery), joined);
-      void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
       if (joined.activeOrder && joined.guestSessionToken) {
-        registerSubmittedOrder({
-          activeOrderId: joined.activeOrder.orderId,
-          currentTableLabel: joined.activeOrder.tableLabel ?? joined.table.tableName,
-          status: joined.activeOrder.status,
+        setPendingJoinPreview({
+          response: joined,
+          activeOrder: joined.activeOrder,
           guestSessionToken: joined.guestSessionToken,
+          origin,
         });
         setOccupiedChoiceOpen(false);
-        if (openPlacedAfterJoin) {
-          setPlacedOrdersSheetOpen(true);
-        }
+        setPlacedOrdersSheetOpen(true);
       } else {
         setOccupiedChoiceOpen(false);
         notify('qr.order.submitError', {
@@ -623,6 +632,31 @@ function QrOrderSession({ token }: { token: string }) {
       });
     } finally {
       setIsJoiningCurrent(false);
+    }
+  };
+
+  const handleConfirmJoinPreview = async () => {
+    if (!pendingJoinPreview) return;
+    const preview = pendingJoinPreview;
+    registerSubmittedOrder({
+      activeOrderId: preview.activeOrder.orderId,
+      currentTableLabel: preview.activeOrder.tableLabel ?? preview.response.table.tableName,
+      status: preview.activeOrder.status,
+      guestSessionToken: preview.guestSessionToken,
+    });
+    await queryClient.cancelQueries({ queryKey: ['public-menu', token] });
+    markPublicMenuQueriedOrderId(preview.response, preview.activeOrder.orderId);
+    queryClient.setQueryData(qrOrderQueryKeys.publicMenu(token, coordsForQuery), preview.response);
+    setPendingJoinPreview(null);
+    setPlacedOrdersSheetOpen(false);
+  };
+
+  const handleDeclineJoinPreview = () => {
+    const origin = pendingJoinPreview?.origin;
+    setPendingJoinPreview(null);
+    setPlacedOrdersSheetOpen(false);
+    if (origin === 'choice-sheet') {
+      setOccupiedChoiceOpen(true);
     }
   };
 
@@ -874,7 +908,7 @@ function QrOrderSession({ token }: { token: string }) {
         onDismissEphemeralNotice={dismissEphemeralNotice}
         onStartNewOrderSession={() => startNewOrderSession(isTakeaway ? 'Mang về' : menuData.table.tableName)}
         onDismissAddonAutoCancelNotice={dismissAddonAutoCancelNotice}
-        onJoinCurrentOrder={() => void handleJoinCurrentOrder(true)}
+        onJoinCurrentOrder={() => void handlePreviewCurrentOrder('header')}
       />
 
       <main className="space-y-3 p-3 sm:p-4">
@@ -941,12 +975,18 @@ function QrOrderSession({ token }: { token: string }) {
 
       <QrPlacedOrdersSheet
         open={placedOrdersSheetOpen}
-        onOpenChange={setPlacedOrdersSheetOpen}
-        activeOrder={activeOrder}
+        onOpenChange={(nextOpen) => {
+          setPlacedOrdersSheetOpen(nextOpen);
+          if (!nextOpen) setPendingJoinPreview(null);
+        }}
+        activeOrder={sheetActiveOrder}
         resolvedTableName={resolvedTableName}
         isTakeaway={isTakeaway}
-        placedTotalQty={placedTotalQty}
-        placedBatches={placedBatches}
+        placedTotalQty={sheetPlacedTotalQty}
+        placedBatches={sheetPlacedBatches}
+        isJoinPreview={Boolean(pendingJoinPreview)}
+        onConfirmJoinPreview={() => void handleConfirmJoinPreview()}
+        onDeclineJoinPreview={handleDeclineJoinPreview}
       />
 
       <QrCartSheet
@@ -992,7 +1032,7 @@ function QrOrderSession({ token }: { token: string }) {
         canJoinCurrent={isJoinCurrentAvailable}
         onSelectNewGuest={() => void handleSubmitOrder('NEW_GUEST')}
         onSelectJoinCurrent={() => void handleSubmitOrder('JOIN_CURRENT')}
-        onInspectCurrentOrder={() => void handleJoinCurrentOrder(true)}
+        onInspectCurrentOrder={() => void handlePreviewCurrentOrder('choice-sheet')}
       />
 
       <ModifierSelectorSheet
