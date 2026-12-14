@@ -13,6 +13,7 @@ import {
 import {
   type AuthPrincipal,
   ErrorBreadcrumbSchema,
+  isIgnorableClientNoiseError,
   type ListSystemErrorsQuery,
   type ReportClientErrorRequest,
   type ReportClientErrorResponse,
@@ -337,6 +338,14 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
   ): ReportClientErrorResponse {
     const cleanPageUrl = redactSensitiveUrl(payload.pageUrl).split('?')[0]?.slice(0, 512) || '/';
     if (cleanPageUrl.startsWith('/api/v1/telemetry/')) {
+      return { accepted: false };
+    }
+    if (
+      isIgnorableClientNoiseError({
+        message: payload.errorMessage,
+        stackTrace: payload.stackTrace,
+      })
+    ) {
       return { accepted: false };
     }
 

@@ -596,5 +596,20 @@ describe('ErrorTrackingService', () => {
     await service.waitForQueueDrain();
     expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('prismaCode=P2002'));
     expect(prisma._issues.size).toBe(2);
+
+    // Rejects third-party WebView injected noise (e.g. Zalo Android WebView) cleanly without enqueueing
+    const zaloRes = service.captureClientError(
+      {
+        kind: 'RUNTIME_CRASH',
+        errorName: 'ReferenceError',
+        errorMessage: 'Uncaught ReferenceError: zaloJSV2 is not defined',
+        stackTrace: 'ReferenceError: zaloJSV2 is not defined\n    at <anonymous>:1:2',
+        pageUrl: '/q/test-token',
+      },
+      { actorType: 'QR_GUEST', userAgent: 'Zalo android/261201901' },
+    );
+    expect(zaloRes).toEqual({ accepted: false });
+    await service.waitForQueueDrain();
+    expect(prisma._issues.size).toBe(2);
   });
 });
