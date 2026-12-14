@@ -45,6 +45,20 @@ vi.mock('@/lib/qr-voice-announcer', () => ({
 }));
 
 vi.mock('@/components/layout/app-shell', () => ({
+  buildOrderAlertDedupKey: (params: {
+    kind: 'NEW' | 'ADDON';
+    tableLabel?: string;
+    orderId?: number;
+    batchNo?: number;
+    isQueued?: boolean;
+  }) => {
+    const normalizedTable = (params.tableLabel?.trim() || 'bàn').toLowerCase();
+    if (params.kind === 'ADDON') {
+      return `ADDON:${normalizedTable}:${params.orderId ?? 'na'}:${params.batchNo ?? 2}`;
+    }
+    const prefix = params.isQueued ? 'QUEUED' : 'NEW';
+    return `${prefix}:${normalizedTable}:${params.orderId ?? 1}`;
+  },
   shouldEmitDeduplicatedOrderAlert: (key: string) => shouldEmitMock(key),
 }));
 
@@ -171,9 +185,37 @@ describe('usePosCashierSocket', () => {
       const tableGridCallsAfterTimer = invalidateSpy.mock.calls.filter(
         ([arg]) => JSON.stringify(arg?.queryKey) === expectedKey,
       ).length;
-      expect(tableGridCallsAfterTimer).toBe(2);
+    expect(tableGridCallsAfterTimer).toBe(2);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('passes canonical buildOrderAlertDedupKey for NEW, QUEUED, and ADDON socket events', () => {
+    const qc = new QueryClient();
+    renderHook(() => usePosCashierSocket(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      ),
+    });
+
+    act(() => {
+      mockSocket!.emitServer(SocketEvents.ORDER_QR_NEW, { orderId: 301, tableLabel: 'Bàn 03' });
+      mockSocket!.emitServer(SocketEvents.ORDER_QR_NEW, {
+        orderId: 302,
+        tableLabel: 'Bàn 03',
+        tableSeatState: 'QUEUED',
+        orderCode: 'HD-302',
+      });
+      mockSocket!.emitServer(SocketEvents.ORDER_QR_ADDON, {
+        orderId: 301,
+        tableLabel: 'Bàn 03',
+        batchNo: 2,
+      });
+    });
+
+    expect(shouldEmitMock).toHaveBeenCalledWith('NEW:bàn 03:301');
+    expect(shouldEmitMock).toHaveBeenCalledWith('QUEUED:bàn 03:302');
+    expect(shouldEmitMock).toHaveBeenCalledWith('ADDON:bàn 03:301:2');
   });
 });

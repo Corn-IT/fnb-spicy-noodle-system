@@ -367,9 +367,9 @@ export function QrOrderHeader({
               data-testid="qr-join-current-btn"
               disabled={isJoiningCurrent}
               onClick={onJoinCurrentOrder}
-              className="min-h-10 rounded-lg border-emerald-600/50 bg-background/90 px-3 text-xs font-bold text-emerald-800 hover:bg-background dark:text-emerald-200 shrink-0"
+              className="min-h-10 h-auto whitespace-normal rounded-lg border-emerald-600/50 bg-background/90 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-background dark:text-emerald-200 shrink-0"
             >
-              {isJoiningCurrent ? 'Đang tải...' : 'Xem & gọi thêm'}
+              {isJoiningCurrent ? 'Đang tải...' : 'Xem món đã gọi'}
             </Button>
           </div>
         ) : null}

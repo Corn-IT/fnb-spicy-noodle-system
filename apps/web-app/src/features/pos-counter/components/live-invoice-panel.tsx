@@ -1253,6 +1253,7 @@ export function LiveInvoicePanel({
                         variant="secondary"
                         data-testid="provisional-option-release"
                         disabled={isProvisionalPending}
+                        title="In phiếu tạm tính, chuyển hoá đơn sang mục Chờ thanh toán tại quầy và trả bàn về trạng thái trống (không huỷ đơn)"
                         onClick={() => {
                           setProvisionalMenuOpen(false);
                           onPrintProvisionalAndRelease?.();
@@ -1260,7 +1261,7 @@ export function LiveInvoicePanel({
                         className="w-full justify-start gap-2 font-bold text-xs text-amber-900 dark:text-amber-200"
                       >
                         <HandCoins className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
-                        <span>Tạm tính &amp; Giải phóng bàn</span>
+                        <span>Tạm tính &amp; Chuyển bill ra quầy</span>
                       </Button>
                     ) : null}
                     {canSplitByItems ? (
@@ -1375,6 +1376,7 @@ export function LiveInvoicePanel({
                 size="sm"
                 data-testid="btn-release-table-for-checkout"
                 disabled={isReleaseTablePending}
+                title="Giữ nguyên hoá đơn ở mục Chờ thanh toán tại quầy và trả bàn về trống cho khách mới (không huỷ đơn)"
                 onClick={onReleaseTableForCheckout}
                 className="w-full h-auto min-h-9 px-2.5 py-1.5 text-xs font-bold whitespace-normal text-center leading-tight border-amber-500/60 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:text-amber-200 gap-1.5"
               >
@@ -1383,7 +1385,7 @@ export function LiveInvoicePanel({
                 ) : (
                   <HandCoins className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span>Giải phóng bàn (Chờ thu tại quầy)</span>
+                <span>Chuyển bill ra quầy (Trả bàn trống)</span>
               </Button>
             ) : null}
 

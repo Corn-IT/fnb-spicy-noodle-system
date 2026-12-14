@@ -52,7 +52,9 @@ test.describe('@real Table Turnover Layer 1 & Layer 2 Full-Stack Smoke', () => {
       expect(prodRes.ok()).toBeTruthy();
       const products = (await prodRes.json()) as Array<{
         id: number;
+        name: string;
         isAvailable: boolean;
+        isHidden?: boolean;
         modifierGroups: Array<{
           isRequired: boolean;
           id: number;
@@ -60,7 +62,7 @@ test.describe('@real Table Turnover Layer 1 & Layer 2 Full-Stack Smoke', () => {
         }>;
       }>;
       const simpleProd = products.find(
-        (p) => p.isAvailable && p.modifierGroups.every((g) => !g.isRequired),
+        (p) => p.isAvailable && !p.isHidden && p.modifierGroups.every((g) => !g.isRequired),
       );
       expect(simpleProd).toBeTruthy();
 
@@ -156,6 +158,32 @@ test.describe('@real Table Turnover Layer 1 & Layer 2 Full-Stack Smoke', () => {
       expect(pubMenuB.table.activeOrderId).toBeNull();
       expect(pubMenuB.activeOrder).toBeNull();
       expect(pubMenuB.table.isJoinCurrentAvailable).toBe(true);
+
+      // Browser smoke: Preview-only opt-in shows items on 1st click, decline doesn't bind, choice sheet shows new order + confirm dialog
+      await guestBPage.goto(`/q/${tableB.qrToken}`, { waitUntil: 'domcontentloaded' });
+      const optInBar = guestBPage.getByTestId('qr-join-current-optin-bar');
+      await expect(optInBar).toBeVisible();
+      await expect(optInBar).toContainText('Bạn đã đặt món tại bàn này trước đó phải không?');
+      await guestBPage.getByTestId('qr-join-current-btn').click();
+      const placedSheet = guestBPage.getByTestId('qr-placed-orders-sheet');
+      await expect(placedSheet).toBeVisible();
+      await expect(placedSheet).toContainText(simpleProd!.name);
+      await guestBPage.getByTestId('qr-preview-decline-join-btn').click();
+      await expect(placedSheet).toHaveCount(0);
+      await expect(optInBar).toBeVisible();
+
+      await guestBPage.getByTestId(`qr-product-card-${simpleProd!.id}`).click();
+      await guestBPage.getByTestId('confirm-modifier-btn').click();
+      await guestBPage.getByTestId('qr-submit-order-btn').click();
+      const choiceSheet = guestBPage.getByTestId('qr-occupied-choice-sheet');
+      await expect(choiceSheet).toBeVisible();
+      await expect(choiceSheet).toContainText('Nhóm tôi đã gọi món trước đó');
+      await expect(choiceSheet).not.toContainText('Bàn Bàn');
+      await guestBPage.getByTestId('qr-choice-new-guest-btn').click();
+      await expect(guestBPage.getByTestId('qr-occupied-confirm-dialog')).toBeVisible();
+      await guestBPage.getByTestId('qr-choice-confirm-cancel-btn').click();
+      await expect(guestBPage.getByTestId('qr-occupied-confirm-dialog')).toHaveCount(0);
+      await expect(choiceSheet).toBeVisible();
 
       const queuedCreateRes = await guestB.request.post('/api/v1/public/orders/qr', {
         data: {

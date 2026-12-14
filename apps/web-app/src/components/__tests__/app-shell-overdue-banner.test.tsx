@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   AppShell,
+  buildOrderAlertDedupKey,
   resetAppShellOrderAlertDedupForTesting,
   shouldEmitDeduplicatedOrderAlert,
 } from '@/components/layout/app-shell';
+import { usePosCashierSocket } from '@/features/pos-counter/hooks/use-pos-cashier-socket';
 import { useToastStore } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 import * as qrVoiceAnnouncer from '@/lib/qr-voice-announcer';
@@ -604,5 +606,65 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
     const menuBtn = screen.getByTestId('navbar-mobile-menu-trigger');
     fireEvent.click(menuBtn);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('emits only ONE toast (zero double toast) when both AppShell and usePosCashierSocket receive ORDER_QR_NEW / QUEUED / ORDER_QR_ADDON', async () => {
+    activeMockSocket = new FakeShellSocket();
+    vi.spyOn(qrVoiceAnnouncer, 'enqueueQrVoiceAlert').mockResolvedValue(undefined);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ tables: [], takeaways: [] });
+
+    function PosRouteWithCashierSocket() {
+      usePosCashierSocket();
+      return <div data-testid="pos-route-active">POS</div>;
+    }
+
+    render(
+      <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/pos']}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/pos" element={<PosRouteWithCashierSocket />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    expect(await screen.findByTestId('pos-route-active')).toBeInTheDocument();
+    useToastStore.setState({ toasts: [] });
+
+    expect(
+      buildOrderAlertDedupKey({ kind: 'NEW', tableLabel: 'Bàn 03', orderId: 401 }),
+    ).toBe('NEW:bàn 03:401');
+
+    act(() => {
+      activeMockSocket!.emitFromServer(SocketEvents.ORDER_QR_NEW, {
+        orderId: 401,
+        orderCode: 'HD-401',
+        tableLabel: 'Bàn 03',
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        useToastStore.getState().toasts.filter((t) => `${t.title}`.includes('Bàn 03')),
+      ).toHaveLength(1);
+    });
+
+    useToastStore.setState({ toasts: [] });
+    act(() => {
+      activeMockSocket!.emitFromServer(SocketEvents.ORDER_QR_NEW, {
+        orderId: 402,
+        orderCode: 'HD-402',
+        tableLabel: 'Bàn 05',
+        tableSeatState: 'QUEUED',
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        useToastStore.getState().toasts.filter((t) => `${t.title}`.includes('Bàn 05')),
+      ).toHaveLength(1);
+    });
   });
 });

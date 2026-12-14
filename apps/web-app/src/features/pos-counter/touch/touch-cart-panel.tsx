@@ -353,16 +353,16 @@ function LiveOrderCart({
       ? [
           {
             key: 'release-table',
-            label: 'Giải phóng bàn (Chờ thu)',
-            hint: 'Mở bàn cho khách mới, giữ đơn tại khu Chờ thu',
+            label: 'Chuyển bill ra quầy',
+            hint: 'Trả bàn trống cho khách mới, giữ nguyên bill ở khu Chờ thanh toán tại quầy',
             icon: HandCoins,
             disabled: pending.isReleaseTablePending,
             onSelect: () => void actions.releaseTableForCheckout(),
           },
           {
             key: 'provisional-and-release',
-            label: 'In tạm tính & Giải phóng bàn',
-            hint: 'In QR tạm tính và giải phóng bàn ngay',
+            label: 'In tạm tính & Chuyển bill ra quầy',
+            hint: 'In QR tạm tính và chuyển bill ra quầy, trả bàn trống ngay',
             icon: QrCode,
             disabled: pending.isProvisionalPending,
             onSelect: () => void actions.provisionalAndReleaseTable(),

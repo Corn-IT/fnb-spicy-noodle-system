@@ -64,6 +64,23 @@ describe('MESSAGE_CATALOG & Store Messages Contracts (Story 17)', () => {
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintCombo')?.module).toBe('QR_CUSTOMER');
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintNoModifiers')?.module).toBe('QR_CUSTOMER');
     expect(MESSAGE_CATALOG_BY_KEY.get('qr.noteGuard.helperHintDrinkNoModifiers')?.module).toBe('QR_CUSTOMER');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.occupied.promptTitle')?.defaultTitle).toBe(
+      '{tableName} hiện đang có đơn tại bàn',
+    );
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.occupied.joinCurrentLabel')?.defaultTitle).toBe(
+      'Nhóm tôi đã gọi món trước đó',
+    );
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.occupied.joinHintLink')?.defaultTitle).toBe(
+      'Bạn đã đặt món tại bàn này trước đó phải không?',
+    );
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.occupied.confirmJoin')?.kind).toBe('confirm');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.occupied.confirmNewGuest')?.kind).toBe('confirm');
+    expect(MESSAGE_CATALOG_BY_KEY.get('qr.notice.tableFreedDraftPreserved')?.defaultTitle).toBe(
+      '{tableName} vừa sẵn sàng cho bạn',
+    );
+    expect(MESSAGE_CATALOG_BY_KEY.get('pos.table.releaseSuccess')?.defaultTitle).toBe(
+      'Đã chuyển bill {tableLabel} ra quầy',
+    );
   });
 
   it('rejects unknown keys, unknown {var} placeholders, and accepts valid subsets or plain strings', () => {

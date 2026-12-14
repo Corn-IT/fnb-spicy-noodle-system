@@ -206,7 +206,7 @@
       {
         "title": "Xem tạm tính trên đơn đang mở",
         "paragraphs": [
-          "Khi đơn đang phục vụ có từ 2 phần món đang hoạt động trở lên, bấm In tạm tính (QR) để chọn Tất cả, Tạm tính & Giải phóng bàn (để đón khách mới tại bàn đó), hoặc Tách đơn (Chọn từng món). Nếu đơn chỉ còn 1 phần món, nút In tạm tính mở thẳng phiếu toàn đơn.",
+          "Khi đơn đang phục vụ có từ 2 phần món đang hoạt động trở lên, bấm In tạm tính (QR) để chọn Tất cả, Tạm tính & Chuyển bill ra quầy (để đón khách mới tại bàn đó), hoặc Tách đơn (Chọn từng món). Nếu đơn chỉ còn 1 phần món, nút In tạm tính mở thẳng phiếu toàn đơn.",
           "Đối chiếu tên bàn, món và tổng tiền trên phiếu. Nếu đơn đang áp dụng ưu đãi, hệ thống khoá tách theo phần món."
         ],
         "images": [
@@ -957,7 +957,7 @@
       {
         "title": "In tạm tính, tách tạm tính và thanh toán tách món",
         "paragraphs": [
-          "Bấm Tạm tính để in ngay phiếu tạm tính toàn đơn kèm VietQR động, hoặc mở Thêm… để chọn Tạm tính & Giải phóng bàn (đẩy bill về khu Chờ thanh toán tại quầy) hay Tạm tính tách món.",
+          "Bấm Tạm tính để in ngay phiếu tạm tính toàn đơn kèm VietQR động, hoặc mở Thêm… để chọn In tạm tính & Chuyển bill ra quầy (đẩy bill về khu Chờ thanh toán tại quầy và trả bàn trống) hay Tạm tính tách món.",
           "Bấm Thanh toán để thu toàn bộ đơn (Tiền mặt, Chuyển khoản, Kết hợp). Khi đơn có từ 2 phần món trở lên và khách trả riêng từng phần, mở Thanh toán → Tách đơn (hoặc Thêm… → Thanh toán tách món); nếu đơn chỉ còn 1 phần món, tuỳ chọn tách tự khoá kèm gợi ý thu thẳng toàn đơn."
         ],
         "images": [
@@ -1391,7 +1391,7 @@
       {
         "title": "Khi bàn đang có khách khác hoặc vừa được giải phóng để thu tại quầy",
         "paragraphs": [
-          "Khi bàn vật lý vẫn đang có đơn ăn tại chỗ mà một vị khách mới quét QR cùng mã bàn để gửi món, màn điện thoại không tự trộn món vào hoá đơn của nhóm trước mà mở bảng chọn Tôi là khách mới (đưa đơn mới vào hàng chờ riêng của bàn) hoặc Gọi thêm cùng nhóm đang ngồi.",
+          "Khi bàn vật lý vẫn đang có đơn ăn tại chỗ mà một vị khách mới quét QR cùng mã bàn để gửi món, màn điện thoại không tự trộn món vào hoá đơn của nhóm trước mà mở bảng chọn Nhóm tôi đã gọi món trước đó (ở đầu) hoặc Tôi là khách mới (đưa đơn mới vào hàng chờ riêng của bàn), kèm hộp thoại xác nhận lại để tránh bấm nhầm. Khách cũng có thể bấm Bạn đã đặt món tại bàn này trước đó phải không? -> Xem món đã gọi ở chế độ xem trước rồi mới xác nhận gắn vào đơn bàn.",
           "Ở chiều ngược lại, khi thu ngân đã giải phóng bàn để giữ đơn cũ chờ thu tại quầy, màn điện thoại của khách cũ tự khoá chỉnh sửa kèm thẻ Đơn đang chờ thanh toán tại quầy và nút Gọi đơn mới cho lượt sau."
         ],
         "images": [
@@ -3188,11 +3188,11 @@
         "title": "1. Giải phóng bàn vào hàng chờ thu tiền tại quầy",
         "paragraphs": [
           "Khi khách đã dùng xong món, thu dọn ra quầy hoặc chuẩn bị thanh toán mà ngoài cửa đang có khách mới cần ngồi ngay bàn đó, nhân viên có thể tách hoá đơn cũ ra khỏi bàn vật lý thay vì giữ bàn đỏ.",
-          "Dùng nút Giải phóng bàn (Chờ thu tại quầy) ở cột đơn (hoặc vào In tạm tính (QR) → Tạm tính & Giải phóng bàn trên POS chuột / Thêm… trên POS cảm ứng). Hoá đơn được ghim lên dải Chờ thanh toán tại quầy ở đầu sơ đồ kèm thời gian chờ, còn bàn vật lý chuyển xanh Trống để đón khách mới ngay."
+          "Dùng nút Chuyển bill ra quầy (Trả bàn trống) ở cột đơn (hoặc vào In tạm tính (QR) → Tạm tính & Chuyển bill ra quầy trên POS chuột / Thêm… trên POS cảm ứng). Hoá đơn được ghim lên dải Chờ thanh toán tại quầy ở đầu sơ đồ kèm thời gian chờ, còn bàn vật lý chuyển xanh Trống để đón khách mới ngay."
         ],
         "steps": [
           "Mở đơn Đang phục vụ của bàn khách vừa đứng dậy (đảm bảo không còn món Mới chưa gửi bếp hoặc đã xử lý xong).",
-          "Bấm Giải phóng bàn (Chờ thu tại quầy) hoặc In tạm tính (QR) → Tạm tính & Giải phóng bàn.",
+          "Bấm Chuyển bill ra quầy (Trả bàn trống) hoặc In tạm tính (QR) → Tạm tính & Chuyển bill ra quầy.",
           "Kiểm tra thẻ đơn đã xuất hiện trong dải Chờ thanh toán tại quầy ở đầu sơ đồ và thẻ bàn vật lý đã chuyển về Trống."
         ],
         "images": [
@@ -3294,7 +3294,7 @@
         "title": "3. Khách mới quét QR khi bàn đang phục vụ",
         "paragraphs": [
           "Khi khách mới vừa ngồi vào bàn mà hoá đơn nhóm trước chưa kịp bấm giải phóng hoặc vẫn đang mở, máy khách quét QR của bàn không bao giờ thấy danh sách món của khách trước và không tự trộn giỏ.",
-          "Lúc gửi món, trang QR tự mở bảng chọn: Khách mới chọn Tôi là khách mới để xếp đơn vào hàng chờ riêng (QUEUED) của bàn; người đi cùng nhóm đang ngồi chọn Gọi thêm cùng nhóm đang ngồi (khi thiết lập bàn cho phép)."
+          "Lúc gửi món, trang QR tự mở bảng chọn kèm hộp thoại xác nhận chống bấm nhầm: người đi cùng nhóm đang ngồi chọn Nhóm tôi đã gọi món trước đó (được đưa lên đầu, khi thiết lập bàn cho phép); khách mới chọn Tôi là khách mới để xếp đơn vào hàng chờ riêng (QUEUED) của bàn."
         ],
         "images": [
           {

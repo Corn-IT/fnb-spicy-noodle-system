@@ -22,6 +22,7 @@ export interface PendingQrItem {
   orderCode: string;
   tableLabel: string;
   kind: QrVoiceAlertKind;
+  isQueued?: boolean;
   batchNo?: number;
   latestAlertSinceMs?: number;
   sinceIso: string;
@@ -75,6 +76,7 @@ export function collectPendingQrItems(
       orderCode: order.orderCode,
       tableLabel: order.tableLabel ?? fallbackLabel,
       kind,
+      ...(order.tableSeatState === 'QUEUED' ? { isQueued: true } : {}),
       ...(kind === 'ADDON' && order.latestQrAddon ? {
         batchNo: order.latestQrAddon.batchNo,
         latestAlertSinceMs: Date.parse(order.latestQrAddon.since),

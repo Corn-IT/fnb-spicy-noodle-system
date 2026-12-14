@@ -364,13 +364,19 @@ describe('Table Turnover 2-Layer Flow UI (Desktop POS, Touch POS, QR Guest & Cas
     });
 
     fireEvent.click(screen.getByTestId('btn-provisional-bill'));
-    fireEvent.click(await screen.findByTestId('provisional-option-release'));
+    const releaseOption = await screen.findByTestId('provisional-option-release');
+    expect(releaseOption).toHaveTextContent('Tạm tính & Chuyển bill ra quầy');
+    expect(releaseOption).toHaveAttribute('title', expect.stringContaining('không huỷ đơn'));
+    fireEvent.click(releaseOption);
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/orders/501/provisional-bill', { releaseTable: true });
     });
 
     // 4. Direct release button
-    fireEvent.click(screen.getByTestId('btn-release-table-for-checkout'));
+    const releaseBtn = screen.getByTestId('btn-release-table-for-checkout');
+    expect(releaseBtn).toHaveTextContent('Chuyển bill ra quầy (Trả bàn trống)');
+    expect(releaseBtn).toHaveAttribute('title', expect.stringContaining('không huỷ đơn'));
+    fireEvent.click(releaseBtn);
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith('/api/v1/pos/orders/501/release-table', {});
     });
@@ -658,17 +664,24 @@ describe('Table Turnover 2-Layer Flow UI (Desktop POS, Touch POS, QR Guest & Cas
       </QueryClientProvider>,
     );
 
-    // 1. Subtle "Ngồi cùng nhóm?" pill shown while activeOrder hides Guest A's items
-    expect(await screen.findByTestId('qr-join-current-optin-bar')).toBeInTheDocument();
+    // 1. Subtle "Bạn đã đặt món tại bàn này trước đó phải không?" pill shown while activeOrder hides Guest A's items
+    const optInBar = await screen.findByTestId('qr-join-current-optin-bar');
+    expect(optInBar).toHaveTextContent('Bạn đã đặt món tại bàn này trước đó phải không?');
+    expect(screen.getByTestId('qr-join-current-btn')).toHaveTextContent('Xem món đã gọi');
     expect(screen.queryByTestId('qr-placed-orders-bar')).not.toBeInTheDocument();
 
-    // 2. Add 1 dish and hit submit -> QrOccupiedTableChoiceSheet opens -> pick "Tôi là khách mới"
+    // 2. Add 1 dish and hit submit -> QrOccupiedTableChoiceSheet opens -> pick "Tôi là khách mới" -> confirm dialog
     fireEvent.click(screen.getByRole('button', { name: 'Chọn' }));
     fireEvent.click(await screen.findByTestId('confirm-modifier-btn'));
     fireEvent.click(await screen.findByTestId('qr-submit-order-btn'));
 
     await screen.findByTestId('qr-occupied-choice-sheet');
     fireEvent.click(screen.getByTestId('qr-choice-new-guest-btn'));
+    expect(postSpy).not.toHaveBeenCalled();
+
+    const confirmDialog = await screen.findByTestId('qr-occupied-confirm-dialog');
+    expect(confirmDialog).toHaveTextContent('Bạn là khách mới tại Bàn 10?');
+    fireEvent.click(screen.getByTestId('qr-choice-confirm-submit-btn'));
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
@@ -744,7 +757,8 @@ describe('Table Turnover 2-Layer Flow UI (Desktop POS, Touch POS, QR Guest & Cas
     });
   });
 
-  it('hides join-current option on QrOccupiedTableChoiceSheet when canJoinCurrent=false', () => {
+  it('hides join-current option on QrOccupiedTableChoiceSheet when canJoinCurrent=false and omits reverse join hint in confirm dialog', async () => {
+    const onSelectNewGuest = vi.fn();
     render(
       <QrOccupiedTableChoiceSheet
         open
@@ -754,7 +768,7 @@ describe('Table Turnover 2-Layer Flow UI (Desktop POS, Touch POS, QR Guest & Cas
         isSubmitting={false}
         isJoining={false}
         canJoinCurrent={false}
-        onSelectNewGuest={() => undefined}
+        onSelectNewGuest={onSelectNewGuest}
         onSelectJoinCurrent={() => undefined}
         onInspectCurrentOrder={() => undefined}
       />,
@@ -763,6 +777,204 @@ describe('Table Turnover 2-Layer Flow UI (Desktop POS, Touch POS, QR Guest & Cas
     expect(screen.getByTestId('qr-choice-new-guest-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('qr-choice-join-current-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('qr-choice-inspect-current-btn')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('qr-choice-new-guest-btn'));
+    const confirmDialog = await screen.findByTestId('qr-occupied-confirm-dialog');
+    expect(confirmDialog).toHaveTextContent('Bạn là khách mới tại Bàn 10?');
+    expect(confirmDialog).not.toHaveTextContent('Nếu bạn đi cùng nhóm đã gọi món trước đó');
+    fireEvent.click(screen.getByTestId('qr-choice-confirm-submit-btn'));
+    expect(onSelectNewGuest).toHaveBeenCalledTimes(1);
+  });
+
+  it('orders "Nhóm tôi đã gọi món trước đó" first on QrOccupiedTableChoiceSheet, avoids "Bàn Bàn", and requires confirmation before submitting', async () => {
+    const onSelectJoinCurrent = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <QrOccupiedTableChoiceSheet
+        open
+        onOpenChange={onOpenChange}
+        tableName="Bàn 30"
+        cartCount={1}
+        isSubmitting={false}
+        isJoining={false}
+        canJoinCurrent
+        onSelectNewGuest={() => undefined}
+        onSelectJoinCurrent={onSelectJoinCurrent}
+        onInspectCurrentOrder={() => undefined}
+      />,
+    );
+
+    const sheet = screen.getByTestId('qr-occupied-choice-sheet');
+    expect(sheet).toHaveTextContent('Bàn 30 hiện đang có đơn tại bàn');
+    expect(sheet.textContent).not.toContain('Bàn Bàn');
+
+    const joinBtn = screen.getByTestId('qr-choice-join-current-btn');
+    const newGuestBtn = screen.getByTestId('qr-choice-new-guest-btn');
+    expect(joinBtn).toHaveTextContent('Nhóm tôi đã gọi món trước đó');
+    // Join-current appears before new-guest in DOM order
+    expect(
+      joinBtn.compareDocumentPosition(newGuestBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(joinBtn);
+    expect(onSelectJoinCurrent).not.toHaveBeenCalled();
+
+    const confirmDialog = await screen.findByTestId('qr-occupied-confirm-dialog');
+    expect(confirmDialog).toHaveTextContent('Xác nhận gọi thêm cùng nhóm?');
+    expect(confirmDialog).toHaveTextContent('Nếu bạn là khách mới ngồi vào bàn, hãy bấm "Chọn lại".');
+
+    // Cancel returns cleanly to the choice sheet without closing it
+    fireEvent.click(screen.getByTestId('qr-choice-confirm-cancel-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('qr-occupied-confirm-dialog')).not.toBeInTheDocument();
+    });
+    expect(onSelectJoinCurrent).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+    // Confirm triggers submit callback
+    fireEvent.click(joinBtn);
+    await screen.findByTestId('qr-occupied-confirm-dialog');
+    fireEvent.click(screen.getByTestId('qr-choice-confirm-submit-btn'));
+    expect(onSelectJoinCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it('previews existing table order items on first click of "Xem món đã gọi" without binding session until confirmed', async () => {
+    let menuFetchCount = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string, config?: unknown) => {
+      const cfg = config as { params?: Record<string, string>; headers?: Record<string, string> } | undefined;
+      if (url === '/api/v1/store-settings/public') {
+        return {
+          ...DEFAULT_STORE_SETTINGS,
+          updatedAt: '2026-12-06T12:00:00.000Z',
+          assets: { logo: null, favicon: null, qrLogo: null },
+        };
+      }
+      if (url.startsWith('/api/v1/public/menu')) {
+        menuFetchCount += 1;
+        const hasGuestSession = Boolean(cfg?.headers?.['x-qr-guest-session']);
+        if (hasGuestSession || cfg?.params?.joinCurrentOrder === '1') {
+          return {
+            orderMode: 'DINE_IN',
+            table: {
+              tableId: 30,
+              tableName: 'Bàn 30',
+              status: 'OCCUPIED',
+              activeOrderId: 701,
+              isJoinCurrentAvailable: true,
+              provisionalPrinted: false,
+            },
+            stations: [],
+            categories: [{ id: 1, code: 'MI', name: 'Mì Cay', sortOrder: 1 }],
+            activeOrder: {
+              orderId: 701,
+              orderCode: 'HD-ACT-701',
+              status: 'SERVING',
+              tableLabel: 'Bàn 30',
+              tableSeatState: 'SEATED',
+              tableReleasedAt: null,
+              subtotalAmount: 55000,
+              discountAmount: 0,
+              totalAmount: 55000,
+              items: [
+                {
+                  id: 1,
+                  productId: 11,
+                  productName: 'Mì Kim Chi Hải Sản',
+                  quantity: 1,
+                  unitPrice: 55000,
+                  lineTotal: 55000,
+                  batchNo: 1,
+                  kitchenStatus: 'PRINTED',
+                  itemNote: null,
+                  modifiers: [],
+                  createdAt: '2026-12-06T12:00:00.000Z',
+                },
+              ],
+              createdAt: '2026-12-06T12:00:00.000Z',
+            },
+            guestSessionToken: 'g'.repeat(64),
+            products: sampleProducts,
+            updatedAt: '2026-12-06T12:00:00.000Z',
+          };
+        }
+        return {
+          orderMode: 'DINE_IN',
+          table: {
+            tableId: 30,
+            tableName: 'Bàn 30',
+            status: 'OCCUPIED',
+            activeOrderId: null,
+            isJoinCurrentAvailable: true,
+            provisionalPrinted: false,
+          },
+          stations: [],
+          categories: [{ id: 1, code: 'MI', name: 'Mì Cay', sortOrder: 1 }],
+          activeOrder: null,
+          products: sampleProducts,
+          updatedAt: '2026-12-06T12:00:00.000Z',
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <StoreSettingsContext.Provider
+          value={{
+            settings: {
+              ...DEFAULT_STORE_SETTINGS,
+              updatedAt: '2026-12-06T12:00:00.000Z',
+              assets: { logo: null, favicon: null, qrLogo: null },
+            },
+            messages: undefined,
+            query: {} as never,
+          }}
+        >
+          <MemoryRouter initialEntries={[`/q/${TEST_QR_TOKEN}`]}>
+            <Routes>
+              <Route path="/q/:token" element={<QrOrderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StoreSettingsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    const previewBtn = await screen.findByTestId('qr-join-current-btn');
+    const fetchesBeforeClick = menuFetchCount;
+    fireEvent.click(previewBtn);
+
+    // First click immediately renders existing dishes inside preview sheet, without background cache wipe
+    const placedSheet = await screen.findByTestId('qr-placed-orders-sheet');
+    expect(placedSheet).toHaveTextContent('Mì Kim Chi Hải Sản');
+    expect(screen.getByTestId('qr-placed-preview-notice')).toBeInTheDocument();
+    expect(menuFetchCount).toBe(fetchesBeforeClick + 1);
+
+    // Declining keeps guest unattached (opt-in bar remains visible, sessionStorage not bound)
+    fireEvent.click(screen.getByTestId('qr-preview-decline-join-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('qr-placed-orders-sheet')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('qr-join-current-optin-bar')).toBeInTheDocument();
+    const storedAfterDecline = JSON.parse(
+      sessionStorage.getItem(`fnb_qr_session_${TEST_QR_TOKEN}`) ?? '{}',
+    ) as { activeOrderId?: number | null; guestSessionToken?: string | null };
+    expect(storedAfterDecline.activeOrderId ?? null).toBeNull();
+    expect(storedAfterDecline.guestSessionToken ?? null).toBeNull();
+
+    // Confirming binds the session cleanly and hides the opt-in bar while keeping active order bar
+    fireEvent.click(screen.getByTestId('qr-join-current-btn'));
+    await screen.findByTestId('qr-preview-confirm-join-btn');
+    fireEvent.click(screen.getByTestId('qr-preview-confirm-join-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('qr-join-current-optin-bar')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('qr-placed-orders-bar')).toBeInTheDocument();
+    const storedAfterConfirm = JSON.parse(
+      sessionStorage.getItem(`fnb_qr_session_${TEST_QR_TOKEN}`) ?? '{}',
+    ) as { activeOrderId?: number | null; guestSessionToken?: string | null };
+    expect(storedAfterConfirm.activeOrderId).toBe(701);
+    expect(storedAfterConfirm.guestSessionToken).toBe('g'.repeat(64));
   });
 
   it('disables release-and-promote action on QueuedOrderConfirmDialog when current active order is PENDING', () => {
