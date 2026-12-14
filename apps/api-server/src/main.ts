@@ -1,6 +1,8 @@
 import { POS_PUSH_ALERT_STATE_HEADER, QR_GUEST_SESSION_HEADER } from '@fnb/shared';
 import 'reflect-metadata';
+import * as dns from 'node:dns';
 import { readFileSync } from 'node:fs';
+import * as net from 'node:net';
 import * as path from 'path';
 import * as dotenv from 'dotenv';
 
@@ -23,6 +25,8 @@ import { isAllowedCorsOrigin, parseAllowedCorsOrigins } from './common/security/
 import type { EnvConfig } from './config/env.config';
 
 export async function bootstrap(): Promise<void> {
+  dns.setDefaultResultOrder('ipv4first');
+  net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
   const { FNB_API_TLS_KEY: keyFile, FNB_API_TLS_CERT: certFile, NODE_ENV } = process.env;
   if ((!keyFile || !certFile) && (NODE_ENV === 'production' || keyFile || certFile)) {
     throw new Error('API TLS key and certificate are required');
