@@ -709,4 +709,127 @@ describe('MonitoringModule & TelegramAlertService', () => {
     expect(listeners.uncaughtException?.length).toBe(1);
     expect(listeners.unhandledRejection?.length).toBe(1);
   });
+
+  it('routes tracked error alerts to independent error bot/chat/thread with deep-link and fallback', async () => {
+    process.env.FNB_TELEGRAM_BOT_TOKEN = '111111:INFRA-TOKEN';
+    process.env.FNB_TELEGRAM_CHAT_ID = '-100111111';
+    process.env.FNB_TELEGRAM_ERROR_BOT_TOKEN = '222222:ERROR-TOKEN';
+    process.env.FNB_TELEGRAM_ERROR_CHAT_ID = '-100222222';
+    process.env.FNB_TELEGRAM_ERROR_THREAD_ID = '42';
+    process.env.FNB_PUBLIC_APP_URL = 'https://pos.anvattran.vn/';
+
+    const service = new TelegramAlertService();
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    service.configureForTests({ fetchFn: fetchMock, forceEnabled: true });
+
+    await service.sendTrackedErrorAlert({
+      alertType: 'NEW',
+      fingerprint: 'fp-1',
+      issueId: '11111111-1111-4111-8111-111111111111',
+      eventId: '22222222-2222-4222-8222-222222222222',
+      source: 'API',
+      severity: 'ERROR',
+      statusCode: 500,
+      prismaCode: 'P2025',
+      method: 'POST',
+      route: '/api/v1/pos/orders/:id/split-kitchen',
+      handler: 'PosController.splitKitchen',
+      errorMessage: 'Record not found <script>alert(1)</script>',
+      actorSummary: 'thungan01 (Thu ngân)',
+      requestId: '33333333-3333-4333-8333-333333333333',
+      occurrenceCount: 1,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.telegram.org/bot222222:ERROR-TOKEN/sendMessage');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      chat_id: string;
+      message_thread_id?: number;
+      text: string;
+    };
+    expect(body.chat_id).toBe('-100222222');
+    expect(body.message_thread_id).toBe(42);
+    expect(body.text).toContain('LỖI MỚI');
+    expect(body.text).toContain('[Prisma P2025]');
+    expect(body.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(body.text).toContain('https://pos.anvattran.vn/system-errors?id=22222222-2222-4222-8222-222222222222');
+
+    // Reopened alert bypasses cooldown even within 60s
+    await service.sendTrackedErrorAlert({
+      alertType: 'REOPENED',
+      fingerprint: 'fp-1',
+      eventId: '44444444-4444-4444-8444-444444444444',
+      source: 'API',
+      severity: 'ERROR',
+      statusCode: 500,
+      route: '/api/v1/pos/orders/:id/split-kitchen',
+      errorMessage: 'Record not found again',
+      actorSummary: 'thungan01',
+      occurrenceCount: 2,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const reopenBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { text: string };
+    expect(reopenBody.text).toContain('TÁI PHÁT SAU KHI ĐÃ SỬA');
+
+    // Fallback when FNB_TELEGRAM_ERROR_* unset
+    delete process.env.FNB_TELEGRAM_ERROR_BOT_TOKEN;
+    delete process.env.FNB_TELEGRAM_ERROR_CHAT_ID;
+    delete process.env.FNB_TELEGRAM_ERROR_THREAD_ID;
+    const cfg = readMonitoringConfig(process.env);
+    expect(cfg.errorBotToken).toBe('111111:INFRA-TOKEN');
+    expect(cfg.errorChatId).toBe('-100111111');
+    expect(cfg.errorThreadId).toBeUndefined();
+
+    // STAFF_NOTE, WARNING (429), WEB_QR, dbDegraded, and REPEAT after cooldown
+    process.env.FNB_PUBLIC_APP_URL = 'ftp://invalid-scheme';
+    await service.sendTrackedErrorAlert({
+      alertType: 'STAFF_NOTE',
+      fingerprint: 'fp-note',
+      source: 'WEB_QR',
+      severity: 'WARNING',
+      statusCode: 429,
+      errorCode: 'RATE_LIMIT_EXCEEDED',
+      route: '/api/v1/public/orders/qr',
+      errorMessage: 'Quá nhiều yêu cầu',
+      actorSummary: 'Khách QR (Bàn 05)',
+      occurrenceCount: 5,
+      affectedActorCount: 3,
+      staffNote: 'Bấm đặt món 2 lần',
+      staffNoteBy: 'thungan01',
+      dbDegraded: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const noteBody = JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body)) as { text: string };
+    expect(noteBody.text).toContain('GHI CHÚ MỚI TỪ NHÂN VIÊN');
+    expect(noteBody.text).toContain('FNB_WEB_QR');
+    expect(noteBody.text).toContain('[DB tạm gián đoạn]');
+    expect(noteBody.text).not.toContain('ftp://');
+
+    // Non-reopened WARNING within cooldown is suppressed
+    await service.sendTrackedErrorAlert({
+      alertType: 'NEW',
+      fingerprint: 'fp-warn',
+      source: 'WEB_STAFF',
+      severity: 'WARNING',
+      statusCode: 422,
+      errorCode: 'VALIDATION_FAILED',
+      route: '/pos',
+      errorMessage: 'Thiếu dữ liệu',
+      actorSummary: 'thungan01',
+      occurrenceCount: 1,
+    });
+    await service.sendTrackedErrorAlert({
+      alertType: 'NEW',
+      fingerprint: 'fp-warn',
+      source: 'WEB_STAFF',
+      severity: 'WARNING',
+      statusCode: 422,
+      errorCode: 'VALIDATION_FAILED',
+      route: '/pos',
+      errorMessage: 'Thiếu dữ liệu',
+      actorSummary: 'thungan01',
+      occurrenceCount: 2,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
 });

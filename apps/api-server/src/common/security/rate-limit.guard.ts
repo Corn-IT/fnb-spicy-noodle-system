@@ -36,7 +36,7 @@ const SCRAPER_USER_AGENT_PATTERN =
   /\b(sqlmap|nikto|nmap|masscan|zgrab|nuclei|acunetix|nessus|scrapy|httrack|python-requests|python-urllib|go-http-client|libwww-perl|dirbuster|gobuster|wfuzz|ffuf)\b/i;
 
 const SENSITIVE_LIST_PATH_PATTERN =
-  /^\/api\/v1\/(invoices|employees|mdm|audit-logs|users)(?:\/|$|\?)/i;
+  /^\/api\/v1\/(invoices|employees|mdm|audit-logs|users|system-errors)(?:\/|$|\?)/i;
 
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -72,8 +72,8 @@ export class RateLimitGuard implements CanActivate {
     const method = (request.method ?? 'GET').toUpperCase();
     const clientIp = extractClientIp(request);
 
-    // 1. Anti-scraper / vulnerability scanner User-Agent check on public routes
-    if (path.startsWith('/api/v1/public/')) {
+    // 1. Anti-scraper / vulnerability scanner User-Agent check on public & telemetry routes
+    if (path.startsWith('/api/v1/public/') || path.startsWith('/api/v1/telemetry/')) {
       const userAgent = String(request.headers['user-agent'] ?? '');
       if (SCRAPER_USER_AGENT_PATTERN.test(userAgent)) {
         throw new ForbiddenException({
@@ -214,6 +214,35 @@ export class RateLimitGuard implements CanActivate {
       request.user?.id
         ? `user:${request.user.id}`
         : extractBearerTokenFingerprint(request.headers?.authorization) ?? `ip:${clientIp}`;
+
+    // Client Error Telemetry: 2-tier rate limiting (per IP + global anonymous bucket)
+    if (method === 'POST' && path === '/api/v1/telemetry/client-errors') {
+      const rules: RateLimitRule[] = [
+        {
+          key: `telemetry-err:ip:${clientIp}`,
+          limit: 10,
+          windowMs: 60_000,
+        },
+      ];
+      if (!extractBearerTokenFingerprint(request.headers?.authorization)) {
+        rules.push({
+          key: 'telemetry-err:anon-global',
+          limit: 60,
+          windowMs: 60_000,
+        });
+      }
+      return rules;
+    }
+
+    if (method === 'POST' && path === '/api/v1/telemetry/error-notes') {
+      return [
+        {
+          key: `telemetry-note:actor:${actorKey}`,
+          limit: 10,
+          windowMs: 60_000,
+        },
+      ];
+    }
 
     // Bound password and factor verification across self-service security actions.
     const profilePath = path.replace(/\/+$/, '').toLowerCase();

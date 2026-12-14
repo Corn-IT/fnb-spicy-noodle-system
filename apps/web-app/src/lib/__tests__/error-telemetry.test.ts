@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  clearBreadcrumbs,
+  getBreadcrumbs,
+  installBreadcrumbCollectors,
+  pushBreadcrumb,
+} from '@/lib/error-breadcrumbs';
+import {
+  clearTelemetryDedupeCacheForTests,
+  installGlobalErrorTelemetry,
+  reportClientError,
+  setClientTelemetryEnabledInTests,
+  submitErrorStaffNote,
+} from '@/lib/error-telemetry';
+import { useAuthStore } from '@/stores/auth.store';
+
+describe('error-breadcrumbs & error-telemetry', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    clearBreadcrumbs();
+    clearTelemetryDedupeCacheForTests();
+    setClientTelemetryEnabledInTests(true);
+    useAuthStore.getState().clearAuth();
+  });
+
+  afterEach(() => {
+    setClientTelemetryEnabledInTests(false);
+    clearBreadcrumbs();
+    clearTelemetryDedupeCacheForTests();
+  });
+
+  it('caps ring buffer at 15 items, redacts QR tokens, and never captures input values', () => {
+    for (let i = 1; i <= 20; i += 1) {
+      pushBreadcrumb({
+        type: 'CLICK',
+        label: `action-${i}`,
+      });
+    }
+    const items = getBreadcrumbs();
+    expect(items).toHaveLength(15);
+    expect(items[0]?.label).toBe('action-6');
+    expect(items[14]?.label).toBe('action-20');
+
+    pushBreadcrumb({ type: 'NAV', label: '/qr/secret-qr-token-123?foo=bar' });
+    const latest = getBreadcrumbs().at(-1);
+    expect(latest?.label).toBe('/qr/[REDACTED]');
+
+    // Collector ignores raw input values and captures testid only
+    const cleanup = installBreadcrumbCollectors();
+    const input = document.createElement('input');
+    input.value = 'SuperSecretPassword123';
+    input.setAttribute('data-testid', 'login-password-input');
+    const btn = document.createElement('button');
+    btn.setAttribute('data-testid', 'btn-submit-order');
+    document.body.appendChild(input);
+    document.body.appendChild(btn);
+
+    try {
+      input.click();
+      btn.click();
+      const labels = getBreadcrumbs().map((b) => b.label);
+      expect(labels).toContain('[input:login-password-input]');
+      expect(labels).toContain('btn-submit-order');
+      expect(JSON.stringify(getBreadcrumbs())).not.toContain('SuperSecretPassword123');
+    } finally {
+      input.remove();
+      btn.remove();
+      cleanup();
+    }
+  });
+
+  it('reports client errors with dedupe (10s), skips telemetry URLs, and submits staff notes', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          accepted: true,
+          eventId: '11111111-1111-4111-8111-111111111111',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    useAuthStore.getState().setAuth({
+      accessToken: 'staff-jwt-token',
+      user: {
+        id: 2,
+        employeeId: 10,
+        username: 'thungan01',
+        fullName: 'Thu Ngân 01',
+        isSuperAdmin: false,
+        permissions: {} as never,
+      },
+    });
+
+    // Ignored when message references telemetry endpoint
+    const skipped = await reportClientError({
+      kind: 'NETWORK_ERROR',
+      errorMessage: 'Failed POST /api/v1/telemetry/client-errors',
+    });
+    expect(skipped).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // First report sends POST with Authorization header and breadcrumbs
+    const firstId = await reportClientError({
+      kind: 'RUNTIME_CRASH',
+      errorName: 'TypeError',
+      errorMessage: 'Cannot read comboItems',
+      pageUrl: '/pos/touch',
+    });
+    expect(firstId).toBe('11111111-1111-4111-8111-111111111111');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Second identical report within 10s is deduped locally
+    const secondId = await reportClientError({
+      kind: 'RUNTIME_CRASH',
+      errorName: 'TypeError',
+      errorMessage: 'Cannot read comboItems',
+      pageUrl: '/pos/touch',
+    });
+    expect(secondId).toBe('11111111-1111-4111-8111-111111111111');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Staff note submission
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          eventId: '11111111-1111-4111-8111-111111111111',
+          issueId: '22222222-2222-4222-8222-222222222222',
+          userNote: 'Bấm tách món bàn 05',
+          userNoteAt: '2026-12-14T13:05:00.000Z',
+          userNoteBy: 'thungan01',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const noteRes = await submitErrorStaffNote({
+      eventId: '11111111-1111-4111-8111-111111111111',
+      note: 'Bấm tách món bàn 05',
+    });
+    expect(noteRes.userNoteBy).toBe('thungan01');
+  });
+
+  it('installs global error and unhandledrejection listeners skipping ResizeObserver and backend-tracked errors', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+    );
+    const cleanup = installGlobalErrorTelemetry();
+    try {
+      // Benign ResizeObserver warning ignored
+      window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop limit exceeded' }));
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Chunk load error captured
+      window.dispatchEvent(
+        new ErrorEvent('error', { message: 'Failed to fetch dynamically imported module /assets/pos.js' }),
+      );
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      // Unhandled rejection WITH requestId is skipped (already tracked on BE)
+      const trackedRejection = new CustomEvent('unhandledrejection') as unknown as PromiseRejectionEvent;
+      Object.defineProperty(trackedRejection, 'reason', {
+        value: { requestId: '33333333-3333-4333-8333-333333333333', message: 'Backend 500' },
+      });
+      window.dispatchEvent(trackedRejection);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+    }
+  });
+});
