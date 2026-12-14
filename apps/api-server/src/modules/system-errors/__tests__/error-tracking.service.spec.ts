@@ -612,4 +612,116 @@ describe('ErrorTrackingService', () => {
     await service.waitForQueueDrain();
     expect(prisma._issues.size).toBe(2);
   });
+
+  it('captures wrong password/MFA 401s with attemptedUsername, Lona AI 500s, QR table names from qrToken, and subsystem errors', async () => {
+    const prisma = createInMemoryPrismaMock();
+    (prisma as unknown as Record<string, unknown>).diningTable = {
+      findFirst: vi.fn(async ({ where }: { where: { qrToken: string } }) =>
+        where.qrToken === 'tbl-05-token' ? { name: 'Bàn 05' } : null,
+      ),
+    };
+    const telegram = new TelegramAlertService();
+    const alertSpy = vi.spyOn(telegram, 'sendTrackedErrorAlert').mockResolvedValue(undefined);
+    const service = new ErrorTrackingService(prisma as never, telegram);
+
+    // Token expiry & MFA challenge step are still skipped
+    service.captureBackendException({
+      statusCode: 401,
+      errorCode: 'AUTH_TOKEN_EXPIRED',
+      errorMessage: 'Access token expired',
+      method: 'GET',
+      rawPath: '/api/v1/pos/tables',
+      handler: 'JwtAuthGuard',
+      hasAuthOrQrMarker: true,
+    });
+    service.captureBackendException({
+      statusCode: 401,
+      errorCode: 'AUTH_MFA_REQUIRED',
+      errorMessage: 'MFA step required',
+      method: 'POST',
+      rawPath: '/api/v1/auth/login',
+      handler: 'IamController.login',
+      hasAuthOrQrMarker: false,
+    });
+
+    // Wrong password & wrong MFA 401s ARE captured with attemptedUsername and redacted body
+    service.captureBackendException({
+      statusCode: 401,
+      errorCode: 'AUTH_CREDENTIALS_INVALID',
+      errorMessage: 'Tên đăng nhập hoặc mật khẩu không đúng',
+      method: 'POST',
+      rawPath: '/api/v1/auth/login',
+      routePath: '/api/v1/auth/login',
+      handler: 'IamController.login',
+      body: { username: 'superadmin', password: 'WrongPassword123' },
+      clientIp: '113.161.10.1',
+      hasAuthOrQrMarker: false,
+    });
+    service.captureBackendException({
+      statusCode: 401,
+      errorCode: 'AUTH_MFA_INVALID',
+      errorMessage: 'Mã xác thực không hợp lệ',
+      method: 'POST',
+      rawPath: '/api/v1/auth/login',
+      routePath: '/api/v1/auth/login',
+      handler: 'IamController.login',
+      body: { username: 'superadmin', password: 'CorrectPassword123', totpCode: '000000' },
+      clientIp: '113.161.10.1',
+      hasAuthOrQrMarker: false,
+    });
+
+    // Lona AI 500 is now captured
+    service.captureBackendException({
+      statusCode: 500,
+      errorCode: 'INTERNAL_SERVER_ERROR',
+      errorMessage: 'AI pool crash',
+      method: 'POST',
+      rawPath: '/api/v1/ai-assistant/chat',
+      routePath: '/api/v1/ai-assistant/chat',
+      handler: 'AiAssistantController.chat',
+      hasAuthOrQrMarker: true,
+    });
+
+    // Public QR API error resolves qrTableName from body.qrToken asynchronously
+    service.captureBackendException({
+      statusCode: 403,
+      errorCode: 'QR_WIFI_REQUIRED',
+      errorMessage: 'Cần vào Wi-Fi quán',
+      method: 'POST',
+      rawPath: '/api/v1/public/orders/qr',
+      routePath: '/api/v1/public/orders/qr',
+      handler: 'PosController.createQrOrder',
+      body: { qrToken: 'tbl-05-token', items: [] },
+      clientIp: '14.161.5.2',
+      hasAuthOrQrMarker: false,
+    });
+
+    // Internal subsystem error capture (Web Push / Gemini exhausted)
+    service.captureInternalSubsystemError({
+      errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+      route: 'internal://web-push',
+      handler: 'WebPushService.sendNotificationToPos',
+      errorMessage: 'Gửi Web Push thất bại 1/2 thiết bị',
+      severity: 'ERROR',
+    });
+
+    await service.waitForQueueDrain();
+
+    // Expect 5 captured issues: wrong password, wrong MFA, Lona AI, QR Wi-Fi, Web Push
+    expect(prisma._issues.size).toBe(5);
+    const events = Array.from(prisma._events.values());
+    const authCredEvent = events.find((e) => e.errorCode === 'AUTH_CREDENTIALS_INVALID');
+    expect(authCredEvent?.actorUsername).toBe('superadmin');
+    expect(JSON.stringify(authCredEvent)).not.toContain('WrongPassword123');
+
+    const mfaEvent = events.find((e) => e.errorCode === 'AUTH_MFA_INVALID');
+    expect(mfaEvent?.actorUsername).toBe('superadmin');
+    expect(JSON.stringify(mfaEvent)).not.toContain('CorrectPassword123');
+
+    const qrEvent = events.find((e) => e.errorCode === 'QR_WIFI_REQUIRED');
+    expect(qrEvent?.qrTableName).toBe('Bàn 05');
+    expect(alertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: 'QR_WIFI_REQUIRED', qrTableName: 'Bàn 05' }),
+    );
+  });
 });

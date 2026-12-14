@@ -820,17 +820,23 @@ function QrOrderSession({ token }: { token: string }) {
     return <PageSkeleton variant="qr" label={resolveMessage('qr.loading.menu').title} />;
   }
   if (qrRotated) {
-    return <QrRotatedLockScreen />;
+    return (
+      <div data-qr-table-name={isTakeaway ? 'Mang về' : resolvedTableName}>
+        <QrRotatedLockScreen />
+      </div>
+    );
   }
   if (qrSecurityBlock) {
     return (
-      <QrSecurityLockScreen
-        securityBlock={qrSecurityBlock}
-        gpsErrorMsg={gpsErrorMsg}
-        isLocatingGuestGps={isLocatingGuestGps}
-        onRequestGuestGps={handleRequestGuestGps}
-        onRetryMenu={() => void refetch()}
-      />
+      <div data-qr-table-name={isTakeaway ? 'Mang về' : resolvedTableName}>
+        <QrSecurityLockScreen
+          securityBlock={qrSecurityBlock}
+          gpsErrorMsg={gpsErrorMsg}
+          isLocatingGuestGps={isLocatingGuestGps}
+          onRequestGuestGps={handleRequestGuestGps}
+          onRetryMenu={() => void refetch()}
+        />
+      </div>
     );
   }
   if (!menuData) {
@@ -878,6 +884,7 @@ function QrOrderSession({ token }: { token: string }) {
     <div
       ref={qrRootRef}
       data-qr-order-root="true"
+      data-qr-table-name={isTakeaway ? 'Mang về' : resolvedTableName}
       style={{
         paddingBottom: hasFloatingBar
           ? `calc(var(--qr-bottom-bar-height, ${fallbackBottomPx}px) + var(--app-visual-bottom-inset) + 4px)`

@@ -19,8 +19,22 @@ export const ClientErrorKindSchema = z.enum([
   'CHUNK_LOAD_ERROR',
   'NETWORK_ERROR',
   'GATEWAY_ERROR',
+  'PRINT_HARDWARE_ERROR',
+  'REALTIME_ERROR',
 ]);
 export type ClientErrorKind = z.infer<typeof ClientErrorKindSchema>;
+
+export const SystemErrorCategorySchema = z.enum([
+  'SECURITY_AUTH',
+  'QR_GUEST',
+  'HARDWARE_PRINT',
+  'AI_ASSISTANT',
+  'MEDIA_UPLOAD',
+  'REALTIME_PUSH',
+  'SYSTEM',
+  'BUSINESS_4XX',
+]);
+export type SystemErrorCategory = z.infer<typeof SystemErrorCategorySchema>;
 
 export const ErrorBreadcrumbSchema = z.object({
   at: z.string().trim().min(1).max(40),
@@ -263,4 +277,222 @@ export function isIgnorableClientNoiseError(input: {
   }
 
   return false;
+}
+
+const SECURITY_AUTH_CODES = new Set([
+  'AUTH_CREDENTIALS_INVALID',
+  'AUTH_MFA_INVALID',
+  'AUTH_SESSION_REVOKED',
+  'AUTH_SESSION_COOKIE_MISMATCH',
+  'AUTH_ORIGIN_NOT_ALLOWED',
+]);
+
+const SYSTEM_CLIENT_CODES = new Set([
+  'RUNTIME_CRASH',
+  'ROUTE_ERROR',
+  'UNHANDLED_REJECTION',
+  'CHUNK_LOAD_ERROR',
+  'NETWORK_ERROR',
+  'GATEWAY_ERROR',
+]);
+
+/** Classifies an error issue/event into one of the 8 operational monitoring domains. */
+export function classifySystemErrorCategory(input: {
+  source?: string | null;
+  route?: string | null;
+  errorCode?: string | null;
+  statusCode?: number | null;
+  qrTableName?: string | null;
+}): SystemErrorCategory {
+  const code = (input.errorCode ?? '').trim().toUpperCase();
+  const route = (input.route ?? '').trim().toLowerCase();
+  const statusCode = input.statusCode ?? null;
+  const source = (input.source ?? '').trim().toUpperCase();
+
+  if (
+    SECURITY_AUTH_CODES.has(code) ||
+    ((route.startsWith('/api/v1/auth/') || route.startsWith('/api/v1/profile/mfa')) &&
+      (statusCode === 401 || statusCode === 403))
+  ) {
+    return 'SECURITY_AUTH';
+  }
+
+  if (code === 'PRINT_HARDWARE_ERROR' || route.includes('/pos/print/') || route.includes('/cash-drawer')) {
+    return 'HARDWARE_PRINT';
+  }
+
+  if (route.startsWith('/api/v1/ai-assistant') || code.startsWith('AI_')) {
+    return 'AI_ASSISTANT';
+  }
+
+  if (
+    route.includes('/store-assets') ||
+    route.includes('/settings/assets') ||
+    route.includes('/profile/avatar') ||
+    code.startsWith('STORE_ASSET_')
+  ) {
+    return 'MEDIA_UPLOAD';
+  }
+
+  if (
+    code === 'REALTIME_ERROR' ||
+    code === 'POS_SOCKET_DISCONNECTED' ||
+    code === 'WEB_PUSH_DELIVERY_FAILED' ||
+    route.startsWith('internal://web-push') ||
+    route.includes('/pos/push')
+  ) {
+    return 'REALTIME_PUSH';
+  }
+
+  if (
+    source === 'WEB_QR' ||
+    Boolean((input.qrTableName ?? '').trim()) ||
+    route.startsWith('/api/v1/public/orders/qr') ||
+    route.startsWith('/api/v1/public/menu') ||
+    route.startsWith('/q/') ||
+    route.startsWith('/qr/')
+  ) {
+    return 'QR_GUEST';
+  }
+
+  if (
+    source === 'PROCESS' ||
+    (statusCode !== null && statusCode >= 500) ||
+    SYSTEM_CLIENT_CODES.has(code)
+  ) {
+    return 'SYSTEM';
+  }
+
+  return 'BUSINESS_4XX';
+}
+
+export interface SystemErrorCategoryMeta {
+  icon: string;
+  label: string;
+  badgeClass: string;
+}
+
+const CATEGORY_META_MAP: Record<SystemErrorCategory, SystemErrorCategoryMeta> = {
+  SECURITY_AUTH: {
+    icon: '🔐',
+    label: 'BẢO MẬT & ĐĂNG NHẬP',
+    badgeClass: 'border-fuchsia-500/35 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300',
+  },
+  QR_GUEST: {
+    icon: '🍜',
+    label: 'KHÁCH QR',
+    badgeClass: 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+  },
+  HARDWARE_PRINT: {
+    icon: '🖨️',
+    label: 'IN ẤN & KÉT TIỀN',
+    badgeClass: 'border-cyan-500/35 bg-cyan-500/10 text-cyan-800 dark:text-cyan-300',
+  },
+  AI_ASSISTANT: {
+    icon: '🤖',
+    label: 'LONA AI ASSISTANT',
+    badgeClass: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
+  },
+  MEDIA_UPLOAD: {
+    icon: '🛡️',
+    label: 'UPLOAD & QUÉT ẢNH',
+    badgeClass: 'border-teal-500/35 bg-teal-500/10 text-teal-800 dark:text-teal-300',
+  },
+  REALTIME_PUSH: {
+    icon: '📡',
+    label: 'REALTIME & PUSH',
+    badgeClass: 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+  },
+  SYSTEM: {
+    icon: '🔥',
+    label: 'LỖI HỆ THỐNG',
+    badgeClass: 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  },
+  BUSINESS_4XX: {
+    icon: '⚠️',
+    label: 'NGHIỆP VỤ POS / QUẢN TRỊ',
+    badgeClass: 'border-orange-500/35 bg-orange-500/10 text-orange-800 dark:text-orange-300',
+  },
+};
+
+export function getSystemErrorCategoryMeta(category: SystemErrorCategory): SystemErrorCategoryMeta {
+  return CATEGORY_META_MAP[category];
+}
+
+/** Returns concise Vietnamese impact & troubleshooting guidance for Telegram alerts and Super Admin drawer. */
+export function getSystemErrorImpactHint(input: {
+  category: SystemErrorCategory;
+  errorCode?: string | null;
+  statusCode?: number | null;
+  qrTableName?: string | null;
+}): string {
+  const code = (input.errorCode ?? '').trim().toUpperCase();
+  const tableLabel = (input.qrTableName ?? '').trim();
+
+  if (code === 'AUTH_CREDENTIALS_INVALID') {
+    return 'Có người nhập sai mật khẩu đăng nhập — kiểm tra nhân viên đang thao tác hoặc xem có dấu hiệu dò mật khẩu từ IP lạ.';
+  }
+  if (code === 'AUTH_MFA_INVALID') {
+    return 'Nhập sai mã xác thực MFA (TOTP / mã khôi phục) — kiểm tra lại đồng hồ thiết bị hoặc cảnh báo đăng nhập bất thường.';
+  }
+  if (code === 'AUTH_SESSION_REVOKED' || code === 'AUTH_SESSION_COOKIE_MISMATCH' || code === 'AUTH_ORIGIN_NOT_ALLOWED') {
+    return 'Phiên đăng nhập bị từ chối hoặc thu hồi bất thường — yêu cầu nhân viên đăng nhập lại để đảm bảo an toàn phiên.';
+  }
+  if (code === 'AUTH_TOKEN_INVALID') {
+    return 'Tài khoản bị khoá hoặc phiên token không hợp lệ khi truy cập hệ thống — kiểm tra trạng thái nhân viên trong RBAC.';
+  }
+
+  if (code === 'QR_WIFI_REQUIRED' || code === 'QR_GEO_REQUIRED' || code === 'QR_GEO_OUT_OF_RANGE') {
+    return tableLabel
+      ? `Khách tại ${tableLabel} chưa nối Wi-Fi quán hoặc chưa cấp quyền GPS trong bán kính — thu ngân/phục vụ hỗ trợ khách hoặc gọi món hộ.`
+      : 'Khách QR chưa nối Wi-Fi quán hoặc chưa cấp quyền GPS — nhân viên hỗ trợ khách kết nối lại để gọi món.';
+  }
+  if (code === 'QR_TABLE_OCCUPIED_MODE_REQUIRED') {
+    return tableLabel
+      ? `Khách tại ${tableLabel} quét khi bàn đang có đơn mở — màn hình đang hỏi khách chọn Gọi thêm món hoặc Tạo đơn chờ riêng.`
+      : 'Khách quét QR vào bàn đang có đơn mở — hệ thống đang hỏi khách chọn Gọi thêm hoặc Tạo đơn chờ riêng.';
+  }
+  if (code === 'QR_NOTE_CONTAINS_PAID_MODIFIER') {
+    return tableLabel
+      ? `Khách tại ${tableLabel} nhập yêu cầu topping tính phí vào ô ghi chú miễn phí — khách cần tick mục Tuỳ chọn món.`
+      : 'Khách nhập yêu cầu topping tính phí vào ô ghi chú — hướng dẫn khách tick trực tiếp trong Tuỳ chọn món.';
+  }
+
+  if (input.category === 'HARDWARE_PRINT') {
+    return 'Phiếu in hoặc két tiền chưa kích hoạt được — kiểm tra nguồn máy in, dây mạng LAN hoặc dịch vụ Local Bridge / RawBT tại máy quầy.';
+  }
+  if (input.category === 'AI_ASSISTANT') {
+    return code === 'AI_GEMINI_EXHAUSTED'
+      ? 'Toàn bộ pool key/model Gemini đang hết quota hoặc lỗi mạng — Lona AI đã fallback sang tra cứu 0-token; kiểm tra key Gemini.'
+      : 'Lona AI gặp sự cố xử lý — kiểm tra cấu hình Gemini API key, giới hạn quota ngày hoặc payload truy vấn.';
+  }
+  if (input.category === 'MEDIA_UPLOAD') {
+    if (code === 'STORE_ASSET_SCAN_REJECTED') {
+      return 'ClamAV đã chặn tệp tải lên có dấu hiệu mã độc hoặc sai chữ ký — giữ nguyên chặn file, kiểm tra người tải lên.';
+    }
+    if (code === 'STORE_ASSET_SCAN_UNAVAILABLE' || (input.statusCode ?? 0) === 503) {
+      return 'Dịch vụ quét virus ClamAV tạm không sẵn sàng (503) — kiểm tra container fnb-pos-clamav-1 trên VPS.';
+    }
+    return 'Tải lên hoặc lưu ảnh cửa hàng / avatar thất bại — kiểm tra dung lượng, định dạng ảnh và kết nối R2/ClamAV.';
+  }
+  if (input.category === 'REALTIME_PUSH') {
+    return code === 'WEB_PUSH_DELIVERY_FAILED'
+      ? 'Server gửi thông báo Web Push đơn QR tới trình duyệt thu ngân bị lỗi — kiểm tra VAPID hoặc kết nối mạng tới FCM/Push.'
+      : 'Kết nối Realtime Socket.io POS bị gián đoạn quá 15 giây — kiểm tra mạng Wi-Fi máy quầy thu ngân.';
+  }
+  if (input.statusCode === 429) {
+    return 'Phát hiện gửi request vượt giới hạn tần suất (Rate Limit 429) — kiểm tra có thao tác bấm lặp hoặc bot spam từ IP trên.';
+  }
+  if (input.category === 'SECURITY_AUTH') {
+    return 'Sự cố xác thực / bảo mật phiên đăng nhập — kiểm tra chi tiết tài khoản và IP trong Nhật ký kiểm toán.';
+  }
+  if (input.category === 'QR_GUEST') {
+    return tableLabel
+      ? `Khách tại ${tableLabel} gặp trục trặc khi tải menu hoặc gửi đơn QR — nhân viên kiểm tra nhanh để hỗ trợ bàn này.`
+      : 'Khách QR gặp trục trặc khi tải menu hoặc gửi đơn — kiểm tra token QR bàn, trạng thái món hoặc mạng tại quán.';
+  }
+  if (input.category === 'SYSTEM') {
+    return 'Lỗi kỹ thuật ở Backend hoặc Crash trên trình duyệt — mở link Chi tiết để xem Stack Trace và Breadcrumbs tái hiện.';
+  }
+  return 'Thao tác nghiệp vụ bị từ chối (4xx) — xem chi tiết Request Payload để biết người dùng vướng bước kiểm tra dữ liệu nào.';
 }

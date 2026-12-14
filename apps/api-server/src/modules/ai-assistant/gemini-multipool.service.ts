@@ -14,6 +14,7 @@ import { PayrollService } from '../hr-schedule/payroll.service';
 import { SchedulesService } from '../hr-schedule/schedules.service';
 import { RbacToolPolicyService } from './rbac-tool-policy.service';
 import { SystemKbService } from './system-kb.service';
+import { ErrorTrackingService } from '../system-errors/error-tracking.service';
 
 export interface GeminiPoolModelSpec {
   readonly model: string;
@@ -84,6 +85,7 @@ export class GeminiMultiPoolService {
     @Optional() @Inject(CashflowService) private readonly cashflowService?: CashflowService,
     @Optional() @Inject(SchedulesService) private readonly schedulesService?: SchedulesService,
     @Optional() @Inject(PayrollService) private readonly payrollService?: PayrollService,
+    @Optional() @Inject(ErrorTrackingService) private readonly errorTracking?: ErrorTrackingService,
   ) {}
 
   resetRuntimeStateForTests(): void {
@@ -612,6 +614,13 @@ export class GeminiMultiPoolService {
 
       if (!respJson) {
         this.logger.warn(`Gemini failover exhausted: ${lastError}`);
+        this.errorTracking?.captureInternalSubsystemError({
+          errorCode: 'AI_GEMINI_EXHAUSTED',
+          route: '/api/v1/ai-assistant/chat',
+          handler: 'GeminiMultiPoolService.generateReply',
+          errorMessage: `Gemini AI hết quota hoặc toàn bộ model lỗi: ${lastError}`,
+          severity: 'ERROR',
+        });
         return {
           reply: `Dạ kết nối Gemini AI đang bận hoặc tạm quá tải, ${params.persona.userCall} thử lại sau ít giây hoặc dùng tra cứu nhanh 0-token giúp ${params.persona.botSelf} ạ.`,
           tokensUsed: totalTokens,

@@ -18,6 +18,7 @@ import {
 } from '@fnb/shared';
 import { satisfiesStaffSessionMfa, staffSessionDeadline } from '../../common/security/session-validation.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { ErrorTrackingService } from '../system-errors/error-tracking.service';
 import {
   buildVapidAuthorizationHeader,
   encryptWebPushPayload,
@@ -93,6 +94,7 @@ export class WebPushService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() fetchFn?: WebPushFetchFn,
+    @Optional() @Inject(ErrorTrackingService) private readonly errorTracking?: ErrorTrackingService,
   ) {
     this.fetchFn = fetchFn ?? fetch;
   }
@@ -551,6 +553,15 @@ export class WebPushService {
       this.logger.log(
         `Web Push batch (${payload.kind}): attempted=${eligible.length}, delivered=${delivered}, pruned=${pruned}, failed=${failed}, durationMs=${durationMs}`,
       );
+    }
+    if (failed > 0) {
+      this.errorTracking?.captureInternalSubsystemError({
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        route: 'internal://web-push',
+        handler: 'WebPushService.sendNotificationToPos',
+        errorMessage: `Gửi Web Push báo đơn (${payload.kind}) thất bại ${failed}/${eligible.length} thiết bị`,
+        severity: 'ERROR',
+      });
     }
 
     return {

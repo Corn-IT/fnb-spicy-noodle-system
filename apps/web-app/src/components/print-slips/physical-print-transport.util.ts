@@ -7,7 +7,20 @@ import {
   type ThermalPrinterDeviceConfig,
 } from '@fnb/shared';
 import { apiClient } from '@/lib/api-client';
+import { reportClientError } from '@/lib/error-telemetry';
 import { buildCashDrawerKickPayload, uint8ArrayToBase64 } from './escpos-encoder.util';
+
+function reportPrintHardwareFailure(err: unknown): void {
+  const errorMessage =
+    err instanceof Error ? err.message : String(err || 'Lỗi thiết bị in / két tiền');
+  void reportClientError({
+    kind: 'PRINT_HARDWARE_ERROR',
+    errorCode: 'PRINT_HARDWARE_ERROR',
+    errorName: err instanceof Error ? err.name : 'PrintError',
+    errorMessage,
+    stackTrace: err instanceof Error ? err.stack : undefined,
+  });
+}
 
 export interface PhysicalPrintDispatchResult {
   transport:
@@ -164,6 +177,7 @@ export async function dispatchRawbtUsbPrint(
     };
   } catch (wsErr) {
     if (!fallbackToIntent) {
+      reportPrintHardwareFailure(wsErr);
       throw wsErr;
     }
     const rawbtUri = triggerRawbtIntentUri(escPosBytes, options.onIntentUri);
@@ -413,24 +427,35 @@ export async function dispatchLocalBridgeCashDrawer(
   if (!check.ok) {
     throw new Error(check.error);
   }
-  const result = await fetchLocalBridgeJson<{
+  let result: {
     ok: boolean;
     transport: 'OS_PRINTER' | 'LAN_TCP';
     target: string;
     bytesSent: number;
-  }>(
-    `${check.url}/cash-drawer/kick`,
-    check.token,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...buildLocalBridgeTargetPayload(config),
-        pin: config.localBridgePin,
-      }),
-    },
-    timeoutMs,
-  );
+  };
+  try {
+    result = await fetchLocalBridgeJson<{
+      ok: boolean;
+      transport: 'OS_PRINTER' | 'LAN_TCP';
+      target: string;
+      bytesSent: number;
+    }>(
+      `${check.url}/cash-drawer/kick`,
+      check.token,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...buildLocalBridgeTargetPayload(config),
+          pin: config.localBridgePin,
+        }),
+      },
+      timeoutMs,
+    );
+  } catch (err) {
+    reportPrintHardwareFailure(err);
+    throw err;
+  }
   return {
     transport: result.transport === 'LAN_TCP' ? 'LOCAL_BRIDGE_LAN_TCP' : 'LOCAL_BRIDGE_OS_PRINTER',
     bytesSent: result.bytesSent,
@@ -449,24 +474,35 @@ export async function dispatchLocalBridgeEscPosPrint(
     throw new Error(check.error);
   }
   const payloadBase64 = uint8ArrayToBase64(escPosBytes);
-  const result = await fetchLocalBridgeJson<{
+  let result: {
     ok: boolean;
     transport: 'OS_PRINTER' | 'LAN_TCP';
     target: string;
     bytesSent: number;
-  }>(
-    `${check.url}/print/escpos`,
-    check.token,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...buildLocalBridgeTargetPayload(config),
-        payloadBase64,
-      }),
-    },
-    timeoutMs,
-  );
+  };
+  try {
+    result = await fetchLocalBridgeJson<{
+      ok: boolean;
+      transport: 'OS_PRINTER' | 'LAN_TCP';
+      target: string;
+      bytesSent: number;
+    }>(
+      `${check.url}/print/escpos`,
+      check.token,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...buildLocalBridgeTargetPayload(config),
+          payloadBase64,
+        }),
+      },
+      timeoutMs,
+    );
+  } catch (err) {
+    reportPrintHardwareFailure(err);
+    throw err;
+  }
   return {
     transport: result.transport === 'LAN_TCP' ? 'LOCAL_BRIDGE_LAN_TCP' : 'LOCAL_BRIDGE_OS_PRINTER',
     bytesSent: result.bytesSent,
