@@ -180,6 +180,7 @@ describe('SystemErrorsPage & SuperAdmin Navigation', () => {
 
     expect(await screen.findByTestId('system-error-detail-drawer')).toBeInTheDocument();
     expect(await screen.findByTestId('detail-staff-note-card')).toHaveTextContent('Khách vừa đổi món trên QR');
+    expect(screen.getByText('Tác động & Gợi ý xử lý')).toBeInTheDocument();
     expect(screen.getByText('Latest occurrence P2025')).toBeInTheDocument();
 
     // Switch sample event in dropdown

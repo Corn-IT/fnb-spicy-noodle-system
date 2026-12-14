@@ -1,4 +1,7 @@
 import {
+  classifySystemErrorCategory,
+  getSystemErrorCategoryMeta,
+  getSystemErrorImpactHint,
   type ErrorIssueStatus,
   type SystemErrorIssueDetailResponse,
 } from '@fnb/shared';
@@ -108,6 +111,25 @@ export function SystemErrorDetailDrawer({
   const event = detail?.selectedEvent;
   const recentEvents = detail?.recentEvents ?? [];
   const statusMeta = issue ? statusBadgeMeta(issue.status) : null;
+  const category = issue
+    ? classifySystemErrorCategory({
+        source: issue.source,
+        route: issue.route,
+        errorCode: issue.errorCode,
+        statusCode: issue.statusCode,
+        qrTableName: event?.qrTableName ?? null,
+      })
+    : null;
+  const categoryMeta = category ? getSystemErrorCategoryMeta(category) : null;
+  const impactHint =
+    issue && category
+      ? getSystemErrorImpactHint({
+          category,
+          errorCode: issue.errorCode,
+          statusCode: issue.statusCode,
+          qrTableName: event?.qrTableName ?? null,
+        })
+      : null;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -122,6 +144,11 @@ export function SystemErrorDetailDrawer({
             {statusMeta ? (
               <Badge variant="outline" className={cn('font-mono text-xs font-bold', statusMeta.cls)}>
                 {statusMeta.label}
+              </Badge>
+            ) : null}
+            {categoryMeta ? (
+              <Badge variant="outline" className={cn('text-xs font-semibold', categoryMeta.badgeClass)}>
+                {categoryMeta.icon} {categoryMeta.label}
               </Badge>
             ) : null}
             {issue ? (
@@ -152,6 +179,12 @@ export function SystemErrorDetailDrawer({
             </div>
           ) : (
             <>
+              {impactHint ? (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200">
+                  <div className="font-semibold">Tác động &amp; Gợi ý xử lý</div>
+                  <p className="mt-1 leading-relaxed">{impactHint}</p>
+                </div>
+              ) : null}
               {/* Sample Event Switcher */}
               {recentEvents.length > 0 ? (
                 <div className="flex flex-col gap-1.5 rounded-xl border bg-muted/25 p-3 sm:flex-row sm:items-center sm:justify-between">

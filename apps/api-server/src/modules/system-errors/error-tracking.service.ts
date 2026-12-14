@@ -27,10 +27,7 @@ import {
 } from '@fnb/shared';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import {
-  TelegramAlertService,
-  isAiAssistantMonitoringExcludedPath,
-} from '../../common/monitoring/telegram-alert.service';
+import { TelegramAlertService } from '../../common/monitoring/telegram-alert.service';
 import {
   isNoiseBotScan404,
   isSensitiveBodyRoute,
@@ -40,6 +37,7 @@ import {
   sanitizeStackTrace,
   scrubErrorSecrets,
 } from '../../common/security/redact.util';
+import { isTakeawayQrToken } from '../../common/security/takeaway-qr.util';
 
 export interface BackendExceptionCaptureInput {
   statusCode: number;
@@ -95,6 +93,7 @@ interface PersistErrorJob {
   actorUsername: string | null;
   actorRole: string | null;
   qrTableName: string | null;
+  qrTokenForLookup?: string | null;
   actorKey: string | null;
   actorSummary: string;
   clientIp: string | null;
@@ -163,16 +162,15 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
   }
 
   captureBackendException(input: BackendExceptionCaptureInput): void {
-    if (input.statusCode === 401) {
+    if (
+      input.statusCode === 401 &&
+      !shouldCaptureUnauthorized(input.errorCode ?? null, input.errorMessage)
+    ) {
       return;
     }
 
     const cleanPath = (input.rawPath.split('?')[0] ?? '').trim() || '/';
     if (cleanPath.startsWith('/api/v1/telemetry/')) {
-      return;
-    }
-
-    if (isAiAssistantMonitoringExcludedPath(cleanPath, input.handler)) {
       return;
     }
 
@@ -216,12 +214,20 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
           body: sanitizeErrorPayload(input.body),
         };
 
+    const attemptedUsername = !input.actorUser && cleanPath.startsWith('/api/v1/auth/')
+      ? extractAttemptedUsername(input.body)
+      : null;
+    const qrTokenForLookup = extractQrTokenForLookup(cleanPath, input);
+
     const actorType = input.actorUser ? 'STAFF' : 'ANONYMOUS';
+    const actorUsername = input.actorUser?.username ?? attemptedUsername;
     const actorSummary = input.actorUser
       ? `${input.actorUser.username}${input.actorUser.isSuperAdmin ? ' (Super Admin)' : ''}`
-      : input.clientIp
-        ? `Khách / IP ${input.clientIp}`
-        : 'Ẩn danh';
+      : attemptedUsername
+        ? `Tài khoản "${attemptedUsername}"${input.clientIp ? ` · IP ${input.clientIp}` : ''}`
+        : input.clientIp
+          ? `Khách / IP ${input.clientIp}`
+          : 'Ẩn danh';
 
     const severity: 'ERROR' | 'WARNING' = input.statusCode >= 500 ? 'ERROR' : 'WARNING';
     const title = `${input.method.toUpperCase()} ${routeForGrouping}`.slice(0, 300);
@@ -247,10 +253,17 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       breadcrumbs: null,
       actorType,
       actorUserId: input.actorUser?.id ?? null,
-      actorUsername: input.actorUser?.username ?? null,
+      actorUsername,
       actorRole: input.actorUser?.isSuperAdmin ? 'Super Admin' : null,
       qrTableName: null,
-      actorKey: input.actorUser ? `staff:${input.actorUser.id}` : input.clientIp ? `ip:${input.clientIp}` : null,
+      qrTokenForLookup,
+      actorKey: input.actorUser
+        ? `staff:${input.actorUser.id}`
+        : attemptedUsername
+          ? `auth:${attemptedUsername}`
+          : input.clientIp
+            ? `ip:${input.clientIp}`
+            : null,
       actorSummary,
       clientIp: input.clientIp?.slice(0, 64) ?? null,
       userAgent: input.userAgent?.slice(0, 512) ?? null,
@@ -259,6 +272,61 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       buildVersion: null,
       pageUrl: null,
       requestId: input.requestId?.slice(0, 64) ?? null,
+    });
+  }
+
+  /** Captures non-HTTP internal subsystem failures (Web Push, Gemini pool exhausted, etc.). */
+  captureInternalSubsystemError(input: {
+    errorCode: string;
+    errorName?: string;
+    errorMessage: string;
+    route: string;
+    handler: string;
+    severity?: 'ERROR' | 'WARNING';
+    actorSummary?: string;
+  }): void {
+    const safeMessage = scrubErrorSecrets(input.errorMessage || input.errorCode).slice(0, 1500);
+    const normalizedMsg = normalizeForFingerprint(safeMessage);
+    const fingerprint = this.computeFingerprint([
+      'API',
+      input.errorCode,
+      input.route,
+      normalizedMsg,
+    ]);
+
+    this.enqueueJob({
+      eventId: randomUUID(),
+      issueFingerprint: fingerprint,
+      source: 'API',
+      severity: input.severity ?? 'ERROR',
+      statusCode: null,
+      errorCode: input.errorCode.slice(0, 64),
+      prismaCode: null,
+      errorName: (input.errorName ?? input.errorCode).slice(0, 128),
+      errorMessage: safeMessage,
+      stackTrace: null,
+      componentStack: null,
+      method: 'INTERNAL',
+      path: input.route.slice(0, 512),
+      route: input.route.slice(0, 255),
+      handler: input.handler.slice(0, 128),
+      title: `[${input.errorCode}] ${input.route}`.slice(0, 300),
+      requestContext: null,
+      breadcrumbs: null,
+      actorType: 'SYSTEM',
+      actorUserId: null,
+      actorUsername: null,
+      actorRole: null,
+      qrTableName: null,
+      actorKey: `subsystem:${input.errorCode}`,
+      actorSummary: input.actorSummary ?? 'Hệ thống Backend',
+      clientIp: null,
+      userAgent: null,
+      browser: null,
+      deviceType: null,
+      buildVersion: null,
+      pageUrl: null,
+      requestId: null,
     });
   }
 
@@ -768,6 +836,9 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
+      if (!job.qrTableName && job.qrTokenForLookup) {
+        await this.enrichQrTableContext(job);
+      }
       const outcome = await this.persistJobToDatabase(job);
       if (outcome.issueStatus === 'IGNORED') {
         return;
@@ -967,6 +1038,7 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       handler: job.handler,
       errorMessage: job.errorMessage,
       actorSummary: job.actorSummary,
+      qrTableName: job.qrTableName,
       requestId: job.requestId,
       occurrenceCount: meta.occurrenceCount,
       affectedActorCount: meta.affectedActorCount,
@@ -974,9 +1046,95 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private async enrichQrTableContext(job: PersistErrorJob): Promise<void> {
+    if (job.qrTableName || !job.qrTokenForLookup) return;
+    try {
+      const token = job.qrTokenForLookup;
+      let resolvedName: string | null = null;
+      const diningModel = (this.prisma as unknown as {
+        diningTable?: { findFirst?: (args: unknown) => Promise<{ name?: string | null } | null> };
+      }).diningTable;
+      if (typeof diningModel?.findFirst === 'function') {
+        const table = await diningModel.findFirst({
+          where: { qrToken: token },
+          select: { name: true },
+        });
+        if (table?.name) {
+          resolvedName = table.name;
+        }
+      }
+      if (!resolvedName && (await isTakeawayQrToken(this.prisma, token))) {
+        resolvedName = 'Mang về';
+      }
+      if (resolvedName) {
+        job.qrTableName = resolvedName.slice(0, 64);
+        job.actorType = 'QR_GUEST';
+        job.actorSummary = `Khách QR · ${job.qrTableName}${job.clientIp ? ` (IP ${job.clientIp})` : ''}`;
+        job.actorKey = `qr:${job.qrTableName}`;
+      }
+    } catch {
+      // Never block error persistence when table lookup fails
+    }
+  }
+
   private computeFingerprint(parts: string[]): string {
     return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 64);
   }
+}
+
+function shouldCaptureUnauthorized(errorCode: string | null, errorMessage: string): boolean {
+  if (
+    errorCode === 'AUTH_CREDENTIALS_INVALID' ||
+    errorCode === 'AUTH_MFA_INVALID' ||
+    errorCode === 'AUTH_SESSION_REVOKED' ||
+    errorCode === 'AUTH_SESSION_COOKIE_MISMATCH'
+  ) {
+    return true;
+  }
+  if (errorCode === 'AUTH_TOKEN_INVALID' && /không hoạt động/i.test(errorMessage)) {
+    return true;
+  }
+  return false;
+}
+
+function extractAttemptedUsername(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const raw = (body as { username?: unknown }).username;
+  if (typeof raw !== 'string') return null;
+  const cleaned = scrubErrorSecrets(raw).replace(/[\r\n\t]+/g, ' ').trim();
+  return cleaned ? cleaned.slice(0, 64) : null;
+}
+
+function extractQrTokenForLookup(cleanPath: string, input: BackendExceptionCaptureInput): string | null {
+  const isQrEndpoint =
+    cleanPath.startsWith('/api/v1/public/orders/qr') ||
+    cleanPath.startsWith('/api/v1/public/menu');
+  if (!isQrEndpoint) return null;
+
+  const bodyToken =
+    input.body && typeof input.body === 'object' && !Array.isArray(input.body)
+      ? (input.body as { qrToken?: unknown }).qrToken
+      : undefined;
+  const queryToken =
+    input.query && typeof input.query === 'object' && !Array.isArray(input.query)
+      ? ((input.query as { qrToken?: unknown; token?: unknown }).qrToken ??
+        (input.query as { token?: unknown }).token)
+      : undefined;
+  const paramToken =
+    input.params && typeof input.params === 'object' && !Array.isArray(input.params)
+      ? (input.params as { token?: unknown }).token
+      : undefined;
+
+  const candidate =
+    typeof bodyToken === 'string'
+      ? bodyToken
+      : typeof queryToken === 'string'
+        ? queryToken
+        : typeof paramToken === 'string'
+          ? paramToken
+          : null;
+  const trimmed = candidate?.trim() ?? '';
+  return trimmed ? trimmed.slice(0, 128) : null;
 }
 
 function extractBrowserLabel(userAgent?: string | null): string | null {

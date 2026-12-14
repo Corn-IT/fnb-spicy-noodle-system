@@ -1,4 +1,6 @@
 import {
+  classifySystemErrorCategory,
+  getSystemErrorCategoryMeta,
   type ErrorIssueStatus,
   type ListSystemErrorsQuery,
   type SystemErrorIssueSummary,
@@ -199,9 +201,20 @@ export function SystemErrorsPage() {
         meta: { flex: true },
         cell: ({ row }) => {
           const item = row.original;
+          const catMeta = getSystemErrorCategoryMeta(
+            classifySystemErrorCategory({
+              source: item.source,
+              route: item.route,
+              errorCode: item.errorCode,
+              statusCode: item.statusCode,
+            }),
+          );
           return (
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline" className={cn('text-[10px] font-semibold', catMeta.badgeClass)}>
+                  {catMeta.icon} {catMeta.label}
+                </Badge>
                 {item.statusCode ? (
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground">
                     {item.statusCode}

@@ -185,4 +185,29 @@ describe('error-breadcrumbs & error-telemetry', () => {
       cleanup();
     }
   });
+
+  it('auto-detects data-qr-table-name from DOM when reporting QR errors', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ accepted: true, eventId: '44444444-4444-4444-8444-444444444444' }), { status: 201 }),
+    );
+    const marker = document.createElement('div');
+    marker.setAttribute('data-qr-table-name', 'Bàn 08');
+    document.body.appendChild(marker);
+    try {
+      await reportClientError({
+        kind: 'NETWORK_ERROR',
+        errorMessage: 'Network timeout',
+        pageUrl: '/q/my-secret-token',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const sentBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+        pageUrl: string;
+        qrTableName?: string;
+      };
+      expect(sentBody.pageUrl).toBe('/q/[REDACTED]');
+      expect(sentBody.qrTableName).toBe('Bàn 08');
+    } finally {
+      marker.remove();
+    }
+  });
 });
