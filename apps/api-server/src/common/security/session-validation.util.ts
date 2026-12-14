@@ -5,6 +5,68 @@ import {
   RevokedSessionNoticeSchema,
   type RevokedSessionNotice,
 } from '@fnb/shared';
+import { durationToMilliseconds } from '../utils/duration.util';
+
+export const DEFAULT_STAFF_SESSION_IDLE_TTL = '6h';
+export const DEFAULT_STAFF_SESSION_ABSOLUTE_TTL = '16h';
+export const DEFAULT_SUPERADMIN_SESSION_IDLE_TTL = '1h';
+export const DEFAULT_SUPERADMIN_SESSION_ABSOLUTE_TTL = '12h';
+export const MIN_SESSION_TTL_MS = 60_000;
+export const MAX_SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
+
+export interface SessionLifetimePair {
+  idleMs: number;
+  absoluteMs: number;
+}
+
+export interface StaffSessionLifetimes {
+  staff: SessionLifetimePair;
+  superAdmin: SessionLifetimePair;
+}
+
+function parseSessionDurationMs(raw: string | undefined, fallback: string): number {
+  const candidate = raw?.trim();
+  if (candidate) {
+    try {
+      const ms = durationToMilliseconds(candidate);
+      if (ms >= MIN_SESSION_TTL_MS && ms <= MAX_SESSION_TTL_MS) {
+        return ms;
+      }
+    } catch {
+      // Fallback to safe default outside startup validation
+    }
+  }
+  return durationToMilliseconds(fallback);
+}
+
+export function resolveStaffSessionLifetimes(
+  env: NodeJS.ProcessEnv = process.env,
+): StaffSessionLifetimes {
+  const staffAbsoluteMs = parseSessionDurationMs(
+    env.FNB_STAFF_SESSION_ABSOLUTE_TTL,
+    DEFAULT_STAFF_SESSION_ABSOLUTE_TTL,
+  );
+  const staffIdleMs = Math.min(
+    parseSessionDurationMs(env.FNB_STAFF_SESSION_IDLE_TTL, DEFAULT_STAFF_SESSION_IDLE_TTL),
+    staffAbsoluteMs,
+  );
+  const superAdminAbsoluteMs = parseSessionDurationMs(
+    env.FNB_SUPERADMIN_SESSION_ABSOLUTE_TTL,
+    DEFAULT_SUPERADMIN_SESSION_ABSOLUTE_TTL,
+  );
+  const superAdminIdleMs = Math.min(
+    parseSessionDurationMs(
+      env.FNB_SUPERADMIN_SESSION_IDLE_TTL,
+      DEFAULT_SUPERADMIN_SESSION_IDLE_TTL,
+    ),
+    superAdminAbsoluteMs,
+  );
+
+  return {
+    staff: { idleMs: staffIdleMs, absoluteMs: staffAbsoluteMs },
+    superAdmin: { idleMs: superAdminIdleMs, absoluteMs: superAdminAbsoluteMs },
+  };
+}
 
 export interface SessionRecordLike {
   id?: number;
@@ -24,8 +86,8 @@ export function staffSessionDeadline(user: SessionRecordLike): number | null {
   if (startedAt === undefined || !Number.isFinite(startedAt)) return null;
   const activityAt = user.activeSessionActivityAt?.getTime() ?? startedAt;
   if (!Number.isFinite(activityAt) || activityAt < startedAt) return null;
-  const absoluteMs = (user.isSuperAdmin ? 8 : 12) * 60 * 60_000;
-  const idleMs = (user.isSuperAdmin ? 15 : 30) * 60_000;
+  const lifetimes = resolveStaffSessionLifetimes();
+  const { idleMs, absoluteMs } = user.isSuperAdmin ? lifetimes.superAdmin : lifetimes.staff;
   return Math.min(startedAt + absoluteMs, activityAt + idleMs);
 }
 

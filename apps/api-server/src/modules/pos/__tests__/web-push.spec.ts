@@ -284,7 +284,7 @@ describe('WebPushService', () => {
           isSuperAdmin: false,
           permissions: makePermissions(true),
           activeSessionId: 'sid-idle',
-          activeSessionAt: new Date(Date.now() - 31 * 60_000),
+          activeSessionAt: new Date(Date.now() - (6 * 60 + 1) * 60_000),
         },
       },
     ];
