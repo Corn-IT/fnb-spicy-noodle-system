@@ -1,3 +1,4 @@
+import { CashDrawerDriverSchema } from '@fnb/shared';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,6 +40,10 @@ const tableTurnoverMigration = readFileSync(
 );
 const productHiddenSortMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261209223000_add_product_is_hidden_and_normalize_sort_order/migration.sql'),
+  'utf8',
+);
+const localBridgeCashDrawerMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261214160500_allow_local_bridge_cash_drawer_grant/migration.sql'),
   'utf8',
 );
 
@@ -124,6 +129,14 @@ describe('Prisma schema and initial migration', () => {
       'idx_orders_discount_id',
     ]) {
       expect(discountsMigration).toContain(identifier);
+    }
+  });
+
+  it('should allow every CashDrawerDriverSchema value in chk_cash_drawer_grants_driver', () => {
+    expect(localBridgeCashDrawerMigration).toContain('DROP CONSTRAINT IF EXISTS "chk_cash_drawer_grants_driver"');
+    expect(localBridgeCashDrawerMigration).toContain('ADD CONSTRAINT "chk_cash_drawer_grants_driver"');
+    for (const driver of CashDrawerDriverSchema.options) {
+      expect(localBridgeCashDrawerMigration).toContain(`'${driver}'`);
     }
   });
 });

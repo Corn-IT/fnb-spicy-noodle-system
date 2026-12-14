@@ -5,7 +5,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 # Quy tắc 01 — Cơ sở dữ liệu và xử lý đồng thời
 
-> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 32 migrations) và `docs/data/entity-relationships.mmd`.
+> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 34 migrations) và `docs/data/entity-relationships.mmd`.
 
 ---
 
@@ -105,12 +105,12 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 
 ### 2.12. Quyền mở két và tạm tính tách bill
 
-- `cash_drawer_grants` dùng `order_id` làm PK và FK. `request_id` duy nhất, gắn với phiên thu tiền, driver, đích LAN nếu có, hạn dùng và thời điểm tiêu thụ.
+- `cash_drawer_grants` dùng `order_id` làm PK và FK. `request_id` duy nhất, gắn với phiên thu tiền, driver (`chk_cash_drawer_grants_driver` qua migration `20261214160500_allow_local_bridge_cash_drawer_grant` cho phép `'LAN_ESCPOS'`, `'RAWBT_USB'`, `'LOCAL_BRIDGE'`), đích LAN nếu có, hạn dùng và thời điểm tiêu thụ.
 - `split_payment_quotes` giữ lựa chọn món, snapshot, người nhận, số tiền và tài khoản thanh toán của phiếu tách. Khoá duy nhất gồm `order_id` và `selection_key`. `consumed_at` ghi thời điểm sử dụng.
 
 ## 3. Database Constraints, Indexes & Vietnamese Search Extension
 
-- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_table_seat_state`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`, `chk_products_hidden_unavailable`.
+- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_table_seat_state`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_cash_drawer_grants_driver`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`, `chk_products_hidden_unavailable`.
 - **Unique & Partial Unique Indexes:** `uq_mdm_category_normalized`, `uq_schedule_cell`, `uq_settlement_date_shift`, `uq_payment_accounts_bank_account`, `uq_discount_target_category`, `uq_discount_target_product`, `uq_push_subscriptions_endpoint`, `idx_one_seated_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL AND table_seat_state = 'SEATED'`), `idx_one_queued_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL AND table_seat_state = 'QUEUED'`).
 - **Migration xoay vòng bàn (`20261206200000_add_table_turnover_seat_state`):** Thêm các cột `table_seat_state VARCHAR(16) NOT NULL DEFAULT 'SEATED'`, `table_released_at`, `provisional_printed_at` vào `orders`, backfill `'NONE'` cho đơn `TAKEAWAY`, thêm `chk_order_table_seat_state`, thay partial unique index cũ `idx_one_active_order_per_table` bằng `idx_one_seated_order_per_table`, thêm `idx_one_queued_order_per_table` và index tra nhanh đơn chờ thu quầy `idx_orders_counter_settling`.
 - **Search Extension (`20261123000000_add_unaccent_search_norm`):** `CREATE EXTENSION IF NOT EXISTS unaccent;` và hàm `f_search_norm(text)` (bỏ dấu, `đ->d`, lowercase, `y->i`) **chỉ dùng cho truy vấn tìm kiếm**, không dùng thay `master_data.normalized_name`.
