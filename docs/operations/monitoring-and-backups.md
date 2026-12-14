@@ -13,7 +13,7 @@ Trên VPS, stack web/API/PostgreSQL chạy theo Compose gốc. Giám sát host d
 | `fnb-telegram-bot.service` | Liên tục | Nhận lệnh vận hành. Lệnh sao lưu thủ công kiểm quyền của người gửi. |
 | `fnb-biz-bot.service` / `biz-bot` | Tiến trình nhận lệnh | Xử lý câu hỏi nghiệp vụ. Dùng socket nội bộ và kết nối PostgreSQL riêng cho phần được cấp quyền đọc. |
 | `fnb-daily-biz-report.timer` / `biz-daily` | 23:00 hằng ngày, giờ Việt Nam | Lấy dữ liệu tổng hợp và xuất báo cáo ngày. |
-| `fnb-weekly-biz-report.timer` / `biz-weekly` | Chủ nhật 22:30, giờ Việt Nam | Xuất báo cáo tuần bằng client weekly. |
+| `fnb-weekly-biz-report.timer` / `biz-weekly` | Chủ nhật 23:05, giờ Việt Nam | Xuất báo cáo tuần bằng client weekly. |
 | `fnb-biz-alert-probe.timer` / `biz-alert` | Lần đầu sau boot 60 giây, sau đó mỗi 120 giây | Kiểm điều kiện cảnh báo và lưu trạng thái để xử lý các lượt tiếp theo. |
 
 ## Khi đã pull thay đổi về bot hoặc monitoring

@@ -263,7 +263,7 @@ EOF
 
 cat <<EOF > /etc/systemd/system/fnb-weekly-biz-report.service
 [Unit]
-Description=An Vat Tran Weekly Business Summary Report (Sunday 22:30 VN)
+Description=An Vat Tran Weekly Business Summary Report (Sunday 23:05 VN)
 After=network-online.target docker.service
 
 [Service]
@@ -274,10 +274,10 @@ EOF
 
 cat <<'EOF' > /etc/systemd/system/fnb-weekly-biz-report.timer
 [Unit]
-Description=Send Weekly Business Summary Report Sundays 22:30 Asia/Ho_Chi_Minh
+Description=Send Weekly Business Summary Report Sundays 23:05 Asia/Ho_Chi_Minh
 
 [Timer]
-OnCalendar=Sun *-*-* 22:30:00 Asia/Ho_Chi_Minh
+OnCalendar=Sun *-*-* 23:05:00 Asia/Ho_Chi_Minh
 AccuracySec=15s
 Persistent=true
 
