@@ -25,6 +25,7 @@ chmod +x \
   "${SCRIPT_DIR}/biz_bot_ai.py" \
   "${SCRIPT_DIR}/daily-biz-report.py" \
   "${SCRIPT_DIR}/biz-alert-probe.py" \
+  "${SCRIPT_DIR}/nightly-backup.py" \
   "${SCRIPT_DIR}/run_coverage.py"
 
 # 1. Optimize UDP receive/send buffer sizes for Caddy HTTP/3 (QUIC)
@@ -51,6 +52,11 @@ fi
 if [[ ! -f /etc/fnb-biz-bot.env ]]; then
   cp "${SCRIPT_DIR}/fnb-biz-bot.env.example" /etc/fnb-biz-bot.env
   chmod 600 /etc/fnb-biz-bot.env
+fi
+
+if [[ ! -f /etc/fnb-backup-r2.env ]]; then
+  cp "${SCRIPT_DIR}/fnb-backup-r2.env.example" /etc/fnb-backup-r2.env
+  chmod 600 /etc/fnb-backup-r2.env
 fi
 
 install -d -m 0700 -o 1000 -g 1000 /var/lib/fnb-biz-alerts /var/lib/fnb-biz-alert-probe
@@ -197,6 +203,31 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+cat <<EOF > /etc/systemd/system/fnb-nightly-backup.service
+[Unit]
+Description=An Vat Tran Nightly Hybrid PostgreSQL Backup (Local 14d + Cloudflare R2 30d)
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 ${SCRIPT_DIR}/nightly-backup.py
+EOF
+
+cat <<'EOF' > /etc/systemd/system/fnb-nightly-backup.timer
+[Unit]
+Description=Run An Vat Tran Nightly PostgreSQL Backup at 00:15 Asia/Ho_Chi_Minh
+
+[Timer]
+OnCalendar=*-*-* 00:15:00 Asia/Ho_Chi_Minh
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+EOF
+
 cat <<EOF > /etc/systemd/system/fnb-telegram-bot.service
 [Unit]
 Description=An Vat Tran Telegram Infra Command Bot (POS_ServerNoti)
@@ -316,6 +347,7 @@ systemctl enable --now \
   fnb-health-probe.timer \
   fnb-hourly-report.timer \
   fnb-docker-prune.timer \
+  fnb-nightly-backup.timer \
   fnb-telegram-bot.service
 
 if "$business_ready"; then

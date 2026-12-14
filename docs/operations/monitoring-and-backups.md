@@ -10,6 +10,7 @@ Trên VPS, stack web/API/PostgreSQL chạy theo Compose gốc. Giám sát host d
 | `fnb-health-probe.timer` | Lần đầu sau boot 45 giây, sau đó mỗi 60 giây | Kiểm health API, tài nguyên và hạn TLS nội bộ. |
 | `fnb-hourly-report.timer` | Đầu mỗi giờ theo đồng hồ systemd trên host | Tổng hợp báo cáo hạ tầng. |
 | `fnb-docker-prune.timer` | Chủ nhật 04:00 giờ Việt Nam | Dọn tài nguyên Docker theo bộ lọc trong script. [Phạm vi dọn](../../scripts/monitoring/docker-prune.sh) |
+| `fnb-nightly-backup.timer` | 00:15 hằng ngày, giờ Việt Nam | Sao lưu PostgreSQL tự động: giữ 14 ngày trong `backups/daily/` và đẩy R2 giữ 30 ngày qua Lifecycle Rule. [Script sao lưu đêm](../../scripts/monitoring/nightly-backup.py) |
 | `fnb-telegram-bot.service` | Liên tục | Nhận lệnh vận hành. Lệnh sao lưu thủ công kiểm quyền của người gửi. |
 | `fnb-biz-bot.service` / `biz-bot` | Tiến trình nhận lệnh | Xử lý câu hỏi nghiệp vụ. Dùng socket nội bộ và kết nối PostgreSQL riêng cho phần được cấp quyền đọc. |
 | `fnb-daily-biz-report.timer` / `biz-daily` | 23:00 hằng ngày, giờ Việt Nam | Lấy dữ liệu tổng hợp và xuất báo cáo ngày. |
@@ -30,6 +31,7 @@ Trên VPS, stack web/API/PostgreSQL chạy theo Compose gốc. Giám sát host d
 ## Phân biệt hai bản sao lưu
 
 - **Backup R2.** Job tạo dump PostgreSQL nén, kiểm gzip, tính SHA-256, tải lên R2 rồi tải lại để đối chiếu nội dung. Môi trường chạy cần PostgreSQL client, AWS CLI, gzip, sha256sum, CA và thông tin truy cập R2. Tìm object theo key trả về từ job. Compose gốc khai báo năm service và không cài lịch gọi script backup R2. [Script R2](../../scripts/backup.sh) · [Compose gốc](../../docker-compose.yml)
+- **Backup tự động hằng đêm (Local + Cloudflare R2).** Unit `fnb-nightly-backup.timer` chạy `00:15` giờ Việt Nam (`Persistent=false`), gọi `nightly-backup.py` để tạo dump nguyên tử trong `backups/daily/`, kiểm `gzip -t` + SHA-256, xoay vòng 14 ngày trên VPS (không chạm bản Day-0 và `/backup` thủ công), đẩy lên prefix `daily/` trên Cloudflare R2 (tự xóa sau 30 ngày bằng Object Lifecycle Rule, cấu hình ở `/etc/fnb-backup-r2.env`), rồi báo kết quả qua Telegram. [Script sao lưu đêm](../../scripts/monitoring/nightly-backup.py)
 - **Lệnh backup thủ công của bot hạ tầng.** Handler tạo file `backup_manual_*.sql.gz` trong thư mục `backups/` của checkout. Kiểm nơi lưu theo loại job khi tìm bản phục hồi. [Handler của bot](../../scripts/monitoring/telegram-command-bot.py)
 
 Khi diễn tập khôi phục, dùng bản sao trên DB riêng, kiểm gzip/checksum trước, khôi phục dữ liệu rồi đối chiếu migration và vài tổng đã biết qua ứng dụng. Giữ bằng chứng phục hồi theo thời điểm bản dump. Checksum xác nhận tính toàn vẹn của đối tượng tải về, còn khả năng dùng lại dữ liệu được kiểm ở bước restore.
