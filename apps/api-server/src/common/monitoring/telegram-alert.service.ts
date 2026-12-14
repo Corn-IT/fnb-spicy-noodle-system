@@ -91,7 +91,7 @@ const DEFAULT_RAM_DIFF_MB = 64;
 const DEFAULT_CPU_DIFF_MS = 2000;
 const DEFAULT_COOLDOWN_MS = 300_000;
 const MAX_COOLDOWN_KEYS = 500;
-const TELEGRAM_SEND_TIMEOUT_MS = 4000;
+const TELEGRAM_SEND_TIMEOUT_MS = 8000;
 const MAX_SINGLE_LINE_LEN = 160;
 
 function parsePositiveNumber(raw: string | undefined, fallback: number): number {
