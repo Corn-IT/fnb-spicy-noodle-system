@@ -187,3 +187,80 @@ export const UpdateSystemErrorStatusRequestSchema = z.object({
   resolvedNote: z.string().trim().max(500).optional(),
 });
 export type UpdateSystemErrorStatusRequest = z.infer<typeof UpdateSystemErrorStatusRequestSchema>;
+
+const OWN_APP_FRAME_REGEX = /\/(?:assets|src)\//i;
+
+const ALWAYS_IGNORABLE_MESSAGE_MARKERS = [
+  'resizeobserver loop',
+  'aborterror',
+  'the operation was aborted',
+  '/api/v1/telemetry/',
+] as const;
+
+const EXTENSION_FRAME_PREFIXES = [
+  'chrome-extension://',
+  'moz-extension://',
+  'safari-extension://',
+  'safari-web-extension://',
+  'edge-extension://',
+  'webkit-masked-url://',
+] as const;
+
+const THIRD_PARTY_WEBVIEW_MARKERS = [
+  'zalojsv2',
+  'zalojavascriptinterface',
+  'weixinjsbridge',
+  'fb_xd_fragment',
+  'webkit.messagehandlers',
+  '__gcrweb',
+  '_autofillcallbackhandler',
+  'ucshelljava',
+  'instantsearchsdkjsbridgeclearhighlight',
+  'mttjsbridge',
+  'toutiaojsbridge',
+] as const;
+
+/** Filters third-party WebView injections, browser extensions, and benign browser noise unless an own app frame is present. */
+export function isIgnorableClientNoiseError(input: {
+  message?: string | null;
+  stackTrace?: string | null;
+  filename?: string | null;
+}): boolean {
+  const message = (input.message ?? '').trim();
+  const stackTrace = (input.stackTrace ?? '').trim();
+  const filename = (input.filename ?? '').trim();
+  const lowerMsg = message.toLowerCase();
+  const lowerStack = stackTrace.toLowerCase();
+  const lowerFilename = filename.toLowerCase();
+
+  if (ALWAYS_IGNORABLE_MESSAGE_MARKERS.some((marker) => lowerMsg.includes(marker))) {
+    return true;
+  }
+
+  const hasOwnAppFrame = OWN_APP_FRAME_REGEX.test(stackTrace) || OWN_APP_FRAME_REGEX.test(filename);
+  if (hasOwnAppFrame) {
+    return false;
+  }
+
+  if (
+    EXTENSION_FRAME_PREFIXES.some(
+      (prefix) => lowerFilename.includes(prefix) || lowerStack.includes(prefix),
+    )
+  ) {
+    return true;
+  }
+
+  if ((lowerMsg === 'script error.' || lowerMsg === 'script error') && !stackTrace) {
+    return true;
+  }
+
+  if (
+    THIRD_PARTY_WEBVIEW_MARKERS.some(
+      (marker) => lowerMsg.includes(marker) || lowerStack.includes(marker),
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}

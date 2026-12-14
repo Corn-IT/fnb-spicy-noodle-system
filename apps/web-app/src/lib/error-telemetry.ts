@@ -1,4 +1,5 @@
 import {
+  isIgnorableClientNoiseError,
   ReportClientErrorResponseSchema,
   SubmitErrorNoteResponseSchema,
   type ClientErrorKind,
@@ -142,7 +143,13 @@ export async function reportClientError(input: ClientErrorReportInput): Promise<
     return undefined;
   }
   const cleanMessage = (input.errorMessage || 'Unknown client error').trim().slice(0, 1000);
-  if (!cleanMessage || cleanMessage.includes('/api/v1/telemetry/')) {
+  if (
+    !cleanMessage ||
+    isIgnorableClientNoiseError({
+      message: cleanMessage,
+      stackTrace: input.stackTrace,
+    })
+  ) {
     return undefined;
   }
 
@@ -256,16 +263,6 @@ export async function submitErrorStaffNote(input: SubmitErrorNoteRequest): Promi
   return SubmitErrorNoteResponseSchema.parse(data);
 }
 
-function isIgnorableClientErrorMessage(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes('resizeobserver loop') ||
-    lower.includes('aborterror') ||
-    lower.includes('the operation was aborted') ||
-    lower.includes('/api/v1/telemetry/')
-  );
-}
-
 export function installGlobalErrorTelemetry(): () => void {
   if (typeof window === 'undefined' || globalTelemetryInstalled) {
     return () => undefined;
@@ -274,13 +271,14 @@ export function installGlobalErrorTelemetry(): () => void {
 
   const handleWindowError = (event: ErrorEvent) => {
     const msg = event.message || (event.error instanceof Error ? event.error.message : 'Uncaught script error');
-    if (isIgnorableClientErrorMessage(msg)) return;
+    const stackTrace = event.error instanceof Error ? event.error.stack : undefined;
+    if (isIgnorableClientNoiseError({ message: msg, stackTrace, filename: event.filename })) return;
     const isChunk = /chunk|dynamically imported module|loading css chunk/i.test(msg);
     void reportClientError({
       kind: isChunk ? 'CHUNK_LOAD_ERROR' : 'RUNTIME_CRASH',
       errorName: event.error instanceof Error ? event.error.name : 'Error',
       errorMessage: msg,
-      stackTrace: event.error instanceof Error ? event.error.stack : undefined,
+      stackTrace,
     });
   };
 
@@ -292,7 +290,8 @@ export function installGlobalErrorTelemetry(): () => void {
         : typeof reason === 'string'
           ? reason
           : 'Unhandled promise rejection';
-    if (isIgnorableClientErrorMessage(msg)) return;
+    const stackTrace = reason instanceof Error ? reason.stack : undefined;
+    if (isIgnorableClientNoiseError({ message: msg, stackTrace })) return;
     // Skip ApiClientError that already came with a backend requestId (backend already tracked it)
     if (
       typeof reason === 'object' &&
@@ -307,7 +306,7 @@ export function installGlobalErrorTelemetry(): () => void {
       kind: isChunk ? 'CHUNK_LOAD_ERROR' : 'UNHANDLED_REJECTION',
       errorName: reason instanceof Error ? reason.name : 'UnhandledRejection',
       errorMessage: msg,
-      stackTrace: reason instanceof Error ? reason.stack : undefined,
+      stackTrace,
     });
   };
 

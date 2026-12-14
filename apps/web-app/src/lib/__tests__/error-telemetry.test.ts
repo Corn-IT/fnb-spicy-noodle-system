@@ -151,6 +151,21 @@ describe('error-breadcrumbs & error-telemetry', () => {
       window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop limit exceeded' }));
       expect(fetchMock).not.toHaveBeenCalled();
 
+      // Third-party WebView / browser extension noise ignored
+      window.dispatchEvent(
+        new ErrorEvent('error', {
+          message: 'Uncaught ReferenceError: zaloJSV2 is not defined',
+          filename: '<anonymous>',
+        }),
+      );
+      window.dispatchEvent(
+        new ErrorEvent('error', {
+          message: 'TypeError: Cannot read properties of null',
+          filename: 'chrome-extension://abcdef/content.js',
+        }),
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+
       // Chunk load error captured
       window.dispatchEvent(
         new ErrorEvent('error', { message: 'Failed to fetch dynamically imported module /assets/pos.js' }),

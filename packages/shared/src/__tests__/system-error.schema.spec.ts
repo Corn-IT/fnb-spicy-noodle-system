@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_STORE_NAV_PATHS,
+  isIgnorableClientNoiseError,
   ListSystemErrorsQuerySchema,
   ReportClientErrorRequestSchema,
   SubmitErrorNoteRequestSchema,
@@ -189,5 +190,49 @@ describe('system-error.schema', () => {
         resolvedNote: 'Đã fix null check',
       }).status,
     ).toBe('RESOLVED');
+  });
+
+  it('filters third-party WebView, browser extension, and opaque Script error noise without dropping own app frames', () => {
+    expect(
+      isIgnorableClientNoiseError({
+        message: 'Uncaught ReferenceError: zaloJSV2 is not defined',
+        stackTrace: 'ReferenceError: zaloJSV2 is not defined\n    at <anonymous>:1:2',
+      }),
+    ).toBe(true);
+
+    expect(isIgnorableClientNoiseError({ message: "Can't find variable: WeixinJSBridge" })).toBe(true);
+    expect(isIgnorableClientNoiseError({ message: 'window.__gCrWeb.autofill is undefined' })).toBe(true);
+    expect(isIgnorableClientNoiseError({ message: 'webkit.messageHandlers.bridge missing' })).toBe(true);
+    expect(isIgnorableClientNoiseError({ message: '_AutofillCallbackHandler is not defined' })).toBe(true);
+
+    expect(
+      isIgnorableClientNoiseError({
+        message: 'TypeError: Cannot read properties of null',
+        filename: 'chrome-extension://abcdef/content.js',
+      }),
+    ).toBe(true);
+    expect(
+      isIgnorableClientNoiseError({
+        message: 'ReferenceError: foo',
+        stackTrace: 'at safari-web-extension://1234/script.js:1:10',
+      }),
+    ).toBe(true);
+
+    expect(isIgnorableClientNoiseError({ message: 'Script error.' })).toBe(true);
+
+    // Real app errors must NEVER be suppressed
+    expect(
+      isIgnorableClientNoiseError({
+        message: 'TypeError: Cannot read properties of undefined',
+        stackTrace: 'TypeError: ...\n    at MenuList (https://pos.anvattran.com/assets/qr-order-abc.js:12:3)',
+      }),
+    ).toBe(false);
+
+    expect(
+      isIgnorableClientNoiseError({
+        message: 'ReferenceError: zaloJSV2 helper check failed',
+        stackTrace: 'ReferenceError: ...\n    at init (https://pos.anvattran.com/assets/main-abc.js:10:5)',
+      }),
+    ).toBe(false);
   });
 });
