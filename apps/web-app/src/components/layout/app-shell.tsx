@@ -45,13 +45,30 @@ import { cn } from '@/utils/cn';
 
 interface QrSocketAlertPayload {
   orderId?: number;
+  orderCode?: string;
   tableLabel?: string;
+  tableSeatState?: string;
   batchNo?: number;
 }
 
 const RECENT_ORDER_ALERT_DEDUP_MS = 10_000;
 const recentOrderAlertSeen = new Map<string, number>();
 type PushAudio = Pick<QrVoiceAlertItem, 'canPlay' | 'onAudioStarted'>;
+
+export function buildOrderAlertDedupKey(params: {
+  kind: 'NEW' | 'ADDON';
+  tableLabel?: string;
+  orderId?: number;
+  batchNo?: number;
+  isQueued?: boolean;
+}): string {
+  const normalizedTable = (params.tableLabel?.trim() || 'bàn').toLowerCase();
+  if (params.kind === 'ADDON') {
+    return `ADDON:${normalizedTable}:${params.orderId ?? 'na'}:${params.batchNo ?? 2}`;
+  }
+  const prefix = params.isQueued ? 'QUEUED' : 'NEW';
+  return `${prefix}:${normalizedTable}:${params.orderId ?? 1}`;
+}
 
 function pendingAlertKey(item: PendingQrItem): string {
   return item.batchNo === undefined ? item.key : `${item.orderId}:ADDON:${item.batchNo}`;
@@ -337,16 +354,25 @@ export function AppShell() {
       kind: 'NEW' | 'ADDON';
       tableLabel?: string;
       orderId?: number;
+      orderCode?: string;
+      isQueued?: boolean;
       batchNo?: number;
       invalidateGrid?: boolean;
       pushAudio?: PushAudio;
     }) => {
       const tableLabel = params.tableLabel?.trim() || 'Bàn';
       const batchNo = params.batchNo ?? 2;
-      const dedupKey = `${params.kind}:${tableLabel.toLowerCase()}:${params.kind === 'ADDON' ? batchNo : 1}`;
+      const isQueued = Boolean(params.isQueued);
+      const dedupKey = buildOrderAlertDedupKey({
+        kind: params.kind,
+        tableLabel,
+        orderId: params.orderId,
+        batchNo,
+        isQueued,
+      });
 
       void enqueueQrVoiceAlert({
-        tableLabel,
+        tableLabel: params.kind === 'NEW' && isQueued ? `${tableLabel} (khách mới)` : tableLabel,
         kind: params.kind,
         ...(params.kind === 'ADDON' ? { batchNo } : {}),
         ...params.pushAudio,
@@ -354,14 +380,16 @@ export function AppShell() {
 
       if (shouldEmitDeduplicatedOrderAlert(dedupKey)) {
         if (params.kind === 'NEW') {
-          notifyRef.current('pos.socket.newQrOrder', {
+          notifyRef.current(isQueued ? 'pos.socket.queuedQrOrder' : 'pos.socket.newQrOrder', {
             variant: 'warning',
-            vars: { tableLabel },
+            vars: { tableLabel, orderCode: params.orderCode ?? '' },
             duration: 6000,
           });
           triggerBackgroundTabBrowserNotification({
-            title: `Đơn QR mới · ${tableLabel}`,
-            body: `${tableLabel} vừa gửi đơn QR mới. Chạm để mở quầy POS xác nhận.`,
+            title: isQueued ? `Khách mới chờ duyệt · ${tableLabel}` : `Đơn QR mới · ${tableLabel}`,
+            body: isQueued
+              ? `${tableLabel} vừa có khách mới gửi đơn chờ duyệt. Chạm để mở quầy POS xác nhận.`
+              : `${tableLabel} vừa gửi đơn QR mới. Chạm để mở quầy POS xác nhận.`,
             tag: `pos-tab-qr-new-${params.orderId ?? tableLabel}`,
           });
         } else {
@@ -420,6 +448,8 @@ export function AppShell() {
         kind: item.kind,
         tableLabel: item.tableLabel,
         orderId: item.orderId,
+        orderCode: item.orderCode,
+        isQueued: item.isQueued,
         batchNo: item.batchNo,
         invalidateGrid: false,
         pushAudio,
@@ -462,6 +492,8 @@ export function AppShell() {
         kind: 'NEW',
         tableLabel: payload?.tableLabel ?? 'Bàn',
         orderId: payload?.orderId,
+        orderCode: payload?.orderCode,
+        isQueued: payload?.tableSeatState === 'QUEUED',
       });
     };
 

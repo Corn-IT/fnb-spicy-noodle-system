@@ -55,7 +55,7 @@ test.describe('Table Turnover — Layer 1 & Layer 2 Happy + Non-Happy Flows', ()
       await cashierPage.getByTestId('approve-qr-order-btn').click();
       await cashierPage.getByTestId('btn-split-kitchen').click();
 
-      // 3. Guest A walks to counter; cashier hits "In tạm tính & Giải phóng bàn"
+      // 3. Guest A walks to counter; cashier hits "Tạm tính & Chuyển bill ra quầy"
       await cashierPage.getByTestId('btn-provisional-bill').click();
       await expect(cashierPage.getByTestId('provisional-option-release')).toBeVisible();
       await cashierPage.getByTestId('provisional-option-release').click();
@@ -131,6 +131,8 @@ test.describe('Table Turnover — Layer 1 & Layer 2 Happy + Non-Happy Flows', ()
 
       await expect(guestBPage.getByTestId('qr-occupied-choice-sheet')).toBeVisible();
       await guestBPage.getByTestId('qr-choice-new-guest-btn').click();
+      await expect(guestBPage.getByTestId('qr-occupied-confirm-dialog')).toBeVisible();
+      await guestBPage.getByTestId('qr-choice-confirm-submit-btn').click();
 
       await expect(guestBPage.getByTestId('qr-status-banner')).toContainText('Hàng chờ');
 
@@ -180,15 +182,27 @@ test.describe('Table Turnover — Layer 1 & Layer 2 Happy + Non-Happy Flows', ()
       const cashierPage = await cashierCtx.newPage();
       await Promise.all([controller.attachToPage(guestBPage), controller.attachToPage(cashierPage)]);
 
-      // Part A: Guest B taps "Xem & gọi thêm" -> sees Order A items and appends add-on
+      // Part A: Guest B taps "Xem món đã gọi" -> preview sheet shows Order A items on 1st click WITHOUT binding -> decline keeps opt-in bar -> confirm binds & appends add-on
       await guestBPage.goto(`/q/${MOCK_TABLE_10_QR_TOKEN}`, { waitUntil: 'domcontentloaded' });
+      await expect(guestBPage.getByTestId('qr-join-current-optin-bar')).toContainText(
+        'Bạn đã đặt món tại bàn này trước đó phải không?',
+      );
       await guestBPage.getByTestId('qr-join-current-btn').click();
       await expect(guestBPage.getByTestId('qr-placed-orders-sheet')).toBeVisible();
-      await guestBPage.keyboard.press('Escape');
+      await expect(guestBPage.getByTestId('qr-placed-orders-sheet')).toContainText('Mì Hải Sản');
+      await guestBPage.getByTestId('qr-preview-decline-join-btn').click();
+      await expect(guestBPage.getByTestId('qr-placed-orders-sheet')).toHaveCount(0);
+      await expect(guestBPage.getByTestId('qr-join-current-optin-bar')).toBeVisible();
+
+      await guestBPage.getByTestId('qr-join-current-btn').click();
+      await expect(guestBPage.getByTestId('qr-placed-orders-sheet')).toBeVisible();
+      await guestBPage.getByTestId('qr-preview-confirm-join-btn').click();
+      await expect(guestBPage.getByTestId('qr-join-current-optin-bar')).toHaveCount(0);
+      await expect(guestBPage.getByTestId('qr-placed-orders-bar')).toBeVisible();
       await guestBPage.getByTestId('qr-product-card-2').click();
       await guestBPage.getByTestId('confirm-modifier-btn').click();
       await guestBPage.getByTestId('qr-submit-order-btn').click();
-      expect(controller.orders.get(orderA.orderId)!.items.length).toBe(2);
+      await expect.poll(() => controller.orders.get(orderA.orderId)!.items.length).toBe(2);
 
       // Part B: Mistaken QUEUED order is merged in 1 tap via "Gộp vào đơn bàn"
       controller.seedTableOrder({
@@ -360,7 +374,7 @@ test.describe('Table Turnover — Layer 1 & Layer 2 Happy + Non-Happy Flows', ()
     await expect(page.getByTestId('table-dual-order-dialog')).toBeVisible();
     await page.getByTestId('dual-order-pick-active').click();
     await page.getByTestId('touch-more-actions').click();
-    await page.getByRole('button', { name: /Giải phóng bàn \(Chờ thu\)/i }).click();
+    await page.getByTestId('touch-sheet-action-release-table').click();
     await expect(page.getByTestId('touch-detached-banner')).toBeVisible();
     await page.getByRole('button', { name: 'Sơ đồ bàn' }).click();
     await expect(page.getByTestId(`counter-settling-card-${orderA.orderId}`)).toBeVisible();

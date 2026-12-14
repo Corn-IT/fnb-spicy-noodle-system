@@ -25,6 +25,13 @@ export interface GuestQrSessionFilter {
 
 const queriedOrderIdByResponse = new WeakMap<PublicMenuResponse, number | null>();
 
+export function markPublicMenuQueriedOrderId(
+  response: PublicMenuResponse,
+  orderId: number | null,
+): void {
+  queriedOrderIdByResponse.set(response, orderId);
+}
+
 export const qrOrderQueryKeys = {
   publicMenu: (qrToken: string, coords?: GuestQrCoordinates | null) =>
     coords ? (['public-menu', qrToken, coords] as const) : (['public-menu', qrToken] as const),

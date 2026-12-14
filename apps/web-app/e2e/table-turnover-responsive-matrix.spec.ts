@@ -84,6 +84,13 @@ test.describe('Table Turnover — Full-Size 38-Viewport Responsive Matrix & Disp
     await expect(page.getByTestId('qr-join-current-optin-bar')).toBeVisible();
     await auditViewports('QR Occupied Opt-In', ['light', 'dark']);
 
+    await page.getByTestId('qr-join-current-btn').click();
+    await expect(page.getByTestId('qr-placed-orders-sheet')).toBeVisible();
+    await waitAnimations(page, 'qr-placed-orders-sheet');
+    await auditViewports('QR Placed Orders Preview Sheet', ['light', 'dark']);
+    await page.getByTestId('qr-preview-decline-join-btn').click();
+    await expect(page.getByTestId('qr-placed-orders-sheet')).toHaveCount(0);
+
     await page.getByTestId('qr-product-card-2').click();
     await page.getByTestId('confirm-modifier-btn').click();
     await page.getByTestId('qr-submit-order-btn').click();
@@ -91,8 +98,11 @@ test.describe('Table Turnover — Full-Size 38-Viewport Responsive Matrix & Disp
     await waitAnimations(page, 'qr-occupied-choice-sheet');
     await auditViewports('QR Occupied Choice Sheet', ['light', 'dark']);
 
-    // Close sheet and submit NEW_GUEST -> Queued banner state
+    // Open confirm dialog, audit across viewports, then confirm NEW_GUEST -> Queued banner state
     await page.getByTestId('qr-choice-new-guest-btn').click();
+    await expect(page.getByTestId('qr-occupied-confirm-dialog')).toBeVisible();
+    await auditViewports('QR Occupied Confirm Dialog', ['light', 'dark']);
+    await page.getByTestId('qr-choice-confirm-submit-btn').click();
     await expect(page.getByTestId('qr-status-banner')).toContainText('Hàng chờ');
     await auditViewports('QR Queued Status Banner', ['light', 'dark']);
 
@@ -303,6 +313,21 @@ test.describe('Table Turnover — Full-Size 38-Viewport Responsive Matrix & Disp
         );
         for (const v of violations) {
           failures.push(`Scale ${scale}% QR [${vp.name}]: ${v.rule} ${v.selector} ${v.detail}`);
+        }
+      }
+
+      // Also audit Confirm Dialog across representative phones/tablets at this Display Scale
+      await page.getByTestId('qr-choice-new-guest-btn').click();
+      await expect(page.getByTestId('qr-occupied-confirm-dialog')).toBeVisible();
+      for (const vp of DISPLAY_SCALE_REPRESENTATIVE_VIEWPORTS.filter((v) => v.width <= 768)) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        const violations = filterBlockingViolations(
+          await auditPageLayout16(page, { checkTouchTargets: false }),
+        );
+        for (const v of violations) {
+          failures.push(
+            `Scale ${scale}% QR ConfirmDialog [${vp.name}]: ${v.rule} ${v.selector} ${v.detail}`,
+          );
         }
       }
 

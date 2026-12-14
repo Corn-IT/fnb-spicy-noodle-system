@@ -127,7 +127,7 @@ stateDiagram-v2
         state "QUEUED (Khách mới trong hàng chờ của bàn)" as SEAT_QUEUED
         state "NONE (Đơn Mang về - TAKEAWAY)" as SEAT_NONE
 
-        SEAT_SEATED --> SEAT_DETACHED : Thu ngân bấm [Giải phóng bàn] / [Tạm tính & Giải phóng bàn]\nhoặc xác nhận duyệt đơn QUEUED (releaseCurrentTableOrder=true)\n-> Đặt table_released_at=NOW(); QR khách cũ chỉ đọc (409 khi gọi thêm)
+        SEAT_SEATED --> SEAT_DETACHED : Thu ngân bấm [Chuyển bill ra quầy (Trả bàn trống)] / [Tạm tính & Chuyển bill ra quầy]\nhoặc xác nhận duyệt đơn QUEUED (releaseCurrentTableOrder=true)\n-> Đặt table_released_at=NOW(); QR khách cũ chỉ đọc (409 khi gọi thêm)
         SEAT_SEATED --> SEAT_NONE : [TO_TAKEAWAY] -> Chuyển sang Mang về (xoá table_id, giữ số MV)
         SEAT_DETACHED --> SEAT_SEATED : 1. [Đưa lại vào bàn] (restore-table vào bàn cũ/bàn trống)\n2. [Chuyển bàn MOVE] vào bàn trống (xoá table_released_at)
         SEAT_DETACHED --> SEAT_NONE : [TO_TAKEAWAY] -> Chuyển đơn chờ thu sang Mang về (xoá table_released_at)
