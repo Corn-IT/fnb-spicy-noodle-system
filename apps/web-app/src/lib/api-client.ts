@@ -11,6 +11,8 @@ import {
 import { toast } from '@/components/ui/toast';
 import { env } from '@/config/env';
 import { withBrowserSessionLock } from '@/lib/browser-session-lock';
+import { pushBreadcrumb } from '@/lib/error-breadcrumbs';
+import { reportClientError } from '@/lib/error-telemetry';
 import { getBrowserSessionMarker, isBrowserSignedOut, type AuthNoticeMeta, type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
 import { type ServerUiPreferences, useUiPreferencesStore } from '@/stores/ui-preferences.store';
 import {
@@ -447,11 +449,43 @@ async function request<T>(
         return { response, bodyText, blob: null };
       }, rest.signal, timeoutMs);
     } catch (error) {
-      if (rest.signal?.aborted || error instanceof ApiClientError) throw error;
-      throw new ApiClientError({
+      if (rest.signal?.aborted || error instanceof ApiClientError) {
+        if (error instanceof ApiClientError && !path.startsWith('/api/v1/telemetry/')) {
+          pushBreadcrumb({
+            type: 'API',
+            label: `${(rest.method ?? 'GET').toUpperCase()} ${path.split('?')[0] ?? path}`,
+            meta: String(error.statusCode),
+          });
+          if (!error.requestId && (error.code === 'NETWORK_ERROR' || error.statusCode === 408)) {
+            void reportClientError({
+              kind: 'NETWORK_ERROR',
+              errorName: error.name,
+              errorMessage: error.message,
+              statusCode: error.statusCode || undefined,
+              errorCode: error.code,
+            });
+          }
+        }
+        throw error;
+      }
+      const networkErr = new ApiClientError({
         statusCode: 0, error: 'Network Error', code: 'NETWORK_ERROR',
         message: 'Mất kết nối tới máy chủ hoặc đường truyền mạng bị gián đoạn. Vui lòng kiểm tra Wi-Fi/mạng và thử lại.',
       });
+      if (!path.startsWith('/api/v1/telemetry/')) {
+        pushBreadcrumb({
+          type: 'API',
+          label: `${(rest.method ?? 'GET').toUpperCase()} ${path.split('?')[0] ?? path}`,
+          meta: 'NETWORK_ERROR',
+        });
+        void reportClientError({
+          kind: 'NETWORK_ERROR',
+          errorName: networkErr.name,
+          errorMessage: networkErr.message,
+          errorCode: 'NETWORK_ERROR',
+        });
+      }
+      throw networkErr;
     }
   };
 
@@ -551,6 +585,25 @@ async function request<T>(
 
   if (!response.ok) {
     const errorPayload = await parseErrorResponse(response, bodyText);
+    if (!path.startsWith('/api/v1/telemetry/')) {
+      pushBreadcrumb({
+        type: 'API',
+        label: `${(rest.method ?? 'GET').toUpperCase()} ${path.split('?')[0] ?? path}`,
+        meta: String(response.status),
+      });
+      if (
+        !errorPayload.requestId &&
+        (response.status === 408 || response.status === 502 || response.status === 503 || response.status === 504)
+      ) {
+        void reportClientError({
+          kind: 'GATEWAY_ERROR',
+          errorName: 'GatewayHttpError',
+          errorMessage: `${response.status} ${errorPayload.message}`,
+          statusCode: response.status,
+          errorCode: errorPayload.code ?? `HTTP_${response.status}`,
+        });
+      }
+    }
     const detailsVars =
       errorPayload.details && typeof errorPayload.details === 'object' && !Array.isArray(errorPayload.details)
         ? (errorPayload.details as MessageVars)
@@ -587,6 +640,13 @@ async function request<T>(
   ));
   if (!ownsRequest() && !finishesSessionChange) {
     throw new DOMException('Session changed', 'AbortError');
+  }
+  if (!path.startsWith('/api/v1/telemetry/')) {
+    pushBreadcrumb({
+      type: 'API',
+      label: `${(rest.method ?? 'GET').toUpperCase()} ${path.split('?')[0] ?? path}`,
+      meta: String(response.status),
+    });
   }
   return blob === null ? parseSuccessResponseBody<T>(response, bodyText) : (blob as T);
 }

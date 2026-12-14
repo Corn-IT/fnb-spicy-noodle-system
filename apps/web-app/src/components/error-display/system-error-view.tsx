@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -11,7 +12,9 @@ import {
   Home,
   Lock,
   LogIn,
+  MessageSquarePlus,
   RefreshCw,
+  Send,
   ServerCrash,
   ShieldAlert,
   WifiOff,
@@ -31,6 +34,13 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import {
+  buildErrorSignatureKey,
+  getReportedEventId,
+  reportClientError,
+  submitErrorStaffNote,
+  subscribeReportedEvents,
+} from '@/lib/error-telemetry';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
 
@@ -140,6 +150,10 @@ export function SystemErrorView({
 
   const [showTechDetails, setShowTechDetails] = React.useState(false);
   const [copiedTrace, setCopiedTrace] = React.useState(false);
+  const [noteInput, setNoteInput] = React.useState('');
+  const [noteSubmitting, setNoteSubmitting] = React.useState(false);
+  const [noteSubmittedText, setNoteSubmittedText] = React.useState<string | null>(null);
+  const [noteError, setNoteError] = React.useState<string | null>(null);
   const copyTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   React.useEffect(() => () => clearTimeout(copyTimer.current), []);
   React.useEffect(() => {
@@ -226,6 +240,113 @@ export function SystemErrorView({
     } catch { return undefined; }
   }).find(Boolean);
   const safeRequestId = normalized.requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized.requestId) ? normalized.requestId : undefined;
+  const clientReportKind =
+    normalized.key === 'CHUNK_LOAD_ERROR'
+      ? 'CHUNK_LOAD_ERROR'
+      : normalized.key === 'NETWORK_ERROR'
+        ? 'NETWORK_ERROR'
+        : normalized.key === '502' || normalized.key === '503' || normalized.key === '504'
+          ? 'GATEWAY_ERROR'
+          : 'RUNTIME_CRASH';
+  const clientErrorMessage =
+    error instanceof Error && error.message.trim()
+      ? error.message.trim()
+      : normalized.reason || normalized.title;
+  const signatureKey = buildErrorSignatureKey({
+    kind: clientReportKind,
+    pageUrl: normalized.path ?? location.pathname,
+    errorMessage: clientErrorMessage,
+    statusCode: normalized.statusCode ?? undefined,
+    requestId: safeRequestId,
+  });
+
+  const reportedClientEventId = React.useSyncExternalStore(
+    subscribeReportedEvents,
+    () =>
+      getReportedEventId(signatureKey) ??
+      (safeRequestId ? getReportedEventId(`req:${safeRequestId}`) : undefined),
+    () => undefined,
+  );
+  const [localReportedEventId, setLocalReportedEventId] = React.useState<string | undefined>(undefined);
+  const resolvedClientEventId = reportedClientEventId ?? localReportedEventId;
+
+  React.useEffect(() => {
+    if (previewMode || safeRequestId) return;
+    if (
+      normalized.key !== 'RUNTIME_CRASH' &&
+      normalized.key !== 'CHUNK_LOAD_ERROR' &&
+      normalized.key !== 'DATA_VALIDATION_ERROR'
+    ) {
+      return;
+    }
+    if (getReportedEventId(signatureKey)) return;
+    let active = true;
+    void reportClientError({
+      kind: clientReportKind,
+      errorName: errorClass,
+      errorMessage: clientErrorMessage,
+      stackTrace: error instanceof Error ? error.stack : undefined,
+      pageUrl: normalized.path ?? location.pathname,
+      statusCode: normalized.statusCode ?? undefined,
+      errorCode: normalized.errorCode ?? normalized.key,
+    }).then((eventId) => {
+      if (active && eventId) {
+        setLocalReportedEventId(eventId);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    clientErrorMessage,
+    clientReportKind,
+    error,
+    errorClass,
+    location.pathname,
+    normalized.errorCode,
+    normalized.key,
+    normalized.path,
+    normalized.statusCode,
+    previewMode,
+    safeRequestId,
+    signatureKey,
+  ]);
+
+  const staffNoteTarget = resolvedClientEventId
+    ? { eventId: resolvedClientEventId }
+    : safeRequestId
+      ? { requestId: safeRequestId }
+      : null;
+  const canShowStaffNote =
+    !previewMode &&
+    variant !== 'guest' &&
+    Boolean(user) &&
+    normalized.key !== '401' &&
+    staffNoteTarget !== null;
+
+  const handleSubmitStaffNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffNoteTarget || noteSubmitting || noteSubmittedText) return;
+    const trimmed = noteInput.trim();
+    if (!trimmed) {
+      setNoteError('Vui lòng nhập mô tả ngắn trước khi gửi.');
+      return;
+    }
+    setNoteSubmitting(true);
+    setNoteError(null);
+    try {
+      const res = await submitErrorStaffNote({
+        ...staffNoteTarget,
+        note: trimmed,
+      });
+      setNoteSubmittedText(res.userNote);
+      setNoteInput('');
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : 'Không thể gửi ghi chú lúc này.');
+    } finally {
+      setNoteSubmitting(false);
+    }
+  };
   const handleCopyTrace = async () => {
     const traceSummary = [
       `Mã lỗi: ${normalized.key}`,
@@ -426,6 +547,65 @@ export function SystemErrorView({
             </Button>
           </div>
         )}
+
+        {/* Staff-only quick note box (hidden on Guest QR & Preview) */}
+        {canShowStaffNote ? (
+          <div
+            data-testid="error-staff-note-panel"
+            className="rounded-xl border bg-muted/25 p-3.5 text-xs space-y-2"
+          >
+            <div className="flex items-center gap-1.5 font-semibold text-foreground">
+              <MessageSquarePlus className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span>Báo nhanh cho kỹ thuật (tuỳ chọn)</span>
+            </div>
+            {noteSubmittedText ? (
+              <div
+                data-testid="error-staff-note-submitted"
+                className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-emerald-800 dark:text-emerald-200"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <div className="font-semibold">Đã ghi nhận ghi chú cho kỹ thuật viên</div>
+                  <div className="break-words">&ldquo;{noteSubmittedText}&rdquo;</div>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleSubmitStaffNote(e)} className="space-y-2">
+                <textarea
+                  data-testid="error-staff-note-input"
+                  value={noteInput}
+                  onChange={(e) => {
+                    setNoteInput(e.target.value);
+                    if (noteError) setNoteError(null);
+                  }}
+                  maxLength={500}
+                  rows={2}
+                  placeholder="Mô tả nhanh thao tác vừa làm trước khi gặp lỗi (tối đa 500 ký tự)..."
+                  className="w-full rounded-lg border bg-background px-2.5 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                {noteError ? (
+                  <p className="text-[11px] font-medium text-destructive">{noteError}</p>
+                ) : null}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    Hệ thống đã tự ghi nhận sự cố ({noteInput.trim().length}/500)
+                  </span>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="secondary"
+                    data-testid="error-staff-note-submit"
+                    disabled={noteSubmitting || noteInput.trim().length === 0}
+                    className="h-8 gap-1.5 px-2.5 text-xs shrink-0"
+                  >
+                    <Send className="h-3 w-3" />
+                    <span>{noteSubmitting ? 'Đang gửi...' : 'Gửi ghi chú bổ sung'}</span>
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        ) : null}
 
         {/* Layer 2: Collapsible Technical Details (zero stack trace leak) */}
         <div className="border-t pt-3">

@@ -33,6 +33,7 @@ import {
   loadRbacUsersPage,
   loadSchedulesMatrixPage,
   loadStoreSettingsPage,
+  loadSystemErrorsPage,
   loadTouchHubPage,
   loadTouchPrinterPage,
   loadTouchStockStatusPage,
@@ -65,6 +66,7 @@ const LazyMasterDataPage = React.lazy(loadMasterDataPage);
 const LazyMenuManagementPage = React.lazy(loadMenuManagementPage);
 const LazyRbacUsersPage = React.lazy(loadRbacUsersPage);
 const LazyStoreSettingsPage = React.lazy(loadStoreSettingsPage);
+const LazySystemErrorsPage = React.lazy(loadSystemErrorsPage);
 
 export const appRoutes: RouteObject[] = [
   {
@@ -544,6 +546,18 @@ export const appRoutes: RouteObject[] = [
                   fallback={<DelayedPageFallback variant="form" label="Đang tải cài đặt..." />}
                 >
                   <LazyStoreSettingsPage />
+                </React.Suspense>
+              </RbacRouteGuard>
+            ),
+          },
+          {
+            path: 'system-errors',
+            element: (
+              <RbacRouteGuard requireSuperAdmin>
+                <React.Suspense
+                  fallback={<DelayedPageFallback variant="table" label="Đang tải nhật ký sự cố..." />}
+                >
+                  <LazySystemErrorsPage />
                 </React.Suspense>
               </RbacRouteGuard>
             ),

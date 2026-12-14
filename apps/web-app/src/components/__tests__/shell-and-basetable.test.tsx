@@ -285,6 +285,7 @@ describe('Story 08 — Shell, Navbar, Command Palette, Profile & BaseTable 60fps
         '/master-data',
         '/rbac',
         '/settings',
+        '/system-errors',
         '/handbook',
       ]);
 

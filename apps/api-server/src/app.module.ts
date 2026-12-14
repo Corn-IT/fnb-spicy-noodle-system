@@ -24,6 +24,7 @@ import { StoreSettingsModule } from './modules/store-settings/store-settings.mod
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { HandbookModule } from './modules/handbook/handbook.module';
+import { SystemErrorsModule } from './modules/system-errors/system-errors.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { HandbookModule } from './modules/handbook/handbook.module';
     MonitoringModule,
     PrismaModule,
     AuditLogModule,
+    SystemErrorsModule,
     RealtimeModule,
     HealthModule,
     IamModule,

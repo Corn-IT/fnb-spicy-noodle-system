@@ -640,4 +640,58 @@ describe('System Error Display & Recovery Suite', () => {
       });
     }
   });
+
+  it('shows staff quick note box for logged-in staff on BE 500 requestId and hides it on Guest QR view', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          eventId: '77777777-7777-4777-8777-777777777777',
+          issueId: '88888888-8888-4888-8888-888888888888',
+          userNote: 'Bấm tách bếp bàn 05 bị lỗi 500',
+          userNoteAt: '2026-12-14T13:10:00.000Z',
+          userNoteBy: 'thungan01',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    useAuthStore.getState().setAuth({
+      accessToken: 'staff-token-123',
+      user: {
+        id: 2,
+        employeeId: 2,
+        username: 'thungan01',
+        fullName: 'Thu Ngân 01',
+        isSuperAdmin: false,
+        permissions: UserPermissionsSchema.parse({ pos: { view: true } }),
+      },
+    });
+
+    const err = new ApiClientError({
+      statusCode: 500,
+      error: 'Internal Server Error',
+      message: 'Lỗi máy chủ',
+      requestId: '66666666-6666-4666-8666-666666666666',
+    });
+
+    const staffView = renderWithQueryAndRouter(<SystemErrorView variant="section" error={err} />, ['/pos']);
+    expect(screen.getByTestId('error-staff-note-panel')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('error-staff-note-input'), {
+      target: { value: 'Bấm tách bếp bàn 05 bị lỗi 500' },
+    });
+    fireEvent.click(screen.getByTestId('error-staff-note-submit'));
+
+    expect(await screen.findByTestId('error-staff-note-submitted')).toHaveTextContent(
+      'Bấm tách bếp bàn 05 bị lỗi 500',
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/telemetry/error-notes'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    staffView.unmount();
+
+    // Guest QR view MUST NOT expose staff note input even if error has requestId
+    renderWithQueryAndRouter(<SystemErrorView variant="guest" error={err} />, ['/qr/table-1']);
+    expect(screen.queryByTestId('error-staff-note-panel')).not.toBeInTheDocument();
+  });
 });

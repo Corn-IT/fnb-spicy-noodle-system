@@ -8,6 +8,10 @@ export type MonitoringFetchFn = typeof fetch;
 export interface MonitoringConfig {
   botToken: string;
   chatId: string;
+  errorBotToken: string;
+  errorChatId: string;
+  errorThreadId?: number;
+  publicAppUrl: string;
   projectName: string;
   sourceName: string;
   envLabel: string;
@@ -15,6 +19,31 @@ export interface MonitoringConfig {
   ramDiffMb: number;
   cpuDiffMs: number;
   cooldownMs: number;
+}
+
+export type TrackedErrorAlertType = 'NEW' | 'REOPENED' | 'REPEAT' | 'STAFF_NOTE';
+
+export interface TrackedErrorAlertInput {
+  alertType: TrackedErrorAlertType;
+  fingerprint: string;
+  issueId?: string;
+  eventId?: string;
+  source: 'API' | 'WEB_STAFF' | 'WEB_QR' | 'PROCESS';
+  severity: 'FATAL' | 'ERROR' | 'WARNING';
+  statusCode?: number | null;
+  errorCode?: string | null;
+  prismaCode?: string | null;
+  method?: string | null;
+  route: string;
+  handler?: string | null;
+  errorMessage: string;
+  actorSummary: string;
+  requestId?: string | null;
+  occurrenceCount: number;
+  affectedActorCount?: number;
+  staffNote?: string | null;
+  staffNoteBy?: string | null;
+  dbDegraded?: boolean;
 }
 
 export interface RequestMetricInput {
@@ -70,11 +99,41 @@ function parsePositiveNumber(raw: string | undefined, fallback: number): number 
   return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
+function parseOptionalPositiveInt(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const num = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
+}
+
+function resolvePublicAppUrl(env: NodeJS.ProcessEnv): string {
+  const explicit = (env.FNB_PUBLIC_APP_URL ?? '').trim();
+  const corsFirst = (env.FNB_CORS_ORIGIN ?? env.CORS_ORIGIN ?? '').split(',')[0]?.trim() ?? '';
+  const candidate = explicit || corsFirst;
+  if (!candidate) return '';
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
 export function readMonitoringConfig(env: NodeJS.ProcessEnv = process.env): MonitoringConfig {
   const nodeEnv = (env.NODE_ENV ?? 'development').trim().toUpperCase();
+  const botToken = (env.FNB_TELEGRAM_BOT_TOKEN ?? '').trim();
+  const chatId = (env.FNB_TELEGRAM_CHAT_ID ?? '').trim();
+  const errorBotToken = (env.FNB_TELEGRAM_ERROR_BOT_TOKEN ?? '').trim() || botToken;
+  const errorChatId = (env.FNB_TELEGRAM_ERROR_CHAT_ID ?? '').trim() || chatId;
   return {
-    botToken: (env.FNB_TELEGRAM_BOT_TOKEN ?? '').trim(),
-    chatId: (env.FNB_TELEGRAM_CHAT_ID ?? '').trim(),
+    botToken,
+    chatId,
+    errorBotToken,
+    errorChatId,
+    errorThreadId: parseOptionalPositiveInt(env.FNB_TELEGRAM_ERROR_THREAD_ID),
+    publicAppUrl: resolvePublicAppUrl(env),
     projectName: (env.FNB_ALERT_PROJECT_NAME ?? '').trim() || 'Ăn Vặt Tran',
     sourceName: (env.FNB_ALERT_SOURCE_NAME ?? '').trim() || 'FNB_POS_API',
     envLabel: nodeEnv || 'PRODUCTION',
@@ -562,8 +621,120 @@ export class TelegramAlertService {
     return snapshot;
   }
 
+  increment5xxWindowCount(): void {
+    this.window5xxCount += 1;
+  }
+
+  async sendTrackedErrorAlert(input: TrackedErrorAlertInput): Promise<void> {
+    const config = readMonitoringConfig();
+    if (!this.isErrorAlertDispatchEnabled(config)) {
+      return;
+    }
+
+    const bypassCooldown = input.alertType === 'REOPENED' || input.alertType === 'STAFF_NOTE';
+    const cooldownWindowMs = input.statusCode === 429
+      ? 900_000
+      : input.severity === 'FATAL' || input.severity === 'ERROR'
+        ? 60_000
+        : 300_000;
+
+    let suppressedCount = 0;
+    if (!bypassCooldown) {
+      const cooldownResult = this.consumeCooldown(`tracked:${input.fingerprint}`, cooldownWindowMs);
+      if (!cooldownResult.shouldSend) {
+        return;
+      }
+      suppressedCount = cooldownResult.suppressedCount;
+    }
+
+    const effectiveAlertType: TrackedErrorAlertType =
+      input.alertType === 'NEW' && suppressedCount > 0 ? 'REPEAT' : input.alertType;
+
+    const statusBadge = input.statusCode
+      ? `HTTP ${input.statusCode}`
+      : input.errorCode || input.severity;
+
+    const headerTitle =
+      effectiveAlertType === 'REOPENED'
+        ? `🚨 <b>[${escapeTelegramHtml(config.projectName)}] TÁI PHÁT SAU KHI ĐÃ SỬA · ${escapeTelegramHtml(statusBadge)}</b>`
+        : effectiveAlertType === 'STAFF_NOTE'
+          ? `💬 <b>[${escapeTelegramHtml(config.projectName)}] GHI CHÚ MỚI TỪ NHÂN VIÊN · ${escapeTelegramHtml(statusBadge)}</b>`
+          : effectiveAlertType === 'REPEAT' || (input.occurrenceCount > 1 && suppressedCount > 0)
+            ? `🔁 <b>[${escapeTelegramHtml(config.projectName)}] LỖI LẶP LẠI (+${Math.max(1, suppressedCount)} lần) · ${escapeTelegramHtml(statusBadge)}</b>`
+            : input.severity === 'WARNING'
+              ? `⚠️ <b>[${escapeTelegramHtml(config.projectName)}] CẢNH BÁO LỖI · ${escapeTelegramHtml(statusBadge)}</b>`
+              : `🔥 <b>[${escapeTelegramHtml(config.projectName)}] LỖI MỚI · ${escapeTelegramHtml(statusBadge)}</b>`;
+
+    const sourceLabel =
+      input.source === 'API' || input.source === 'PROCESS'
+        ? config.sourceName
+        : input.source === 'WEB_QR'
+          ? 'FNB_WEB_QR'
+          : 'FNB_WEB_APP';
+
+    const routeDisplay = input.method
+      ? `${input.method.toUpperCase()} ${redactSensitiveUrl(input.route)}`
+      : redactSensitiveUrl(input.route);
+
+    const scrubbedMessage = scrubFatalSecrets(redactSensitiveUrl(input.errorMessage || 'Lỗi không xác định'));
+    const errorDetailLine = input.prismaCode
+      ? `[Prisma ${input.prismaCode}] ${scrubbedMessage}`
+      : input.errorCode
+        ? `[${input.errorCode}] ${scrubbedMessage}`
+        : scrubbedMessage;
+
+    const deepLink =
+      input.eventId && config.publicAppUrl
+        ? `${config.publicAppUrl}/system-errors?id=${encodeURIComponent(input.eventId)}`
+        : null;
+
+    const lines = [
+      headerTitle,
+      '────────────────',
+      `• Dự án: ${escapeTelegramHtml(config.projectName)} (${escapeTelegramHtml(config.envLabel)})`,
+      `• Nguồn: <code>${escapeTelegramHtml(sourceLabel)}</code>${input.dbDegraded ? ' <b>[DB tạm gián đoạn]</b>' : ''}`,
+      `• Đường dẫn: <code>${escapeTelegramHtml(sanitizeSingleLine(routeDisplay, 160))}</code>`,
+      ...(input.handler ? [`• Handler: <code>${escapeTelegramHtml(sanitizeSingleLine(input.handler, 100))}</code>`] : []),
+      `• Lỗi: <b>${escapeTelegramHtml(sanitizeSingleLine(errorDetailLine, 240))}</b>`,
+      `• Người thao tác: ${escapeTelegramHtml(sanitizeSingleLine(input.actorSummary || 'Ẩn danh', 120))}`,
+      ...(input.occurrenceCount > 1
+        ? [
+            `• Tần suất: <b>${input.occurrenceCount} lần</b>${
+              input.affectedActorCount && input.affectedActorCount > 1
+                ? ` · ${input.affectedActorCount} người/bàn`
+                : ''
+            }`,
+          ]
+        : []),
+      ...(input.staffNote
+        ? [
+            `• Ghi chú${input.staffNoteBy ? ` (${escapeTelegramHtml(sanitizeSingleLine(input.staffNoteBy, 40))})` : ''}: <i>"${escapeTelegramHtml(sanitizeSingleLine(input.staffNote, 240))}"</i>`,
+          ]
+        : []),
+      ...(input.requestId ? [`• Request ID: <code>${escapeTelegramHtml(sanitizeSingleLine(input.requestId, 40))}</code>`] : []),
+      ...(deepLink ? [`• Chi tiết: ${escapeTelegramHtml(deepLink)}`] : []),
+      `• Lúc: ${formatVnTimestamp()}`,
+    ];
+
+    await this.dispatchTelegramMessage(config, lines.join('\n'), {
+      botToken: config.errorBotToken,
+      chatId: config.errorChatId,
+      threadId: config.errorThreadId,
+    });
+  }
+
   private isAlertDispatchEnabled(config: MonitoringConfig): boolean {
     if (!config.botToken || !config.chatId) {
+      return false;
+    }
+    if (process.env.NODE_ENV === 'test' && !this.forceEnabledInTest) {
+      return false;
+    }
+    return true;
+  }
+
+  private isErrorAlertDispatchEnabled(config: MonitoringConfig): boolean {
+    if (!config.errorBotToken || !config.errorChatId) {
       return false;
     }
     if (process.env.NODE_ENV === 'test' && !this.forceEnabledInTest) {
@@ -667,17 +838,30 @@ export class TelegramAlertService {
     return sections.join('\n');
   }
 
-  private async dispatchTelegramMessage(config: MonitoringConfig, text: string): Promise<void> {
+  private async dispatchTelegramMessage(
+    config: MonitoringConfig,
+    text: string,
+    target?: { botToken?: string; chatId?: string; threadId?: number },
+  ): Promise<void> {
+    const botToken = target?.botToken || config.botToken;
+    const chatId = target?.chatId || config.chatId;
+    if (!botToken || !chatId) return;
+
     try {
-      const response = await this.fetchFn(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
+      const payload: Record<string, unknown> = {
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+      };
+      if (target?.threadId) {
+        payload.message_thread_id = target.threadId;
+      }
+
+      const response = await this.fetchFn(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: config.chatId,
-          text,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(TELEGRAM_SEND_TIMEOUT_MS),
       });
 
