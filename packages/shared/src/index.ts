@@ -39,6 +39,7 @@ export * from './schemas/store-settings.schema';
 export * from './schemas/dashboard.schema';
 export * from './schemas/web-push.schema';
 export * from './schemas/ai-assistant.schema';
+export * from './schemas/system-error.schema';
 export * from './ai/semantic-intents';
 export * from './ai/semantic-intent-matcher';
 export * from './ai/module-suggestions';

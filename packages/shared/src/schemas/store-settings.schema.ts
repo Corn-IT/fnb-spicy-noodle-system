@@ -343,6 +343,7 @@ export const ALLOWED_STORE_NAV_PATHS = [
   '/master-data',
   '/rbac',
   '/settings',
+  '/system-errors',
   '/handbook',
   '/profile',
 ] as const;

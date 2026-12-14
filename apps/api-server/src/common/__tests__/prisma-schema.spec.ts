@@ -46,6 +46,10 @@ const localBridgeCashDrawerMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261214160500_allow_local_bridge_cash_drawer_grant/migration.sql'),
   'utf8',
 );
+const systemErrorTrackingMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261214212000_add_system_error_tracking/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -53,7 +57,7 @@ describe('Prisma schema and initial migration', () => {
       'master_data', 'employees', 'users', 'dining_tables', 'products', 'combo_items',
       'modifier_groups', 'modifiers', 'payment_accounts', 'orders', 'cash_drawer_grants', 'split_payment_quotes', 'pos_drafts', 'takeaway_sequences', 'discounts', 'discount_targets',
       'order_items', 'inventory_imports', 'cash_drawer_settlements', 'work_schedules', 'audit_logs',
-      'push_subscriptions',
+      'push_subscriptions', 'error_issues', 'error_events',
     ];
 
     expect([...schema.matchAll(/@@map\("([a-z_]+)"\)/g)].map((match) => match[1])).toEqual(tableNames);
@@ -138,5 +142,16 @@ describe('Prisma schema and initial migration', () => {
     for (const driver of CashDrawerDriverSchema.options) {
       expect(localBridgeCashDrawerMigration).toContain(`'${driver}'`);
     }
+  });
+
+  it('should define system error tracking tables, indexes, and check constraints', () => {
+    expect(systemErrorTrackingMigration).toContain('CREATE TABLE "error_issues"');
+    expect(systemErrorTrackingMigration).toContain('CREATE TABLE "error_events"');
+    expect(systemErrorTrackingMigration).toContain('chk_error_issues_source');
+    expect(systemErrorTrackingMigration).toContain('chk_error_issues_severity');
+    expect(systemErrorTrackingMigration).toContain('chk_error_issues_status');
+    expect(systemErrorTrackingMigration).toContain('chk_error_events_actor_type');
+    expect(systemErrorTrackingMigration).toContain('idx_error_issues_status_last_seen');
+    expect(systemErrorTrackingMigration).toContain('idx_error_events_request_id');
   });
 });

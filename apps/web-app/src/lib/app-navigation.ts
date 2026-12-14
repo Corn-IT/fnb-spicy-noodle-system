@@ -4,6 +4,7 @@ import {
 } from '@fnb/shared';
 import {
   BookOpen,
+  Bug,
   Calculator,
   CalendarDays,
   Database,
@@ -52,6 +53,7 @@ export interface AppNavigationRoute {
   keywords: string[];
   icon: LucideIcon;
   module?: PermissionModuleKey;
+  requireSuperAdmin?: boolean;
   group?: AppNavigationGroupKey;
 }
 
@@ -206,6 +208,18 @@ export const APP_NAVIGATION_ROUTES: readonly AppNavigationRoute[] = [
     group: 'system',
   },
   {
+    path: '/system-errors',
+    label: 'Nhật ký sự cố',
+    shortLabel: 'Nhật ký sự cố',
+    defaultPageTitle: 'Nhật ký Sự cố Production',
+    defaultPageSubtitle:
+      'Theo dõi lỗi API 5xx/4xx, crash trình duyệt POS/QR và xử lý nhanh theo liên kết từ Telegram.',
+    keywords: ['nhat ky su co', 'system errors', 'bug log', 'telegram', 'loi production', 'crash'],
+    icon: Bug,
+    requireSuperAdmin: true,
+    group: 'system',
+  },
+  {
     path: HANDBOOK_PATH,
     label: HANDBOOK_LABEL,
     defaultPageTitle: HANDBOOK_LABEL,
@@ -234,6 +248,7 @@ export function canUserAccessRoute(
   route: AppNavigationRoute,
 ): boolean {
   if (!user) return false;
+  if (route.requireSuperAdmin) return Boolean(user.isSuperAdmin);
   if (!route.module) return true;
   if (user.isSuperAdmin) return true;
   return Boolean(user.permissions?.[route.module]?.view);

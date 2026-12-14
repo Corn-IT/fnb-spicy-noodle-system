@@ -2,6 +2,7 @@ import { isChunkLoadErrorMessage, resolveHttpErrorDefinition } from '@fnb/shared
 import * as React from 'react';
 
 import { isGuestQrPathname } from '@/components/error-display/error-resolver';
+import { reportClientError } from '@/lib/error-telemetry';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
@@ -25,6 +26,17 @@ export class AppErrorBoundary extends React.Component<
 
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
     return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    const isChunk = isChunkLoadErrorMessage(error.message || '');
+    void reportClientError({
+      kind: isChunk ? 'CHUNK_LOAD_ERROR' : 'RUNTIME_CRASH',
+      errorName: error.name || 'Error',
+      errorMessage: error.message || 'Unhandled React tree crash',
+      stackTrace: error.stack,
+      componentStack: info.componentStack ?? undefined,
+    });
   }
 
   render() {

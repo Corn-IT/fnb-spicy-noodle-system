@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 
 const DEFAULT_JSON_LIMIT_BYTES = 100 * 1024;
 const ASSET_JSON_LIMIT_BYTES = 1024 * 1024;
+const TELEMETRY_JSON_LIMIT_BYTES = 16 * 1024;
 
 export function createScopedJsonBodyParserOptions() {
   return {
@@ -13,7 +14,12 @@ export function createScopedJsonBodyParserOptions() {
       const isAssetUpload =
         req.method === 'PUT' &&
         (cleanPath.startsWith('/api/v1/settings/assets/') || cleanPath === '/api/v1/profile/avatar');
-      const limit = isAssetUpload ? ASSET_JSON_LIMIT_BYTES : DEFAULT_JSON_LIMIT_BYTES;
+      const isTelemetry = cleanPath.startsWith('/api/v1/telemetry/');
+      const limit = isAssetUpload
+        ? ASSET_JSON_LIMIT_BYTES
+        : isTelemetry
+          ? TELEMETRY_JSON_LIMIT_BYTES
+          : DEFAULT_JSON_LIMIT_BYTES;
 
       if (buf.byteLength > limit) {
         const error = new PayloadTooLargeException('Dữ liệu gửi lên vượt quá dung lượng cho phép');

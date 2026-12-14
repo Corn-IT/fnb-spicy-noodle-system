@@ -10,7 +10,7 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
-import { ErrorCodes, type ApiErrorResponse, type AuthPrincipal } from '@fnb/shared';
+import { QR_GUEST_SESSION_HEADER, ErrorCodes, type ApiErrorResponse, type AuthPrincipal } from '@fnb/shared';
 import type { Request, Response } from 'express';
 import { AuditLogService } from '../audit/audit-log.service';
 import { getHttpSessionAuditEvent, recordSessionAudit, sessionAuditFailure } from '../audit/session-audit.util';
@@ -18,7 +18,8 @@ import { getRequestContext, runWithRequestContext } from '../context/request-con
 import type { RequestWithId } from '../middleware/request-id.middleware';
 import { TelegramAlertService } from '../monitoring/telegram-alert.service';
 import { extractClientIp, extractClientMeta } from '../security/client-info.util';
-import { requestLogRoute } from '../security/redact.util';
+import { requestLogRoute, sanitizeStackTrace } from '../security/redact.util';
+import { ErrorTrackingService } from '../../modules/system-errors/error-tracking.service';
 
 type ErrorPayload = {
   code?: unknown;
@@ -38,6 +39,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   constructor(
     @Optional() @Inject(TelegramAlertService) private readonly telegramAlert?: TelegramAlertService,
     @Optional() @Inject(AuditLogService) private readonly auditLog?: AuditLogService,
+    @Optional() @Inject(ErrorTrackingService) private readonly errorTracking?: ErrorTrackingService,
   ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -96,8 +98,22 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const safePath = requestLogRoute(request.route);
     const handler = request.__routeHandler ?? 'ExceptionFilter';
+    const prismaError = exception as { code?: unknown } | undefined;
+    const prismaCode =
+      typeof prismaError?.code === 'string' && /^P\d{4}$/.test(prismaError.code)
+        ? prismaError.code
+        : undefined;
+    const errorName = exception instanceof Error ? exception.name : statusLabel;
+    const stackFrames =
+      isServerError && exception instanceof Error && exception.stack
+        ? sanitizeStackTrace(exception.stack.split('\n').slice(1, 4).join(' | '), 3, 300)
+        : null;
+
     this.logger.error(
-      `Request failed: requestId=${requestId} path=${safePath} method=${request.method} status=${statusCode} handler=${handler}`,
+      `Request failed: requestId=${requestId} path=${safePath} method=${request.method} status=${statusCode} handler=${handler}` +
+      (isServerError
+        ? ` errorName=${errorName}${prismaCode ? ` prismaCode=${prismaCode}` : ''}${typeof code === 'string' ? ` code=${code}` : ''}${stackFrames ? ` stack=${stackFrames}` : ''}`
+        : ''),
     );
 
     // The IAM helpers record service outcomes. This covers denials before they run.
@@ -121,19 +137,53 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         : record());
     }
 
-    if (isServerError) {
+    const clientIp = extractClientIp(request as Request);
+    response.setHeader('Cache-Control', 'no-store');
+    response.status(statusCode).json(errorResponse);
+
+    if (this.errorTracking) {
+      const reqHeaders = request.headers ?? {};
+      const cookies = (request as Request & { cookies?: Record<string, unknown> }).cookies;
+      const hasAuthOrQrMarker = Boolean(
+        request.user ||
+        reqHeaders.authorization ||
+        reqHeaders[QR_GUEST_SESSION_HEADER] ||
+        (cookies && Object.keys(cookies).length > 0),
+      );
+      const rawStack = exception instanceof Error ? exception.stack : undefined;
+      const captureInput = {
+        statusCode,
+        errorCode: typeof code === 'string' ? code : null,
+        prismaCode: prismaCode ?? null,
+        errorName,
+        errorMessage: exceptionMessage,
+        stackTrace: rawStack ?? null,
+        method: request.method ?? 'GET',
+        rawPath: requestPath || safePath,
+        routePath: safePath,
+        handler,
+        params: request.params,
+        query: request.query,
+        body: request.body,
+        requestId,
+        clientIp,
+        userAgent: typeof reqHeaders['user-agent'] === 'string' ? reqHeaders['user-agent'] : null,
+        hasAuthOrQrMarker,
+        actorUser: request.user,
+      };
+      setImmediate(() => {
+        this.errorTracking?.captureBackendException(captureInput);
+      });
+    } else if (isServerError) {
       this.telegramAlert?.reportServerError({
         statusCode,
         method: request.method ?? 'GET',
         url: safePath,
         handler,
         errorSummary: sessionEvent ? 'IAM request failed' : statusLabel,
-        clientIp: extractClientIp(request as Request),
+        clientIp,
         requestId,
       });
     }
-
-    response.setHeader('Cache-Control', 'no-store');
-    response.status(statusCode).json(errorResponse);
   }
 }

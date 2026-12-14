@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setClientTelemetryEnabledInTests } from '@/lib/error-telemetry';
 import { AppErrorBoundary } from '../app-error-boundary';
 
 function Boom({ message }: { message: string }): never {
@@ -8,7 +9,12 @@ function Boom({ message }: { message: string }): never {
 }
 
 describe('AppErrorBoundary', () => {
+  beforeEach(() => {
+    setClientTelemetryEnabledInTests(true);
+  });
+
   afterEach(() => {
+    setClientTelemetryEnabledInTests(false);
     cleanup();
     vi.restoreAllMocks();
   });
@@ -37,6 +43,9 @@ describe('AppErrorBoundary', () => {
   });
 
   it('keeps guest isolation on short /q/:token paths without exposing Về trang chính POS', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+    );
     const previousPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     window.history.replaceState(null, '', '/q/ban01-k7m9');
@@ -49,6 +58,10 @@ describe('AppErrorBoundary', () => {
       expect(screen.getByTestId('app-fatal-error-boundary')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Tải lại trang' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Về trang chính POS' })).not.toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/telemetry/client-errors'),
+        expect.objectContaining({ method: 'POST' }),
+      );
     } finally {
       window.history.replaceState(null, '', previousPath);
       errSpy.mockRestore();

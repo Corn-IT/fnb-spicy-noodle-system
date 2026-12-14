@@ -17,6 +17,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { startBusinessReportSocket } from './common/monitoring/internal-biz-socket';
 import { TelegramAlertService, registerProcessFatalHandlers } from './common/monitoring/telegram-alert.service';
+import { ErrorTrackingService } from './modules/system-errors/error-tracking.service';
 import { createScopedJsonBodyParserOptions } from './common/security/body-parser.middleware';
 import { isAllowedCorsOrigin, parseAllowedCorsOrigins } from './common/security/cors-origin.util';
 import type { EnvConfig } from './config/env.config';
@@ -54,8 +55,14 @@ export async function bootstrap(): Promise<void> {
     maxAge: 86_400,
   });
   const telegramAlert = app.get(TelegramAlertService, { strict: false });
-  registerProcessFatalHandlers(telegramAlert);
-  app.useGlobalFilters(new GlobalExceptionFilter(telegramAlert, app.get(AuditLogService)));
+  const errorTracking = app.get(ErrorTrackingService, { strict: false });
+  registerProcessFatalHandlers({
+    reportFatalProcessError: (kind, err) =>
+      errorTracking
+        ? errorTracking.captureFatalProcessError(kind, err)
+        : telegramAlert.reportFatalProcessError(kind, err),
+  });
+  app.useGlobalFilters(new GlobalExceptionFilter(telegramAlert, app.get(AuditLogService), errorTracking));
   app.useGlobalInterceptors(new LoggingInterceptor(telegramAlert));
   app.enableShutdownHooks();
 

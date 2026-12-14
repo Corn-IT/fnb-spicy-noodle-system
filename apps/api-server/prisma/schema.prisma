@@ -472,3 +472,73 @@ model PushSubscription {
   @@index([userId, sessionId], map: "idx_push_subscriptions_user_session")
   @@map("push_subscriptions")
 }
+
+model ErrorIssue {
+  id                 String       @id @default(uuid()) @db.Uuid
+  fingerprint        String       @unique @db.VarChar(64)
+  source             String       @db.VarChar(24)
+  severity           String       @db.VarChar(16)
+  status             String       @default("OPEN") @db.VarChar(16)
+  statusCode         Int?         @map("status_code")
+  errorCode          String?      @map("error_code") @db.VarChar(64)
+  method             String?      @db.VarChar(16)
+  route              String       @db.VarChar(255)
+  handler            String?      @db.VarChar(128)
+  title              String       @db.VarChar(300)
+  sampleMessage      String       @map("sample_message") @db.Text
+  occurrenceCount    Int          @default(1) @map("occurrence_count")
+  affectedActorCount Int          @default(1) @map("affected_actor_count")
+  affectedActorKeys  Json         @default("[]") @map("affected_actor_keys") @db.JsonB
+  firstSeenAt        DateTime     @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt         DateTime     @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  resolvedAt         DateTime?    @map("resolved_at") @db.Timestamptz(6)
+  resolvedById       Int?         @map("resolved_by_id")
+  resolvedNote       String?      @map("resolved_note") @db.VarChar(500)
+  lastEventId        String?      @map("last_event_id") @db.Uuid
+  events             ErrorEvent[]
+
+  @@index([status, lastSeenAt(sort: Desc)], map: "idx_error_issues_status_last_seen")
+  @@index([source, status, lastSeenAt(sort: Desc)], map: "idx_error_issues_source_status_last_seen")
+  @@index([lastSeenAt], map: "idx_error_issues_last_seen")
+  @@map("error_issues")
+}
+
+model ErrorEvent {
+  id             String     @id @default(uuid()) @db.Uuid
+  issueId        String     @map("issue_id") @db.Uuid
+  issue          ErrorIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  requestId      String?    @map("request_id") @db.VarChar(64)
+  occurredAt     DateTime   @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  statusCode     Int?       @map("status_code")
+  errorCode      String?    @map("error_code") @db.VarChar(64)
+  prismaCode     String?    @map("prisma_code") @db.VarChar(32)
+  errorName      String?    @map("error_name") @db.VarChar(128)
+  errorMessage   String     @map("error_message") @db.Text
+  stackTrace     String?    @map("stack_trace") @db.Text
+  componentStack String?    @map("component_stack") @db.Text
+  method         String?    @db.VarChar(16)
+  path           String?    @db.VarChar(512)
+  route          String?    @db.VarChar(255)
+  handler        String?    @db.VarChar(128)
+  requestContext Json?      @map("request_context") @db.JsonB
+  breadcrumbs    Json?      @db.JsonB
+  actorType      String     @default("ANONYMOUS") @map("actor_type") @db.VarChar(16)
+  actorUserId    Int?       @map("actor_user_id")
+  actorUsername  String?    @map("actor_username") @db.VarChar(64)
+  actorRole      String?    @map("actor_role") @db.VarChar(64)
+  qrTableName    String?    @map("qr_table_name") @db.VarChar(64)
+  clientIp       String?    @map("client_ip") @db.VarChar(64)
+  userAgent      String?    @map("user_agent") @db.VarChar(512)
+  browser        String?    @db.VarChar(64)
+  deviceType     String?    @map("device_type") @db.VarChar(32)
+  buildVersion   String?    @map("build_version") @db.VarChar(128)
+  pageUrl        String?    @map("page_url") @db.VarChar(512)
+  userNote       String?    @map("user_note") @db.VarChar(500)
+  userNoteAt     DateTime?  @map("user_note_at") @db.Timestamptz(6)
+  userNoteBy     String?    @map("user_note_by") @db.VarChar(64)
+
+  @@index([issueId, occurredAt(sort: Desc)], map: "idx_error_events_issue_occurred")
+  @@index([requestId], map: "idx_error_events_request_id")
+  @@index([occurredAt], map: "idx_error_events_occurred_at")
+  @@map("error_events")
+}

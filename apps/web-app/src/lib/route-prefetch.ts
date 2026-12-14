@@ -129,6 +129,10 @@ export const loadStoreSettingsPage = createMemoizedLoader(
   () => import('@/features/store-settings'),
   (m) => m.StoreSettingsPage,
 );
+export const loadSystemErrorsPage = createMemoizedLoader(
+  () => import('@/features/system-errors'),
+  (m) => m.SystemErrorsPage,
+);
 
 const STAFF_ROUTE_CHUNK_LOADERS: Record<string, RouteChunkLoader> = {
   [HANDBOOK_PATH]: loadHandbookPage,
@@ -147,6 +151,7 @@ const STAFF_ROUTE_CHUNK_LOADERS: Record<string, RouteChunkLoader> = {
   '/master-data': loadMasterDataPage,
   '/rbac': loadRbacUsersPage,
   '/settings': loadStoreSettingsPage,
+  '/system-errors': loadSystemErrorsPage,
   '/profile': loadProfilePage,
   '/pos/touch': loadPosTouchPage,
   '/pos/touch/hub': loadTouchHubPage,
