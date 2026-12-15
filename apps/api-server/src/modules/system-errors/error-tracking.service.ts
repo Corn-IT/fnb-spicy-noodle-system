@@ -446,7 +446,8 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       payload.kind === 'RUNTIME_CRASH' ||
       payload.kind === 'CHUNK_LOAD_ERROR' ||
       payload.kind === 'UNHANDLED_REJECTION' ||
-      (payload.statusCode ?? 500) >= 500
+      payload.kind === 'GATEWAY_ERROR' ||
+      (payload.statusCode !== undefined && payload.statusCode >= 500)
         ? 'ERROR'
         : 'WARNING';
 
