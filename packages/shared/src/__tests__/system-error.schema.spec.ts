@@ -249,10 +249,15 @@ describe('system-error.schema', () => {
     expect(classifySystemErrorCategory({ errorCode: 'WEB_PUSH_DELIVERY_FAILED', route: 'internal://web-push' })).toBe('REALTIME_PUSH');
     expect(classifySystemErrorCategory({ errorCode: 'QR_WIFI_REQUIRED', source: 'API', route: '/api/v1/public/orders/qr', statusCode: 403, qrTableName: 'Bàn 05' })).toBe('QR_GUEST');
     expect(classifySystemErrorCategory({ source: 'API', route: '/api/v1/pos/orders', statusCode: 500 })).toBe('SYSTEM');
+    expect(classifySystemErrorCategory({ errorCode: 'GATEWAY_ERROR', statusCode: 502 })).toBe('SYSTEM');
+    expect(classifySystemErrorCategory({ errorCode: 'NETWORK_ERROR', source: 'WEB_STAFF', route: '/login' })).toBe('REALTIME_PUSH');
+    expect(classifySystemErrorCategory({ errorCode: 'NETWORK_ERROR', source: 'WEB_QR', route: '/q/[redacted]', qrTableName: 'Bàn 05' })).toBe('QR_GUEST');
     expect(classifySystemErrorCategory({ source: 'API', route: '/api/v1/discounts', statusCode: 400 })).toBe('BUSINESS_4XX');
 
     expect(getSystemErrorCategoryMeta('SECURITY_AUTH').icon).toBe('🔐');
+    expect(getSystemErrorCategoryMeta('REALTIME_PUSH').label).toBe('REALTIME & MẠNG');
     expect(getSystemErrorCategoryMeta('QR_GUEST').badgeClass).not.toContain('text-primary');
+    expect(getSystemErrorImpactHint({ category: 'REALTIME_PUSH', errorCode: 'NETWORK_ERROR' })).toContain('Wi-Fi/4G');
     expect(getSystemErrorImpactHint({ category: 'QR_GUEST', errorCode: 'QR_WIFI_REQUIRED', qrTableName: 'Bàn 05' })).toContain('Bàn 05');
     expect(getSystemErrorImpactHint({ category: 'SECURITY_AUTH', errorCode: 'AUTH_MFA_INVALID' })).toContain('MFA');
     expect(getSystemErrorImpactHint({ category: 'MEDIA_UPLOAD', errorCode: 'STORE_ASSET_SCAN_UNAVAILABLE', statusCode: 503 })).toContain('ClamAV');

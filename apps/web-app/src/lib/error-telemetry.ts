@@ -57,7 +57,7 @@ function sanitizePageUrl(raw?: string): string {
 
 function detectBrowserLabel(): string {
   if (typeof navigator === 'undefined') return 'Unknown';
-  return navigator.userAgent.match(/(?:Edg|Chrome|Firefox|Safari|Version)\/[\d.]+/)?.[0]?.slice(0, 64) ?? 'Unknown';
+  return (navigator.userAgent ?? '').match(/(?:Edg|Chrome|Firefox|Safari|Version)\/[\d.]+/)?.[0]?.slice(0, 64) ?? 'Unknown';
 }
 
 function detectDeviceType(): string {

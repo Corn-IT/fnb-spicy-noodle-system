@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { apiClient, clearNetworkErrorTrackingForTests } from '@/lib/api-client';
 import {
   clearBreadcrumbs,
   getBreadcrumbs,
@@ -25,9 +26,12 @@ describe('error-breadcrumbs & error-telemetry', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     setClientTelemetryEnabledInTests(false);
     clearBreadcrumbs();
     clearTelemetryDedupeCacheForTests();
+    clearNetworkErrorTrackingForTests();
   });
 
   it('caps ring buffer at 15 items, redacts QR tokens, and never captures input values', () => {
@@ -209,5 +213,54 @@ describe('error-breadcrumbs & error-telemetry', () => {
     } finally {
       marker.remove();
     }
+  });
+
+  it('gates client NETWORK_ERROR telemetry: skips offline/hidden/passive polling, delays GET until retry fails, reports POST immediately with endpoint', async () => {
+    clearNetworkErrorTrackingForTests();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.includes('/api/v1/telemetry/client-errors')) {
+        return new Response(JSON.stringify({ accepted: true, eventId: '55555555-5555-4555-8555-555555555555' }), { status: 201 });
+      }
+      throw new TypeError('Failed to fetch');
+    });
+
+    const telemetryCalls = () =>
+      fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/v1/telemetry/client-errors'));
+
+    // 1. Offline device skips telemetry
+    const onlineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    await expect(apiClient.post('/api/v1/public/orders/qr', {})).rejects.toThrow();
+    expect(telemetryCalls()).toHaveLength(0);
+
+    // Restore online, hidden tab skips telemetry
+    onlineSpy.mockReturnValue(true);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await expect(apiClient.post('/api/v1/public/orders/qr', {})).rejects.toThrow();
+    expect(telemetryCalls()).toHaveLength(0);
+
+    // Visible + online: passive polling GET /api/v1/public/store-settings skips even twice
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await expect(apiClient.get('/api/v1/public/store-settings', { skipAuthRefresh: true })).rejects.toThrow();
+    await expect(apiClient.get('/api/v1/public/store-settings', { skipAuthRefresh: true })).rejects.toThrow();
+    expect(telemetryCalls()).toHaveLength(0);
+
+    // 2. Primary GET skips 1st transient drop, reports on 2nd consecutive failure within 30s
+    await expect(apiClient.get('/api/v1/pos/tables', { skipAuthRefresh: true })).rejects.toThrow();
+    expect(telemetryCalls()).toHaveLength(0);
+    await expect(apiClient.get('/api/v1/pos/tables', { skipAuthRefresh: true })).rejects.toThrow();
+    await vi.waitFor(() => {
+      expect(telemetryCalls()).toHaveLength(1);
+    });
+    const getBody = JSON.parse(String(telemetryCalls()[0]?.[1]?.body)) as { errorMessage: string };
+    expect(getBody.errorMessage).toContain('GET /api/v1/pos/tables —');
+
+    // 3. POST mutation reports immediately on 1st failure with METHOD + path
+    await expect(apiClient.post('/api/v1/public/orders/qr', {}, { skipAuthRefresh: true })).rejects.toThrow();
+    await vi.waitFor(() => {
+      expect(telemetryCalls()).toHaveLength(2);
+    });
+    const postBody = JSON.parse(String(telemetryCalls()[1]?.[1]?.body)) as { errorMessage: string };
+    expect(postBody.errorMessage).toContain('POST /api/v1/public/orders/qr —');
   });
 });

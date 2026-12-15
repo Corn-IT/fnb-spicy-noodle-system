@@ -723,5 +723,20 @@ describe('ErrorTrackingService', () => {
     expect(alertSpy).toHaveBeenCalledWith(
       expect.objectContaining({ errorCode: 'QR_WIFI_REQUIRED', qrTableName: 'Bàn 05' }),
     );
+
+    // Client NETWORK_ERROR persists as WARNING while GATEWAY_ERROR (502) persists as ERROR
+    service.captureClientError(
+      { kind: 'NETWORK_ERROR', errorMessage: 'POST /api/v1/pos/orders — Mất kết nối', pageUrl: '/pos' },
+      { actorType: 'STAFF', actorUserId: 1, actorUsername: 'cashier' },
+    );
+    service.captureClientError(
+      { kind: 'GATEWAY_ERROR', statusCode: 502, errorMessage: '502 Bad Gateway', pageUrl: '/pos' },
+      { actorType: 'STAFF', actorUserId: 1, actorUsername: 'cashier' },
+    );
+    await service.waitForQueueDrain();
+    const netIssue = Array.from(prisma._issues.values()).find((i) => i.errorCode === 'NETWORK_ERROR');
+    expect(netIssue?.severity).toBe('WARNING');
+    const gwIssue = Array.from(prisma._issues.values()).find((i) => i.errorCode === 'GATEWAY_ERROR');
+    expect(gwIssue?.severity).toBe('ERROR');
   });
 });

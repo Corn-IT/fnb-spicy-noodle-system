@@ -292,7 +292,6 @@ const SYSTEM_CLIENT_CODES = new Set([
   'ROUTE_ERROR',
   'UNHANDLED_REJECTION',
   'CHUNK_LOAD_ERROR',
-  'NETWORK_ERROR',
   'GATEWAY_ERROR',
 ]);
 
@@ -355,6 +354,10 @@ export function classifySystemErrorCategory(input: {
     return 'QR_GUEST';
   }
 
+  if (code === 'NETWORK_ERROR') {
+    return 'REALTIME_PUSH';
+  }
+
   if (
     source === 'PROCESS' ||
     (statusCode !== null && statusCode >= 500) ||
@@ -400,7 +403,7 @@ const CATEGORY_META_MAP: Record<SystemErrorCategory, SystemErrorCategoryMeta> = 
   },
   REALTIME_PUSH: {
     icon: '📡',
-    label: 'REALTIME & PUSH',
+    label: 'REALTIME & MẠNG',
     badgeClass: 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300',
   },
   SYSTEM: {
@@ -476,9 +479,13 @@ export function getSystemErrorImpactHint(input: {
     return 'Tải lên hoặc lưu ảnh cửa hàng / avatar thất bại — kiểm tra dung lượng, định dạng ảnh và kết nối R2/ClamAV.';
   }
   if (input.category === 'REALTIME_PUSH') {
-    return code === 'WEB_PUSH_DELIVERY_FAILED'
-      ? 'Server gửi thông báo Web Push đơn QR tới trình duyệt thu ngân bị lỗi — kiểm tra VAPID hoặc kết nối mạng tới FCM/Push.'
-      : 'Kết nối Realtime Socket.io POS bị gián đoạn quá 15 giây — kiểm tra mạng Wi-Fi máy quầy thu ngân.';
+    if (code === 'WEB_PUSH_DELIVERY_FAILED') {
+      return 'Server gửi thông báo Web Push đơn QR tới trình duyệt thu ngân bị lỗi — kiểm tra VAPID hoặc kết nối mạng tới FCM/Push.';
+    }
+    if (code === 'NETWORK_ERROR') {
+      return 'Thiết bị vừa mất kết nối mạng hoặc máy chủ phản hồi quá hạn khi gửi thao tác — kiểm tra Wi-Fi/4G thiết bị hoặc đường truyền mạng tại quán.';
+    }
+    return 'Kết nối Realtime Socket.io POS bị gián đoạn quá 15 giây — kiểm tra mạng Wi-Fi máy quầy thu ngân.';
   }
   if (input.statusCode === 429) {
     return 'Phát hiện gửi request vượt giới hạn tần suất (Rate Limit 429) — kiểm tra có thao tác bấm lặp hoặc bot spam từ IP trên.';
