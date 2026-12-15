@@ -84,6 +84,82 @@ function canUserReceivePosPush(user: {
   return parsed.success && Boolean(parsed.data.pos?.view);
 }
 
+const PERMANENT_INVALID_SUBSCRIPTION_REASON_PATTERN =
+  /\b(BadDeviceToken|Unregistered|DeviceTokenNotForTopic|VapidPkHashMismatch|InvalidRegistration|NotRegistered|MismatchSenderId)\b/i;
+
+function isAppleWebPushEndpoint(endpoint: string): boolean {
+  try {
+    const hostname = new URL(endpoint).hostname.toLowerCase();
+    return hostname === 'web.push.apple.com' || hostname.endsWith('.push.apple.com');
+  } catch {
+    return false;
+  }
+}
+
+function extractEndpointHost(endpoint: string): string {
+  try {
+    const hostname = new URL(endpoint).hostname.toLowerCase();
+    return hostname || 'unknown-host';
+  } catch {
+    return 'unknown-host';
+  }
+}
+
+function sanitizePushFailureReason(raw: string): string {
+  return raw.replace(/[\r\n\t\u0000-\u001f]+/g, ' ').trim().slice(0, 160);
+}
+
+async function extractWebPushFailureReason(response: Response): Promise<string> {
+  try {
+    const rawText = (await response.text()).trim();
+    if (!rawText) return '';
+    try {
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      for (const field of ['reason', 'message', 'error']) {
+        if (typeof parsed?.[field] === 'string' && parsed[field].trim()) {
+          return sanitizePushFailureReason(parsed[field]);
+        }
+      }
+    } catch {
+      // Fall back to sanitized plain text when push gateway returns non-JSON body
+    }
+    return sanitizePushFailureReason(rawText);
+  } catch {
+    return '';
+  }
+}
+
+function isPermanentInvalidSubscriptionFailure(status: number, reason: string): boolean {
+  if (status === 404 || status === 410) return true;
+  if (status === 400 || status === 403) {
+    return PERMANENT_INVALID_SUBSCRIPTION_REASON_PATTERN.test(reason);
+  }
+  return false;
+}
+
+interface FailedPushDeliveryDetail {
+  subscriptionId: number;
+  username?: string;
+  deviceLabel?: string;
+  host: string;
+  status: number | null;
+  reason: string;
+}
+
+function formatPushFailureDetailSummary(details: FailedPushDeliveryDetail[]): string {
+  if (details.length === 0) return '';
+  const items = details.slice(0, 2).map((item) => {
+    const who = [item.username, item.deviceLabel].filter(Boolean).join(' · ');
+    const statusLabel = item.status !== null ? `HTTP ${item.status}` : 'NetworkError';
+    const reasonSuffix = item.reason ? `: ${item.reason}` : '';
+    return `${who ? `${who} · ` : ''}${item.host} ${statusLabel}${reasonSuffix}`;
+  });
+  if (details.length > 2) {
+    items.push(`+${details.length - 2} khác`);
+  }
+  return items.join('; ');
+}
+
 @Injectable()
 export class WebPushService {
   private readonly logger = new Logger(WebPushService.name);
@@ -422,6 +498,7 @@ export class WebPushService {
         user: {
           select: {
             id: true,
+            username: true,
             isActive: true,
             isSuperAdmin: true,
             permissions: true,
@@ -478,9 +555,13 @@ export class WebPushService {
     let failed = 0;
     const deliveredIds: number[] = [];
     const expiredIds: number[] = [];
+    const failedDetails: FailedPushDeliveryDetail[] = [];
 
     await Promise.all(
       eligible.map(async (sub) => {
+        const host = extractEndpointHost(sub.endpoint);
+        const username = (sub.user as { username?: string }).username;
+        const deviceLabel = sub.deviceLabel ?? undefined;
         try {
           const encrypted = encryptWebPushPayload({
             payload: serializedPayload,
@@ -493,6 +574,9 @@ export class WebPushService {
             publicKey: vapid.publicKey,
             privateKey: vapid.privateKey,
           });
+          // Apple APNs (web.push.apple.com) strictly validates RFC 8030 Topic and returns 400 BadWebPushTopic;
+          // service worker notification `tag` already handles replacement on iOS.
+          const includeTopicHeader = Boolean(topic) && !isAppleWebPushEndpoint(sub.endpoint);
 
           const response = await this.fetchFn(sub.endpoint, {
             redirect: 'error',
@@ -504,7 +588,7 @@ export class WebPushService {
               'Content-Length': String(encrypted.body.length),
               TTL: String(ttl),
               Urgency: urgency,
-              ...(topic ? { Topic: topic } : {}),
+              ...(includeTopicHeader ? { Topic: topic } : {}),
             },
             body: new Uint8Array(encrypted.body),
             signal: AbortSignal.timeout(PUSH_REQUEST_TIMEOUT_MS),
@@ -513,21 +597,44 @@ export class WebPushService {
           if (response.status >= 200 && response.status < 300) {
             delivered += 1;
             deliveredIds.push(sub.id);
-          } else if (response.status === 404 || response.status === 410) {
-            pruned += 1;
-            expiredIds.push(sub.id);
           } else {
-            failed += 1;
-            this.logger.warn(
-              `Web Push delivery returned HTTP ${response.status} for subscription #${sub.id}`,
-            );
+            const reason = await extractWebPushFailureReason(response);
+            if (isPermanentInvalidSubscriptionFailure(response.status, reason)) {
+              pruned += 1;
+              expiredIds.push(sub.id);
+              if (response.status !== 404 && response.status !== 410) {
+                this.logger.warn(
+                  `Pruned permanently invalid Web Push subscription #${sub.id} (${host}, HTTP ${response.status}${reason ? `: ${reason}` : ''})`,
+                );
+              }
+            } else {
+              failed += 1;
+              failedDetails.push({
+                subscriptionId: sub.id,
+                ...(username ? { username } : {}),
+                ...(deviceLabel ? { deviceLabel } : {}),
+                host,
+                status: response.status,
+                reason,
+              });
+              this.logger.warn(
+                `Web Push delivery returned HTTP ${response.status} for subscription #${sub.id} (${host}${reason ? `: ${reason}` : ''})`,
+              );
+            }
           }
         } catch (error) {
           failed += 1;
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          failedDetails.push({
+            subscriptionId: sub.id,
+            ...(username ? { username } : {}),
+            ...(deviceLabel ? { deviceLabel } : {}),
+            host,
+            status: null,
+            reason: sanitizePushFailureReason(errorMessage),
+          });
           this.logger.warn(
-            `Web Push delivery failed for subscription #${sub.id}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
+            `Web Push delivery failed for subscription #${sub.id} (${host}): ${errorMessage}`,
           );
         }
       }),
@@ -555,12 +662,36 @@ export class WebPushService {
       );
     }
     if (failed > 0) {
+      const isTotalFailure = delivered === 0;
+      const detailSummary = formatPushFailureDetailSummary(failedDetails);
+      const fingerprintParts = Array.from(
+        new Set(
+          failedDetails.map(
+            (d) =>
+              `${isTotalFailure ? 'ALL' : 'PARTIAL'}:${d.host}:${d.status ?? 'ERR'}:${(d.reason || 'UNKNOWN').slice(0, 48)}`,
+          ),
+        ),
+      ).sort();
+      const scopeText = isTotalFailure
+        ? `thất bại toàn bộ ${failed}/${eligible.length} thiết bị`
+        : `thất bại ${failed}/${eligible.length} thiết bị`;
       this.errorTracking?.captureInternalSubsystemError({
         errorCode: 'WEB_PUSH_DELIVERY_FAILED',
         route: 'internal://web-push',
         handler: 'WebPushService.sendNotificationToPos',
-        errorMessage: `Gửi Web Push báo đơn (${payload.kind}) thất bại ${failed}/${eligible.length} thiết bị`,
-        severity: 'ERROR',
+        errorMessage: detailSummary
+          ? `Gửi Web Push báo đơn (${payload.kind}) ${scopeText} (${detailSummary})`
+          : `Gửi Web Push báo đơn (${payload.kind}) ${scopeText}`,
+        severity: isTotalFailure ? 'ERROR' : 'WARNING',
+        fingerprintKey: fingerprintParts.join('|'),
+        requestContext: {
+          kind: payload.kind,
+          attempted: eligible.length,
+          delivered,
+          pruned,
+          failed,
+          failures: failedDetails,
+        },
       });
     }
 
