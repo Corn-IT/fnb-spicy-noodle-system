@@ -696,20 +696,36 @@ describe('ErrorTrackingService', () => {
       hasAuthOrQrMarker: false,
     });
 
-    // Internal subsystem error capture (Web Push / Gemini exhausted)
+    // Internal subsystem error capture (Web Push / Gemini exhausted) + custom fingerprintKey collapsing QR_NEW & QR_ADDON
     service.captureInternalSubsystemError({
       errorCode: 'WEB_PUSH_DELIVERY_FAILED',
       route: 'internal://web-push',
       handler: 'WebPushService.sendNotificationToPos',
-      errorMessage: 'Gửi Web Push thất bại 1/2 thiết bị',
-      severity: 'ERROR',
+      errorMessage: 'Gửi Web Push báo đơn (QR_NEW) thất bại 1/3 thiết bị (admin02 · web.push.apple.com HTTP 400: BadWebPushTopic)',
+      severity: 'WARNING',
+      fingerprintKey: 'PARTIAL:web.push.apple.com:400:BadWebPushTopic',
+      requestContext: { kind: 'QR_NEW', failed: 1, delivered: 2 },
+    });
+    service.captureInternalSubsystemError({
+      errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+      route: 'internal://web-push',
+      handler: 'WebPushService.sendNotificationToPos',
+      errorMessage: 'Gửi Web Push báo đơn (QR_ADDON) thất bại 1/3 thiết bị (admin02 · web.push.apple.com HTTP 400: BadWebPushTopic)',
+      severity: 'WARNING',
+      fingerprintKey: 'PARTIAL:web.push.apple.com:400:BadWebPushTopic',
+      requestContext: { kind: 'QR_ADDON', failed: 1, delivered: 2 },
     });
 
     await service.waitForQueueDrain();
 
-    // Expect 5 captured issues: wrong password, wrong MFA, Lona AI, QR Wi-Fi, Web Push
+    // Expect 5 captured issues: wrong password, wrong MFA, Lona AI, QR Wi-Fi, Web Push (QR_NEW + QR_ADDON merged into 1 issue)
     expect(prisma._issues.size).toBe(5);
+    const webPushIssue = Array.from(prisma._issues.values()).find((i) => i.errorCode === 'WEB_PUSH_DELIVERY_FAILED');
+    expect(webPushIssue?.severity).toBe('WARNING');
+    expect(webPushIssue?.occurrenceCount).toBe(2);
     const events = Array.from(prisma._events.values());
+    const webPushEvent = events.find((e) => e.errorCode === 'WEB_PUSH_DELIVERY_FAILED');
+    expect(webPushEvent?.requestContext).toEqual({ kind: 'QR_NEW', failed: 1, delivered: 2 });
     const authCredEvent = events.find((e) => e.errorCode === 'AUTH_CREDENTIALS_INVALID');
     expect(authCredEvent?.actorUsername).toBe('superadmin');
     expect(JSON.stringify(authCredEvent)).not.toContain('WrongPassword123');

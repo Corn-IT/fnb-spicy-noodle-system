@@ -20,6 +20,34 @@ export type SocketAuthMode =
 let activeStaffSocket: Socket | null = null;
 let activeGuestSocket: Socket | null = null;
 let staffDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let staffLifecycleCleanup: (() => void) | null = null;
+let staffOutageReported = false;
+let staffAuthFailureActive = false;
+
+const STAFF_AUTH_SOCKET_ERROR_PATTERN =
+  /unauthorized|jwt|expired|token|auth_session_revoked|forbidden/i;
+
+function isStaffAuthSocketError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : typeof (error as { message?: unknown } | null)?.message === 'string'
+          ? String((error as { message?: unknown }).message)
+          : '';
+  return STAFF_AUTH_SOCKET_ERROR_PATTERN.test(message);
+}
+
+function isPageVisibleAndOnline(): boolean {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    return false;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  return true;
+}
 
 function clearStaffDisconnectTimer(): void {
   if (staffDisconnectTimer !== null) {
@@ -28,8 +56,19 @@ function clearStaffDisconnectTimer(): void {
   }
 }
 
+function clearStaffSocketMonitoring(): void {
+  clearStaffDisconnectTimer();
+  if (staffLifecycleCleanup) {
+    staffLifecycleCleanup();
+    staffLifecycleCleanup = null;
+  }
+  staffOutageReported = false;
+  staffAuthFailureActive = false;
+}
+
 export function connectPosSocket(authConfig: SocketAuthMode): Socket {
   if (authConfig.mode === 'staff') {
+    clearStaffSocketMonitoring();
     if (activeStaffSocket) {
       activeStaffSocket.disconnect();
       activeStaffSocket = null;
@@ -73,11 +112,30 @@ export function connectPosSocket(authConfig: SocketAuthMode): Socket {
   if (authConfig.mode === 'staff') {
     activeStaffSocket = instance;
     if (typeof instance.on === 'function') {
+      const hasLiveStaffToken = () =>
+        authConfig.getToken ? Boolean(authConfig.getToken()) : Boolean(authConfig.token);
+
       const scheduleDisconnectAlert = () => {
-        if (staffDisconnectTimer !== null) return;
+        if (
+          staffDisconnectTimer !== null ||
+          staffOutageReported ||
+          staffAuthFailureActive ||
+          !isPageVisibleAndOnline() ||
+          !hasLiveStaffToken()
+        ) {
+          return;
+        }
         staffDisconnectTimer = setTimeout(() => {
           staffDisconnectTimer = null;
-          if (!instance.connected) {
+          if (
+            instance === activeStaffSocket &&
+            !instance.connected &&
+            !staffOutageReported &&
+            !staffAuthFailureActive &&
+            isPageVisibleAndOnline() &&
+            hasLiveStaffToken()
+          ) {
+            staffOutageReported = true;
             void reportClientError({
               kind: 'REALTIME_ERROR',
               errorCode: 'POS_SOCKET_DISCONNECTED',
@@ -87,8 +145,21 @@ export function connectPosSocket(authConfig: SocketAuthMode): Socket {
           }
         }, 15_000);
       };
-      instance.on('connect', () => clearStaffDisconnectTimer());
-      instance.on('connect_error', () => scheduleDisconnectAlert());
+
+      instance.on('connect', () => {
+        clearStaffDisconnectTimer();
+        staffOutageReported = false;
+        staffAuthFailureActive = false;
+      });
+      instance.on('connect_error', (err?: unknown) => {
+        if (isStaffAuthSocketError(err)) {
+          staffAuthFailureActive = true;
+          clearStaffDisconnectTimer();
+          return;
+        }
+        staffAuthFailureActive = false;
+        scheduleDisconnectAlert();
+      });
       instance.on('disconnect', (reason: string) => {
         if (reason === 'io client disconnect') {
           clearStaffDisconnectTimer();
@@ -96,6 +167,26 @@ export function connectPosSocket(authConfig: SocketAuthMode): Socket {
         }
         scheduleDisconnectAlert();
       });
+
+      if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+        const handleEnvironmentChange = () => {
+          if (!isPageVisibleAndOnline()) {
+            clearStaffDisconnectTimer();
+            return;
+          }
+          if (instance === activeStaffSocket && !instance.connected) {
+            scheduleDisconnectAlert();
+          }
+        };
+        document.addEventListener('visibilitychange', handleEnvironmentChange);
+        window.addEventListener('online', handleEnvironmentChange);
+        window.addEventListener('offline', handleEnvironmentChange);
+        staffLifecycleCleanup = () => {
+          document.removeEventListener('visibilitychange', handleEnvironmentChange);
+          window.removeEventListener('online', handleEnvironmentChange);
+          window.removeEventListener('offline', handleEnvironmentChange);
+        };
+      }
     }
   } else {
     activeGuestSocket = instance;
@@ -112,7 +203,7 @@ export function getPosSocket(mode?: 'staff' | 'qr_guest'): Socket | null {
 
 export function disconnectPosSocket(mode?: 'staff' | 'qr_guest'): void {
   if (mode === 'staff') {
-    clearStaffDisconnectTimer();
+    clearStaffSocketMonitoring();
     if (activeStaffSocket) {
       activeStaffSocket.disconnect();
       activeStaffSocket = null;
@@ -126,7 +217,7 @@ export function disconnectPosSocket(mode?: 'staff' | 'qr_guest'): void {
     }
     return;
   }
-  clearStaffDisconnectTimer();
+  clearStaffSocketMonitoring();
   if (activeStaffSocket) {
     activeStaffSocket.disconnect();
     activeStaffSocket = null;

@@ -655,11 +655,13 @@ export class TelegramAlertService {
       category === 'SECURITY_AUTH';
     const cooldownWindowMs = input.statusCode === 429
       ? 900_000
-      : category === 'REALTIME_PUSH'
-        ? 120_000
-        : input.severity === 'FATAL' || input.severity === 'ERROR' || category === 'HARDWARE_PRINT'
-          ? 60_000
-          : 300_000;
+      : input.errorCode === 'WEB_PUSH_DELIVERY_FAILED' && input.severity === 'WARNING'
+        ? 1_800_000
+        : category === 'REALTIME_PUSH'
+          ? 120_000
+          : input.severity === 'FATAL' || input.severity === 'ERROR' || category === 'HARDWARE_PRINT'
+            ? 60_000
+            : 300_000;
 
     let suppressedCount = 0;
     if (!bypassCooldown) {
