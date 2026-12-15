@@ -896,5 +896,77 @@ describe('MonitoringModule & TelegramAlertService', () => {
     });
     const printMsg = JSON.parse(String(fetchMock.mock.calls[7]?.[1]?.body)) as { text: string };
     expect(printMsg.text).toContain('IN ẤN &amp; KÉT TIỀN');
+
+    // Partial WEB_PUSH_DELIVERY_FAILED WARNING uses a 30-minute cooldown (second alert within 10m is suppressed, while ERROR uses 2m)
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00.000Z'));
+    try {
+      await service.sendTrackedErrorAlert({
+        alertType: 'NEW',
+        fingerprint: 'fp-push-partial',
+        source: 'API',
+        severity: 'WARNING',
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        route: 'internal://web-push',
+        errorMessage: 'Thất bại 1/3 thiết bị',
+        actorSummary: 'Hệ thống Backend',
+        occurrenceCount: 1,
+      });
+      vi.advanceTimersByTime(10 * 60_000); // 10 minutes (< 30 minutes) -> still suppressed
+      await service.sendTrackedErrorAlert({
+        alertType: 'REPEAT',
+        fingerprint: 'fp-push-partial',
+        source: 'API',
+        severity: 'WARNING',
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        route: 'internal://web-push',
+        errorMessage: 'Thất bại 1/3 thiết bị',
+        actorSummary: 'Hệ thống Backend',
+        occurrenceCount: 2,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(9);
+
+      vi.advanceTimersByTime(21 * 60_000); // 31 minutes total (>= 30 minutes) -> allowed again
+      await service.sendTrackedErrorAlert({
+        alertType: 'REPEAT',
+        fingerprint: 'fp-push-partial',
+        source: 'API',
+        severity: 'WARNING',
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        route: 'internal://web-push',
+        errorMessage: 'Thất bại 1/3 thiết bị',
+        actorSummary: 'Hệ thống Backend',
+        occurrenceCount: 3,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(10);
+
+      // Total failure ERROR still uses 2-minute REALTIME_PUSH cooldown
+      await service.sendTrackedErrorAlert({
+        alertType: 'NEW',
+        fingerprint: 'fp-push-total',
+        source: 'API',
+        severity: 'ERROR',
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        route: 'internal://web-push',
+        errorMessage: 'Thất bại toàn bộ 3/3 thiết bị',
+        actorSummary: 'Hệ thống Backend',
+        occurrenceCount: 1,
+      });
+      vi.advanceTimersByTime(3 * 60_000);
+      await service.sendTrackedErrorAlert({
+        alertType: 'REPEAT',
+        fingerprint: 'fp-push-total',
+        source: 'API',
+        severity: 'ERROR',
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        route: 'internal://web-push',
+        errorMessage: 'Thất bại toàn bộ 3/3 thiết bị',
+        actorSummary: 'Hệ thống Backend',
+        occurrenceCount: 2,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(12);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

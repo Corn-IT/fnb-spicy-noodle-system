@@ -992,4 +992,132 @@ describe('End-to-end wiring: PosService QR order & IamService session revocation
     const immediateTest = await svc.sendTestPushToUser(principal as never, 0);
     expect(immediateTest).toEqual({ scheduled: true, delaySeconds: 0, activeSubscriptions: 1 });
   });
+
+  it('omits Topic on Apple endpoints, captures partial WARNING vs total ERROR failures with failure reasons, and prunes only permanent invalid reasons', async () => {
+    const keys = generateVapidKeyPair();
+    const uaEcdh = createECDH('prime256v1');
+    uaEcdh.generateKeys();
+    const makeSub = (id: number, username: string, deviceLabel: string, endpoint: string) => ({
+      id,
+      userId: id + 10,
+      sessionId: `sid-${id}`,
+      endpoint,
+      p256dh: encodeBase64Url(uaEcdh.getPublicKey()),
+      auth: encodeBase64Url(randomBytes(16)),
+      deviceLabel,
+      user: {
+        id: id + 10,
+        username,
+        isActive: true,
+        isSuperAdmin: true,
+        permissions: makePermissions(true),
+        activeSessionId: `sid-${id}`,
+        activeSessionAt: new Date(),
+      },
+    });
+
+    const deletedBatches: number[][] = [];
+    const prisma = {
+      masterData: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 1,
+          metadata: { publicKey: keys.publicKey, privateKey: keys.privateKey, subject: 'mailto:test@anvattran.com' },
+        }),
+      },
+      pushSubscription: {
+        findMany: vi
+          .fn()
+          // Batch 1: 1 FCM succeeds, 1 Apple returns HTTP 400 BadWebPushTopic (NOT pruned -> WARNING)
+          .mockResolvedValueOnce([
+            makeSub(1, 'thungan', 'Windows', 'https://fcm.googleapis.com/fcm/send/ok-1'),
+            makeSub(2, 'admin02', 'iPhone (iOS)', 'https://web.push.apple.com/QTESTAPPLE1'),
+          ])
+          // Batch 2 (QR_ADDON): same Apple 400 -> same fingerprintKey as QR_NEW
+          .mockResolvedValueOnce([
+            makeSub(1, 'thungan', 'Windows', 'https://fcm.googleapis.com/fcm/send/ok-1'),
+            makeSub(2, 'admin02', 'iPhone (iOS)', 'https://web.push.apple.com/QTESTAPPLE1'),
+          ])
+          // Batch 3: Total failure (0 delivered, 1 Apple 400 BadUrgency) -> ERROR
+          .mockResolvedValueOnce([
+            makeSub(2, 'admin02', 'iPhone (iOS)', 'https://web.push.apple.com/QTESTAPPLE1'),
+          ])
+          // Batch 4: Permanent 400/403 token errors -> pruned, no failed subsystem alert
+          .mockResolvedValueOnce([
+            makeSub(3, 'staff1', 'iPhone A', 'https://web.push.apple.com/QEXPIRED1'),
+            makeSub(4, 'staff2', 'iPhone B', 'https://web.push.apple.com/QMISMATCH2'),
+          ]),
+        deleteMany: vi.fn(async ({ where }: { where: { id: { in: number[] } } }) => {
+          deletedBatches.push(where.id.in);
+          return { count: where.id.in.length };
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const capturedHeadersByHost: Array<{ url: string; headers: Record<string, string> }> = [];
+    const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      capturedHeadersByHost.push({ url, headers });
+      if (url.includes('ok-1')) return new Response('', { status: 201 });
+      if (url.includes('QEXPIRED1')) return new Response(JSON.stringify({ reason: 'BadDeviceToken' }), { status: 400 });
+      if (url.includes('QMISMATCH2')) return new Response(JSON.stringify({ reason: 'VapidPkHashMismatch' }), { status: 403 });
+      if (fetchFn.mock.calls.length <= 4) {
+        return new Response(JSON.stringify({ reason: 'BadWebPushTopic' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ reason: 'BadUrgency' }), { status: 400 });
+    });
+
+    const captureInternalSubsystemError = vi.fn();
+    const svc = new WebPushService(
+      prisma as never,
+      fetchFn as never,
+      { captureInternalSubsystemError } as never,
+    );
+
+    // 1. QR_NEW partial failure
+    const summary1 = await svc.notifyQrNewOrder({ orderId: 101, orderCode: 'HD-101', tableLabel: 'Bàn 01' });
+    expect(summary1).toEqual({ attempted: 2, delivered: 1, pruned: 0, failed: 1 });
+
+    const fcmCall = capturedHeadersByHost.find((c) => c.url.includes('fcm.googleapis.com'));
+    const appleCall = capturedHeadersByHost.find((c) => c.url.includes('web.push.apple.com'));
+    expect(fcmCall?.headers.Topic).toBe('qr-new-101');
+    expect(appleCall?.headers.Topic).toBeUndefined();
+
+    // 2. QR_ADDON partial failure -> identical fingerprintKey to QR_NEW
+    const summary2 = await svc.notifyQrAddonOrder({ orderId: 101, orderCode: 'HD-101', tableLabel: 'Bàn 01', batchNo: 2 });
+    expect(summary2).toEqual({ attempted: 2, delivered: 1, pruned: 0, failed: 1 });
+
+    expect(captureInternalSubsystemError).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        severity: 'WARNING',
+        fingerprintKey: 'PARTIAL:web.push.apple.com:400:BadWebPushTopic',
+        errorMessage: expect.stringContaining('admin02 · iPhone (iOS) · web.push.apple.com HTTP 400: BadWebPushTopic'),
+      }),
+    );
+    const firstFp = captureInternalSubsystemError.mock.calls[0]?.[0]?.fingerprintKey;
+    const secondFp = captureInternalSubsystemError.mock.calls[1]?.[0]?.fingerprintKey;
+    expect(firstFp).toBe(secondFp);
+
+    // 3. Total failure -> ERROR severity
+    const summary3 = await svc.notifyQrNewOrder({ orderId: 102, orderCode: 'HD-102', tableLabel: 'Bàn 02' });
+    expect(summary3).toEqual({ attempted: 1, delivered: 0, pruned: 0, failed: 1 });
+    expect(captureInternalSubsystemError).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+        severity: 'ERROR',
+        fingerprintKey: 'ALL:web.push.apple.com:400:BadUrgency',
+        errorMessage: expect.stringContaining('thất bại toàn bộ 1/1 thiết bị'),
+      }),
+    );
+
+    // 4. Permanent invalid tokens (BadDeviceToken + VapidPkHashMismatch) are pruned cleanly
+    const summary4 = await svc.notifyQrNewOrder({ orderId: 103, orderCode: 'HD-103', tableLabel: 'Bàn 03' });
+    expect(summary4).toEqual({ attempted: 2, delivered: 0, pruned: 2, failed: 0 });
+    expect(deletedBatches).toEqual([[3, 4]]);
+    expect(captureInternalSubsystemError).toHaveBeenCalledTimes(3);
+  });
 });

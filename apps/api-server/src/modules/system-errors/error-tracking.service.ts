@@ -284,15 +284,21 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     handler: string;
     severity?: 'ERROR' | 'WARNING';
     actorSummary?: string;
+    fingerprintKey?: string;
+    requestContext?: Record<string, unknown> | null;
   }): void {
     const safeMessage = scrubErrorSecrets(input.errorMessage || input.errorCode).slice(0, 1500);
     const normalizedMsg = normalizeForFingerprint(safeMessage);
+    const customFingerprintKey = input.fingerprintKey?.trim();
     const fingerprint = this.computeFingerprint([
       'API',
       input.errorCode,
       input.route,
-      normalizedMsg,
+      customFingerprintKey || normalizedMsg,
     ]);
+    const sanitizedContext = input.requestContext
+      ? (sanitizeErrorPayload(input.requestContext) as Prisma.InputJsonValue)
+      : null;
 
     this.enqueueJob({
       eventId: randomUUID(),
@@ -311,7 +317,7 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       route: input.route.slice(0, 255),
       handler: input.handler.slice(0, 128),
       title: `[${input.errorCode}] ${input.route}`.slice(0, 300),
-      requestContext: null,
+      requestContext: sanitizedContext,
       breadcrumbs: null,
       actorType: 'SYSTEM',
       actorUserId: null,
