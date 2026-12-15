@@ -19,7 +19,9 @@ import { PosUnifiedPage } from '@/features/pos-counter';
 import { LiveInvoicePanel } from '../components/live-invoice-panel';
 import { PosMenuPanel } from '../components/pos-menu-panel';
 import { QrSecurityConfigDialog } from '../components/qr-security-config-dialog';
+import { TableGridPanel } from '../components/table-grid-panel';
 import { TableManageDialog } from '../components/table-manage-dialog';
+import { formatClockTime } from '@/components/touch-shell';
 import * as qrExportUtils from '@/utils/qr-export';
 import { QrOrderPage } from '@/features/qr-order';
 import { ApiClientError, apiClient } from '@/lib/api-client';
@@ -2547,6 +2549,249 @@ describe('Story 09 — QR Mobile Order (/qr/:token) & Unified POS Screen (/pos)'
         expect(screen.getByTestId('pos-desktop-open-cash-drawer-btn')).toBeInTheDocument();
       });
       expect(screen.getByTestId('pos-desktop-open-cash-drawer-btn')).toHaveTextContent('Mở két');
+    });
+
+    it('renders elapsed time on occupied/pending table and takeaway cards and auto-ticks for normal OCCUPIED tables', () => {
+      vi.useFakeTimers();
+      try {
+        const baseNow = new Date('2026-12-15T14:00:00.000Z');
+        vi.setSystemTime(baseNow);
+
+        const tables: PosTableGridResponse['tables'] = [
+          {
+            id: 1,
+            name: 'Bàn 01',
+            status: 'AVAILABLE',
+            qrToken: 'qr-1',
+            activeOrderId: null,
+            activeOrder: null,
+          },
+          {
+            id: 2,
+            name: 'Bàn 02',
+            status: 'OCCUPIED',
+            qrToken: 'qr-2',
+            activeOrderId: 201,
+            activeOrder: {
+              orderId: 201,
+              orderCode: 'HD-201',
+              orderType: 'DINE_IN',
+              tableId: 2,
+              tableLabel: 'Bàn 02',
+              takeawayNumber: null,
+              status: 'SERVING',
+              totalAmount: 81000,
+              createdAt: new Date(baseNow.getTime() - 30_000).toISOString(),
+            },
+          },
+          {
+            id: 3,
+            name: 'Bàn 03',
+            status: 'PENDING',
+            qrToken: 'qr-3',
+            activeOrderId: 202,
+            activeOrder: {
+              orderId: 202,
+              orderCode: 'HD-202',
+              orderType: 'DINE_IN',
+              tableId: 3,
+              tableLabel: 'Bàn 03',
+              takeawayNumber: null,
+              status: 'PENDING',
+              totalAmount: 295000,
+              createdAt: new Date(baseNow.getTime() - 31 * 60_000).toISOString(),
+            },
+          },
+          {
+            id: 4,
+            name: 'Bàn 04',
+            status: 'OCCUPIED',
+            qrToken: 'qr-4',
+            activeOrderId: 203,
+            activeOrder: {
+              orderId: 203,
+              orderCode: 'HD-203',
+              orderType: 'DINE_IN',
+              tableId: 4,
+              tableLabel: 'Bàn 04',
+              takeawayNumber: null,
+              status: 'SERVING',
+              totalAmount: 1295000,
+              createdAt: new Date(baseNow.getTime() - 81 * 60_000).toISOString(),
+            },
+          },
+        ];
+
+        const takeaways: PosTableGridResponse['takeaways'] = [
+          {
+            orderId: 301,
+            orderCode: 'HD-301',
+            orderType: 'TAKEAWAY',
+            tableId: null,
+            tableLabel: 'Mang về #01',
+            takeawayNumber: 1,
+            status: 'SERVING',
+            totalAmount: 115000,
+            createdAt: new Date(baseNow.getTime() - 14 * 60_000).toISOString(),
+          },
+        ];
+
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+          <QueryProvider client={qc}>
+            <MemoryRouter>
+              <TableGridPanel
+                tables={tables}
+                takeaways={takeaways}
+                selectedOrderId={null}
+                draftTarget={null}
+                drafts={[]}
+                activeDraftId={null}
+                addonBadgesByOrderId={{}}
+                onSelectTable={vi.fn()}
+                onSelectTakeawayOrder={vi.fn()}
+                onStartNewTakeaway={vi.fn()}
+                onStartUntargetedDraft={vi.fn()}
+                onResumeDraft={vi.fn()}
+                onDeleteDraft={vi.fn()}
+              />
+            </MemoryRouter>
+          </QueryProvider>,
+        );
+
+        expect(screen.queryByTestId('table-elapsed-1')).not.toBeInTheDocument();
+        expect(screen.getByTestId('table-elapsed-2')).toHaveTextContent('Vừa vào');
+        expect(screen.getByTestId('table-elapsed-3')).toHaveTextContent('31p');
+        expect(screen.getByTestId('table-elapsed-4')).toHaveTextContent('1h:21p');
+        expect(screen.getByTestId('takeaway-elapsed-301')).toHaveTextContent('14p');
+
+        // Advance 40s (total 70s since creation of Bàn 02) -> auto-ticks even with only OCCUPIED tables
+        act(() => {
+          vi.advanceTimersByTime(40_000);
+        });
+        expect(screen.getByTestId('table-elapsed-2')).toHaveTextContent('1p');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('renders Giờ vào + elapsed in LiveInvoicePanel for active orders, hides elapsed when closed, and omits in draft mode', () => {
+      const nowMs = new Date('2026-12-15T14:00:00.000Z').getTime();
+      const createdAt = new Date(nowMs - 31 * 60_000).toISOString();
+      const expectedClock = formatClockTime(createdAt);
+
+      const baseOrder: OrderDetailResponse = {
+        orderId: 601,
+        orderCode: 'HD-601',
+        orderType: 'DINE_IN',
+        orderSource: 'POS_COUNTER',
+        status: 'SERVING',
+        tableId: 15,
+        tableLabel: 'Bàn 15',
+        takeawayNumber: null,
+        tableSeatState: 'SEATED',
+        subtotalAmount: 81000,
+        discountAmount: 0,
+        totalAmount: 81000,
+        paymentMethod: null,
+        cashAmount: 0,
+        transferAmount: 0,
+        paidAt: null,
+        note: null,
+        createdAt,
+        items: [],
+        tableTransferLogs: [],
+      };
+
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const baseProps = {
+        nowMs,
+        draftTarget: null,
+        draftItems: [],
+        isSplitPending: false,
+        isProvisionalPending: false,
+        isApprovingQr: false,
+        isSubmittingDraft: false,
+        onUpdateDraftQty: vi.fn(),
+        onRemoveDraftItem: vi.fn(),
+        onSubmitDraftOrder: vi.fn(),
+        onApproveQrOrder: vi.fn(),
+        onUpdateOrderItemQuantity: vi.fn(),
+        onRemoveOrCancelOrderItem: vi.fn(),
+        onOpenTableAction: vi.fn(),
+        onSplitKitchen: vi.fn(),
+        onPrintProvisionalBill: vi.fn(),
+        onOpenCheckout: vi.fn(),
+      };
+
+      const { rerender } = render(
+        <QueryProvider client={qc}>
+          <LiveInvoicePanel {...baseProps} order={baseOrder} />
+        </QueryProvider>,
+      );
+      expect(screen.getByTestId('invoice-seated-time')).toHaveTextContent(
+        `Giờ vào ${expectedClock} · 31p`,
+      );
+
+      // Active TAKEAWAY & DETACHED orders keep Giờ vào HH:mm · Xp
+      rerender(
+        <QueryProvider client={qc}>
+          <LiveInvoicePanel
+            {...baseProps}
+            order={{
+              ...baseOrder,
+              orderType: 'TAKEAWAY',
+              tableId: null,
+              tableLabel: 'Mang về #02',
+              takeawayNumber: 2,
+              tableSeatState: 'NONE',
+            }}
+          />
+        </QueryProvider>,
+      );
+      expect(screen.getByTestId('invoice-seated-time')).toHaveTextContent(
+        `Giờ vào ${expectedClock} · 31p`,
+      );
+
+      rerender(
+        <QueryProvider client={qc}>
+          <LiveInvoicePanel
+            {...baseProps}
+            order={{ ...baseOrder, tableSeatState: 'DETACHED' }}
+          />
+        </QueryProvider>,
+      );
+      expect(screen.getByTestId('invoice-seated-time')).toHaveTextContent(
+        `Giờ vào ${expectedClock} · 31p`,
+      );
+
+      // Closed orders (PAID / VOIDED / MERGED) keep Giờ vào HH:mm and stop counting elapsed minutes
+      for (const closedStatus of ['PAID', 'VOIDED', 'MERGED'] as const) {
+        rerender(
+          <QueryProvider client={qc}>
+            <LiveInvoicePanel
+              {...baseProps}
+              order={{ ...baseOrder, status: closedStatus }}
+            />
+          </QueryProvider>,
+        );
+        expect(screen.getByTestId('invoice-seated-time')).toHaveTextContent(
+          `Giờ vào ${expectedClock}`,
+        );
+        expect(screen.getByTestId('invoice-seated-time')).not.toHaveTextContent('31p');
+      }
+
+      // Draft mode omits invoice-seated-time
+      rerender(
+        <QueryProvider client={qc}>
+          <LiveInvoicePanel
+            {...baseProps}
+            order={null}
+            draftTarget={{ orderType: 'DINE_IN', tableId: 15, tableName: 'Bàn 15' }}
+          />
+        </QueryProvider>,
+      );
+      expect(screen.queryByTestId('invoice-seated-time')).not.toBeInTheDocument();
     });
   });
 });

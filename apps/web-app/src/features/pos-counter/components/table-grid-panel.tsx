@@ -2,6 +2,7 @@ import { formatTakeawayLabel, type PosDraftResponse, type PosOrderSummary, type 
 import {
   AlertTriangle,
   BellRing,
+  Clock3,
   Settings2,
   ShieldCheck,
   ShoppingBag,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import * as React from 'react';
 
+import { formatElapsedSince } from '@/components/touch-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { evaluateOrderPendingAlert } from '@/lib/qr-pending-reminder';
@@ -29,6 +31,7 @@ export interface TableGridPanelProps {
   counterSettlingOrders?: PosOrderSummary[];
   takeawayQrToken?: string;
   selectedOrderId: number | null;
+  nowMs?: number;
   draftTarget:
     | { orderType: 'DINE_IN'; tableId: number | null; tableName?: string }
     | { orderType: 'TAKEAWAY' }
@@ -53,6 +56,7 @@ export function TableGridPanel({
   counterSettlingOrders = [],
   takeawayQrToken,
   selectedOrderId,
+  nowMs: nowMsProp,
   draftTarget,
   drafts,
   activeDraftId,
@@ -74,44 +78,45 @@ export function TableGridPanel({
   const [tableManageOpen, setTableManageOpen] = React.useState(false);
   const [qrSecurityOpen, setQrSecurityOpen] = React.useState(false);
   const { voiceEnabled, toggleVoice: handleToggleVoice } = useQrVoiceToggle();
-  const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
+  const [internalNowMs, setInternalNowMs] = React.useState<number>(() => Date.now());
 
-  const hasAnyPendingQr = React.useMemo(
+  const hasAnyActiveOrder = React.useMemo(
     () =>
       counterSettlingOrders.length > 0 ||
-      tables.some(
-        (table) =>
-          table.status === 'PENDING' ||
-          Boolean(table.queuedOrder) ||
-          Boolean(table.activeOrder?.pendingQrKind) ||
-          Boolean(table.activeOrder?.hasUnprintedAddon),
-      ) ||
-      takeaways.some(
-        (order) =>
-          order.status === 'PENDING' ||
-          Boolean(order.pendingQrKind) ||
-          Boolean(order.hasUnprintedAddon),
-      ),
+      tables.some((table) => table.status !== 'AVAILABLE' || Boolean(table.queuedOrder)) ||
+      takeaways.length > 0,
     [counterSettlingOrders.length, tables, takeaways],
   );
 
   React.useEffect(() => {
-    setNowMs(Date.now());
-    if (!hasAnyPendingQr) return;
+    if (nowMsProp !== undefined) return;
+    setInternalNowMs(Date.now());
+    if (!hasAnyActiveOrder) return;
     const timer = window.setInterval(() => {
-      setNowMs(Date.now());
+      setInternalNowMs(Date.now());
     }, 10_000);
-    return () => window.clearInterval(timer);
-  }, [hasAnyPendingQr, tables, takeaways, counterSettlingOrders]);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setInternalNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [nowMsProp, hasAnyActiveOrder, tables, takeaways, counterSettlingOrders]);
+
+  const effectiveNowMs = nowMsProp ?? internalNowMs;
 
   const reminderConfig = getActiveQrReminderConfig();
 
   const tableAlertStates = React.useMemo(() => {
     return tables.map((table) => ({
       table,
-      alert: evaluateOrderPendingAlert(table.activeOrder, table.status, nowMs, reminderConfig),
+      alert: evaluateOrderPendingAlert(table.activeOrder, table.status, effectiveNowMs, reminderConfig),
     }));
-  }, [tables, nowMs, reminderConfig]);
+  }, [tables, effectiveNowMs, reminderConfig]);
 
   const takeawayAlertStates = React.useMemo(() => {
     return takeaways.map((order) => ({
@@ -122,11 +127,11 @@ export function TableGridPanel({
       alert: evaluateOrderPendingAlert(
         order,
         order.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
-        nowMs,
+        effectiveNowMs,
         reminderConfig,
       ),
     }));
-  }, [takeaways, nowMs, reminderConfig]);
+  }, [takeaways, effectiveNowMs, reminderConfig]);
 
   const overdueTableEntries = React.useMemo(
     () => tableAlertStates.filter((entry) => entry.alert.isOverdue),
@@ -146,7 +151,7 @@ export function TableGridPanel({
         <CounterSettlingStrip
           orders={counterSettlingOrders}
           selectedOrderId={selectedOrderId}
-          nowMs={nowMs}
+          nowMs={effectiveNowMs}
           variant="desktop"
           onSelectOrder={(order) => (onSelectCounterSettlingOrder ?? onSelectTakeawayOrder)(order)}
         />
@@ -291,6 +296,10 @@ export function TableGridPanel({
                 addonBatch >= 2,
             );
             const isOverdue = alert.isOverdue;
+            const elapsed =
+              table.status !== 'AVAILABLE' && table.activeOrder?.createdAt
+                ? formatElapsedSince(table.activeOrder.createdAt, effectiveNowMs)
+                : '';
 
             return (
               <button
@@ -366,9 +375,20 @@ export function TableGridPanel({
                   {table.status === 'AVAILABLE' ? (
                     <span className="font-medium opacity-80 whitespace-nowrap">Bàn trống</span>
                   ) : (
-                    <span className="font-bold block tabular-nums whitespace-nowrap">
-                      {(table.activeOrder?.totalAmount ?? 0).toLocaleString('vi-VN')} đ
-                    </span>
+                    <div className="flex w-full flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5">
+                      <span className="font-bold tabular-nums whitespace-nowrap">
+                        {(table.activeOrder?.totalAmount ?? 0).toLocaleString('vi-VN')} đ
+                      </span>
+                      {elapsed ? (
+                        <span
+                          data-testid={`table-elapsed-${table.id}`}
+                          className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold tabular-nums opacity-90 whitespace-nowrap"
+                        >
+                          <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{elapsed}</span>
+                        </span>
+                      ) : null}
+                    </div>
                   )}
                 </div>
               </button>
@@ -449,6 +469,7 @@ export function TableGridPanel({
                   addonBatch >= 2,
               );
               const isOverdue = alert.isOverdue;
+              const elapsed = formatElapsedSince(order.createdAt, effectiveNowMs);
 
               return (
                 <button
@@ -503,10 +524,19 @@ export function TableGridPanel({
                     </Badge>
                   ) : null}
 
-                  <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs">
-                    <span className="font-bold block tabular-nums whitespace-nowrap">
+                  <div className="mt-1 sm:mt-1.5 flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] sm:text-xs min-w-0">
+                    <span className="font-bold tabular-nums whitespace-nowrap">
                       {order.totalAmount.toLocaleString('vi-VN')} đ
                     </span>
+                    {elapsed ? (
+                      <span
+                        data-testid={`takeaway-elapsed-${order.orderId}`}
+                        className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold tabular-nums opacity-90 whitespace-nowrap"
+                      >
+                        <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{elapsed}</span>
+                      </span>
+                    ) : null}
                   </div>
                 </button>
               );

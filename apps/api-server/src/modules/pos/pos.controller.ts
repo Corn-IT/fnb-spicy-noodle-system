@@ -99,7 +99,7 @@ export class PosController {
 
       try {
         const upstream = await fetch(ttsUrl.toString(), {
-          signal: AbortSignal.timeout(2000),
+          signal: AbortSignal.timeout(2500),
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
           },
@@ -107,8 +107,20 @@ export class PosController {
         if (!upstream.ok) {
           throw new Error(`TTS upstream HTTP ${upstream.status}`);
         }
+        const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+        if (contentType && !contentType.includes('audio/') && !contentType.includes('octet-stream')) {
+          throw new Error(`TTS upstream unexpected content-type: ${contentType}`);
+        }
         const arrayBuf = await upstream.arrayBuffer();
-        audioBuffer = Buffer.from(arrayBuf);
+        const candidateBuffer = Buffer.from(arrayBuf);
+        if (candidateBuffer.length === 0) {
+          throw new Error('TTS upstream returned empty payload');
+        }
+        const headPreview = candidateBuffer.subarray(0, 16).toString('utf8').trimStart();
+        if (headPreview.startsWith('<')) {
+          throw new Error('TTS upstream returned HTML/XML payload');
+        }
+        audioBuffer = candidateBuffer;
       } catch {
         throw new ServiceUnavailableException({
           message: 'Không thể kết nối dịch vụ tổng hợp giọng nói trực tuyến',
