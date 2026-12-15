@@ -84,6 +84,7 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
       expect(extractStandardTableNumber('Bàn 01')).toBe('01');
       expect(extractStandardTableNumber('Bàn 5')).toBe('05');
       expect(extractStandardTableNumber('Bàn 30')).toBe('30');
+      expect(extractStandardTableNumber('Bàn 15 (khách mới)')).toBe('15');
       expect(extractStandardTableNumber('09')).toBe('09');
       expect(extractStandardTableNumber('Bàn 31')).toBeNull();
       expect(extractStandardTableNumber('Bàn VIP 1')).toBeNull();
@@ -103,6 +104,12 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
         '/audio/vi/ban.mp3',
         '/audio/vi/18.mp3',
         '/audio/vi/co-don-goi-them.mp3',
+      ]);
+
+      expect(getAudioClipSequence('Bàn 15 (khách mới)', 'NEW')).toEqual([
+        '/audio/vi/ban.mp3',
+        '/audio/vi/15.mp3',
+        '/audio/vi/co-don-moi.mp3',
       ]);
 
       expect(getAudioClipSequence('Bàn VIP 2', 'NEW')).toBeNull();
@@ -502,13 +509,16 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
           defaultPlayAudioClip('/audio/vi/missing.mp3', 1.0, 0.8),
         ).rejects.toThrow(/Failed to load audio clip/);
 
-        // 2. defaultSpeakWebSpeechTts selects Vietnamese voice and finishes on onend
+        // 2. defaultSpeakWebSpeechTts selects Vietnamese voice, resumes if paused, and finishes on onend
+        const resumeSpy = vi.fn();
         const speakSpy = vi.fn((utt: { onend?: () => void }) => {
           queueMicrotask(() => utt.onend?.());
         });
         Object.defineProperty(window, 'speechSynthesis', {
           configurable: true,
           value: {
+            paused: true,
+            resume: resumeSpy,
             getVoices: () => [{ lang: 'en-US' }, { lang: 'vi-VN' }],
             speak: speakSpy,
             cancel: vi.fn(),
@@ -537,6 +547,7 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
             chimeEnabled: true,
           }),
         ).resolves.toBeUndefined();
+        expect(resumeSpy).toHaveBeenCalledTimes(1);
         expect(speakSpy).toHaveBeenCalledTimes(1);
       } finally {
         window.Audio = OrigAudio;
@@ -547,6 +558,37 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
           value: OrigUtterance,
         });
       }
+    });
+
+    it('falls back to offline MP3 clips for QUEUED table labels ("Bàn 15 (khách mới)") and paces speech after chime', async () => {
+      const timeline: string[] = [];
+      const speakTtsFn = vi.fn(async () => undefined);
+      const announcer = new QrVoiceAnnouncer({
+        interItemDelayMs: 0,
+        chimePostDelayMs: 15,
+        playChimeFn: vi.fn(async () => {
+          timeline.push('chime');
+          return true;
+        }),
+        playClipFn: vi.fn(async (src: string) => {
+          if (src.includes('/api/v1/public/tts')) {
+            timeline.push('cloud-fail');
+            throw new Error('Cloud TTS timeout');
+          }
+          timeline.push(src);
+        }),
+        speakTtsFn,
+      });
+
+      await announcer.enqueue({ tableLabel: 'Bàn 15 (khách mới)', kind: 'NEW' });
+      expect(timeline).toEqual([
+        'chime',
+        'cloud-fail',
+        '/audio/vi/ban.mp3',
+        '/audio/vi/15.mp3',
+        '/audio/vi/co-don-moi.mp3',
+      ]);
+      expect(speakTtsFn).not.toHaveBeenCalled();
     });
   });
 });

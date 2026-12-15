@@ -12,6 +12,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { formatClockTime } from '@/components/touch-shell';
 import { ThermalPrintProvider } from '@/components/print-slips';
 import { StoreSettingsContext } from '@/hooks/use-store-settings';
 import { ApiClientError, apiClient } from '@/lib/api-client';
@@ -25,6 +26,7 @@ import { QrOrderPage } from '@/features/qr-order/components/qr-order-page';
 import { PosUnifiedPage } from '../components/pos-unified-page';
 import { QueuedOrderConfirmDialog } from '../components/queued-order-confirm-dialog';
 import { TableActionDialog } from '../components/table-action-dialog';
+import { TableDualOrderPopover } from '../components/table-dual-order-popover';
 import { PosTouchPage } from '../touch/pos-touch-page';
 
 vi.mock('@/hooks/use-display-scale', () => ({
@@ -1013,5 +1015,57 @@ describe('Table Turnover 2-Layer Flow UI (Desktop POS, Touch POS, QR Guest & Cas
     expect(screen.getByTestId('queued-confirm-pending-warning')).toBeInTheDocument();
     expect(screen.getByTestId('confirm-release-and-promote-btn')).toBeDisabled();
     expect(screen.getByTestId('merge-queued-instead-btn')).not.toBeDisabled();
+  });
+
+  it('shows Giờ vào HH:mm · Xp for both seated and queued orders in TableDualOrderPopover', () => {
+    const nowMs = new Date('2026-12-15T14:00:00.000Z').getTime();
+    const activeCreatedAt = new Date(nowMs - 42 * 60_000).toISOString();
+    const queuedCreatedAt = new Date(nowMs - 3 * 60_000).toISOString();
+
+    render(
+      <TableDualOrderPopover
+        table={{
+          id: 10,
+          name: 'Bàn 10',
+          status: 'OCCUPIED',
+          qrToken: 'qr-10',
+          activeOrderId: 501,
+          activeOrder: {
+            orderId: 501,
+            orderCode: 'HD-ACT-501',
+            orderType: 'DINE_IN',
+            tableId: 10,
+            tableLabel: 'Bàn 10',
+            takeawayNumber: null,
+            tableSeatState: 'SEATED',
+            status: 'SERVING',
+            totalAmount: 185000,
+            createdAt: activeCreatedAt,
+          },
+          queuedOrder: {
+            orderId: 502,
+            orderCode: 'HD-QUE-502',
+            orderType: 'DINE_IN',
+            tableId: 10,
+            tableLabel: 'Bàn 10',
+            takeawayNumber: null,
+            tableSeatState: 'QUEUED',
+            status: 'PENDING',
+            totalAmount: 65000,
+            createdAt: queuedCreatedAt,
+          },
+        }}
+        nowMs={nowMs}
+        onOpenChange={() => undefined}
+        onSelectOrder={() => undefined}
+      />,
+    );
+
+    expect(screen.getByTestId('dual-order-active-time')).toHaveTextContent(
+      `Giờ vào ${formatClockTime(activeCreatedAt)} · 42p`,
+    );
+    expect(screen.getByTestId('dual-order-queued-time')).toHaveTextContent(
+      `Giờ vào ${formatClockTime(queuedCreatedAt)} · 3p`,
+    );
   });
 });

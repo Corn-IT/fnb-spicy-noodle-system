@@ -325,10 +325,14 @@ describe('Diagnostic & Regression Suite: Mobile Order Notification Delay Causes'
     const unlocked = await unlockQrVoiceAudio();
     expect(unlocked).toBe(true);
 
-    // Wait for async replay queue to finish
-    await new Promise((r) => setTimeout(r, 50));
-    // 1 silent unlock buffer + >=1 replayed order announcement buffer
-    expect(bufferStartSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // Wait for async replay queue (including chime post-delay) to finish
+    await vi.waitFor(
+      () => {
+        // 1 silent unlock buffer + >=1 replayed order announcement buffer
+        expect(bufferStartSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      },
+      { timeout: 1500 },
+    );
   });
 
   it('TEST-PING & CLOSE MESSAGE: sw.js always shows TEST_PING and closes notifications on POS_CLOSE_ORDER_NOTIFICATIONS', async () => {

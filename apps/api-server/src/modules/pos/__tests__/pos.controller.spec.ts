@@ -481,6 +481,29 @@ describe('POS and invoice HTTP routes', () => {
         const tts2 = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2005%20co%20don%20moi`);
         expect(tts2.status).toBe(200);
         expect(upstreamFetchSpy).toHaveBeenCalledTimes(1);
+
+        // Reject HTML/empty upstream payloads with 503 and NEVER cache them
+        upstreamFetchSpy
+          .mockResolvedValueOnce(
+            new Response('<html>captcha</html>', {
+              status: 200,
+              headers: { 'content-type': 'text/html; charset=utf-8' },
+            }),
+          )
+          .mockResolvedValueOnce(new Response(new Uint8Array(0), { status: 200 }))
+          .mockResolvedValueOnce(
+            new Response(Uint8Array.from([0x49, 0x44, 0x33]), {
+              status: 200,
+              headers: { 'content-type': 'audio/mpeg' },
+            }),
+          );
+        const badHtml = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
+        expect(badHtml.status).toBe(503);
+        const badEmpty = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
+        expect(badEmpty.status).toBe(503);
+        const recovered = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
+        expect(recovered.status).toBe(200);
+        expect(upstreamFetchSpy).toHaveBeenCalledTimes(4);
       } finally {
         vi.unstubAllGlobals();
       }
