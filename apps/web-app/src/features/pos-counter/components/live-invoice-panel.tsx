@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   CheckCircle,
+  Clock3,
   CreditCard,
   GitMerge,
   HandCoins,
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react';
 import * as React from 'react';
 
+import { formatClockTime, formatElapsedSince } from '@/components/touch-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -63,6 +65,7 @@ export type LiveInvoiceDraftTarget =
 
 export interface LiveInvoicePanelProps {
   order: OrderDetailResponse | null;
+  nowMs?: number;
   draftTarget: LiveInvoiceDraftTarget | null;
   draftItems: PosMenuSelectedItem[];
   productsById?: ReadonlyMap<number, Product>;
@@ -119,6 +122,7 @@ export interface LiveInvoicePanelProps {
 
 export function LiveInvoicePanel({
   order,
+  nowMs: nowMsProp,
   draftTarget,
   draftItems,
   productsById,
@@ -179,6 +183,19 @@ export function LiveInvoicePanel({
   const [zoomOpen, setZoomOpen] = React.useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
   const { settings } = useStoreSettings();
+  const [internalNowMs, setInternalNowMs] = React.useState<number>(() => Date.now());
+  const isSelectedOrderActive = Boolean(
+    order && (order.status === 'PENDING' || order.status === 'SERVING'),
+  );
+  React.useEffect(() => {
+    if (nowMsProp !== undefined || !isSelectedOrderActive) return;
+    setInternalNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setInternalNowMs(Date.now());
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [nowMsProp, isSelectedOrderActive, order?.orderId]);
+  const effectiveNowMs = nowMsProp ?? internalNowMs;
   const noteFlags = React.useMemo<PosOrderNoteFlagsResult>(() => {
     if (!order || !productsById || productsById.size === 0) {
       return { hasAnyFlag: false, flaggedCount: 0, itemFlagsById: {}, orderNoteReasons: [] };
@@ -474,6 +491,9 @@ export function LiveInvoicePanel({
         ? 'Đặt đơn tại quầy'
         : order.orderSource;
 
+  const seatedClockTime = formatClockTime(order.createdAt);
+  const seatedElapsed = isOrderActive ? formatElapsedSince(order.createdAt, effectiveNowMs) : '';
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-card px-3 pb-3 pt-2 sm:px-4 sm:pb-4 sm:pt-2.5">
       <div className="shrink-0 space-y-1.5 border-b pb-2">
@@ -560,6 +580,18 @@ export function LiveInvoicePanel({
             <div>
               Nguồn: <span className="whitespace-nowrap">{resolvedOrderSourceLabel}</span>
             </div>
+            {seatedClockTime ? (
+              <div
+                data-testid="invoice-seated-time"
+                className="flex flex-wrap items-center gap-1 tabular-nums"
+              >
+                <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Giờ vào {seatedClockTime}
+                  {seatedElapsed ? ` · ${seatedElapsed}` : ''}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           {canUpdate && order.status === 'PENDING' && order.orderSource === 'QR_CODE' ? (

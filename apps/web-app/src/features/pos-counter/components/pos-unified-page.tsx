@@ -73,6 +73,41 @@ export function PosUnifiedPage() {
   } = permissions;
   const { activeBadgeCount, activeTotal, activeLabel } = summary;
 
+  const hasAnyActiveOrder = React.useMemo(
+    () =>
+      (gridData?.tables.some((table) => table.status !== 'AVAILABLE' || Boolean(table.queuedOrder)) ??
+        false) ||
+      (gridData?.takeaways.length ?? 0) > 0 ||
+      workspace.counterSettlingOrders.length > 0 ||
+      currentOrder?.status === 'PENDING' ||
+      currentOrder?.status === 'SERVING',
+    [
+      gridData?.tables,
+      gridData?.takeaways.length,
+      workspace.counterSettlingOrders.length,
+      currentOrder?.status,
+    ],
+  );
+
+  const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
+  React.useEffect(() => {
+    setNowMs(Date.now());
+    if (!hasAnyActiveOrder) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 10_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hasAnyActiveOrder, gridData, currentOrder?.orderId, currentOrder?.status]);
+
   // Deep-link từ Web Push Notification (`/pos?orderId=42`) -> tự mở đúng bàn/hoá đơn để xác nhận ngay.
   const deepLinkOrderIdParam = searchParams.get('orderId');
   React.useEffect(() => {
@@ -207,6 +242,7 @@ export function PosUnifiedPage() {
               tables={gridData?.tables ?? []}
               takeaways={gridData?.takeaways ?? []}
               counterSettlingOrders={workspace.counterSettlingOrders}
+              nowMs={nowMs}
               drafts={workspace.parkedDrafts}
               activeDraftId={workspace.activeDraftId}
               isDraftPending={pending.isDraftPending}
@@ -278,6 +314,7 @@ export function PosUnifiedPage() {
 
         <LiveInvoicePanel
           order={currentOrder}
+          nowMs={nowMs}
           draftTarget={draftTarget}
           draftItems={draftItems}
           productsById={productsById}
@@ -359,7 +396,7 @@ export function PosUnifiedPage() {
         </div>
       ) : null}
 
-      <PosWorkspaceDialogs workspace={workspace} />
+      <PosWorkspaceDialogs workspace={workspace} nowMs={nowMs} />
     </div>
   );
 }

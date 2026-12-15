@@ -1,6 +1,8 @@
 import type { PosOrderSummary, PosTableGridResponse } from '@fnb/shared';
-import { BellRing, UserCheck, Users } from 'lucide-react';
+import { BellRing, Clock3, UserCheck, Users } from 'lucide-react';
+import * as React from 'react';
 
+import { formatClockTime, formatElapsedSince } from '@/components/touch-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,8 +18,17 @@ type PosTable = PosTableGridResponse['tables'][number];
 
 interface TableDualOrderPopoverProps {
   table: PosTable | null;
+  nowMs?: number;
   onOpenChange: (open: boolean) => void;
   onSelectOrder: (order: PosOrderSummary) => void;
+}
+
+function formatDualOrderTime(order: PosOrderSummary, nowMs: number): string {
+  const clockTime = formatClockTime(order.createdAt);
+  if (!clockTime) return '';
+  const isActive = order.status === 'PENDING' || order.status === 'SERVING';
+  const elapsed = isActive ? formatElapsedSince(order.createdAt, nowMs) : '';
+  return elapsed ? `Giờ vào ${clockTime} · ${elapsed}` : `Giờ vào ${clockTime}`;
 }
 
 /**
@@ -26,14 +37,30 @@ interface TableDualOrderPopoverProps {
  */
 export function TableDualOrderPopover({
   table,
+  nowMs: nowMsProp,
   onOpenChange,
   onSelectOrder,
 }: TableDualOrderPopoverProps) {
   const activeOrder = table?.activeOrder ?? null;
   const queuedOrder = table?.queuedOrder ?? null;
+  const isOpen = Boolean(table && activeOrder && queuedOrder);
+  const [internalNowMs, setInternalNowMs] = React.useState<number>(() => Date.now());
+
+  React.useEffect(() => {
+    if (nowMsProp !== undefined || !isOpen) return;
+    setInternalNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setInternalNowMs(Date.now());
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [nowMsProp, isOpen]);
+
+  const effectiveNowMs = nowMsProp ?? internalNowMs;
+  const activeOrderTimeText = activeOrder ? formatDualOrderTime(activeOrder, effectiveNowMs) : '';
+  const queuedOrderTimeText = queuedOrder ? formatDualOrderTime(queuedOrder, effectiveNowMs) : '';
 
   return (
-    <Dialog open={Boolean(table && activeOrder && queuedOrder)} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent data-testid="table-dual-order-dialog" className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -63,7 +90,18 @@ export function TableDualOrderPopover({
                     Khách đang ngồi tại bàn
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground font-mono">#{activeOrder.orderCode}</p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className="font-mono">#{activeOrder.orderCode}</span>
+                  {activeOrderTimeText ? (
+                    <span
+                      data-testid="dual-order-active-time"
+                      className="inline-flex items-center gap-1 tabular-nums"
+                    >
+                      <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{activeOrderTimeText}</span>
+                    </span>
+                  ) : null}
+                </div>
               </div>
               <div className="text-right shrink-0 space-y-1">
                 <Badge className="bg-rose-600 text-white text-[10px] font-bold">
@@ -91,7 +129,18 @@ export function TableDualOrderPopover({
                     Khách mới vừa quét QR
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground font-mono">#{queuedOrder.orderCode}</p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className="font-mono">#{queuedOrder.orderCode}</span>
+                  {queuedOrderTimeText ? (
+                    <span
+                      data-testid="dual-order-queued-time"
+                      className="inline-flex items-center gap-1 tabular-nums"
+                    >
+                      <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{queuedOrderTimeText}</span>
+                    </span>
+                  ) : null}
+                </div>
               </div>
               <div className="text-right shrink-0 space-y-1">
                 <Badge className="bg-amber-700 text-white text-[10px] font-bold">

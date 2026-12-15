@@ -63,6 +63,7 @@ export interface QrVoiceAnnouncerOptions {
   dedupWindowMs?: number;
   maxQueueSize?: number;
   interItemDelayMs?: number;
+  chimePostDelayMs?: number;
   nowFn?: () => number;
   playChimeFn?: (volume?: number, canPlay?: () => boolean) => Promise<boolean | void>;
   playClipFn?: (
@@ -449,7 +450,8 @@ export function extractStandardTableNumber(rawTableLabel: string | undefined | n
   const trimmed = (rawTableLabel ?? '').trim().replace(/\s+/g, ' ');
   if (!trimmed) return null;
 
-  const match = /^(?:b[aà]n\s*)?0*(\d{1,2})$/i.exec(trimmed);
+  const stripped = trimmed.replace(/\s*\(khách mới\)\s*$/i, '').trim();
+  const match = /^(?:b[aà]n\s*)?0*(\d{1,2})$/i.exec(stripped);
   if (!match?.[1]) return null;
 
   const num = Number(match[1]);
@@ -556,7 +558,7 @@ export async function playCashierChime(volume = 1, canPlay?: () => boolean): Pro
   }
 }
 
-const AUDIO_FETCH_TIMEOUT_MS = 1800;
+const AUDIO_FETCH_TIMEOUT_MS = 3500;
 const CORE_OFFLINE_CLIPS_TO_PRELOAD = [
   '/audio/vi/ban.mp3',
   '/audio/vi/co-don-moi.mp3',
@@ -901,6 +903,13 @@ export async function defaultSpeakWebSpeechTts(
         finish();
         return;
       }
+      if (synth.paused && typeof synth.resume === 'function') {
+        try {
+          synth.resume();
+        } catch {
+          // Ignore resume errors
+        }
+      }
       synth.speak(utterance);
     } catch {
       finish();
@@ -917,6 +926,7 @@ export class QrVoiceAnnouncer {
   private readonly dedupWindowMs: number;
   private readonly maxQueueSize: number;
   private readonly interItemDelayMs: number;
+  private readonly chimePostDelayMs: number;
   private readonly nowFn: () => number;
   private readonly playChimeFn: (volume?: number, canPlay?: () => boolean) => Promise<boolean | void>;
   private readonly playClipFn: (
@@ -943,6 +953,7 @@ export class QrVoiceAnnouncer {
     this.dedupWindowMs = options.dedupWindowMs ?? 3000;
     this.maxQueueSize = options.maxQueueSize ?? 10;
     this.interItemDelayMs = options.interItemDelayMs ?? 250;
+    this.chimePostDelayMs = options.chimePostDelayMs ?? 340;
     this.nowFn = options.nowFn ?? (() => Date.now());
     this.playChimeFn = options.playChimeFn ?? playCashierChime;
     this.playClipFn = options.playClipFn ?? defaultPlayAudioClip;
@@ -1019,10 +1030,15 @@ export class QrVoiceAnnouncer {
 
     const config = getActiveQrVoiceEngineConfig(item.configOverride);
     let audioStartReported = false;
+    let voiceStarted = false;
     const reportAudioStarted = () => {
       if (audioStartReported || item.canPlay?.() === false) return;
       audioStartReported = true;
       item.onAudioStarted?.();
+    };
+    const reportVoiceStarted = () => {
+      voiceStarted = true;
+      reportAudioStarted();
     };
     const isMultiReminder = Boolean(item.reminderTables && item.reminderTables.length > 1);
     const isReminder = Boolean(item.isReminder || isMultiReminder);
@@ -1040,7 +1056,13 @@ export class QrVoiceAnnouncer {
       const started = item.canPlay
         ? await this.playChimeFn(config.volume, item.canPlay)
         : await this.playChimeFn(config.volume);
-      if (started) reportAudioStarted();
+      if (started) {
+        reportAudioStarted();
+        if (this.chimePostDelayMs > 0) {
+          await delayMs(this.chimePostDelayMs);
+          if (item.canPlay?.() === false) return;
+        }
+      }
     }
 
     const clipSequence = isMultiReminder
@@ -1057,10 +1079,11 @@ export class QrVoiceAnnouncer {
             config.rate,
             config.volume,
             config.voiceProfile,
-            reportAudioStarted,
+            reportVoiceStarted,
             item.canPlay,
           );
         }
+        voiceStarted = true;
         pendingBlockedAnnouncement = null;
         return;
       } catch {
@@ -1079,9 +1102,10 @@ export class QrVoiceAnnouncer {
           config.rate,
           config.volume,
           config.voiceProfile,
-          reportAudioStarted,
+          reportVoiceStarted,
           item.canPlay,
         );
+        voiceStarted = true;
         pendingBlockedAnnouncement = null;
         return;
       } catch {
@@ -1099,10 +1123,11 @@ export class QrVoiceAnnouncer {
             config.rate,
             config.volume,
             config.voiceProfile,
-            reportAudioStarted,
+            reportVoiceStarted,
             item.canPlay,
           );
         }
+        voiceStarted = true;
         pendingBlockedAnnouncement = null;
         return;
       } catch {
@@ -1118,7 +1143,20 @@ export class QrVoiceAnnouncer {
       };
     }
 
-    await this.speakTtsFn(spokenText, 'vi-VN', config, reportAudioStarted, item.canPlay);
+    await this.speakTtsFn(spokenText, 'vi-VN', config, reportVoiceStarted, item.canPlay);
+    if (
+      !voiceStarted &&
+      getQrAudioUnlockState() !== 'locked' &&
+      item.canPlay?.() !== false &&
+      typeof navigator !== 'undefined' &&
+      !/jsdom/i.test(navigator.userAgent ?? '')
+    ) {
+      console.warn('[QrVoiceAnnouncer] Voice playback did not start after chime', {
+        tableLabel: item.tableLabel,
+        kind: item.kind,
+        voiceProfile: config.voiceProfile,
+      });
+    }
   }
 
   private pruneDedupMap(now: number): void {

@@ -10,10 +10,11 @@ import { TableDualOrderPopover } from './table-dual-order-popover';
 
 export interface PosWorkspaceDialogsProps {
   workspace: PosWorkspace;
+  nowMs?: number;
 }
 
 /** Bộ dialog nghiệp vụ dùng chung (đổi/gộp bàn, thanh toán, giảm giá, tách đơn, chỉnh sửa món, hàng chờ 2 khách) của quầy POS. */
-export function PosWorkspaceDialogs({ workspace }: PosWorkspaceDialogsProps) {
+export function PosWorkspaceDialogs({ workspace, nowMs }: PosWorkspaceDialogsProps) {
   const {
     currentOrder,
     gridData,
@@ -66,6 +67,7 @@ export function PosWorkspaceDialogs({ workspace }: PosWorkspaceDialogsProps) {
 
       <TableDualOrderPopover
         table={dualOrderTable}
+        nowMs={nowMs}
         onOpenChange={(open) => {
           if (!open) setDualOrderTable(null);
         }}
