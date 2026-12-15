@@ -13,6 +13,56 @@ import { env } from '@/config/env';
 import { withBrowserSessionLock } from '@/lib/browser-session-lock';
 import { pushBreadcrumb } from '@/lib/error-breadcrumbs';
 import { reportClientError } from '@/lib/error-telemetry';
+
+const PASSIVE_BACKGROUND_NETWORK_ENDPOINTS = new Set([
+  'GET /api/v1/public/store-settings',
+  'GET /api/v1/store-messages',
+  'POST /api/v1/auth/session/activity',
+]);
+const GET_NETWORK_RETRY_WINDOW_MS = 30_000;
+const recentGetNetworkFailures = new Map<string, number>();
+
+export function clearNetworkErrorTrackingForTests(): void {
+  recentGetNetworkFailures.clear();
+}
+
+function sanitizeApiPathForTelemetry(rawPath: string): string {
+  const pathOnly = (rawPath.split('?')[0] ?? '').trim() || '/';
+  return pathOnly
+    .replace(/^(\/api\/v1\/public\/menu)\/[^/]+/i, '$1/[REDACTED]')
+    .replace(/^(\/(?:q|qr))\/[^/]+/i, '$1/[REDACTED]');
+}
+
+function shouldReportClientNetworkError(method: string, cleanPath: string, isTimeout: boolean): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    return false;
+  }
+  if (isTimeout) {
+    return true;
+  }
+  if (PASSIVE_BACKGROUND_NETWORK_ENDPOINTS.has(`${method} ${cleanPath}`)) {
+    return false;
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    return true;
+  }
+
+  const now = Date.now();
+  const prevAt = recentGetNetworkFailures.get(cleanPath);
+  if (prevAt !== undefined && now - prevAt <= GET_NETWORK_RETRY_WINDOW_MS) {
+    recentGetNetworkFailures.delete(cleanPath);
+    return true;
+  }
+  if (recentGetNetworkFailures.size >= 50) {
+    const oldest = recentGetNetworkFailures.keys().next().value;
+    if (oldest !== undefined) recentGetNetworkFailures.delete(oldest);
+  }
+  recentGetNetworkFailures.set(cleanPath, now);
+  return false;
+}
 import { getBrowserSessionMarker, isBrowserSignedOut, type AuthNoticeMeta, type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
 import { type ServerUiPreferences, useUiPreferencesStore } from '@/stores/ui-preferences.store';
 import {
@@ -436,8 +486,10 @@ async function request<T>(
       headers.set('Authorization', `Bearer ${token}`);
     }
 
+    const upperMethod = (rest.method ?? 'GET').toUpperCase();
+    const safeCleanPath = sanitizeApiPathForTelemetry(path);
     try {
-      return await boundedIo(async (signal) => {
+      const fetchResult = await boundedIo(async (signal) => {
         const response = await fetch(url, {
           ...rest, signal, headers, credentials: 'include',
           body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
@@ -448,22 +500,28 @@ async function request<T>(
         const bodyText = response.status === 204 || response.status === 205 ? '' : await response.text();
         return { response, bodyText, blob: null };
       }, rest.signal, timeoutMs);
+      if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+        recentGetNetworkFailures.delete(safeCleanPath);
+      }
+      return fetchResult;
     } catch (error) {
       if (rest.signal?.aborted || error instanceof ApiClientError) {
         if (error instanceof ApiClientError && !path.startsWith('/api/v1/telemetry/')) {
           pushBreadcrumb({
             type: 'API',
-            label: `${(rest.method ?? 'GET').toUpperCase()} ${path.split('?')[0] ?? path}`,
+            label: `${upperMethod} ${safeCleanPath}`,
             meta: String(error.statusCode),
           });
           if (!error.requestId && (error.code === 'NETWORK_ERROR' || error.statusCode === 408)) {
-            void reportClientError({
-              kind: 'NETWORK_ERROR',
-              errorName: error.name,
-              errorMessage: error.message,
-              statusCode: error.statusCode || undefined,
-              errorCode: error.code,
-            });
+            if (shouldReportClientNetworkError(upperMethod, safeCleanPath, error.statusCode === 408)) {
+              void reportClientError({
+                kind: 'NETWORK_ERROR',
+                errorName: error.name,
+                errorMessage: `${upperMethod} ${safeCleanPath} — ${error.message}`,
+                statusCode: error.statusCode || undefined,
+                errorCode: error.code,
+              });
+            }
           }
         }
         throw error;
@@ -475,15 +533,17 @@ async function request<T>(
       if (!path.startsWith('/api/v1/telemetry/')) {
         pushBreadcrumb({
           type: 'API',
-          label: `${(rest.method ?? 'GET').toUpperCase()} ${path.split('?')[0] ?? path}`,
+          label: `${upperMethod} ${safeCleanPath}`,
           meta: 'NETWORK_ERROR',
         });
-        void reportClientError({
-          kind: 'NETWORK_ERROR',
-          errorName: networkErr.name,
-          errorMessage: networkErr.message,
-          errorCode: 'NETWORK_ERROR',
-        });
+        if (shouldReportClientNetworkError(upperMethod, safeCleanPath, false)) {
+          void reportClientError({
+            kind: 'NETWORK_ERROR',
+            errorName: networkErr.name,
+            errorMessage: `${upperMethod} ${safeCleanPath} — ${networkErr.message}`,
+            errorCode: 'NETWORK_ERROR',
+          });
+        }
       }
       throw networkErr;
     }
