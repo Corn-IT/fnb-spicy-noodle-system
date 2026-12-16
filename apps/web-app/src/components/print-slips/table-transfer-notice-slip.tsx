@@ -82,7 +82,7 @@ export function TableTransferNoticeSlip({
         </div>
         <div
           data-print-kind="banner"
-          className="border-2 border-black p-1.5 text-center font-extrabold uppercase"
+          className="bg-black p-1.5 text-center font-extrabold uppercase text-white"
           style={{ fontSize: '1.1em' }}
         >
           <div>CHUYỂN TỪ: {`>>> ${normalizedFrom} <<<`}</div>
