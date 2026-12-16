@@ -92,7 +92,7 @@ export function KitchenCancelItemSlip({
               </div>
               <div
                 data-print-kind="banner"
-                className="mt-0.5 border-2 border-black bg-white px-1.5 py-0.5 font-extrabold uppercase text-black"
+                className="mt-0.5 w-full bg-black px-1.5 py-0.5 text-center font-extrabold uppercase text-white"
                 style={{ fontSize: '1.3em' }}
               >
                 {resolvedTitle}
@@ -117,7 +117,7 @@ export function KitchenCancelItemSlip({
 
             <div
               data-print-kind="banner"
-              className="border-2 border-black p-1.5 text-center font-extrabold uppercase"
+              className="bg-black p-1.5 text-center font-extrabold uppercase text-white"
               style={{ fontSize: '1.1em' }}
             >
               {`${tableUpper} - HUỶ ${qtyStr} ${slip.itemName.toUpperCase()}`}

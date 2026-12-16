@@ -330,6 +330,15 @@ html[data-pos-touch] [contenteditable='true'] {
     background: #fff !important;
     zoom: 1 !important;
   }
+  #thermal-print-container [data-print-kind='banner'] {
+    background-color: #000 !important;
+    color: #fff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  #thermal-print-container [data-print-kind='banner'] * {
+    color: #fff !important;
+  }
   #thermal-print-container img {
     max-width: 100% !important;
     display: block !important;
