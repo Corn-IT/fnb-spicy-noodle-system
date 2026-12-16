@@ -43,6 +43,7 @@ export interface MockApiOptions {
   qrExistingOrder?: PublicMenuActiveOrder;
   qrOrderSubmission?: PublicMenuActiveOrder;
   firstPosTableName?: string;
+  posOrderDetailOverride?: Record<string, unknown>;
   storeSettingsOverride?: Record<string, unknown>;
 }
 
@@ -183,6 +184,7 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
             kitchenStatus: 'NEW',
           },
         ],
+        ...options.posOrderDetailOverride,
       });
     }
 

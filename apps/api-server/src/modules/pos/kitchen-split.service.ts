@@ -38,6 +38,177 @@ export interface KitchenSplitAuditSnapshot {
   detachedOrderCode?: string;
 }
 
+export interface SplitOrderItemInput {
+  id: number;
+  productId: number;
+  quantity: number;
+  unitPrice: Prisma.Decimal;
+  modifiersSnapshot: Prisma.JsonValue;
+  itemNote: string | null;
+  isTakeaway?: boolean;
+  product: {
+    name: string;
+    station: string;
+    categoryId?: number | null;
+  };
+}
+
+export interface SplitOrderInTxInput {
+  id: number;
+  orderType: string;
+  tableTransferLogs?: Prisma.JsonValue;
+  items: SplitOrderItemInput[];
+}
+
+function physicalStation(value: string): KitchenStation {
+  const parsed = KitchenStationSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new ConflictException({
+      code: ErrorCodes.POS_ORDER_NOT_ACTIVE,
+      message: 'Món bếp chưa được gán trạm hợp lệ',
+    });
+  }
+  return parsed.data;
+}
+
+function addTicketItem(tickets: Map<KitchenStation, TicketItem[]>, station: KitchenStation, item: TicketItem): void {
+  const items = tickets.get(station) ?? [];
+  items.push(item);
+  tickets.set(station, items);
+}
+
+/**
+ * Computes the base item unit price at the time of ordering (snapshot unitPrice minus Σ(extraPrice * quantity))
+ * using Prisma.Decimal (Hard Invariant 10) so later menu price changes do not affect kitchen tickets.
+ */
+function snapshotBaseUnitPrice(unitPrice: Prisma.Decimal | number | undefined, modifiersSnapshot: Prisma.JsonValue): number | undefined {
+  if (unitPrice === undefined || unitPrice === null) return undefined;
+  let base = unitPrice instanceof Prisma.Decimal ? unitPrice : new Prisma.Decimal(unitPrice);
+  for (const entry of parseModifierSnapshotEntries(modifiersSnapshot)) {
+    if (entry.extraPrice > 0) {
+      base = base.sub(new Prisma.Decimal(entry.extraPriceRaw).mul(entry.quantity));
+    }
+  }
+  if (base.lt(0)) base = new Prisma.Decimal(0);
+  return Number(base.toFixed(2));
+}
+
+function latestTransferNotice(value: Prisma.JsonValue | undefined): string | undefined {
+  if (!Array.isArray(value)) return undefined;
+  for (let index = value.length - 1; index >= 0; index -= 1) {
+    const entry = value[index];
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    if (typeof entry.fromTable === 'string' && typeof entry.toTable === 'string') {
+      return `[GHI CHÚ ĐỔI BÀN: Chuyển từ ${entry.fromTable} sang ${entry.toTable}]`;
+    }
+  }
+  return undefined;
+}
+
+export function resolveKitchenTicketBatchLabel(
+  orderType: string,
+  batchNo: number,
+  items: ReadonlyArray<{ isTakeaway?: boolean }>,
+): string | undefined {
+  const allTakeawayInDineIn =
+    orderType === 'DINE_IN' &&
+    items.length > 0 &&
+    items.every((item) => Boolean(item.isTakeaway));
+  if (allTakeawayInDineIn) {
+    return batchNo > 1 ? `[GỌI THÊM - LƯỢT ${batchNo} • MANG VỀ]` : '[MANG VỀ]';
+  }
+  return batchNo > 1 ? `[GỌI THÊM - LƯỢT ${batchNo}]` : undefined;
+}
+
+/**
+ * Shared transaction helper that decomposes COMBO items, marks all `NEW` items in `order.items`
+ * as `PRINTED` with the next `batchNo`, and returns the structured `SplitKitchenResponse`.
+ * Caller must already hold row lock on the order (`SELECT ... FOR UPDATE`).
+ */
+export async function splitNewOrderItemsInTx(
+  tx: Prisma.TransactionClient,
+  order: SplitOrderInTxInput,
+): Promise<{ batchNo: number; response: SplitKitchenResponse }> {
+  const printedBatch = await tx.orderItem.aggregate({
+    where: { orderId: order.id, kitchenStatus: { in: ['PRINTED', 'CANCELLED'] } },
+    _max: { batchNo: true },
+  });
+  const batchNo = (printedBatch._max.batchNo ?? 0) + 1;
+  const comboProductIds = order.items
+    .filter((item) => item.product.station === 'COMBO')
+    .map((item) => item.productId);
+  const comboParts = comboProductIds.length > 0
+    ? await tx.comboItem.findMany({
+      where: { parentProductId: { in: comboProductIds } },
+      include: { childProduct: { select: { id: true, name: true, station: true } } },
+      orderBy: [{ parentProductId: 'asc' }, { childProductId: 'asc' }],
+    })
+    : [];
+
+  const tickets = new Map<KitchenStation, TicketItem[]>();
+  for (const item of order.items) {
+    const modifiers = extractModifierDisplayLabels(item.modifiersSnapshot);
+    const modifierDetails = extractKitchenModifierDetails(item.modifiersSnapshot);
+    const itemIsTakeaway = Boolean(item.isTakeaway);
+    if (item.product.station === 'COMBO') {
+      const parts = comboParts.filter((part) => part.parentProductId === item.productId);
+      if (parts.length === 0) {
+        throw new ConflictException({
+          code: ErrorCodes.POS_ORDER_NOT_ACTIVE,
+          message: `Combo ${item.product.name} chưa được cấu hình món thành phần`,
+        });
+      }
+      for (const part of parts) {
+        const station = physicalStation(part.childProduct.station);
+        addTicketItem(tickets, station, {
+          name: part.childProduct.name,
+          qty: item.quantity * part.quantity,
+          modifiers,
+          ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
+          note: item.itemNote ?? '',
+          ...(itemIsTakeaway ? { isTakeaway: true } : {}),
+        });
+      }
+    } else {
+      const station = physicalStation(item.product.station);
+      const baseUnitPrice = snapshotBaseUnitPrice(item.unitPrice, item.modifiersSnapshot);
+      addTicketItem(tickets, station, {
+        name: item.product.name,
+        qty: item.quantity,
+        modifiers,
+        ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
+        note: item.itemNote ?? '',
+        ...(baseUnitPrice !== undefined ? { unitPrice: baseUnitPrice } : {}),
+        ...(item.product.categoryId !== undefined ? { categoryId: item.product.categoryId } : {}),
+        ...(itemIsTakeaway ? { isTakeaway: true } : {}),
+      });
+    }
+  }
+
+  await tx.orderItem.updateMany({
+    where: { id: { in: order.items.map((item) => item.id) }, kitchenStatus: 'NEW' },
+    data: { kitchenStatus: 'PRINTED', batchNo },
+  });
+
+  const transferNotice = latestTransferNotice(order.tableTransferLogs);
+  const response = SplitKitchenResponseSchema.parse({
+    batchNo,
+    tickets: [...tickets.entries()].map(([station, items]) => {
+      const batchLabel = resolveKitchenTicketBatchLabel(order.orderType, batchNo, items);
+      return {
+        station,
+        ...getStationPrintInfo(station),
+        batchNo,
+        ...(batchLabel ? { batchLabel } : {}),
+        ...(transferNotice ? { transferNotice } : {}),
+        items,
+      };
+    }),
+  });
+
+  return { batchNo, response };
+}
+
 @Injectable()
 export class KitchenSplitService {
   private readonly logger = new Logger(KitchenSplitService.name);
@@ -58,6 +229,7 @@ export class KitchenSplitService {
     let result: {
       response: SplitKitchenResponse;
       statusUpdated: boolean;
+      finalOrderStatus: string;
       tableId: number | null;
       detachedOrder?: { id: number; orderCode: string };
       auditSnapshot?: KitchenSplitAuditSnapshot;
@@ -83,7 +255,11 @@ export class KitchenSplitService {
           },
         });
         if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
-        if (!['PENDING', 'SERVING'].includes(order.status)) {
+        const isPaidWaitingTakeaway =
+          order.status === 'PAID' &&
+          order.orderType === 'TAKEAWAY' &&
+          (order as { takeawayPickupStatus?: string }).takeawayPickupStatus === 'WAITING_PICKUP';
+        if (!['PENDING', 'SERVING'].includes(order.status) && !isPaidWaitingTakeaway) {
           throw new ConflictException({
             code: ErrorCodes.POS_ORDER_NOT_ACTIVE,
             message: 'Đơn hàng không còn mở để tách bếp',
@@ -97,6 +273,7 @@ export class KitchenSplitService {
               message: 'Không có món mới cần tách',
             }),
             statusUpdated: false,
+            finalOrderStatus: order.status,
             tableId: order.tableId,
           };
         }
@@ -144,66 +321,7 @@ export class KitchenSplitService {
           }
         }
 
-        const printedBatch = await tx.orderItem.aggregate({
-          where: { orderId, kitchenStatus: { in: ['PRINTED', 'CANCELLED'] } },
-          _max: { batchNo: true },
-        });
-        const batchNo = (printedBatch._max.batchNo ?? 0) + 1;
-        const comboProductIds = order.items
-          .filter((item) => item.product.station === 'COMBO')
-          .map((item) => item.productId);
-        const comboParts = comboProductIds.length > 0
-          ? await tx.comboItem.findMany({
-            where: { parentProductId: { in: comboProductIds } },
-            include: { childProduct: { select: { id: true, name: true, station: true } } },
-            orderBy: [{ parentProductId: 'asc' }, { childProductId: 'asc' }],
-          })
-          : [];
-
-        const tickets = new Map<KitchenStation, TicketItem[]>();
-        for (const item of order.items) {
-          const modifiers = extractModifierDisplayLabels(item.modifiersSnapshot);
-          const modifierDetails = extractKitchenModifierDetails(item.modifiersSnapshot);
-          const itemIsTakeaway = Boolean((item as { isTakeaway?: boolean }).isTakeaway);
-          if (item.product.station === 'COMBO') {
-            const parts = comboParts.filter((part) => part.parentProductId === item.productId);
-            if (parts.length === 0) {
-              throw new ConflictException({
-                code: ErrorCodes.POS_ORDER_NOT_ACTIVE,
-                message: `Combo ${item.product.name} chưa được cấu hình món thành phần`,
-              });
-            }
-            for (const part of parts) {
-              const station = this.physicalStation(part.childProduct.station);
-              this.addTicketItem(tickets, station, {
-                name: part.childProduct.name,
-                qty: item.quantity * part.quantity,
-                modifiers,
-                ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
-                note: item.itemNote ?? '',
-                ...(itemIsTakeaway ? { isTakeaway: true } : {}),
-              });
-            }
-          } else {
-            const station = this.physicalStation(item.product.station);
-            const baseUnitPrice = this.snapshotBaseUnitPrice(item.unitPrice, item.modifiersSnapshot);
-            this.addTicketItem(tickets, station, {
-              name: item.product.name,
-              qty: item.quantity,
-              modifiers,
-              ...(modifierDetails.length > 0 ? { modifierDetails } : {}),
-              note: item.itemNote ?? '',
-              ...(baseUnitPrice !== undefined ? { unitPrice: baseUnitPrice } : {}),
-              ...(item.product.categoryId !== undefined ? { categoryId: item.product.categoryId } : {}),
-              ...(itemIsTakeaway ? { isTakeaway: true } : {}),
-            });
-          }
-        }
-
-        await tx.orderItem.updateMany({
-          where: { id: { in: order.items.map((item) => item.id) }, kitchenStatus: 'NEW' },
-          data: { kitchenStatus: 'PRINTED', batchNo },
-        });
+        const { batchNo, response } = await splitNewOrderItemsInTx(tx, order as SplitOrderInTxInput);
 
         const statusUpdated = order.status === 'PENDING';
         if (statusUpdated) {
@@ -222,22 +340,11 @@ export class KitchenSplitService {
           }
         }
 
-        const batchLabel = batchNo > 1 ? `[GỌI THÊM - LƯỢT ${batchNo}]` : undefined;
-        const transferNotice = this.latestTransferNotice(order.tableTransferLogs);
-        const response = SplitKitchenResponseSchema.parse({
-          batchNo,
-          tickets: [...tickets.entries()].map(([station, items]) => ({
-            station,
-            ...getStationPrintInfo(station),
-            batchNo,
-            ...(batchLabel ? { batchLabel } : {}),
-            ...(transferNotice ? { transferNotice } : {}),
-            items,
-          })),
-        });
+        const finalOrderStatus = statusUpdated ? 'SERVING' : order.status;
         return {
           response,
           statusUpdated,
+          finalOrderStatus,
           tableId: order.tableId,
           detachedOrder,
           auditSnapshot: {
@@ -270,7 +377,9 @@ export class KitchenSplitService {
         .map((ticket) => `${ticket.station}=${ticket.items.length}items`)
         .join(', ');
       this.logger.log(`Split kitchen: orderId=${orderId}, batchNo=${result.response.batchNo}, ${stationCounts}, userId=${_userId ?? 'unknown'}`);
-      this.gateway.emitOrderStatusUpdated(orderId, { status: 'SERVING', message: 'Bếp đang chế biến' });
+      if (result.finalOrderStatus !== 'PAID') {
+        this.gateway.emitOrderStatusUpdated(orderId, { status: 'SERVING', message: 'Bếp đang chế biến' });
+      }
       if (result.detachedOrder) {
         this.gateway.emitOrderStatusUpdated(result.detachedOrder.id, {
           status: 'SERVING',
@@ -286,7 +395,7 @@ export class KitchenSplitService {
           });
         }
       }
-      this.gateway.emitTableGridSync({ orderId, tableId: result.tableId, status: 'SERVING' });
+      this.gateway.emitTableGridSync({ orderId, tableId: result.tableId, status: result.finalOrderStatus });
     }
     return result.response;
   }
@@ -336,12 +445,12 @@ export class KitchenSplitService {
       const modifiers = extractModifierDisplayLabels(item.modifiersSnapshot);
       const modifierDetails = extractKitchenModifierDetails(item.modifiersSnapshot);
       const itemIsTakeaway = Boolean((item as { isTakeaway?: boolean }).isTakeaway);
-      if (item.product.station === 'COMBO') {
+        if (item.product.station === 'COMBO') {
         const parts = comboParts.filter((part) => part.parentProductId === item.productId);
         for (const part of parts) {
-          const station = this.physicalStation(part.childProduct.station);
+          const station = physicalStation(part.childProduct.station);
           if (options?.station && station !== options.station) continue;
-          this.addTicketItem(tickets, station, {
+          addTicketItem(tickets, station, {
             name: part.childProduct.name,
             qty: item.quantity * part.quantity,
             modifiers,
@@ -351,10 +460,10 @@ export class KitchenSplitService {
           });
         }
       } else {
-        const station = this.physicalStation(item.product.station);
+        const station = physicalStation(item.product.station);
         if (options?.station && station !== options.station) continue;
-        const baseUnitPrice = this.snapshotBaseUnitPrice(item.unitPrice, item.modifiersSnapshot);
-        this.addTicketItem(tickets, station, {
+        const baseUnitPrice = snapshotBaseUnitPrice(item.unitPrice, item.modifiersSnapshot);
+        addTicketItem(tickets, station, {
           name: item.product.name,
           qty: item.quantity,
           modifiers,
@@ -368,69 +477,26 @@ export class KitchenSplitService {
     }
 
     const targetBatchNo = options?.batchNo ?? order.items[0]?.batchNo ?? 1;
-    const batchLabel = targetBatchNo > 1 ? `[GỌI THÊM - LƯỢT ${targetBatchNo}]` : undefined;
     const reprintLabel = '*** BẢN SAO - IN LẠI ***';
-    const transferNotice = this.latestTransferNotice(order.tableTransferLogs);
+    const transferNotice = latestTransferNotice(order.tableTransferLogs);
 
     const response = SplitKitchenResponseSchema.parse({
       batchNo: targetBatchNo,
-      tickets: [...tickets.entries()].map(([station, items]) => ({
-        station,
-        ...getStationPrintInfo(station),
-        batchNo: targetBatchNo,
-        reprintLabel,
-        ...(batchLabel ? { batchLabel } : {}),
-        ...(transferNotice ? { transferNotice } : {}),
-        items,
-      })),
+      tickets: [...tickets.entries()].map(([station, items]) => {
+        const batchLabel = resolveKitchenTicketBatchLabel(order.orderType, targetBatchNo, items);
+        return {
+          station,
+          ...getStationPrintInfo(station),
+          batchNo: targetBatchNo,
+          reprintLabel,
+          ...(batchLabel ? { batchLabel } : {}),
+          ...(transferNotice ? { transferNotice } : {}),
+          items,
+        };
+      }),
     });
 
     this.logger.log(`Reprint kitchen: orderId=${orderId}, batchNo=${targetBatchNo}, stations=${[...tickets.keys()].join(',')}, userId=${_userId ?? 'unknown'}`);
     return response;
-  }
-
-  private physicalStation(value: string): KitchenStation {
-    const parsed = KitchenStationSchema.safeParse(value);
-    if (!parsed.success) {
-      throw new ConflictException({
-        code: ErrorCodes.POS_ORDER_NOT_ACTIVE,
-        message: 'Món bếp chưa được gán trạm hợp lệ',
-      });
-    }
-    return parsed.data;
-  }
-
-  private addTicketItem(tickets: Map<KitchenStation, TicketItem[]>, station: KitchenStation, item: TicketItem): void {
-    const items = tickets.get(station) ?? [];
-    items.push(item);
-    tickets.set(station, items);
-  }
-
-  /**
-   * Computes the base item unit price at the time of ordering (snapshot unitPrice minus Σ(extraPrice * quantity))
-   * using Prisma.Decimal (Hard Invariant 10) so later menu price changes do not affect reprinted kitchen tickets.
-   */
-  private snapshotBaseUnitPrice(unitPrice: Prisma.Decimal | number | undefined, modifiersSnapshot: Prisma.JsonValue): number | undefined {
-    if (unitPrice === undefined || unitPrice === null) return undefined;
-    let base = unitPrice instanceof Prisma.Decimal ? unitPrice : new Prisma.Decimal(unitPrice);
-    for (const entry of parseModifierSnapshotEntries(modifiersSnapshot)) {
-      if (entry.extraPrice > 0) {
-        base = base.sub(new Prisma.Decimal(entry.extraPriceRaw).mul(entry.quantity));
-      }
-    }
-    if (base.lt(0)) base = new Prisma.Decimal(0);
-    return Number(base.toFixed(2));
-  }
-
-  private latestTransferNotice(value: Prisma.JsonValue): string | undefined {
-    if (!Array.isArray(value)) return undefined;
-    for (let index = value.length - 1; index >= 0; index -= 1) {
-      const entry = value[index];
-      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
-      if (typeof entry.fromTable === 'string' && typeof entry.toTable === 'string') {
-        return `[GHI CHÚ ĐỔI BÀN: Chuyển từ ${entry.fromTable} sang ${entry.toTable}]`;
-      }
-    }
-    return undefined;
   }
 }

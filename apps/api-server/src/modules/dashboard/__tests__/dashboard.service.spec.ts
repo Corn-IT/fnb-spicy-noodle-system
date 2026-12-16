@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { UserPermissionsSchema, type AuthPrincipal } from '@fnb/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { DashboardService } from '../dashboard.service';
+import { buildDiscountsAndRisk } from '../helpers/dashboard-builders.helper';
 
 const dec = (n: number) => new Prisma.Decimal(n);
 
@@ -676,5 +677,125 @@ describe('DashboardService', () => {
     const superRes = await service.getOverview({ preset: 'today' }, makeSuperAdmin(), now);
     const empLogAdmin = superRes.recentAuditLogs.find((l) => l.module === 'EMPLOYEES');
     expect(empLogAdmin?.metadata).toMatchObject({ schemaVersion: 2, subject: 'Nguyễn Văn A' });
+  });
+
+  it('deduplicates usedCountInPeriod and manualDiscountCount across split bills sharing splitRootOrderId while summing discount amounts', async () => {
+    const prisma = {
+      discount: {
+        findMany: vi.fn().mockResolvedValue([{ id: 7, usageLimit: 50, usedCount: 1 }]),
+      },
+    };
+    const paidOrders = [
+      {
+        discountAmount: dec(12000),
+        discountSnapshot: {
+          kind: 'CODE',
+          discountId: 7,
+          code: 'GIAM20K',
+          name: 'Giảm 20k',
+          valueType: 'FIXED',
+          value: 20000,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-17T07:00:00.000Z',
+          appliedBy: 1,
+          reason: null,
+          splitRootOrderId: 42,
+        },
+        tableTransferLogs: [],
+      },
+      {
+        discountAmount: dec(8000),
+        discountSnapshot: {
+          kind: 'CODE',
+          discountId: 7,
+          code: 'GIAM20K',
+          name: 'Giảm 20k',
+          valueType: 'FIXED',
+          value: 20000,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-17T07:00:00.000Z',
+          appliedBy: 1,
+          reason: null,
+          splitRootOrderId: 42,
+        },
+        tableTransferLogs: [],
+      },
+      {
+        discountAmount: dec(5000),
+        discountSnapshot: {
+          kind: 'MANUAL',
+          discountId: null,
+          code: null,
+          name: 'Giảm tay 10k',
+          valueType: 'FIXED',
+          value: 10000,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-17T08:00:00.000Z',
+          appliedBy: 1,
+          reason: 'Khách VIP',
+          splitRootOrderId: 99,
+        },
+        tableTransferLogs: [],
+      },
+      {
+        discountAmount: dec(5000),
+        discountSnapshot: {
+          kind: 'MANUAL',
+          discountId: null,
+          code: null,
+          name: 'Giảm tay 10k',
+          valueType: 'FIXED',
+          value: 10000,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-17T08:00:00.000Z',
+          appliedBy: 1,
+          reason: 'Khách VIP',
+          splitRootOrderId: 99,
+        },
+        tableTransferLogs: [],
+      },
+    ];
+    const period = {
+      startUtc: new Date('2026-11-16T17:00:00.000Z'),
+      endUtc: new Date('2026-11-17T17:00:00.000Z'),
+    } as never;
+
+    const result = await buildDiscountsAndRisk(
+      prisma as never,
+      paidOrders as never,
+      { count: 0, amount: 0 },
+      0,
+      period,
+      false,
+    );
+
+    expect(result.totalDiscountAmount).toBe(30000);
+    expect(result.manualDiscountCount).toBe(1);
+    expect(result.manualDiscountAmount).toBe(10000);
+    expect(result.codeDiscountStats).toEqual([
+      expect.objectContaining({
+        discountId: 7,
+        code: 'GIAM20K',
+        usedCountInPeriod: 1,
+        totalDiscountedInPeriod: 20000,
+        totalUsedCount: 1,
+      }),
+    ]);
   });
 });

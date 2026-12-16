@@ -85,6 +85,7 @@ model User {
   createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   employee      Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   orders        Order[]
+  handedOverOrders Order[]             @relation("OrderHandedOverBy")
   imports       InventoryImport[]
   settlements   CashDrawerSettlement[]
   schedules     WorkSchedule[]
@@ -230,11 +231,15 @@ model Order {
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   openedAt           DateTime        @default(now()) @map("opened_at") @db.Timestamptz(6)
   paidAt             DateTime?       @map("paid_at") @db.Timestamptz(6)
+  takeawayPickupStatus String        @default("NONE") @map("takeaway_pickup_status") @db.VarChar(20)
+  handedOverAt       DateTime?       @map("handed_over_at") @db.Timestamptz(6)
+  handedOverBy       Int?            @map("handed_over_by")
   table              DiningTable?    @relation("OrderTable", fields: [tableId], references: [id], onDelete: Restrict)
   activeTables       DiningTable[]   @relation("ActiveOrder")
   mergedInto         Order?          @relation("OrderMerge", fields: [mergedIntoOrderId], references: [id], onDelete: Restrict)
   mergedOrders       Order[]         @relation("OrderMerge")
   cashier            User?           @relation(fields: [cashierId], references: [id], onDelete: SetNull)
+  handedOverByUser   User?           @relation("OrderHandedOverBy", fields: [handedOverBy], references: [id], onDelete: SetNull)
   paymentAccount     PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
   discount           Discount?       @relation(fields: [discountId], references: [id], onDelete: Restrict)
   items              OrderItem[]
@@ -243,6 +248,7 @@ model Order {
   cashDrawerGrant    CashDrawerGrant?
 
   @@index([createdAt(sort: Desc), status, paymentMethod], map: "idx_orders_created_status")
+  @@index([status, paidAt(sort: Desc), id(sort: Desc)], map: "idx_orders_status_paid_at")
   @@index([status, orderSource, createdAt], map: "idx_orders_qr_pending")
   @@index([paymentAccountId, paidAt], map: "idx_orders_payment_account_paid")
   @@index([discountId], map: "idx_orders_discount_id")

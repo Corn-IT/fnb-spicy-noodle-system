@@ -27,6 +27,7 @@ interface UsePosOrderItemsParams {
   productsById: Map<number, Product>;
   draftItems: PosMenuSelectedItem[];
   addonIsTakeaway: boolean;
+  onSetAddonIsTakeaway: (next: boolean) => void;
   canCreateOrder: boolean;
   canUpdateOrder: boolean;
   isDraftOperationBusy: () => boolean;
@@ -43,6 +44,7 @@ export function usePosOrderItems({
   productsById,
   draftItems,
   addonIsTakeaway,
+  onSetAddonIsTakeaway,
   canCreateOrder,
   canUpdateOrder,
   isDraftOperationBusy,
@@ -186,6 +188,48 @@ export function usePosOrderItems({
     });
   };
 
+  /**
+   * Switches the serving mode for the active unsent dine-in add-on batch and
+   * automatically syncs `isTakeaway` across any `NEW` counter-added items so
+   * selecting items first and toggling "Mang về" afterward still prints cleanly.
+   * QR-submitted `NEW` items are never overwritten automatically.
+   */
+  const handleChangeAddonIsTakeaway = (next: boolean) => {
+    onSetAddonIsTakeaway(next);
+    if (
+      !selectedOrderId ||
+      !currentOrder ||
+      currentOrder.orderType !== 'DINE_IN' ||
+      !['PENDING', 'SERVING'].includes(currentOrder.status) ||
+      !canUpdateOrder
+    ) {
+      return;
+    }
+    const itemsToSync = currentOrder.items.filter(
+      (item) =>
+        item.kitchenStatus === 'NEW' &&
+        item.itemSource !== 'QR_CODE' &&
+        Boolean(item.isTakeaway) !== next,
+    );
+    if (itemsToSync.length === 0) return;
+    const orderId = selectedOrderId;
+    void enqueueOrderMutation(async () => {
+      try {
+        await patchItemsMutation.mutateAsync({
+          orderId,
+          input: {
+            updates: itemsToSync.map((item) => ({
+              orderItemId: item.id,
+              isTakeaway: next,
+            })),
+          },
+        });
+      } catch (err) {
+        notifyErr('pos.order.addItemError', err);
+      }
+    });
+  };
+
   const handleRemoveOrCancelOrderItem = async (orderItemId: number) => {
     if (!selectedOrderId) return;
     const result = await patchItemsMutation.mutateAsync({
@@ -232,6 +276,7 @@ export function usePosOrderItems({
         manualSubstituteByModifierId,
         modifierQuantityById,
         itemNote: targetItem.itemNote ?? '',
+        isTakeaway: Boolean(targetItem.isTakeaway),
       },
     });
   };
@@ -266,6 +311,7 @@ export function usePosOrderItems({
         manualSubstituteByModifierId,
         modifierQuantityById,
         itemNote: targetItem.itemNote ?? '',
+        isTakeaway: Boolean(targetItem.isTakeaway),
       },
     });
   };
@@ -296,6 +342,10 @@ export function usePosOrderItems({
                   quantity: updatedItem.quantity,
                   modifiers: updatedItem.modifiers,
                   itemNote: updatedItem.itemNote ?? null,
+                  ...(updatedItem.isTakeaway !== undefined &&
+                  updatedItem.isTakeaway !== Boolean(target.initialValue.isTakeaway)
+                    ? { isTakeaway: updatedItem.isTakeaway }
+                    : {}),
                 },
               ],
             },
@@ -342,6 +392,7 @@ export function usePosOrderItems({
     approveQrOrder: handleApproveQrOrder,
     updateOrderItemQuantity: handleUpdateOrderItemQuantity,
     toggleOrderItemTakeaway: handleToggleOrderItemTakeaway,
+    changeAddonIsTakeaway: handleChangeAddonIsTakeaway,
     removeOrCancelOrderItem: handleRemoveOrCancelOrderItem,
     openEditDraftItem: handleOpenEditDraftItem,
     openEditOrderItem: handleOpenEditOrderItem,

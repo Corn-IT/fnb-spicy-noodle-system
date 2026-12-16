@@ -110,6 +110,9 @@ export async function createTakeawayQrOrderTx(
     }
 
     if (!['PENDING', 'SERVING'].includes(target.status)) {
+      if (target.status === 'PAID') {
+        throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng đã thanh toán, vui lòng bấm Gọi đơn mới nếu muốn đặt thêm');
+      }
       throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để gọi thêm món');
     }
     if (target.orderType === 'DINE_IN' && target.table?.qrToken && QrTokenSchema.safeParse(target.table.qrToken).success) {

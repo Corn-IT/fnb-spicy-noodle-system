@@ -16,6 +16,7 @@ import {
   Loader2,
   Minus,
   MoreHorizontal,
+  PackageCheck,
   Pencil,
   Plus,
   Printer,
@@ -249,6 +250,10 @@ function LiveOrderCart({
 
   const isOrderActive = order.status === 'PENDING' || order.status === 'SERVING';
   const isServing = order.status === 'SERVING';
+  const isTakeawayWaitingPickup =
+    order.orderType === 'TAKEAWAY' &&
+    order.status === 'PAID' &&
+    order.takeawayPickupStatus === 'WAITING_PICKUP';
   const activeItems = order.items.filter((item) => item.kitchenStatus !== 'CANCELLED');
   const isAllCancelled = order.items.length > 0 && activeItems.length === 0;
   const newItemCount = order.items
@@ -284,7 +289,8 @@ function LiveOrderCart({
   }, [order.items]);
 
   const tableActionDisabled = !canTableAction || !isOrderActive || order.tableSeatState === 'QUEUED';
-  const discountDisabled = !canUseDiscount || pending.isDiscountPending;
+  const isDiscountLockedAfterSplit = Boolean(order.discountSnapshot?.hasDiscountedSplit);
+  const discountDisabled = !canUseDiscount || pending.isDiscountPending || isDiscountLockedAfterSplit;
 
   const moreActions: TouchSheetAction[] = [
     ...(isShortScreen
@@ -299,6 +305,9 @@ function LiveOrderCart({
           {
             key: 'discount',
             label: hasDiscount ? 'Đổi ưu đãi' : 'Áp dụng giảm giá',
+            ...(isDiscountLockedAfterSplit
+              ? { hint: 'Đã tách bill có giảm giá nên không thể đổi ưu đãi khác' }
+              : {}),
             icon: Tag,
             disabled: discountDisabled,
             onSelect: () => dialogs.setDiscountDialogOpen(true),
@@ -320,13 +329,13 @@ function LiveOrderCart({
     {
       key: 'split-provisional',
       label: 'Tạm tính tách món',
-      hint: hasDiscount
-        ? 'Không tách được khi đơn đang giảm giá'
-        : !canSplitByItems
-          ? 'Đơn cần từ 2 phần món trở lên để tách'
+      hint: !canSplitByItems
+        ? 'Đơn cần từ 2 phần món trở lên để tách'
+        : hasDiscount
+          ? 'Tự động áp dụng ưu đãi của đơn cho các món tách'
           : 'Chọn từng món để in tạm tính',
       icon: Split,
-      disabled: !isServing || hasDiscount || !canSplitByItems,
+      disabled: !isServing || !canSplitByItems,
       onSelect: () => dialogs.setSplitDialogMode('PROVISIONAL'),
     },
     ...(canCheckout
@@ -334,14 +343,14 @@ function LiveOrderCart({
           {
             key: 'split-checkout',
             label: 'Thanh toán tách món',
-            hint: hasDiscount
-              ? 'Không tách được khi đơn đang giảm giá'
-              : !canSplitByItems
-                ? 'Đơn cần từ 2 phần món trở lên để tách'
+            hint: !canSplitByItems
+              ? 'Đơn cần từ 2 phần món trở lên để tách'
+              : hasDiscount
+                ? 'Tự động áp dụng ưu đãi của đơn cho các món tách'
                 : 'Khách trả riêng một phần món',
             icon: Split,
             tone: 'success' as const,
-            disabled: !isServing || hasDiscount || !canSplitByItems,
+            disabled: !isServing || !canSplitByItems,
             onSelect: () => dialogs.setSplitDialogMode('CHECKOUT'),
           },
         ]
@@ -437,7 +446,20 @@ function LiveOrderCart({
 
   return (
     <>
-      {order.tableSeatState === 'DETACHED' ? (
+      {isTakeawayWaitingPickup ? (
+        <div
+          data-testid="touch-waiting-pickup-banner"
+          className="mx-3 mt-3 flex shrink-0 flex-col gap-1 rounded-xl border border-emerald-500/50 bg-emerald-50/80 px-3 py-2 text-xs font-bold text-emerald-950 dark:bg-emerald-950/35 dark:text-emerald-100"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <PackageCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+            <span>Đã thanh toán · Đang chờ giao khách</span>
+          </span>
+          <span className="font-medium opacity-90">
+            Kiểm tra món khi bếp ra đồ rồi bấm &quot;Xác nhận đã giao khách&quot;.
+          </span>
+        </div>
+      ) : order.tableSeatState === 'DETACHED' ? (
         <div
           data-testid="touch-detached-banner"
           className="mx-3 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-950 dark:text-amber-100"
@@ -686,6 +708,71 @@ function LiveOrderCart({
               {cancelOrderLabel}
             </Button>
           ) : null
+        ) : isTakeawayWaitingPickup ? (
+          <div className="space-y-2">
+            {canSplitKitchen && newItemCount > 0 ? (
+              <Button
+                type="button"
+                data-testid="touch-split-kitchen-waiting-pickup"
+                disabled={pending.isSplitPending}
+                onClick={() => void actions.splitKitchen()}
+                className="h-12 w-full bg-amber-700 text-sm font-bold text-white hover:bg-amber-800"
+              >
+                {pending.isSplitPending ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <ChefHat className="h-5 w-5" />
+                )}
+                <span>Gửi bếp ({newItemCount} món chưa báo)</span>
+              </Button>
+            ) : null}
+
+            {canUpdateOrder || canCheckout ? (
+              <Button
+                type="button"
+                data-testid="touch-handover-takeaway"
+                disabled={pending.isHandoverPending}
+                onClick={() => void actions.handoverTakeaway()}
+                className="h-14 w-full bg-emerald-700 text-base font-extrabold text-white hover:bg-emerald-800"
+              >
+                {pending.isHandoverPending ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <PackageCheck className="h-5 w-5" />
+                )}
+                <span>Xác nhận đã giao khách</span>
+              </Button>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-2">
+              {canSplitKitchen && hasPrintedItems ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="touch-reprint-kitchen"
+                  disabled={pending.isReprintPending}
+                  onClick={() => void actions.reprintKitchen()}
+                  className="h-12 text-xs font-bold"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>In lại bếp</span>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="touch-reprint-official-receipt"
+                onClick={() => actions.reprintOfficialReceipt()}
+                className={cn(
+                  'h-12 text-xs font-bold',
+                  !(canSplitKitchen && hasPrintedItems) && 'col-span-2',
+                )}
+              >
+                <Printer className="h-4 w-4" />
+                <span>In lại hoá đơn</span>
+              </Button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-2">
             <div
@@ -758,6 +845,11 @@ function LiveOrderCart({
                   variant="outline"
                   data-testid="touch-open-discount"
                   disabled={discountDisabled}
+                  title={
+                    isDiscountLockedAfterSplit
+                      ? 'Đơn đã tách thanh toán có giảm giá nên không thể đổi sang ưu đãi khác'
+                      : undefined
+                  }
                   onClick={() => dialogs.setDiscountDialogOpen(true)}
                   className="h-auto min-h-14 min-w-0 flex-col gap-0.5 whitespace-normal px-1 py-1.5 text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]"
                 >
@@ -945,10 +1037,17 @@ function LiveItemRow({
           {isTableOrder && canEdit && !isCancelled ? (
             <button
               type="button"
+              data-testid={`touch-toggle-item-takeaway-${item.id}`}
               onClick={onToggleTakeaway}
-              className="text-xs font-semibold text-muted-foreground underline"
+              className={cn(
+                'inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold transition-colors',
+                itemIsTakeaway
+                  ? 'border-sky-600/60 bg-sky-50 text-sky-800 dark:border-sky-400/60 dark:bg-sky-950/60 dark:text-sky-200'
+                  : 'border-border bg-muted/40 text-muted-foreground',
+              )}
             >
-              {itemIsTakeaway ? 'Bỏ nhãn MV' : '+ Mang về'}
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+              <span>{itemIsTakeaway ? 'Mang về · Đổi tại bàn' : '+ Mang về'}</span>
             </button>
           ) : null}
         </div>

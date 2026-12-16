@@ -47,6 +47,9 @@ stateDiagram-v2
             [*] --> PaidSettled
             PaidSettled --> PaymentEditPending : Nhân viên gửi yêu cầu sửa PTTT\n(PATCH /invoices/:id/payment-method)
             PaymentEditPending --> PaidSettled : Quản lý duyệt / từ chối (invoices:approve)\n(POST /invoices/:id/payment-method/review)
+            PaidSettled --> TakeawayWaitingPickup : Đơn TAKEAWAY chọn holdForTakeawayPickup=true\n(takeaway_pickup_status=WAITING_PICKUP; vẫn tách nốt món NEW giữ status=PAID)
+            TakeawayWaitingPickup --> TakeawayHandedOver : Xác nhận giao khách / Giao tất cả\n(handover / handover-all -> HANDED_OVER)
+            TakeawayHandedOver --> TakeawayWaitingPickup : Hoàn tác bàn giao trong ngày +07:00\n(undo-handover -> WAITING_PICKUP)
         }
         state "VOIDED (Đã huỷ - Loại khỏi doanh thu)" as ORD_VOIDED
 

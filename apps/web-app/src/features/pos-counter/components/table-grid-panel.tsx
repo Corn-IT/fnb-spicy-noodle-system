@@ -2,7 +2,9 @@ import { formatTakeawayLabel, type PosDraftResponse, type PosOrderSummary, type 
 import {
   AlertTriangle,
   BellRing,
+  CheckCheck,
   Clock3,
+  PackageCheck,
   Settings2,
   ShieldCheck,
   ShoppingBag,
@@ -15,6 +17,14 @@ import * as React from 'react';
 import { formatElapsedSince } from '@/components/touch-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { evaluateOrderPendingAlert } from '@/lib/qr-pending-reminder';
 import { getActiveQrReminderConfig } from '@/lib/qr-voice-announcer';
 import { useAuthStore } from '@/stores/auth.store';
@@ -48,6 +58,18 @@ export interface TableGridPanelProps {
   onStartUntargetedDraft: () => void;
   onResumeDraft: (draft: PosDraftResponse) => void;
   onDeleteDraft: (draft: PosDraftResponse) => void;
+  canHandoverTakeaways?: boolean;
+  isHandoverAllPending?: boolean;
+  onHandoverAllTakeaways?: () => void;
+}
+
+const PICKUP_OVERDUE_MINUTES = 20;
+
+function resolvePickupWaitMinutes(order: PosOrderSummary, nowMs: number): number {
+  const refIso = order.paidAt ?? order.createdAt;
+  const parsed = Date.parse(refIso);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.floor((nowMs - parsed) / 60_000));
 }
 
 export function TableGridPanel({
@@ -69,6 +91,9 @@ export function TableGridPanel({
   onStartUntargetedDraft,
   onResumeDraft,
   onDeleteDraft,
+  canHandoverTakeaways = false,
+  isHandoverAllPending = false,
+  onHandoverAllTakeaways,
 }: TableGridPanelProps) {
   const user = useAuthStore((s) => s.user);
   const canCreateOrder = Boolean(user?.isSuperAdmin || user?.permissions.pos.create);
@@ -77,6 +102,7 @@ export function TableGridPanel({
   const canManageQrSecurity = Boolean(user?.isSuperAdmin || user?.permissions.pos.qrSecurity);
   const [tableManageOpen, setTableManageOpen] = React.useState(false);
   const [qrSecurityOpen, setQrSecurityOpen] = React.useState(false);
+  const [handoverAllOpen, setHandoverAllOpen] = React.useState(false);
   const { voiceEnabled, toggleVoice: handleToggleVoice } = useQrVoiceToggle();
   const [internalNowMs, setInternalNowMs] = React.useState<number>(() => Date.now());
 
@@ -141,6 +167,15 @@ export function TableGridPanel({
   const overdueTakeawayEntries = React.useMemo(
     () => takeawayAlertStates.filter((entry) => entry.alert.isOverdue),
     [takeawayAlertStates],
+  );
+
+  const waitingPickupTakeaways = React.useMemo(
+    () =>
+      takeaways.filter(
+        (order) =>
+          order.status === 'PAID' && order.takeawayPickupStatus === 'WAITING_PICKUP',
+      ),
+    [takeaways],
   );
 
   const totalOverdueCount = overdueTableEntries.length + overdueTakeawayEntries.length;
@@ -403,28 +438,43 @@ export function TableGridPanel({
             <ShoppingBag className="h-4 w-4 shrink-0" />
             <span>Đơn Mang về Đang Phục vụ ({takeaways.length})</span>
           </h3>
-          {canCreateOrder ? (
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {waitingPickupTakeaways.length >= 2 && canHandoverTakeaways && onHandoverAllTakeaways ? (
               <Button
                 type="button"
-                data-testid="create-untargeted-draft-btn"
-                onClick={onStartUntargetedDraft}
                 variant="outline"
-                className="h-8 sm:h-9 px-3 text-xs sm:text-sm font-bold gap-1.5 shrink-0"
+                data-testid="btn-handover-all-takeaways"
+                disabled={isHandoverAllPending}
+                onClick={() => setHandoverAllOpen(true)}
+                className="h-8 sm:h-9 px-3 text-xs sm:text-sm font-bold gap-1.5 shrink-0 border-emerald-600/60 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:bg-emerald-950/70"
               >
-                Giỏ chưa gán bàn
+                <CheckCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                <span>Đã giao tất cả ({waitingPickupTakeaways.length})</span>
               </Button>
-              <Button
-                type="button"
-                data-testid="create-takeaway-btn"
-                onClick={onStartNewTakeaway}
-                className="h-8 sm:h-9 px-3 text-xs sm:text-sm bg-primary font-bold text-primary-foreground hover:bg-primary/90 active:scale-[0.98] gap-1.5 shadow-xs shrink-0"
-              >
-                <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                <span>TẠO ĐƠN MANG VỀ</span>
-              </Button>
-            </div>
-          ) : null}
+            ) : null}
+            {canCreateOrder ? (
+              <>
+                <Button
+                  type="button"
+                  data-testid="create-untargeted-draft-btn"
+                  onClick={onStartUntargetedDraft}
+                  variant="outline"
+                  className="h-8 sm:h-9 px-3 text-xs sm:text-sm font-bold gap-1.5 shrink-0"
+                >
+                  Giỏ chưa gán bàn
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="create-takeaway-btn"
+                  onClick={onStartNewTakeaway}
+                  className="h-8 sm:h-9 px-3 text-xs sm:text-sm bg-primary font-bold text-primary-foreground hover:bg-primary/90 active:scale-[0.98] gap-1.5 shadow-xs shrink-0"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                  <span>TẠO ĐƠN MANG VỀ</span>
+                </Button>
+              </>
+            ) : null}
+          </div>
         </div>
 
         {takeaways.length === 0 && draftTarget?.orderType !== 'TAKEAWAY' ? (
@@ -460,6 +510,12 @@ export function TableGridPanel({
 
             {takeawayAlertStates.map(({ order, label, alert }) => {
               const isSelected = order.orderId === selectedOrderId;
+              const isWaitingPickup =
+                order.status === 'PAID' && order.takeawayPickupStatus === 'WAITING_PICKUP';
+              const pickupWaitMins = isWaitingPickup
+                ? resolvePickupWaitMinutes(order, effectiveNowMs)
+                : 0;
+              const isPickupOverdue = isWaitingPickup && pickupWaitMins >= PICKUP_OVERDUE_MINUTES;
               const addonBatch =
                 addonBadgesByOrderId[order.orderId] ?? order.unprintedAddonBatchNo ?? undefined;
               // Khi gọi lượt 2 trở đi thì mới nhấp nháy chuông & hiển thị nhãn "Gọi thêm"
@@ -468,8 +524,11 @@ export function TableGridPanel({
                   addonBatch !== undefined &&
                   addonBatch >= 2,
               );
-              const isOverdue = alert.isOverdue;
-              const elapsed = formatElapsedSince(order.createdAt, effectiveNowMs);
+              const isOverdue = !isWaitingPickup && alert.isOverdue;
+              const elapsed = formatElapsedSince(
+                isWaitingPickup ? (order.paidAt ?? order.createdAt) : order.createdAt,
+                effectiveNowMs,
+              );
 
               return (
                 <button
@@ -477,9 +536,17 @@ export function TableGridPanel({
                   type="button"
                   data-testid={`takeaway-card-${order.orderId}`}
                   data-overdue={isOverdue ? 'true' : undefined}
+                  data-pickup-state={isWaitingPickup ? 'WAITING_PICKUP' : undefined}
+                  data-pickup-overdue={isPickupOverdue ? 'true' : undefined}
                   onClick={() => onSelectTakeawayOrder(order)}
                   className={cn(
                     'relative flex min-h-[64px] sm:min-h-[70px] flex-col justify-between overflow-hidden rounded-xl border-2 p-2.5 sm:p-3 text-left transition-all active:scale-[0.98]',
+                    isWaitingPickup &&
+                      !isPickupOverdue &&
+                      'border-emerald-600 bg-emerald-50 text-emerald-950 hover:bg-emerald-100/90 dark:border-emerald-500 dark:bg-emerald-950/55 dark:text-emerald-100',
+                    isWaitingPickup &&
+                      isPickupOverdue &&
+                      'border-amber-600 bg-amber-100 text-amber-950 ring-2 ring-amber-500/60 hover:bg-amber-200/90 dark:border-amber-500 dark:bg-amber-950/65 dark:text-amber-100',
                     order.status === 'PENDING' &&
                       !isOverdue &&
                       'animate-pulse border-amber-500 bg-amber-100/90 text-amber-950 hover:bg-amber-200/90 dark:border-amber-400 dark:bg-amber-950/65 dark:text-amber-100',
@@ -489,7 +556,8 @@ export function TableGridPanel({
                     order.status === 'SERVING' && hasAddon && !isOverdue && 'animate-pulse',
                     isOverdue &&
                       'animate-pulse border-red-600 bg-red-600/20 text-red-950 ring-2 ring-red-500/70 hover:bg-red-600/30 dark:border-red-500 dark:bg-red-950/75 dark:text-red-100',
-                    order.status !== 'PENDING' &&
+                    !isWaitingPickup &&
+                      order.status !== 'PENDING' &&
                       order.status !== 'SERVING' &&
                       !isOverdue &&
                       'border-indigo-500/70 bg-indigo-500/10 text-foreground hover:bg-indigo-500/20',
@@ -502,6 +570,10 @@ export function TableGridPanel({
                     </span>
                   {isOverdue ? (
                       <AlertTriangle className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-red-600 dark:text-red-400 animate-bounce" />
+                    ) : isPickupOverdue ? (
+                      <AlertTriangle className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                    ) : isWaitingPickup ? (
+                      <PackageCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
                     ) : order.status === 'PENDING' ? (
                       <BellRing className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-amber-600 dark:text-amber-300" />
                     ) : order.status === 'SERVING' && hasAddon ? (
@@ -518,6 +590,26 @@ export function TableGridPanel({
                     >
                       Quá hạn ({alert.elapsedMinutes}p)
                     </Badge>
+                  ) : isWaitingPickup ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <Badge
+                        data-testid={`takeaway-pickup-badge-${order.orderId}`}
+                        className={cn(
+                          'text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap',
+                          isPickupOverdue ? 'bg-amber-700' : 'bg-emerald-700',
+                        )}
+                      >
+                        {isPickupOverdue ? `Chờ giao ${pickupWaitMins}p` : 'Đã TT · Chờ giao'}
+                      </Badge>
+                      {order.hasUnprintedItems ? (
+                        <Badge
+                          data-testid={`takeaway-unprinted-badge-${order.orderId}`}
+                          className="bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                        >
+                          Chưa tách bếp
+                        </Badge>
+                      ) : null}
+                    </div>
                   ) : hasAddon ? (
                     <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                       Gọi thêm
@@ -568,6 +660,35 @@ export function TableGridPanel({
           onOpenChange={setQrSecurityOpen}
         />
       ) : null}
+
+      <Dialog open={handoverAllOpen} onOpenChange={setHandoverAllOpen}>
+        <DialogContent data-testid="handover-all-confirm-dialog">
+          <DialogHeader>
+            <DialogTitle>Xác nhận đã giao tất cả đơn Mang về?</DialogTitle>
+            <DialogDescription>
+              Đánh dấu đã bàn giao cho toàn bộ{' '}
+              <strong>{waitingPickupTakeaways.length} đơn Mang về</strong> đang chờ giao trong ngày hôm nay. Các hoá đơn đã thanh toán vẫn được lưu đầy đủ trong Quản lý Hoá đơn và Kết ca.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setHandoverAllOpen(false)}>
+              Huỷ
+            </Button>
+            <Button
+              type="button"
+              data-testid="confirm-handover-all-btn"
+              disabled={isHandoverAllPending}
+              className="bg-emerald-700 font-bold text-white hover:bg-emerald-800"
+              onClick={() => {
+                setHandoverAllOpen(false);
+                onHandoverAllTakeaways?.();
+              }}
+            >
+              Xác nhận đã giao tất cả
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

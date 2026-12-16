@@ -125,6 +125,7 @@ interface QrFloatingActionBarsProps {
   resolvedActiveOrderId: number | undefined;
   isSubmitting: boolean;
   isPaidLocked: boolean;
+  isTakeawayWaitingPickup?: boolean;
   isDetachedReadOnly?: boolean;
   onAddonModeChange: (takeaway: boolean) => void;
   onOpenPlacedOrders: () => void;
@@ -146,6 +147,7 @@ export function QrFloatingActionBars({
   resolvedActiveOrderId,
   isSubmitting,
   isPaidLocked,
+  isTakeawayWaitingPickup = false,
   isDetachedReadOnly = false,
   onAddonModeChange,
   onOpenPlacedOrders,
@@ -233,7 +235,13 @@ export function QrFloatingActionBars({
             <Button
               type="button"
               data-testid="qr-submit-order-btn"
-              disabled={isSubmitting || hasUnavailableCartItem || isPaidLocked || isDetachedReadOnly}
+              disabled={
+                isSubmitting ||
+                hasUnavailableCartItem ||
+                isPaidLocked ||
+                isTakeawayWaitingPickup ||
+                isDetachedReadOnly
+              }
               onClick={onSubmitOrder}
               className="ml-auto h-auto min-h-12 max-w-full whitespace-normal rounded-xl bg-primary px-3.5 py-2 text-[13px] font-bold text-primary-foreground shadow-sm hover:bg-primary/90 active:scale-[0.98] sm:px-4 sm:text-sm"
             >
@@ -242,8 +250,8 @@ export function QrFloatingActionBars({
                   <Loader2 className="h-4 w-4 animate-spin shrink-0" />
                   <span>Đang gửi...</span>
                 </>
-              ) : isPaidLocked ? (
-                "Bấm 'Gọi đơn mới'"
+              ) : isPaidLocked || isTakeawayWaitingPickup ? (
+                "Đã thanh toán — Bấm 'Gọi đơn mới'"
               ) : isDetachedReadOnly ? (
                 'Đơn đang thu tại quầy'
               ) : hasUnavailableCartItem ? (
@@ -277,6 +285,7 @@ interface QrCartSheetProps {
   addonIsTakeawayBatch: boolean;
   isSubmitting: boolean;
   isPaidLocked: boolean;
+  isTakeawayWaitingPickup?: boolean;
   isDetachedReadOnly?: boolean;
   onClearCart: () => void;
   onUpdateQuantity: (key: string, delta: number) => void;
@@ -311,6 +320,7 @@ export function QrCartSheet({
   addonIsTakeawayBatch,
   isSubmitting,
   isPaidLocked,
+  isTakeawayWaitingPickup = false,
   isDetachedReadOnly = false,
   onClearCart,
   onUpdateQuantity,
@@ -691,6 +701,7 @@ export function QrCartSheet({
                 isSubmitting ||
                 hasUnavailableCartItem ||
                 isPaidLocked ||
+                isTakeawayWaitingPickup ||
                 isDetachedReadOnly ||
                 liveTakeawayAnalysis.hasBlockingIssue
               }
@@ -712,7 +723,7 @@ export function QrCartSheet({
                 <>
                   <ShoppingBag className="h-4 w-4 shrink-0" />
                   <span>
-                    {isPaidLocked
+                    {isPaidLocked || isTakeawayWaitingPickup
                       ? "Đơn đã thanh toán — Bấm 'Gọi đơn mới'"
                       : isDetachedReadOnly
                         ? 'Hoá đơn đang chờ thanh toán tại quầy'

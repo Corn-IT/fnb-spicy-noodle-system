@@ -40,6 +40,7 @@ import {
 } from '../../common/utils/takeaway-format.util';
 import { PaymentQrService } from '../payment-qr/payment-qr.service';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
+import { lockOrders, RetryWithLockedOrders } from './helpers/pos-shared.helper';
 import { extractDiscountSnapshot } from './order-totals.helper';
 
 function readPendingPaymentEdit(orderId: number, raw: unknown): PendingPaymentEdit | null {
@@ -86,7 +87,17 @@ export class InvoicesService {
         details: { fieldErrors: parsed.error.flatten().fieldErrors },
       });
     }
-    const { page, limit, fromDate, toDate, keyword, searchField, discountCode, paymentMethod, orderType } = parsed.data;
+    const { page, limit, fromDate, toDate, keyword, searchField, discountCode, paymentMethod, orderType, sortBy, sortDir } = parsed.data;
+    const resolvedSortBy = sortBy ?? 'paidAt';
+    const resolvedSortDir = sortDir ?? 'desc';
+    const orderBy: Prisma.OrderOrderByWithRelationInput[] =
+      resolvedSortBy === 'orderCode'
+        ? [{ orderCode: resolvedSortDir }, { id: resolvedSortDir }]
+        : [
+            { paidAt: { sort: resolvedSortDir, nulls: 'last' } },
+            { createdAt: resolvedSortDir },
+            { id: resolvedSortDir },
+          ];
     const today = this.businessDate(new Date());
     const rangeStart = this.dateAtVietnamMidnight(fromDate ?? today);
     const rangeEnd = new Date(this.dateAtVietnamMidnight(toDate ?? today).getTime() + 24 * 60 * 60 * 1000);
@@ -152,7 +163,7 @@ export class InvoicesService {
       this.prisma.order.count({ where }),
       this.prisma.order.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
         include: { table: { select: { id: true, name: true } } },
@@ -337,7 +348,19 @@ export class InvoicesService {
     return detail;
   }
 
-  async voidInvoice(id: number, input: VoidInvoiceRequest, actorId: number) {
+  async voidInvoice(
+    id: number,
+    input: VoidInvoiceRequest,
+    actorId: number,
+    attempt = 0,
+    extraLockOrderIds: number[] = [],
+  ): Promise<{
+    orderId: number;
+    orderCode: string;
+    status: string;
+    voidReason: string | null;
+    syncedSettlementIds: number[];
+  }> {
     const parsed = VoidInvoiceRequestSchema.safeParse(input);
     if (!parsed.success) {
       throw new UnprocessableEntityException({
@@ -347,93 +370,195 @@ export class InvoicesService {
       });
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} ORDER BY id ASC FOR UPDATE`;
-      const existing = await tx.order.findUnique({
-        where: { id },
-        select: {
-          id: true,
-          orderCode: true,
-          orderType: true,
-          takeawayNumber: true,
-          takeawayLabelFormat: true,
-          status: true,
-          paidAt: true,
-          paymentMethod: true,
-          cashAmount: true,
-          transferAmount: true,
-          totalAmount: true,
-          discountId: true,
-          discountAmount: true,
-          table: { select: { name: true } },
-          items: {
-            where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
-            include: { product: { select: { name: true } } },
-            orderBy: { id: 'asc' },
+    let result: {
+      order: { id: number; orderCode: string; status: string; voidReason: string | null };
+      syncedSettlementIds: number[];
+      tableLabel: string | null;
+      paymentMethod: string | null;
+      totalAmount: number | null;
+      cashAmount: number | null;
+      transferAmount: number | null;
+      refundedDiscount: boolean;
+      items: Array<{
+        productId: number;
+        quantity: number;
+        unitPrice: Prisma.Decimal;
+        modifiersSnapshot: unknown;
+        itemNote: string | null;
+        isTakeaway?: boolean;
+        product: { name: string };
+      }>;
+    };
+
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const lockIds = [...new Set([id, ...extraLockOrderIds])].sort((a, b) => a - b);
+        if (lockIds.length === 1 && lockIds[0] === id) {
+          await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} ORDER BY id ASC FOR UPDATE`;
+        } else {
+          await lockOrders(tx, lockIds);
+        }
+        const lockedSet = new Set(lockIds);
+
+        const existing = await tx.order.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            orderCode: true,
+            orderType: true,
+            takeawayNumber: true,
+            takeawayLabelFormat: true,
+            status: true,
+            paidAt: true,
+            paymentMethod: true,
+            cashAmount: true,
+            transferAmount: true,
+            totalAmount: true,
+            discountId: true,
+            discountAmount: true,
+            discountSnapshot: true,
+            table: { select: { name: true } },
+            items: {
+              where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
+              include: { product: { select: { name: true } } },
+              orderBy: { id: 'asc' },
+            },
           },
-        },
-      }) as {
-        id: number;
-        orderCode?: string;
-        orderType?: string;
-        takeawayNumber?: number | null;
-        takeawayLabelFormat?: string | null;
-        status: string;
-        paidAt?: Date | null;
-        paymentMethod?: string | null;
-        cashAmount?: Prisma.Decimal | null;
-        transferAmount?: Prisma.Decimal | null;
-        totalAmount?: Prisma.Decimal | null;
-        discountId?: number | null;
-        discountAmount?: Prisma.Decimal | null;
-        table?: { name: string } | null;
-        items?: Array<{
-          productId: number;
-          quantity: number;
-          unitPrice: Prisma.Decimal;
-          modifiersSnapshot: unknown;
-          itemNote: string | null;
-          isTakeaway?: boolean;
-          product: { name: string };
-        }>;
-      } | null;
-      if (!existing) throw new NotFoundException({ message: 'Không tìm thấy hoá đơn' });
-      if (existing.status !== 'PAID') {
-        throw new ConflictException({ code: 'POS_ORDER_NOT_ACTIVE', message: 'Chỉ có thể huỷ hoá đơn đã thanh toán' });
-      }
-      const refundedDiscount = existing.discountId !== null && existing.discountId !== undefined && Number(existing.discountAmount ?? 0) > 0;
-      if (refundedDiscount) {
-        await tx.$queryRaw`SELECT id FROM discounts WHERE id = ${existing.discountId} ORDER BY id ASC FOR UPDATE`;
-        await tx.$executeRaw`
-          UPDATE discounts
-          SET used_count = GREATEST(used_count - 1, 0), updated_at = NOW()
-          WHERE id = ${existing.discountId}
-        `;
-      }
-      const voided = await tx.order.update({
-        where: { id },
-        data: {
-          status: 'VOIDED',
-          voidReason: parsed.data.voidReason,
-          pendingPaymentEdit: Prisma.DbNull,
-          ...(isSystemAccountRequest() ? { voidedBySystem: true } : {}),
-        },
-        select: { id: true, orderCode: true, status: true, voidReason: true },
+        }) as {
+          id: number;
+          orderCode?: string;
+          orderType?: string;
+          takeawayNumber?: number | null;
+          takeawayLabelFormat?: string | null;
+          status: string;
+          paidAt?: Date | null;
+          paymentMethod?: string | null;
+          cashAmount?: Prisma.Decimal | null;
+          transferAmount?: Prisma.Decimal | null;
+          totalAmount?: Prisma.Decimal | null;
+          discountId?: number | null;
+          discountAmount?: Prisma.Decimal | null;
+          discountSnapshot?: unknown;
+          table?: { name: string } | null;
+          items?: Array<{
+            productId: number;
+            quantity: number;
+            unitPrice: Prisma.Decimal;
+            modifiersSnapshot: unknown;
+            itemNote: string | null;
+            isTakeaway?: boolean;
+            product: { name: string };
+          }>;
+        } | null;
+        if (!existing) throw new NotFoundException({ message: 'Không tìm thấy hoá đơn' });
+        if (existing.status !== 'PAID') {
+          throw new ConflictException({ code: 'POS_ORDER_NOT_ACTIVE', message: 'Chỉ có thể huỷ hoá đơn đã thanh toán' });
+        }
+
+        const hasDiscountedAmount =
+          existing.discountId !== null &&
+          existing.discountId !== undefined &&
+          Number(existing.discountAmount ?? 0) > 0;
+        const existingSnap = extractDiscountSnapshot(existing.discountSnapshot);
+        const rootId = existingSnap?.splitRootOrderId;
+
+        if (hasDiscountedAmount && rootId !== undefined && rootId !== existing.id && !lockedSet.has(rootId)) {
+          if (rootId > existing.id) {
+            await tx.$queryRaw`SELECT id FROM orders WHERE id = ${rootId} ORDER BY id ASC FOR UPDATE`;
+            lockedSet.add(rootId);
+          } else {
+            throw new RetryWithLockedOrders([rootId]);
+          }
+        }
+
+        let refundedDiscount = false;
+        if (hasDiscountedAmount) {
+          await tx.$queryRaw`SELECT id FROM discounts WHERE id = ${existing.discountId} ORDER BY id ASC FOR UPDATE`;
+          let otherPaidCount = 0;
+          if (rootId !== undefined && typeof tx.order?.count === 'function') {
+            otherPaidCount = await tx.order.count({
+              where: {
+                id: { not: existing.id },
+                status: 'PAID',
+                discountId: existing.discountId,
+                discountAmount: { gt: 0 },
+                discountSnapshot: { path: ['splitRootOrderId'], equals: rootId },
+              },
+            });
+          }
+          if (otherPaidCount === 0) {
+            await tx.$executeRaw`
+              UPDATE discounts
+              SET used_count = GREATEST(used_count - 1, 0), updated_at = NOW()
+              WHERE id = ${existing.discountId}
+            `;
+            refundedDiscount = true;
+
+            if (rootId !== undefined && rootId !== existing.id) {
+              const rootOrder = await tx.order.findUnique({
+                where: { id: rootId },
+                select: { id: true, status: true, discountId: true, discountSnapshot: true },
+              });
+              const rootSnap = extractDiscountSnapshot(rootOrder?.discountSnapshot);
+              if (
+                rootOrder &&
+                rootOrder.status === 'SERVING' &&
+                rootOrder.discountId === existing.discountId &&
+                rootSnap?.splitConsumedUsage === true
+              ) {
+                await tx.order.update({
+                  where: { id: rootId },
+                  data: {
+                    discountSnapshot: {
+                      ...rootSnap,
+                      splitConsumedUsage: false,
+                    } as unknown as Prisma.InputJsonValue,
+                  },
+                });
+              }
+            }
+          }
+        }
+
+        const voided = await tx.order.update({
+          where: { id },
+          data: {
+            status: 'VOIDED',
+            voidReason: parsed.data.voidReason,
+            pendingPaymentEdit: Prisma.DbNull,
+            ...(existing.orderType === 'TAKEAWAY'
+              ? {
+                  takeawayPickupStatus: 'NONE',
+                  handedOverAt: null,
+                  handedOverBy: null,
+                }
+              : {}),
+            ...(isSystemAccountRequest() ? { voidedBySystem: true } : {}),
+          },
+          select: { id: true, orderCode: true, status: true, voidReason: true },
+        });
+        const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
+        const tableLabel = existing.table?.name ?? (existing.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(existing.takeawayNumber, existing.takeawayLabelFormat) : null);
+        return {
+          order: voided,
+          syncedSettlementIds,
+          tableLabel,
+          paymentMethod: existing.paymentMethod ?? null,
+          totalAmount: existing.totalAmount !== undefined && existing.totalAmount !== null ? toMoneyNumber(existing.totalAmount) : null,
+          cashAmount: existing.cashAmount !== undefined && existing.cashAmount !== null ? toMoneyNumber(existing.cashAmount) : null,
+          transferAmount: existing.transferAmount !== undefined && existing.transferAmount !== null ? toMoneyNumber(existing.transferAmount) : null,
+          refundedDiscount,
+          items: existing.items ?? [],
+        };
       });
-      const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
-      const tableLabel = existing.table?.name ?? (existing.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(existing.takeawayNumber, existing.takeawayLabelFormat) : null);
-      return {
-        order: voided,
-        syncedSettlementIds,
-        tableLabel,
-        paymentMethod: existing.paymentMethod ?? null,
-        totalAmount: existing.totalAmount !== undefined && existing.totalAmount !== null ? toMoneyNumber(existing.totalAmount) : null,
-        cashAmount: existing.cashAmount !== undefined && existing.cashAmount !== null ? toMoneyNumber(existing.cashAmount) : null,
-        transferAmount: existing.transferAmount !== undefined && existing.transferAmount !== null ? toMoneyNumber(existing.transferAmount) : null,
-        refundedDiscount,
-        items: existing.items ?? [],
-      };
-    });
+    } catch (error) {
+      if (error instanceof RetryWithLockedOrders && attempt < 15) {
+        return this.voidInvoice(id, input, actorId, attempt + 1, [
+          ...new Set([...extraLockOrderIds, ...error.extraLockOrderIds]),
+        ]);
+      }
+      throw error;
+    }
 
     const voidChanges: AuditChangeEntry[] = [];
     addChange(voidChanges, 'Trạng thái hoá đơn', 'Đã thanh toán', 'Đã huỷ (VOIDED)', {
@@ -507,6 +632,7 @@ export class InvoicesService {
     });
 
     this.posSocketGateway?.emitInvoicesUpdated?.({ reason: 'void', orderId: result.order.id });
+    this.posSocketGateway?.emitTableGridSync?.({ orderId: result.order.id, status: 'VOIDED' });
     this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'invoice_voided', orderId: result.order.id });
     this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'invoice_voided', orderId: result.order.id });
     this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'invoice_voided' });

@@ -3,7 +3,7 @@ import {
   formatProductNameWithSize,
   type PublicMenuActiveOrder,
 } from '@fnb/shared';
-import { ClipboardList } from 'lucide-react';
+import { CheckCircle2, ClipboardList, ShoppingBag } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ interface QrTakeawayTicketCardProps {
   placedTotalQty: number;
   takeawayKitchenProgress: TakeawayKitchenProgress | null;
   onOpenPlacedOrders: () => void;
+  onStartNewOrderSession?: () => void;
 }
 
 /** Summary card shown on takeaway QR sessions tracking kitchen batch progress. */
@@ -35,7 +36,11 @@ export function QrTakeawayTicketCard({
   placedTotalQty,
   takeawayKitchenProgress,
   onOpenPlacedOrders,
+  onStartNewOrderSession,
 }: QrTakeawayTicketCardProps) {
+  const isWaitingPickup =
+    activeOrder.status === 'PAID' && activeOrder.takeawayPickupStatus === 'WAITING_PICKUP';
+
   return (
     <div
       data-testid="qr-takeaway-active-ticket-card"
@@ -68,6 +73,31 @@ export function QrTakeawayTicketCard({
           </Badge>
         ) : null}
       </div>
+
+      {isWaitingPickup ? (
+        <div
+          data-testid="qr-takeaway-waiting-pickup-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>Đã thanh toán — Đang chuẩn bị món</span>
+          </span>
+          {onStartNewOrderSession ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="qr-takeaway-new-order-btn"
+              onClick={onStartNewOrderSession}
+              className="h-8 rounded-lg border-emerald-600/40 bg-background px-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" />
+              <span>Gọi đơn mới</span>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {takeawayKitchenProgress ? (
         <p className="text-[13px] font-medium text-muted-foreground">

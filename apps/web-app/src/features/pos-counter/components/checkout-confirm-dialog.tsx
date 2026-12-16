@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -41,12 +42,28 @@ export function CheckoutConfirmDialog({
   );
   const [cashInput, setCashInput] = React.useState('');
   const [transferInput, setTransferInput] = React.useState('');
+  const [holdForTakeawayPickup, setHoldForTakeawayPickup] = React.useState(true);
+  const [splitKitchenOnCheckout, setSplitKitchenOnCheckout] = React.useState(true);
+
+  const isTakeawayOrder = order?.orderType === 'TAKEAWAY';
+  const unprintedQuantity = React.useMemo(
+    () =>
+      (order?.items ?? [])
+        .filter((item) => item.kitchenStatus === 'NEW')
+        .reduce((sum, item) => sum + item.quantity, 0),
+    [order?.items],
+  );
 
   React.useEffect(() => {
     if (open && order) {
       setPaymentMethod(PaymentMethod.CASH);
       setCashInput('');
       setTransferInput('');
+      setHoldForTakeawayPickup(order.orderType === 'TAKEAWAY');
+      setSplitKitchenOnCheckout(
+        order.orderType === 'TAKEAWAY' &&
+          order.items.some((item) => item.kitchenStatus === 'NEW'),
+      );
     }
   }, [open, order]);
 
@@ -71,7 +88,7 @@ export function CheckoutConfirmDialog({
   const handleConfirm = (printReceipt: boolean) => {
     if (!isValid || isSubmitting) return;
 
-    const payload: CheckoutOrderRequest =
+    const basePayload: CheckoutOrderRequest =
       paymentMethod === PaymentMethod.CASH
         ? {
             paymentMethod: PaymentMethod.CASH,
@@ -96,6 +113,14 @@ export function CheckoutConfirmDialog({
               printReceipt,
             };
 
+    const payload: CheckoutOrderRequest = isTakeawayOrder
+      ? {
+          ...basePayload,
+          holdForTakeawayPickup,
+          ...(unprintedQuantity > 0 ? { splitKitchenOnCheckout } : {}),
+        }
+      : basePayload;
+
     onConfirmCheckout(payload);
   };
 
@@ -107,8 +132,12 @@ export function CheckoutConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="checkout-confirm-dialog">
-        <DialogHeader>
+      <DialogContent
+        flush
+        data-testid="checkout-confirm-dialog"
+        className="w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[90dvh]"
+      >
+        <DialogHeader flush>
           <DialogTitle>{confirmCopy.title}</DialogTitle>
           <DialogDescription>
             {confirmCopy.isOverridden && confirmCopy.description ? (
@@ -128,13 +157,16 @@ export function CheckoutConfirmDialog({
                 <strong className="text-base text-price">
                   {totalAmount.toLocaleString('vi-VN')} đ
                 </strong>
-                . Sau khi xác nhận, đơn chuyển sang Đã thanh toán và giải phóng bàn về trống.
+                .{' '}
+                {isTakeawayOrder
+                  ? 'Sau khi xác nhận, đơn Mang về được ghi nhận Đã thanh toán.'
+                  : 'Sau khi xác nhận, đơn chuyển sang Đã thanh toán và giải phóng bàn về trống.'}
               </>
             )}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <DialogBody className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {(
               [
@@ -203,9 +235,81 @@ export function CheckoutConfirmDialog({
               </p>
             </div>
           ) : null}
-        </div>
 
-        <DialogFooter className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+          {isTakeawayOrder ? (
+            <div className="space-y-3">
+              <div
+                data-testid="checkout-takeaway-pickup-mode"
+                className="space-y-2 rounded-xl border border-emerald-500/40 bg-emerald-50/60 p-3 dark:bg-emerald-950/25"
+              >
+                <p className="text-xs font-bold text-foreground">
+                  Trạng thái giao món Mang về sau khi thu tiền
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-testid="checkout-pickup-waiting-btn"
+                    aria-pressed={holdForTakeawayPickup}
+                    onClick={() => setHoldForTakeawayPickup(true)}
+                    className={cn(
+                      'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition select-none touch-ui:min-h-12',
+                      holdForTakeawayPickup
+                        ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">Giữ đơn chờ giao khách</span>
+                    <span className={cn('text-[11px] leading-snug', holdForTakeawayPickup ? 'text-emerald-100' : 'text-muted-foreground')}>
+                      Khách trả trước, chờ bếp ra đồ để đối chiếu
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="checkout-pickup-done-btn"
+                    aria-pressed={!holdForTakeawayPickup}
+                    onClick={() => setHoldForTakeawayPickup(false)}
+                    className={cn(
+                      'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition select-none touch-ui:min-h-12',
+                      !holdForTakeawayPickup
+                        ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">Đã giao khách xong</span>
+                    <span className={cn('text-[11px] leading-snug', !holdForTakeawayPickup ? 'text-primary-foreground/85' : 'text-muted-foreground')}>
+                      Khách đã nhận đồ, đóng thẻ khỏi màn POS
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {unprintedQuantity > 0 ? (
+                <label
+                  data-testid="checkout-auto-split-warning"
+                  className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-500/60 bg-amber-50/80 p-3 text-xs text-amber-950 dark:bg-amber-950/35 dark:text-amber-100"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="checkout-auto-split-kitchen"
+                    checked={splitKitchenOnCheckout}
+                    onChange={(e) => setSplitKitchenOnCheckout(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-amber-700"
+                  />
+                  <span className="space-y-0.5">
+                    <span className="block font-extrabold">
+                      Đơn còn {unprintedQuantity} phần món chưa tách xuống bếp
+                    </span>
+                    <span className="block text-[11px] font-medium opacity-90">
+                      Tự động tách &amp; in phiếu bếp ngay khi xác nhận thanh toán
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+        </DialogBody>
+
+        <DialogFooter flush className="flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
           <Button
             type="button"
             variant="outline"

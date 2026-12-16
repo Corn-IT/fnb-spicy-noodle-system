@@ -209,7 +209,7 @@ export function KitchenSplitSlip({
                 <span className="font-bold">{`Lượt ${ticket.batchNo}`}</span>
               </div>
 
-              {isAddonBatch ? (
+              {isAddonBatch || Boolean(ticket.batchLabel) ? (
                 <div
                   data-testid={`kitchen-addon-batch-banner-${ticket.station}`}
                   data-print-kind="banner"

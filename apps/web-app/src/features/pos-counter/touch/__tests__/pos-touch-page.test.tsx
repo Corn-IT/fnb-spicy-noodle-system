@@ -1181,7 +1181,7 @@ describe('POS cảm ứng (/pos/touch)', () => {
     });
     expect(toastTexts()).toContain('Đã in phiếu tạm tính tách đơn');
 
-    // Open Split Checkout via More Actions sheet
+    // Open Split Checkout via More Actions sheet (even while discounted!)
     fireEvent.click(screen.getByTestId('touch-more-actions'));
     fireEvent.click(await screen.findByTestId('touch-sheet-action-split-checkout'));
     expect(await screen.findByTestId('split-order-items-dialog')).toBeInTheDocument();
@@ -1193,6 +1193,49 @@ describe('POS cảm ứng (/pos/touch)', () => {
         expect.objectContaining({ paymentMethod: 'CASH', printReceipt: true }),
       );
     });
+  });
+
+  it('allows splitting discounted orders in Touch mode and locks changing discount when hasDiscountedSplit=true while keeping remove enabled', async () => {
+    const discountedOrder = {
+      ...servingOrder,
+      subtotalAmount: 85000,
+      discountAmount: 8000,
+      discountId: 1,
+      totalAmount: 77000,
+      discountSnapshot: {
+        kind: 'CODE' as const,
+        discountId: 1,
+        code: 'GIAM10',
+        name: 'Giảm 10%',
+        valueType: 'PERCENT' as const,
+        value: 10,
+        maxDiscountAmount: null,
+        scope: 'ORDER' as const,
+        targetCategoryIds: [],
+        targetProductIds: [],
+        minOrderAmount: null,
+        appliedAt: '2026-11-28T01:00:00.000Z',
+        appliedBy: 1,
+        reason: null,
+        hasDiscountedSplit: true,
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/pos/tables') return grid;
+      if (url === '/api/v1/pos/drafts') return { drafts: [] };
+      if (url === '/api/v1/menu/products') return products;
+      if (url === '/api/v1/pos/orders/700') return discountedOrder;
+      return [];
+    });
+
+    renderTouchPage();
+    fireEvent.click(await screen.findByTestId('touch-table-card-7'));
+    expect(await screen.findByTestId('touch-open-discount')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('touch-more-actions'));
+    expect(await screen.findByTestId('touch-sheet-action-remove-discount')).toBeEnabled();
+    expect(screen.getByTestId('touch-sheet-action-split-provisional')).toBeEnabled();
+    expect(screen.getByTestId('touch-sheet-action-split-checkout')).toBeEnabled();
   });
 
   it('handles narrow mobile viewport guard, initial error + retry recovery, and kiosk menu actions', async () => {

@@ -207,7 +207,7 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 ### 3.2. Nhóm Hoá đơn, Giảm giá, Mã QR Thanh toán & Dòng tiền
 
 #### `EC-FIN-01`: Huỷ hoá đơn đã thanh toán (`status = 'PAID'` → `'VOIDED'`)
-- Bắt buộc quyền `invoices:void` và `voidReason` ≥ 10 ký tự; hoàn trả `used_count` mã giảm giá (khoá `orders -> discounts`), tự động loại trừ khỏi doanh thu Kết ca (kèm gọi `recalculateSettledCashflowsForTimestamp` đồng bộ lại các phiên đã kết ca trước đó qua `syncedSettlementIds`) và hạn mức Mã QR.
+- Bắt buộc quyền `invoices:void` và `voidReason` ≥ 10 ký tự; khoá `orders` (`id` và `splitRootOrderId` tăng dần qua `RetryWithLockedOrders` nếu là hoá đơn tách) → `discounts`, chỉ hoàn trả `used_count` mã giảm giá khi huỷ hoá đơn `PAID` hưởng mã cuối cùng còn lại trong cụm (và mở khoá lại `splitConsumedUsage` nếu đơn gốc vẫn `SERVING`), tự động loại trừ khỏi doanh thu Kết ca (kèm gọi `recalculateSettledCashflowsForTimestamp` đồng bộ lại các phiên đã kết ca trước đó qua `syncedSettlementIds`) và hạn mức Mã QR.
 
 #### `EC-FIN-02`: Thanh toán Hỗn hợp (`SPLIT`)
 - Ràng buộc cứng `chk_order_payment_amounts`: `cash_amount > 0`, `transfer_amount > 0`, `cash_amount + transfer_amount = total_amount`. Kết ca chỉ cộng `cash_amount` vào tiền mặt két.
@@ -223,9 +223,10 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 - Nhân viên chỉ có `invoices:update` (không có `invoices:approve`) khi sửa PTTT hoá đơn `PAID` chỉ ghi nhận vào `pending_payment_edit` chờ quản lý duyệt/từ chối (`POST /invoices/:id/payment-method/review`).
 - `GET /api/v1/cashflow/preview` bật `blindMode = true` (trả `null` cho số lý thuyết) với mọi tài khoản không phải `isSuperAdmin`.
 
-#### `EC-FIN-06`: Giảm giá Mã vs Giảm tay & Tính lại khi thay đổi món
+#### `EC-FIN-06`: Giảm giá Mã vs Giảm tay, Tính lại khi thay đổi món & Tách đơn có giảm giá
 - Mọi đơn hàng thoả mãn `chk_order_discount_amounts`: `discount_amount >= 0`, `discount_amount <= subtotal_amount`, `total_amount = subtotal_amount - discount_amount`.
 - Khi thêm/bớt/huỷ món trên đơn đang áp mã giảm giá, hệ thống tự động tính lại `discount_amount` (hoặc cảnh báo `NOT_APPLICABLE` / `MIN_ORDER_NOT_MET`). Giảm tay `MANUAL` bắt buộc quyền riêng `pos:manualDiscount`.
+- Khi tách tạm tính (`split-provisional-bill`) hoặc tách thanh toán (`split-checkout`) trên đơn đang áp dụng giảm giá, `calculateSplitOrderDiscount` kế thừa `discount_snapshot` để giảm giá luôn cho các món tách (phân bổ theo suất / `%` không trần, hoặc chia tỷ lệ & trừ dần `remainingFixedAmount` / `remainingMaxDiscountAmount` đối với `FIXED/ORDER` & `%` có trần), bảo toàn điều kiện `minOrderAmount` qua `splitCommittedEligibleSubtotal`, chỉ trừ đúng 1 lượt `used_count` cho cả cụm đơn, và khoá đổi sang ưu đãi khác sau khi đã tách thanh toán có giảm giá (`409 POS_DISCOUNT_LOCKED_AFTER_SPLIT`) nhưng vẫn cho phép gỡ giảm giá phần còn lại.
 
 ---
 

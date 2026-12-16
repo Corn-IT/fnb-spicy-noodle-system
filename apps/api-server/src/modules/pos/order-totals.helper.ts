@@ -39,7 +39,20 @@ export function snapshotToCalcRule(snapshot: DiscountSnapshot | null): DiscountC
     targetCategoryIds: snapshot.targetCategoryIds,
     targetProductIds: snapshot.targetProductIds,
     minOrderAmount: snapshot.minOrderAmount,
+    ...(snapshot.remainingFixedAmount !== undefined
+      ? { remainingFixedAmount: snapshot.remainingFixedAmount }
+      : {}),
+    ...(snapshot.remainingMaxDiscountAmount !== undefined
+      ? { remainingMaxDiscountAmount: snapshot.remainingMaxDiscountAmount }
+      : {}),
+    ...(snapshot.splitCommittedEligibleSubtotal !== undefined
+      ? { splitCommittedEligibleSubtotal: snapshot.splitCommittedEligibleSubtotal }
+      : {}),
   };
+}
+
+export function hasDiscountedSplit(snapshotRaw: unknown): boolean {
+  return Boolean(extractDiscountSnapshot(snapshotRaw)?.hasDiscountedSplit);
 }
 
 export function hasOrderDiscount(order: {

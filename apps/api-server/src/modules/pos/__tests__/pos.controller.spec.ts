@@ -27,6 +27,9 @@ describe('POS and invoice HTTP routes', () => {
     createProvisionalBill: vi.fn(async () => ({ orderId: 43, status: 'SERVING' })),
     checkout: vi.fn(async () => ({ orderId: 43, status: 'PAID' })),
     splitKitchen: vi.fn(async () => ({ tickets: [] })),
+    handoverTakeawayOrder: vi.fn(async () => ({ orderId: 43, orderCode: 'HD-20261217-0001', takeawayPickupStatus: 'HANDED_OVER', handedOverAt: '2026-12-17T10:00:00.000Z' })),
+    undoHandoverTakeawayOrder: vi.fn(async () => ({ orderId: 43, orderCode: 'HD-20261217-0001', takeawayPickupStatus: 'WAITING_PICKUP', handedOverAt: null })),
+    handoverAllTakeaways: vi.fn(async () => ({ handedOverCount: 2, orderIds: [43, 44], handedOverAt: '2026-12-17T10:00:00.000Z' })),
     tableAction: vi.fn(async () => ({ action: 'MOVE' })),
     releaseTableForCheckout: vi.fn(async () => ({ orderId: 43, tableSeatState: 'DETACHED' })),
     restoreDetachedOrder: vi.fn(async () => ({ orderId: 43, tableSeatState: 'SEATED' })),
@@ -179,6 +182,43 @@ describe('POS and invoice HTTP routes', () => {
 
     expect(response.status).toBe(403);
     expect(invoicesService.voidInvoice).not.toHaveBeenCalled();
+  });
+
+  it('enforces RBAC on takeaway handover endpoints (pos.update OR pos.checkout required)', async () => {
+    const previous = cashierRecord.permissions;
+    try {
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, update: false, checkout: false } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/handover`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/undo-handover`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+      expect((await fetch(`${baseUrl}/api/v1/pos/takeaways/handover-all`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+
+      // Unauthenticated returns 401
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/handover`, { method: 'POST' })).status).toBe(401);
+
+      // With pos.update only -> allowed (200)
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, update: true, checkout: false } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/handover`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+      expect(posService.handoverTakeawayOrder).toHaveBeenCalledWith(43, 2);
+
+      // With pos.checkout only -> allowed (200)
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, update: false, checkout: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/undo-handover`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+      expect((await fetch(`${baseUrl}/api/v1/pos/takeaways/handover-all`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+    } finally {
+      cashierRecord.permissions = previous;
+    }
   });
 
   it('emits store:settings_updated when QR security config is updated so active guests lock/unlock realtime', async () => {

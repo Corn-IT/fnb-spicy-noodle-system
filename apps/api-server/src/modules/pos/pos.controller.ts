@@ -491,6 +491,45 @@ export class PosController {
     return this.posService.checkout(id, body, actor.id, actor.sessionId);
   }
 
+  @Post('pos/orders/:id/handover')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'update' },
+    { module: 'pos', action: 'checkout' },
+  )
+  handoverTakeawayOrder(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') userId?: number,
+  ) {
+    return this.posService.handoverTakeawayOrder(id, userId);
+  }
+
+  @Post('pos/orders/:id/undo-handover')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'update' },
+    { module: 'pos', action: 'checkout' },
+  )
+  undoHandoverTakeawayOrder(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') userId?: number,
+  ) {
+    return this.posService.undoHandoverTakeawayOrder(id, userId);
+  }
+
+  @Post('pos/takeaways/handover-all')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'update' },
+    { module: 'pos', action: 'checkout' },
+  )
+  handoverAllTakeaways(@CurrentUser('id') userId?: number) {
+    return this.posService.handoverAllTakeaways(userId);
+  }
+
   @Post('pos/orders/:id/split-checkout')
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('pos', 'checkout')

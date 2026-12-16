@@ -1990,4 +1990,94 @@ describe('MenuService', () => {
       1, 2, 3, 4, 5, 6, 7,
     ]);
   });
+
+  it('returns activeOrder for pre-paid takeaway WAITING_PICKUP with matching guestSessionToken, rejects HANDED_OVER and IDOR token', async () => {
+    const takeawayToken = 'e'.repeat(64);
+    const validGuestToken = signTakeawayGuestSessionToken(801, 'HD-20261217-0801');
+    const prisma = {
+      diningTable: { findUnique: vi.fn().mockResolvedValue(null) },
+      product: { findMany: vi.fn().mockResolvedValue([productRow]) },
+      masterData: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue({ isActive: true, metadata: { qrToken: takeawayToken } }),
+      },
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 801,
+          orderCode: 'HD-20261217-0801',
+          orderType: 'TAKEAWAY',
+          orderSource: 'QR_CODE',
+          takeawayNumber: 3,
+          takeawayLabelFormat: 'NUMBER',
+          status: 'PAID',
+          takeawayPickupStatus: 'WAITING_PICKUP',
+          paidAt: new Date(),
+          tableSeatState: 'SEATED',
+          totalAmount: new Prisma.Decimal('45000.00'),
+          note: null,
+          createdAt: new Date(),
+          table: null,
+          items: [
+            {
+              id: 1,
+              productId: 1,
+              product: { name: 'Mì bò' },
+              quantity: 1,
+              unitPrice: new Prisma.Decimal('45000.00'),
+              batchNo: 1,
+              kitchenStatus: 'PRINTED',
+              itemNote: null,
+              modifiersSnapshot: [],
+              createdAt: new Date(),
+            },
+          ],
+        }),
+      },
+    };
+    const svc = new MenuService(prisma as never);
+
+    // Matching token + same day WAITING_PICKUP -> activeOrder returned with PAID & WAITING_PICKUP
+    const allowed = await svc.getPublicMenu(takeawayToken, {
+      activeOrderId: 801,
+      guestSessionToken: validGuestToken,
+    });
+    expect(allowed.activeOrder).toMatchObject({
+      orderId: 801,
+      orderCode: 'HD-20261217-0801',
+      status: 'PAID',
+      takeawayPickupStatus: 'WAITING_PICKUP',
+      totalAmount: 45000,
+    });
+
+    // Wrong guestSessionToken (IDOR) -> null activeOrder
+    const wrongToken = await svc.getPublicMenu(takeawayToken, {
+      activeOrderId: 801,
+      guestSessionToken: signTakeawayGuestSessionToken(801, 'OTHER-CODE'),
+    });
+    expect(wrongToken.activeOrder).toBeNull();
+
+    // HANDED_OVER takeaway -> null activeOrder
+    prisma.order.findUnique.mockResolvedValue({
+      id: 801,
+      orderCode: 'HD-20261217-0801',
+      orderType: 'TAKEAWAY',
+      orderSource: 'QR_CODE',
+      takeawayNumber: 3,
+      takeawayLabelFormat: 'NUMBER',
+      status: 'PAID',
+      takeawayPickupStatus: 'HANDED_OVER',
+      paidAt: new Date(),
+      tableSeatState: 'SEATED',
+      totalAmount: new Prisma.Decimal('45000.00'),
+      note: null,
+      createdAt: new Date(),
+      table: null,
+      items: [],
+    });
+    const handedOver = await svc.getPublicMenu(takeawayToken, {
+      activeOrderId: 801,
+      guestSessionToken: validGuestToken,
+    });
+    expect(handedOver.activeOrder).toBeNull();
+  });
 });

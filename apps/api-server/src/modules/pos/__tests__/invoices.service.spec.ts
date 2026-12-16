@@ -1235,4 +1235,88 @@ describe('InvoicesService', () => {
       }),
     );
   });
+
+  it('supports server-side sorting by paidAt (default DESC, nulls last) and orderCode, and resets TAKEAWAY pickup state on voidInvoice', async () => {
+    const { prisma, tx } = createHarness();
+    const gateway = { emitTableGridSync: vi.fn(), emitInvoicesUpdated: vi.fn(), emitOrderStatusUpdated: vi.fn() };
+    const svc = new InvoicesService(prisma as never, undefined, undefined, gateway as never);
+
+    await svc.list({ page: 1, limit: 20, sortBy: 'paidAt', sortDir: 'desc' });
+    expect(prisma.order.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        orderBy: [{ paidAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+        skip: 0,
+        take: 20,
+      }),
+    );
+
+    await svc.list({ page: 2, limit: 15, sortBy: 'paidAt', sortDir: 'asc' });
+    expect(prisma.order.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        orderBy: [{ paidAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
+        skip: 15,
+        take: 15,
+      }),
+    );
+
+    await svc.list({ page: 1, limit: 20, sortBy: 'orderCode', sortDir: 'asc' });
+    expect(prisma.order.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        orderBy: [{ orderCode: 'asc' }, { id: 'asc' }],
+      }),
+    );
+
+    // Default when omitted still sorts paidAt DESC
+    await svc.list({ page: 1, limit: 20 });
+    expect(prisma.order.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        orderBy: [{ paidAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
+
+    // voidInvoice on TAKEAWAY reset takeawayPickupStatus -> NONE & emits table grid sync
+    tx.order.findUnique.mockResolvedValueOnce({
+      id: 990,
+      orderCode: 'HD-990',
+      orderType: 'TAKEAWAY',
+      tableId: null,
+      takeawayNumber: 4,
+      takeawayLabelFormat: 'NUMBER',
+      status: 'PAID',
+      takeawayPickupStatus: 'WAITING_PICKUP',
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('65000.00'),
+      transferAmount: new Prisma.Decimal('0.00'),
+      totalAmount: new Prisma.Decimal('65000.00'),
+      paidAt: new Date('2026-12-17T03:00:00.000Z'),
+    });
+    tx.order.update.mockResolvedValueOnce({
+      id: 990,
+      orderCode: 'HD-990',
+      orderType: 'TAKEAWAY',
+      tableId: null,
+      status: 'VOIDED',
+      takeawayPickupStatus: 'NONE',
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('65000.00'),
+      transferAmount: new Prisma.Decimal('0.00'),
+      totalAmount: new Prisma.Decimal('65000.00'),
+      voidReason: 'Khách huỷ đơn mang về',
+      voidedBy: 1,
+      voidedAt: new Date('2026-12-17T03:05:00.000Z'),
+    });
+    await svc.voidInvoice(990, { voidReason: 'Khách huỷ đơn mang về' }, 1);
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 990 },
+        data: expect.objectContaining({
+          status: 'VOIDED',
+          takeawayPickupStatus: 'NONE',
+          handedOverAt: null,
+          handedOverBy: null,
+        }),
+      }),
+    );
+    expect(gateway.emitTableGridSync).toHaveBeenCalledWith({ orderId: 990, status: 'VOIDED' });
+  });
 });

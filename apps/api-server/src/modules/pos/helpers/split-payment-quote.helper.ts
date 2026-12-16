@@ -1,8 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { Prisma, type PaymentAccount } from '@prisma/client';
-import { ErrorCodes, type SplitCheckoutItemSelection, type SplitCheckoutOrderRequest } from '@fnb/shared';
+import {
+  ErrorCodes,
+  calculateSplitOrderDiscount,
+  type SplitCheckoutItemSelection,
+  type SplitCheckoutOrderRequest,
+} from '@fnb/shared';
 import type { PaymentQrService } from '../../payment-qr/payment-qr.service';
+import { extractDiscountSnapshot, snapshotToCalcRule, toCalcItems } from '../order-totals.helper';
 import { lockPaymentAccountForBill, posConflict, type OrderRow } from './pos-shared.helper';
 
 function digest(value: unknown): string {
@@ -26,7 +32,6 @@ export function resolveSplitSelection(order: OrderRow, requested: readonly Split
     quantities.set(orderItemId, (quantities.get(orderItemId) ?? 0) + quantity);
   }
 
-  let total = new Prisma.Decimal(0);
   const selections = [...quantities].map(([itemId, quantity]) => {
     const item = byId.get(itemId);
     if (!item) throw new BadRequestException({ message: `Món #${itemId} không tồn tại trong đơn hoặc đã huỷ` });
@@ -34,16 +39,42 @@ export function resolveSplitSelection(order: OrderRow, requested: readonly Split
       throw new BadRequestException({ message: `Số lượng tách của món "${item.product.name}" không hợp lệ (tối đa ${item.quantity})` });
     }
     const lineTotal = item.unitPrice.mul(quantity);
-    total = total.add(lineTotal);
     return { item, quantity, lineTotal };
   });
   const canonical = [...selections].sort((left, right) => left.item.id - right.item.id);
+  const isFullSelection = activeItems.every((item) => quantities.get(item.id) === item.quantity);
+  const discountSnapshot = extractDiscountSnapshot(order.discountSnapshot);
+  const selectedCalcItems = selections.map(({ item, quantity }) => ({
+    productId: Number(item.productId ?? 0),
+    categoryId: item.product?.categoryId ?? null,
+    quantity,
+    unitPrice: Number(item.unitPrice.toString()),
+    kitchenStatus: item.kitchenStatus,
+  }));
+  const discountCalc = calculateSplitOrderDiscount(
+    toCalcItems(activeItems),
+    selectedCalcItems,
+    snapshotToCalcRule(discountSnapshot),
+    { isFullSelection },
+  );
+  const subtotal = new Prisma.Decimal(discountCalc.subtotalAmount.toFixed(2));
+  const discountAmount = new Prisma.Decimal(discountCalc.discountAmount.toFixed(2));
+  const total = new Prisma.Decimal(discountCalc.totalAmount.toFixed(2));
   return {
     selections,
-    total: total.toDecimalPlaces(2),
-    isFullSelection: activeItems.every((item) => quantities.get(item.id) === item.quantity),
+    subtotal,
+    discountAmount,
+    total,
+    discountSnapshot,
+    discountCalc,
+    isFullSelection,
     selectionKey: digest(canonical.map(({ item, quantity }) => [item.id, quantity])),
-    snapshotKey: digest(canonical.map(({ item }) => [item.id, item.productId, item.quantity, item.unitPrice.toFixed(2)])),
+    snapshotKey: digest([
+      canonical.map(({ item }) => [item.id, item.productId, item.quantity, item.unitPrice.toFixed(2)]),
+      order.discountId ?? null,
+      discountSnapshot ?? null,
+      discountCalc.discountAmount,
+    ]),
   };
 }
 

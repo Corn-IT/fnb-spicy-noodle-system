@@ -166,7 +166,7 @@
         "title": "Chỉnh món của đơn đang mở",
         "paragraphs": [
           "Trên đơn đang phục vụ, chọn dòng món cần chỉnh. Kiểm món, số lượng, tùy chọn và ghi chú trước khi lưu. Với món chưa gửi, dùng nút cộng hoặc trừ khi giao diện cho phép.",
-          "Nhãn Mang về báo món cần gói riêng. Chọn + Mang về hoặc Bỏ nhãn MV theo yêu cầu thực tế. Nếu món đã gửi xuống bếp, kiểm lại chế biến và trao đổi với trạm phụ trách."
+          "Nhãn Mang về báo món cần gói riêng trên đơn tại bàn. Thu ngân có thể bật công tắc Dùng tại bàn | Mang về trên thanh gọi món, hộp thoại tuỳ chọn món hoặc POS cảm ứng (hệ thống tự đồng bộ các món NEW bấm từ quầy mà vẫn giữ nguyên món khách tự đặt qua QR, đồng thời tự trả về Dùng tại bàn sau khi Tách bếp). Khi toàn bộ món trên phiếu trạm bếp đều mang về, phiếu in nhiệt tự nổi bật tiêu đề [GỌI THÊM - LƯỢT N • MANG VỀ] (hoặc [MANG VỀ] cho Lượt 1) kèm banner *** MANG VỀ ***."
         ],
         "images": [
           {
@@ -346,7 +346,7 @@
       {
         "title": "Thanh toán đơn đang mở",
         "paragraphs": [
-          "Ở cột đơn bên phải, bấm Thanh toán rồi chọn Tất cả để thu toàn đơn hoặc Tách đơn (Chọn từng món) để thu riêng một phần.",
+          "Ở cột đơn bên phải, bấm Thanh toán rồi chọn Tất cả để thu toàn đơn hoặc Tách đơn (Chọn từng món) để thu riêng một phần. Riêng đơn Mang về hỗ trợ mặc định Giữ đơn chờ giao khách (vẫn ghi nhận doanh thu và kết ca ngay, giữ thẻ xanh ngọc Đã TT · Chờ giao với cảnh báo quá hạn từ 20 phút, cho tách nốt món chưa in và bấm 1 chạm Xác nhận đã giao khách hoặc Đã giao tất cả), kèm tuỳ chọn Tự tách & in phiếu bếp ngay khi thanh toán nếu còn món mới.",
           "Kiểm tra số tiền và phương thức thực nhận trước khi xác nhận. Đơn đang áp dụng ưu đãi bị chặn khi thanh toán tách món."
         ],
         "images": [
@@ -1123,7 +1123,7 @@
       {
         "title": "Nhận biết đơn và vị trí nhận món",
         "paragraphs": [
-          "Khách quét mã của bàn để gọi tại bàn, hoặc mã Mang về tại quầy để nhận theo số. Bàn vật lý và đơn Mang về có khu vực riêng trong POS. Khi khách hỏi, so tên bàn, nội dung giỏ và danh sách món đã gửi trên điện thoại với màn nhân viên.",
+          "Khách quét mã của bàn để gọi tại bàn, hoặc mã Mang về tại quầy để nhận theo số. Bàn vật lý và đơn Mang về có khu vực riêng trong POS. Nếu đơn Mang về QR đã được thanh toán trước ở trạng thái Chờ giao khách, màn hình điện thoại khách tiếp tục giữ phiếu ở chế độ chỉ đọc kèm thông báo Đã thanh toán — Đang chuẩn bị món và nút Gọi đơn mới cho tới khi quầy bấm Xác nhận đã giao khách.",
           "Đơn QR mới ở trạng thái chờ. Nếu khách gọi thêm khi đơn đang phục vụ, phần mới nối vào đơn hiện tại. Nhãn Mới gọi món và báo đơn trên thiết bị giúp xác định bàn cần mở.",
           "Thông báo Kiểm tra ghi chú cho biết đơn có ghi chú cần xác nhận lại với khách. Đọc đúng món, số lượng, tuỳ chọn và ghi chú để xác định yêu cầu."
         ],
@@ -2973,7 +2973,7 @@
       {
         "title": "Tạm tính theo phần món",
         "paragraphs": [
-          "Đơn phải đang phục vụ và có tối thiểu 2 phần món đang hoạt động (khi đơn chỉ còn từ 1 phần trở xuống, POS xử lý thẳng toàn đơn và ẩn menu tách). Nếu đơn đang áp dụng giảm giá, POS khoá tạm tính theo phần món. Xác nhận lại số tiền với người phụ trách nếu cần thay đổi.",
+          "Đơn phải đang phục vụ và có tối thiểu 2 phần món đang hoạt động (khi đơn chỉ còn từ 1 phần trở xuống, POS xử lý thẳng toàn đơn và ẩn menu tách). Nếu đơn đang áp dụng giảm giá, hộp thoại tách vẫn cho phép chọn món và tự động phân bổ phần giảm giá tương ứng vào tạm tính/thanh toán tách; sau khi đã tách thanh toán có giảm giá, POS khoá đổi sang ưu đãi khác nhưng vẫn cho gỡ giảm giá ở phần món còn lại.",
           "Ví dụ Bàn 04 có hai Coca giá 15.000 đ mỗi món (tổng 30.000 đ). Phiếu tạm tính tách chỉ chọn một Coca (15.000 đ), nên đơn gốc trên bàn vẫn Đang phục vụ với tổng 30.000 đ."
         ],
         "steps": [

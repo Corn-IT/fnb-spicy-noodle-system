@@ -97,3 +97,15 @@ export const TakeawayLabelFormatSchema = z.enum([
   TakeawayLabelFormat.NUMBER,
   TakeawayLabelFormat.LETTER,
 ]);
+
+export const TakeawayPickupStatus = {
+  NONE: 'NONE',
+  WAITING_PICKUP: 'WAITING_PICKUP',
+  HANDED_OVER: 'HANDED_OVER',
+} as const;
+export type TakeawayPickupStatus = (typeof TakeawayPickupStatus)[keyof typeof TakeawayPickupStatus];
+export const TakeawayPickupStatusSchema = z.enum([
+  TakeawayPickupStatus.NONE,
+  TakeawayPickupStatus.WAITING_PICKUP,
+  TakeawayPickupStatus.HANDED_OVER,
+]);

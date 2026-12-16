@@ -24,7 +24,16 @@ export function TouchOrderScreen({
   trailing,
   menuColumns = 'auto',
 }: TouchOrderScreenProps) {
-  const { currentOrder, draftItems, products, permissions, summary, actions } = workspace;
+  const {
+    currentOrder,
+    draftItems,
+    products,
+    permissions,
+    summary,
+    actions,
+    addonIsTakeaway,
+    setAddonIsTakeaway,
+  } = workspace;
 
   const quantityByProductId = React.useMemo(() => {
     const map = new Map<number, number>();
@@ -89,6 +98,15 @@ export function TouchOrderScreen({
           products={products}
           canAddItems={canAddItems}
           quantityByProductId={quantityByProductId}
+          showAddonServingModeSelector={Boolean(
+            currentOrder &&
+              currentOrder.orderType === 'DINE_IN' &&
+              (currentOrder.status === 'PENDING' || currentOrder.status === 'SERVING') &&
+              currentOrder.items.length > 0 &&
+              permissions.canUpdateOrder,
+          )}
+          addonIsTakeaway={addonIsTakeaway}
+          onChangeAddonIsTakeaway={setAddonIsTakeaway}
           onAddItem={(item) => void actions.addItemFromMenu(item)}
         />
         <TouchCartPanel workspace={workspace} />

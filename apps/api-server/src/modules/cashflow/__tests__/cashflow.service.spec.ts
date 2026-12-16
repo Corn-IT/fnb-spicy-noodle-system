@@ -728,4 +728,18 @@ describe('CashflowService', () => {
       }),
     );
   });
+
+  it('includes PAID + WAITING_PICKUP takeaway orders in cashflow settlement immediately and never blocks shift closing', async () => {
+    const h = createHarness();
+    const svc = new CashflowService(h.prisma as never);
+
+    const settlement = await svc.settleShift(request(), 9);
+    const salesSql = h.tx.$queryRaw.mock.calls[1]?.[0].raw.join('') ?? '';
+
+    expect(salesSql).toContain("WHERE status = 'PAID'");
+    expect(salesSql).not.toContain('takeaway_pickup_status');
+    expect(settlement.status).toBe('MATCHED');
+    expect(settlement.totalCashSales).toBe(455_000);
+    expect(settlement.totalTransferSales).toBe(730_000);
+  });
 });

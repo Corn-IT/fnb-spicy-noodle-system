@@ -481,4 +481,194 @@ describe('KitchenSplitService', () => {
       modifierDetails: [{ name: 'Xúc xích (5k)', quantity: 3 }],
     });
   });
+
+  it('highlights all-takeaway DINE_IN batches in batchLabel on splitKitchen and reprintKitchen (including COMBO & batch 1)', async () => {
+    // 1. Mixed QR (batch 1 dine-in) + POS add-on (batch 2 all-takeaway) -> [GỌI THÊM - LƯỢT 2 • MANG VỀ]
+    const mixedHarness = createHarness({
+      id: 70,
+      orderCode: 'HD-70',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 4,
+      tableTransferLogs: [],
+      items: [
+        {
+          id: 301,
+          productId: 11,
+          quantity: 1,
+          batchNo: null,
+          kitchenStatus: 'NEW',
+          modifiersSnapshot: [],
+          itemNote: null,
+          isTakeaway: true,
+          itemSource: 'POS_COUNTER',
+          product: { id: 11, name: 'Mì Bò Mang Về', station: 'BEP_NAU', categoryId: 1, price: 65000 },
+        },
+      ],
+    });
+    mixedHarness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 1 } });
+
+    const mixedRes = await mixedHarness.service.splitKitchen(70);
+    expect(mixedRes.batchNo).toBe(2);
+    expect(mixedRes.tickets[0]).toMatchObject({
+      batchNo: 2,
+      batchLabel: '[GỌI THÊM - LƯỢT 2 • MANG VỀ]',
+      items: [expect.objectContaining({ name: 'Mì Bò Mang Về', isTakeaway: true })],
+    });
+
+    // 2. Same station has 1 dine-in + 1 takeaway in batch 2 -> keeps [GỌI THÊM - LƯỢT 2] (no batch-level • MANG VỀ)
+    const partialHarness = createHarness({
+      id: 71,
+      orderCode: 'HD-71',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 4,
+      tableTransferLogs: [],
+      items: [
+        {
+          id: 302,
+          productId: 11,
+          quantity: 1,
+          batchNo: null,
+          kitchenStatus: 'NEW',
+          modifiersSnapshot: [],
+          itemNote: null,
+          isTakeaway: false,
+          itemSource: 'QR_CODE',
+          product: { id: 11, name: 'Mì Tại Bàn', station: 'BEP_NAU', categoryId: 1, price: 65000 },
+        },
+        {
+          id: 303,
+          productId: 12,
+          quantity: 1,
+          batchNo: null,
+          kitchenStatus: 'NEW',
+          modifiersSnapshot: [],
+          itemNote: null,
+          isTakeaway: true,
+          itemSource: 'POS_COUNTER',
+          product: { id: 12, name: 'Mì Gói Về', station: 'BEP_NAU', categoryId: 1, price: 65000 },
+        },
+      ],
+    });
+    partialHarness.tx.orderItem.aggregate.mockResolvedValue({ _max: { batchNo: 1 } });
+    const partialRes = await partialHarness.service.splitKitchen(71);
+    expect(partialRes.tickets[0]?.batchLabel).toBe('[GỌI THÊM - LƯỢT 2]');
+
+    // 3. Batch 1 all-takeaway COMBO on DINE_IN -> [MANG VỀ]
+    const comboHarness = createHarness({
+      id: 72,
+      orderCode: 'HD-72',
+      orderType: 'DINE_IN',
+      status: 'PENDING',
+      tableId: 4,
+      tableTransferLogs: [],
+      items: [
+        {
+          id: 304,
+          productId: 30,
+          quantity: 1,
+          batchNo: null,
+          kitchenStatus: 'NEW',
+          modifiersSnapshot: [],
+          itemNote: null,
+          isTakeaway: true,
+          itemSource: 'POS_COUNTER',
+          product: { id: 30, name: 'Combo Mang Về', station: 'COMBO', categoryId: 1, price: 99000 },
+        },
+      ],
+    });
+    comboHarness.tx.comboItem.findMany.mockResolvedValueOnce([
+      { parentProductId: 30, quantity: 1, childProduct: { id: 31, name: 'Mì Cay', station: 'BEP_NAU', categoryId: 1, price: 55000 } },
+    ]);
+    const comboRes = await comboHarness.service.splitKitchen(72);
+    expect(comboRes.tickets[0]).toMatchObject({
+      batchNo: 1,
+      batchLabel: '[MANG VỀ]',
+      items: [expect.objectContaining({ name: 'Mì Cay', isTakeaway: true })],
+    });
+
+    // 4. reprintKitchen preserves [GỌI THÊM - LƯỢT 2 • MANG VỀ]
+    const reprintPrisma = {
+      order: {
+        findUnique: vi.fn().mockResolvedValueOnce({
+          id: 73,
+          orderCode: 'HD-73',
+          orderType: 'DINE_IN',
+          status: 'SERVING',
+          tableId: 4,
+          table: { id: 4, name: 'Bàn 04' },
+          tableTransferLogs: [],
+          items: [
+            {
+              id: 305,
+              productId: 11,
+              quantity: 1,
+              batchNo: 2,
+              kitchenStatus: 'PRINTED',
+              modifiersSnapshot: [],
+              itemNote: null,
+              isTakeaway: true,
+              product: { id: 11, name: 'Mì Bò Mang Về', station: 'BEP_NAU', categoryId: 1, price: 65000 },
+            },
+          ],
+        }),
+      },
+      comboItem: { findMany: vi.fn().mockResolvedValueOnce([]) },
+    };
+    const reprintSvc = new KitchenSplitService(reprintPrisma as never, mixedHarness.gateway as never);
+    const reprintRes = await reprintSvc.reprintKitchen(73);
+    expect(reprintRes.tickets[0]?.batchLabel).toBe('[GỌI THÊM - LƯỢT 2 • MANG VỀ]');
+  });
+
+  it('allows splitKitchen on PAID + WAITING_PICKUP takeaway keeping status=PAID, and rejects PAID dine-in / HANDED_OVER takeaway with 409', async () => {
+    const waitingHarness = createHarness({
+      id: 74,
+      orderCode: 'HD-74',
+      orderType: 'TAKEAWAY',
+      takeawayNumber: 5,
+      status: 'PAID',
+      takeawayPickupStatus: 'WAITING_PICKUP',
+      tableId: null,
+      tableTransferLogs: [],
+      items: [
+        {
+          id: 306,
+          productId: 11,
+          quantity: 1,
+          batchNo: null,
+          kitchenStatus: 'NEW',
+          modifiersSnapshot: [],
+          itemNote: null,
+          isTakeaway: false,
+          product: { id: 11, name: 'Mì Mang Về', station: 'BEP_NAU', categoryId: 1, price: 65000 },
+        },
+      ],
+    });
+    const res = await waitingHarness.service.splitKitchen(74);
+    expect(res.tickets).toHaveLength(1);
+    expect(waitingHarness.tx.order.update).not.toHaveBeenCalled();
+
+    const handedOverHarness = createHarness({
+      id: 75,
+      orderCode: 'HD-75',
+      orderType: 'TAKEAWAY',
+      status: 'PAID',
+      takeawayPickupStatus: 'HANDED_OVER',
+      tableId: null,
+      items: [],
+    });
+    await expect(handedOverHarness.service.splitKitchen(75)).rejects.toBeInstanceOf(ConflictException);
+
+    const paidDineInHarness = createHarness({
+      id: 76,
+      orderCode: 'HD-76',
+      orderType: 'DINE_IN',
+      status: 'PAID',
+      takeawayPickupStatus: 'NONE',
+      tableId: 2,
+      items: [],
+    });
+    await expect(paidDineInHarness.service.splitKitchen(76)).rejects.toBeInstanceOf(ConflictException);
+  });
 });
