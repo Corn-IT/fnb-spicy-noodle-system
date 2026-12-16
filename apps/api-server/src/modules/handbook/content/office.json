@@ -1010,7 +1010,7 @@
       {
         "title": "Thử điều kiện mã tại quầy",
         "paragraphs": [
-          "Trên POS, chọn mã được gợi ý hoặc nhập mã đã biết. Kiểm tra phần món đủ điều kiện, tiền giảm và tổng còn thu. Giảm tay là thao tác có quyền riêng ở POS. Đơn đang áp dụng giảm giá có thể chặn tách tạm tính hoặc tách thanh toán.",
+          "Trên POS, chọn mã được gợi ý hoặc nhập mã đã biết. Kiểm tra phần món đủ điều kiện, tiền giảm và tổng còn thu. Giảm tay là thao tác có quyền riêng ở POS. Khi tách tạm tính hoặc tách thanh toán trên đơn đang áp dụng giảm giá, hệ thống tự động phân bổ ưu đãi cho các món được tách, tính đúng 1 lượt dùng mã cho cả bàn, và khoá đổi sang ưu đãi khác sau khi tách có giảm giá (vẫn cho phép gỡ giảm giá phần còn lại).",
           "Dùng đơn thử khớp để xem giảm tại quầy. Dùng đơn thiếu một điều kiện để kiểm tra hành vi tương ứng."
         ],
         "access": [
@@ -1078,7 +1078,7 @@
         "title": "Tìm đúng hóa đơn",
         "paragraphs": [
           "Mở Quản lý Hoá đơn trên desktop hoặc Trung tâm Quản lý cảm ứng. Đặt Từ ngày và Đến ngày, lọc hình thức phục vụ, phương thức thanh toán hoặc tiêu chí tìm kiếm. Khi không thấy kết quả, kiểm tra lại khoảng ngày và bộ lọc trước khi đổi từ khóa.",
-          "Mã HĐ và Bàn / Loại xác định chứng từ. Thời điểm giúp phân biệt đơn trùng bàn. Tiền hàng, Giảm giá và Tổng tiền giúp kiểm số phải thu. Phương thức và Trạng thái giúp phân loại hóa đơn khi đối soát."
+          "Mã HĐ và Bàn / Loại xác định chứng từ. Nhấp trực tiếp tiêu đề cột Thời điểm (mặc định mới thanh toán trước nhất) hoặc Mã HĐ trên bảng (hoặc dùng ô chọn Sắp xếp trên điện thoại và POS cảm ứng) để đổi thứ tự đồng bộ khi tra cứu và xuất Excel. Tiền hàng, Giảm giá và Tổng tiền giúp kiểm số phải thu; Phương thức và Trạng thái giúp phân loại hóa đơn khi đối soát."
         ],
         "access": [
           "invoices.view"

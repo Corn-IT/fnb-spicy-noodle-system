@@ -32,3 +32,4 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [20 · Các tab sơ đồ bàn trên POS cảm ứng](story-20-pos-touch-board-tabs.md)
 - [21 · Khung POS cảm ứng và trung tâm quản lý](story-21-pos-touch-shell-and-hub.md)
 - [22 · Chống bỏ sót & gian lận đồ gọi thêm trong ghi chú QR](story-22-qr-note-guard-anti-fraud.md)
+- [23 · Gọi thêm Mang về (QR + POS), Hàng đợi Chờ giao & Sắp xếp Hoá đơn](story-23-mixed-takeaway-addon-pickup-queue-and-invoice-sorting.md)
