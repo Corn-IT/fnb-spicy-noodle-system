@@ -243,6 +243,7 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
           employeeId?: unknown;
           username?: unknown;
           isSuperAdmin?: unknown;
+          isSystemAccount?: unknown;
           permissions?: UserPermissions;
           employee?: { fullName?: string; avatarUrl?: string | null };
           uiPreferences?: ServerUiPreferences;
@@ -266,6 +267,7 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
             fullName: data.user.employee?.fullName,
             avatarUrl: data.user.employee?.avatarUrl,
             isSuperAdmin: data.user.isSuperAdmin,
+            ...(data.user.isSystemAccount === true ? { isSystemAccount: true } : {}),
             permissions: data.user.permissions,
           };
           if (state.user) {

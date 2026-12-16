@@ -120,7 +120,7 @@ export class PayrollService {
 
     const [rawEmployees, scheduleCells, configRows] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { isDeleted: false },
+        where: { isDeleted: false, NOT: { user: { is: { isSystemAccount: true } } } },
         orderBy: [{ id: 'asc' }],
         include: {
           position: { select: { name: true, normalizedName: true, metadata: true } },
@@ -253,7 +253,7 @@ export class PayrollService {
     const deletedReferencedEmployees =
       missingReferencedIds.length > 0
         ? await this.prisma.employee.findMany({
-            where: { id: { in: missingReferencedIds } },
+            where: { id: { in: missingReferencedIds }, NOT: { user: { is: { isSystemAccount: true } } } },
             orderBy: [{ id: 'asc' }],
             include: {
               position: { select: { name: true, normalizedName: true, metadata: true } },
@@ -478,9 +478,9 @@ export class PayrollService {
 
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      select: { id: true, fullName: true, shortName: true },
+      select: { id: true, fullName: true, shortName: true, user: { select: { isSystemAccount: true } } },
     });
-    if (!employee) {
+    if (!employee || employee.user?.isSystemAccount) {
       throw new NotFoundException({ message: 'Không tìm thấy hồ sơ nhân viên' });
     }
 

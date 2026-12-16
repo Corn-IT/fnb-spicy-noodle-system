@@ -29,7 +29,7 @@ export async function createInitialSuperAdmin(
   return prisma.$transaction(async (tx) => {
     // Block concurrent account creation for the duration of the empty-database check.
     await tx.$executeRaw`LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE`;
-    if (await tx.user.findFirst({ select: { id: true } })) return 'already-initialized';
+    if (await tx.user.findFirst({ where: { isSystemAccount: false }, select: { id: true } })) return 'already-initialized';
     const step = matchingTotpStep(mfa.seed, mfa.code, Date.now());
     if (step === null) return 'invalid-code';
 
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
     datasourceUrl: process.env.NODE_ENV === 'production' ? requirePostgresTls(databaseUrl) : databaseUrl,
   });
   try {
-    if (await prisma.user.findFirst({ select: { id: true } })) {
+    if (await prisma.user.findFirst({ where: { isSystemAccount: false }, select: { id: true } })) {
       process.stderr.write('DB đã có tài khoản. Bootstrap chỉ dùng khi chưa có tài khoản nào.\n');
       process.exitCode = 1;
       return;

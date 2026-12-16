@@ -60,6 +60,7 @@ class EntityCache:
                 LEFT JOIN v_bot_lookup mp ON mp.id = e.position_id
                 LEFT JOIN v_bot_lookup ms ON ms.id = e.specialty_id
                 WHERE e.is_deleted = FALSE
+                  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id AND u.is_system_account = TRUE)
                 ORDER BY e.id ASC
                 """,
                 max_rows=50,

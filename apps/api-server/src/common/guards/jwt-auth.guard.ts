@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ErrorCodes, UserPermissionsSchema, type AuthPrincipal } from '@fnb/shared';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+import { markRequestAsSystemAccount } from '../context/request-context';
 import {
   assertActiveSessionMatches,
   extractTokenSessionId,
@@ -60,6 +61,7 @@ export class JwtAuthGuard implements CanActivate {
         employeeId: true,
         username: true,
         isSuperAdmin: true,
+        isSystemAccount: true,
         permissions: true,
         isActive: true,
         activeSessionId: true,
@@ -70,6 +72,9 @@ export class JwtAuthGuard implements CanActivate {
         lastRevokedNotice: true,
       },
     });
+    if (user?.isSystemAccount) {
+      markRequestAsSystemAccount();
+    }
     if (!user?.isActive) {
       throw this.unauthorized(ErrorCodes.AUTH_TOKEN_INVALID, 'Tài khoản không hoạt động');
     }
@@ -87,6 +92,7 @@ export class JwtAuthGuard implements CanActivate {
       employeeId: user.employeeId,
       username: user.username,
       isSuperAdmin: user.isSuperAdmin,
+      ...(user.isSystemAccount ? { isSystemAccount: true } : {}),
       permissions: parsedPermissions.data,
       ...(tokenSid ? { sessionId: tokenSid } : {}),
     };

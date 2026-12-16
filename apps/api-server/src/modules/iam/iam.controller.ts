@@ -25,6 +25,7 @@ import {
 } from '@fnb/shared';
 import type { Request, Response } from 'express';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import { markRequestAsSystemAccount } from '../../common/context/request-context';
 import { recordSessionAudit } from '../../common/audit/session-audit.util';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -135,6 +136,15 @@ export class IamController {
 
     if (accessSession && cookieSession &&
         (accessSession.userId !== cookieSession.userId || accessSession.sessionId !== cookieSession.sessionId)) {
+      if (typeof this.iamService.isSystemAccountUser === 'function') {
+        const [accessSys, cookieSys] = await Promise.all([
+          this.iamService.isSystemAccountUser(accessSession.userId),
+          this.iamService.isSystemAccountUser(cookieSession.userId),
+        ]);
+        if (accessSys || cookieSys) {
+          markRequestAsSystemAccount();
+        }
+      }
       throw new ConflictException({
         code: ErrorCodes.AUTH_SESSION_COOKIE_MISMATCH,
         message: 'Trình duyệt đang dùng phiên đăng nhập khác. Phiên đó vẫn hoạt động.',

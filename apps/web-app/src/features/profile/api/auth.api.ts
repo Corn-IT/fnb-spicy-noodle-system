@@ -32,6 +32,7 @@ export async function loginWithCredentials(input: LoginRequest): Promise<LoginAp
         fullName: response.user.employee.fullName,
         avatarUrl: response.user.employee.avatarUrl,
         isSuperAdmin: response.user.isSuperAdmin,
+        ...(response.user.isSystemAccount ? { isSystemAccount: true } : {}),
         permissions: response.user.permissions,
       },
     }, { credentialLogin: true });

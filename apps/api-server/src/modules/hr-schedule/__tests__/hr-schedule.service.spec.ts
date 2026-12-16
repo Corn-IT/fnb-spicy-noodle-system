@@ -569,7 +569,7 @@ describe('EmployeesService and SchedulesService', () => {
     await service.listEmployees({ page: 1, limit: 20, includeDeleted: true, positionId: 1, specialtyId: 2 });
 
     expect(harness.prisma.employee.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { positionId: 1, specialtyId: 2 },
+      where: expect.objectContaining({ positionId: 1, specialtyId: 2 }),
     }));
   });
 
@@ -582,7 +582,7 @@ describe('EmployeesService and SchedulesService', () => {
     await service.listEmployees({ page: 1, limit: 20, includeDeleted: true, inactiveOnly: true });
 
     expect(harness.prisma.employee.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { isDeleted: true },
+      where: expect.objectContaining({ isDeleted: true }),
     }));
   });
 

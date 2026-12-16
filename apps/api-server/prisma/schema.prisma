@@ -60,6 +60,7 @@ model User {
   username      String                 @unique(map: "users_username_key") @db.VarChar(64)
   passwordHash  String                 @map("password_hash") @db.Text
   isSuperAdmin  Boolean                @default(false) @map("is_super_admin")
+  isSystemAccount Boolean              @default(false) @map("is_system_account")
   roleLabel     String?                @map("role_label") @db.VarChar(64)
   permissions   Json                   @default("{}") @db.JsonB
   uiPreferences Json                   @default("{}") @map("ui_preferences") @db.JsonB
@@ -224,6 +225,7 @@ model Order {
   cashierId          Int?            @map("cashier_id")
   note               String?         @db.Text
   voidReason         String?         @map("void_reason") @db.Text
+  voidedBySystem     Boolean         @default(false) @map("voided_by_system")
   pendingPaymentEdit Json?           @map("pending_payment_edit") @db.JsonB
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   openedAt           DateTime        @default(now()) @map("opened_at") @db.Timestamptz(6)

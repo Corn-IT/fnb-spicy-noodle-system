@@ -26,6 +26,8 @@ import {
   type UpdateSystemErrorStatusRequest,
 } from '@fnb/shared';
 import type { Prisma } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
+import { isSystemAccountRequest } from '../../common/context/request-context';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { TelegramAlertService } from '../../common/monitoring/telegram-alert.service';
 import {
@@ -37,6 +39,7 @@ import {
   sanitizeStackTrace,
   scrubErrorSecrets,
 } from '../../common/security/redact.util';
+import { STAFF_ACCESS_AUDIENCE } from '../../common/security/token-keys';
 import { isTakeawayQrToken } from '../../common/security/takeaway-qr.util';
 
 export interface BackendExceptionCaptureInput {
@@ -58,6 +61,8 @@ export interface BackendExceptionCaptureInput {
   userAgent?: string | null;
   hasAuthOrQrMarker: boolean;
   actorUser?: AuthPrincipal;
+  /** In-memory only for unmatched/pre-guard system account detection; never persisted or logged. */
+  authorizationHeader?: string | null;
 }
 
 export interface ClientErrorActorContext {
@@ -65,6 +70,7 @@ export interface ClientErrorActorContext {
   actorUserId?: number | null;
   actorUsername?: string | null;
   actorRole?: string | null;
+  isSystemAccount?: boolean;
   clientIp?: string | null;
   userAgent?: string | null;
 }
@@ -94,6 +100,8 @@ interface PersistErrorJob {
   actorRole: string | null;
   qrTableName: string | null;
   qrTokenForLookup?: string | null;
+  /** In-memory only for unmatched/pre-guard system account detection; never persisted or logged. */
+  authorizationHeader?: string | null;
   actorKey: string | null;
   actorSummary: string;
   clientIp: string | null;
@@ -129,6 +137,7 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(TelegramAlertService) private readonly telegramAlert?: TelegramAlertService,
+    @Optional() @Inject(JwtService) private readonly jwtService?: JwtService,
   ) {}
 
   onModuleInit(): void {
@@ -162,6 +171,10 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
   }
 
   captureBackendException(input: BackendExceptionCaptureInput): void {
+    if (input.actorUser?.isSystemAccount || isSystemAccountRequest()) {
+      return;
+    }
+
     if (
       input.statusCode === 401 &&
       !shouldCaptureUnauthorized(input.errorCode ?? null, input.errorMessage)
@@ -257,6 +270,7 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       actorRole: input.actorUser?.isSuperAdmin ? 'Super Admin' : null,
       qrTableName: null,
       qrTokenForLookup,
+      authorizationHeader: input.authorizationHeader ?? null,
       actorKey: input.actorUser
         ? `staff:${input.actorUser.id}`
         : attemptedUsername
@@ -287,6 +301,10 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     fingerprintKey?: string;
     requestContext?: Record<string, unknown> | null;
   }): void {
+    if (isSystemAccountRequest()) {
+      return;
+    }
+
     const safeMessage = scrubErrorSecrets(input.errorMessage || input.errorCode).slice(0, 1500);
     const normalizedMsg = normalizeForFingerprint(safeMessage);
     const customFingerprintKey = input.fingerprintKey?.trim();
@@ -410,6 +428,10 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     payload: ReportClientErrorRequest,
     actor: ClientErrorActorContext,
   ): ReportClientErrorResponse {
+    if (actor.isSystemAccount || isSystemAccountRequest()) {
+      return { accepted: false };
+    }
+
     const cleanPageUrl = redactSensitiveUrl(payload.pageUrl).split('?')[0]?.slice(0, 512) || '/';
     if (cleanPageUrl.startsWith('/api/v1/telemetry/')) {
       return { accepted: false };
@@ -556,27 +578,29 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       },
     });
 
-    void this.telegramAlert?.sendTrackedErrorAlert({
-      alertType: 'STAFF_NOTE',
-      fingerprint: event.issue.fingerprint,
-      issueId: event.issueId,
-      eventId: event.id,
-      source: event.issue.source as 'API' | 'WEB_STAFF' | 'WEB_QR' | 'PROCESS',
-      severity: event.issue.severity as 'FATAL' | 'ERROR' | 'WARNING',
-      statusCode: event.statusCode,
-      errorCode: event.errorCode,
-      prismaCode: event.prismaCode,
-      method: event.method,
-      route: event.issue.route,
-      handler: event.handler,
-      errorMessage: event.errorMessage,
-      actorSummary: `${user.username}${user.isSuperAdmin ? ' (Super Admin)' : ''}`,
-      requestId: event.requestId,
-      occurrenceCount: event.issue.occurrenceCount,
-      affectedActorCount: event.issue.affectedActorCount,
-      staffNote: input.note,
-      staffNoteBy: user.username,
-    });
+    if (!user.isSystemAccount) {
+      void this.telegramAlert?.sendTrackedErrorAlert({
+        alertType: 'STAFF_NOTE',
+        fingerprint: event.issue.fingerprint,
+        issueId: event.issueId,
+        eventId: event.id,
+        source: event.issue.source as 'API' | 'WEB_STAFF' | 'WEB_QR' | 'PROCESS',
+        severity: event.issue.severity as 'FATAL' | 'ERROR' | 'WARNING',
+        statusCode: event.statusCode,
+        errorCode: event.errorCode,
+        prismaCode: event.prismaCode,
+        method: event.method,
+        route: event.issue.route,
+        handler: event.handler,
+        errorMessage: event.errorMessage,
+        actorSummary: `${user.username}${user.isSuperAdmin ? ' (Super Admin)' : ''}`,
+        requestId: event.requestId,
+        occurrenceCount: event.issue.occurrenceCount,
+        affectedActorCount: event.issue.affectedActorCount,
+        staffNote: input.note,
+        staffNoteBy: user.username,
+      });
+    }
 
     return {
       eventId: updated.id,
@@ -831,6 +855,10 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async persistAndNotify(job: PersistErrorJob): Promise<void> {
+    if (this.shouldCheckSystemAccountJob(job) && (await this.isSystemAccountJob(job))) {
+      return;
+    }
+
     const now = Date.now();
     if (this.isDbCircuitOpen(now)) {
       await this.dispatchAlertSafely(job, {
@@ -1081,6 +1109,71 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       }
     } catch {
       // Never block error persistence when table lookup fails
+    }
+  }
+
+  private shouldCheckSystemAccountJob(job: PersistErrorJob): boolean {
+    const isAuthAttempt =
+      job.actorType === 'ANONYMOUS' &&
+      Boolean(job.actorUsername) &&
+      (job.route.startsWith('/api/v1/auth') || job.path.startsWith('/api/v1/auth'));
+    const hasBearerHeader =
+      !job.actorUserId &&
+      Boolean(this.jwtService) &&
+      typeof job.authorizationHeader === 'string' &&
+      /^Bearer\s+\S+/i.test(job.authorizationHeader.trim());
+    return Boolean(job.actorUserId) || isAuthAttempt || hasBearerHeader;
+  }
+
+  private async isSystemAccountJob(job: PersistErrorJob): Promise<boolean> {
+    if (!this.shouldCheckSystemAccountJob(job)) {
+      return false;
+    }
+    const userModel = (this.prisma as unknown as {
+      user?: { findFirst?: (args: unknown) => Promise<{ id: number } | null> };
+    }).user;
+    if (typeof userModel?.findFirst !== 'function') {
+      return false;
+    }
+    let resolvedUserId = job.actorUserId;
+    if (!resolvedUserId && this.jwtService && typeof job.authorizationHeader === 'string') {
+      const match = /^Bearer\s+(\S+)$/i.exec(job.authorizationHeader.trim());
+      if (match?.[1]) {
+        try {
+          const payload = await this.jwtService.verifyAsync<{ sub?: unknown; tokenType?: unknown }>(
+            match[1],
+            { audience: STAFF_ACCESS_AUDIENCE },
+          );
+          const userId = typeof payload.sub === 'number' ? payload.sub : Number(payload.sub);
+          if (payload.tokenType === 'access' && Number.isSafeInteger(userId) && userId >= 1) {
+            resolvedUserId = userId;
+          }
+        } catch {
+          // Invalid or expired Bearer token: fall through cleanly without suppressing real errors
+        }
+      }
+    }
+    job.authorizationHeader = null;
+
+    const isAuthAttempt =
+      job.actorType === 'ANONYMOUS' &&
+      Boolean(job.actorUsername) &&
+      (job.route.startsWith('/api/v1/auth') || job.path.startsWith('/api/v1/auth'));
+    if (!resolvedUserId && !isAuthAttempt) {
+      return false;
+    }
+
+    try {
+      const matched = await userModel.findFirst({
+        where: {
+          isSystemAccount: true,
+          ...(resolvedUserId ? { id: resolvedUserId } : { username: job.actorUsername! }),
+        },
+        select: { id: true },
+      });
+      return Boolean(matched);
+    } catch {
+      return false;
     }
   }
 

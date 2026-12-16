@@ -206,6 +206,7 @@ export function toAuthUser(user: UserWithEmployee): AuthUser {
     employeeId: user.employeeId,
     username: user.username,
     isSuperAdmin: user.isSuperAdmin,
+    ...(user.isSystemAccount ? { isSystemAccount: true } : {}),
     roleLabel: user.roleLabel ?? null,
     permissions: user.permissions,
     uiPreferences: toUiPreferences(user.uiPreferences),
