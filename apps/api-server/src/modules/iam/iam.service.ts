@@ -101,6 +101,15 @@ export class IamService {
     return logoutHelper(this.deps, session, clientMeta);
   }
 
+  async isSystemAccountUser(userId: number): Promise<boolean> {
+    if (typeof this.prisma.user?.findUnique !== 'function') return false;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isSystemAccount: true },
+    });
+    return Boolean(user?.isSystemAccount);
+  }
+
   async revokeUserSession(
     targetUserId: number,
     actor: AuthPrincipal,

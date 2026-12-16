@@ -54,6 +54,7 @@ export interface AuthenticatedUser {
   fullName?: string;
   avatarUrl?: string | null;
   isSuperAdmin: boolean;
+  isSystemAccount?: boolean;
   permissions: UserPermissions;
 }
 

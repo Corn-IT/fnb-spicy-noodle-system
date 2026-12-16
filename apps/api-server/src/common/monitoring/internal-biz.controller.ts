@@ -72,8 +72,9 @@ export class InternalBizController {
       await this.dashboardService.getOverview(query, client === 'alert' ? alertViewer : reportViewer);
 
     if (client === 'alert') {
+      const pendingPaymentEdits = await this.filterSystemAccountPendingEdits(alerts.pendingPaymentEdits);
       return {
-        alerts: { pendingPaymentEdits: alerts.pendingPaymentEdits },
+        alerts: { pendingPaymentEdits },
         paymentQrAccounts: paymentAccountSummaries(paymentQrAccounts),
       };
     }
@@ -189,10 +190,40 @@ export class InternalBizController {
       FROM orders o
       LEFT JOIN users u ON u.id = o.cashier_id
       LEFT JOIN employees e ON e.id = u.employee_id
-      WHERE o.status = 'VOIDED' AND o.created_at >= ${start} AND o.created_at < ${end}
+      WHERE o.status = 'VOIDED'
+        AND o.voided_by_system = FALSE
+        AND COALESCE(u.is_system_account, FALSE) = FALSE
+        AND o.created_at >= ${start} AND o.created_at < ${end}
       ORDER BY o.id DESC
       LIMIT 20
     `;
     return { items };
+  }
+
+  private async filterSystemAccountPendingEdits(
+    edits: DashboardOverviewResponse['alerts']['pendingPaymentEdits'],
+  ): Promise<DashboardOverviewResponse['alerts']['pendingPaymentEdits']> {
+    if (edits.length === 0 || typeof this.prisma.user?.findFirst !== 'function' || typeof this.prisma.order?.findMany !== 'function') {
+      return edits;
+    }
+    const systemUser = await this.prisma.user.findFirst({
+      where: { isSystemAccount: true },
+      select: { id: true },
+    });
+    if (!systemUser) {
+      return edits;
+    }
+    const orderRows = await this.prisma.order.findMany({
+      where: { id: { in: edits.map((item) => item.orderId) } },
+      select: { id: true, pendingPaymentEdit: true },
+    });
+    const hiddenOrderIds = new Set<number>();
+    for (const row of orderRows) {
+      const pending = row.pendingPaymentEdit;
+      if (pending && typeof pending === 'object' && !Array.isArray(pending) && (pending as { requestedBy?: unknown }).requestedBy === systemUser.id) {
+        hiddenOrderIds.add(row.id);
+      }
+    }
+    return hiddenOrderIds.size > 0 ? edits.filter((item) => !hiddenOrderIds.has(item.orderId)) : edits;
   }
 }

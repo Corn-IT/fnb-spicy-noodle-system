@@ -21,6 +21,7 @@ import {
   type SubmitErrorNoteResponse,
 } from '@fnb/shared';
 import type { Request } from 'express';
+import { markRequestAsSystemAccount } from '../../common/context/request-context';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
@@ -131,6 +132,7 @@ export class TelemetryController {
               id: true,
               username: true,
               isSuperAdmin: true,
+              isSystemAccount: true,
               roleLabel: true,
               isActive: true,
               activeSessionId: true,
@@ -141,6 +143,9 @@ export class TelemetryController {
               lastRevokedNotice: true,
             },
           });
+          if (user?.isSystemAccount) {
+            markRequestAsSystemAccount();
+          }
           if (user?.isActive) {
             const tokenSid = extractTokenSessionId(payload);
             assertActiveSessionMatches(user, tokenSid);
@@ -149,6 +154,7 @@ export class TelemetryController {
               actorUserId: user.id,
               actorUsername: user.username,
               actorRole: user.isSuperAdmin ? 'Super Admin' : user.roleLabel ?? 'Nhân viên',
+              isSystemAccount: Boolean(user.isSystemAccount),
               clientIp,
               userAgent,
             };

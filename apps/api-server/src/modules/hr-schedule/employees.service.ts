@@ -44,7 +44,7 @@ import { generateShortName } from './short-name.util';
 const employeeRelations = {
   position: true,
   specialty: true,
-  user: { select: { id: true, username: true, isActive: true, isSuperAdmin: true, roleLabel: true } },
+  user: { select: { id: true, username: true, isActive: true, isSuperAdmin: true, isSystemAccount: true, roleLabel: true } },
 } satisfies Prisma.EmployeeInclude;
 
 type EmployeeRecord = Prisma.EmployeeGetPayload<{ include: typeof employeeRelations }>;
@@ -62,7 +62,7 @@ const employeeListSelect = {
   createdAt: true,
   position: mdmSummary,
   specialty: mdmSummary,
-  user: { select: { username: true, isSuperAdmin: true } },
+  user: { select: { username: true, isSuperAdmin: true, isSystemAccount: true } },
 } satisfies Prisma.EmployeeSelect;
 
 type EmployeeListRecord = Prisma.EmployeeGetPayload<{ select: typeof employeeListSelect }>;
@@ -107,13 +107,14 @@ export class EmployeesService {
 
   async getEmployeeSummary(id: number): Promise<EmployeeListItem> {
     const employee = await this.prisma.employee.findUnique({ where: { id }, select: employeeListSelect });
-    if (!employee) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+    if (!employee || employee.user?.isSystemAccount) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
     return toEmployeeListItem(employee);
   }
 
   private async readEmployeePage(input: EmployeeFilterQuery) {
     const { page, limit, keyword, positionId, specialtyId, includeDeleted, inactiveOnly } = this.parseEmployeeFilter(input);
     const where: Prisma.EmployeeWhereInput = {
+      NOT: { user: { is: { isSystemAccount: true } } },
       ...(inactiveOnly ? { isDeleted: true } : includeDeleted ? {} : { isDeleted: false }),
       ...(positionId ? { positionId } : {}),
       ...(specialtyId ? { specialtyId } : {}),
@@ -151,7 +152,7 @@ export class EmployeesService {
 
   async getEmployee(id: number): Promise<EmployeeRecord> {
     const employee = await this.prisma.employee.findUnique({ where: { id }, include: employeeRelations });
-    if (!employee) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+    if (!employee || employee.user?.isSystemAccount) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
     return employee;
   }
 
@@ -201,7 +202,7 @@ export class EmployeesService {
         employeeId = created.id;
 
         const existingEmployees = await tx.employee.findMany({
-          where: { id: { not: created.id }, isDeleted: false },
+          where: { id: { not: created.id }, isDeleted: false, NOT: { user: { is: { isSystemAccount: true } } } },
           select: { id: true, shortName: true },
         });
         await tx.employee.update({
@@ -295,9 +296,9 @@ export class EmployeesService {
       await this.prisma.$transaction(async (tx) => {
         const existing = await tx.employee.findUnique({
           where: { id },
-          include: { position: true, specialty: true },
+          include: { position: true, specialty: true, user: { select: { isSystemAccount: true } } },
         });
-        if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+        if (!existing || existing.user?.isSystemAccount) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
         if (existing.isDeleted) throw this.employeeDeleted();
         previousEmployee = existing as unknown as Record<string, unknown>;
 
@@ -323,7 +324,7 @@ export class EmployeesService {
         }
         if (employeeInput.fullName !== undefined) {
           const existingEmployees = await tx.employee.findMany({
-            where: { id: { not: id }, isDeleted: false },
+            where: { id: { not: id }, isDeleted: false, NOT: { user: { is: { isSystemAccount: true } } } },
             select: { id: true, shortName: true },
           });
           data.shortName = generateShortName(employeeInput.fullName, existingEmployees, id);
@@ -497,10 +498,10 @@ export class EmployeesService {
           isDeleted: true,
           deletedAt: true,
           createdAt: true,
-          user: { select: { isSuperAdmin: true } },
+          user: { select: { isSuperAdmin: true, isSystemAccount: true } },
         },
       });
-      if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+      if (!existing || existing.user?.isSystemAccount) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
       if (existing.user?.isSuperAdmin) {
         throw new ForbiddenException({
           code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
@@ -608,12 +609,17 @@ export class EmployeesService {
         id: number;
         isActive: boolean;
         isSuperAdmin: boolean;
+        isSystemAccount: boolean;
         activeSessionId: string | null;
       }>>`
         SELECT id, is_active AS "isActive", is_super_admin AS "isSuperAdmin",
+               is_system_account AS "isSystemAccount",
                active_session_id AS "activeSessionId"
         FROM users WHERE employee_id = ${id} FOR UPDATE
       `;
+      if (account?.isSystemAccount) {
+        throw new NotFoundException('Không tìm thấy hồ sơ nhân viên');
+      }
       if (!isActive && account?.isSuperAdmin) {
         throw new ForbiddenException({
           code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,

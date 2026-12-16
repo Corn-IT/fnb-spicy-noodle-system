@@ -516,6 +516,7 @@ export class PosSocketGateway
           employeeId: true,
           username: true,
           isSuperAdmin: true,
+          isSystemAccount: true,
           permissions: true,
           isActive: true,
           activeSessionId: true,
@@ -537,6 +538,7 @@ export class PosSocketGateway
         employeeId: user.employeeId,
         username: user.username,
         isSuperAdmin: user.isSuperAdmin,
+        ...(user.isSystemAccount ? { isSystemAccount: true } : {}),
         permissions: permissions.data,
         ...(tokenSid ? { sessionId: tokenSid } : {}),
       });

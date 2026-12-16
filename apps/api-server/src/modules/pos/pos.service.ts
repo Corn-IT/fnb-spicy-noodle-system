@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
+import { isSystemAccountRequest } from '../../common/context/request-context';
 import {
   CancelOrderResponseSchema,
   CreatePosOrderSchema,
@@ -472,6 +473,7 @@ export class PosService {
             paymentAccountId: null,
             totalAmount: new Prisma.Decimal(0),
             cashierId: cashierId ?? current.cashierId,
+            ...(isSystemAccountRequest() ? { voidedBySystem: true } : {}),
           },
         });
 

@@ -19,6 +19,7 @@ import {
   type RevokeOwnSessionInput,
   type UserSessionHistoryResponse,
 } from '@fnb/shared';
+import { markRequestAsSystemAccount } from '../../../common/context/request-context';
 import { type ClientMeta } from '../../../common/security/client-info.util';
 import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../../common/security/password-hash';
 import { STAFF_REFRESH_AUDIENCE } from '../../../common/security/token-keys';
@@ -130,6 +131,9 @@ export async function loginHelper(
     where: { username: input.username },
     include: { employee: { include: { position: true, specialty: true } } },
   });
+  if (candidate?.isSystemAccount) {
+    markRequestAsSystemAccount();
+  }
   if (!candidate || candidate.employee.isDeleted) {
     await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
     await recordSessionAudit(deps.auditLogService, 'LOGIN', 'DENIED', 'ACCOUNT_UNAVAILABLE', { client: meta });
@@ -182,7 +186,12 @@ export async function loginHelper(
       action: 'Chiếm phiên đăng nhập',
       detail: `${user.employee.fullName} (${user.username})`,
       message: `đăng nhập từ ${meta.deviceLabel} (IP: ${meta.ipAddress}) và tự động kết thúc phiên cũ từ ${user.activeSessionDevice ?? 'thiết bị trước'} (IP: ${user.activeSessionIp ?? 'N/A'})`,
-      actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
+      actor: {
+        id: user.id,
+        fullName: user.employee.fullName,
+        username: user.username,
+        isSystemAccount: user.isSystemAccount,
+      },
       ipAddress: meta.ipAddress,
       deviceLabel: meta.deviceLabel,
       metadata: buildAuditMetadata({
@@ -234,7 +243,12 @@ export async function loginHelper(
       action: 'Đăng nhập',
       detail: `${user.employee.fullName} (${user.username})`,
       message: `đăng nhập hệ thống từ ${meta.deviceLabel} (IP: ${meta.ipAddress})`,
-      actor: { id: user.id, fullName: user.employee.fullName, username: user.username },
+      actor: {
+        id: user.id,
+        fullName: user.employee.fullName,
+        username: user.username,
+        isSystemAccount: user.isSystemAccount,
+      },
       ipAddress: meta.ipAddress,
       deviceLabel: meta.deviceLabel,
       metadata: buildAuditMetadata({
@@ -251,7 +265,9 @@ export async function loginHelper(
     });
   }
 
-  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
+  if (!user.isSystemAccount) {
+    deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
+  }
   return result;
 }
 
@@ -274,7 +290,7 @@ export async function refreshAccessTokenHelper(
   deps: IamRuntimeDeps,
   refreshToken: string,
 ): Promise<LoginResult> {
-  let actor: { id: number; username: string; fullName: string } | undefined;
+  let actor: { id: number; username: string; fullName: string; isSystemAccount?: boolean } | undefined;
   let tokenSid: string | null = null;
   try {
     const claims = await verifyRefreshClaims(deps, refreshToken);
@@ -283,10 +299,13 @@ export async function refreshAccessTokenHelper(
       throw new UnauthorizedException({ code: ErrorCodes.AUTH_TOKEN_INVALID, message: 'Refresh token không hợp lệ' });
     }
     const user = await findUserWithEmployee(deps.prisma, userId);
+    if (user?.isSystemAccount) {
+      markRequestAsSystemAccount();
+    }
     if (!user?.isActive || user.employee.isDeleted) {
       throw new UnauthorizedException({ code: ErrorCodes.AUTH_TOKEN_INVALID, message: 'Tài khoản không hoạt động' });
     }
-    actor = { id: user.id, username: user.username, fullName: user.employee.fullName };
+    actor = { id: user.id, username: user.username, fullName: user.employee.fullName, isSystemAccount: user.isSystemAccount };
     tokenSid = extractTokenSessionId(claims);
     assertActiveSessionMatches(user, tokenSid);
     const activeSid = tokenSid ?? (user.activeSessionId?.trim() || randomUUID());
@@ -349,6 +368,17 @@ export async function logoutHelper(
   }
 
   const meta = resolveClientMeta(clientMeta);
+  const existingUser =
+    typeof deps.prisma.user?.findUnique === 'function'
+      ? await deps.prisma.user.findUnique({
+          where: { id: session.userId },
+          select: { isSystemAccount: true },
+        })
+      : null;
+  const isSystemAccount = Boolean(existingUser?.isSystemAccount);
+  if (isSystemAccount) {
+    markRequestAsSystemAccount();
+  }
   const now = new Date().toISOString();
   const result = await deps.prisma.user.updateMany({
     where: {
@@ -365,10 +395,10 @@ export async function logoutHelper(
   });
 
   if (result.count > 0) {
-    await completeLogout(deps, session.userId, session.sessionId, now, meta, 'LOGGED_OUT');
+    await completeLogout(deps, session.userId, session.sessionId, now, meta, 'LOGGED_OUT', isSystemAccount);
   } else {
     await recordSessionAudit(deps.auditLogService, 'LOGOUT', 'NOOP', 'SESSION_NOT_CURRENT', {
-      actor: { id: session.userId },
+      actor: { id: session.userId, ...(isSystemAccount ? { isSystemAccount: true } : {}) },
       client: meta,
       sessionId: session.sessionId,
     });
@@ -382,12 +412,18 @@ async function completeLogout(
   at: string,
   meta: ClientMeta,
   auditReason: 'LOGGED_OUT' | 'SELF_REAUTH_REVOKE',
+  isSystemAccount = false,
 ): Promise<void> {
   await deps.prisma.pushSubscription
     ?.deleteMany?.({ where: { userId, ...(sessionId ? { sessionId } : {}) } })
     .catch(() => undefined);
   if (sessionId) deps.posSocketGateway?.emitSessionRevoked(sessionId, { reason: 'LOGGED_OUT', at }, userId);
-  deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
+  if (!isSystemAccount) {
+    deps.posSocketGateway?.emitRbacUpdated?.({ reason: 'session_changed' });
+  }
+  if (isSystemAccount) {
+    return;
+  }
   const logoutCtx: AuditContextEntry[] = [];
   addContext(
     logoutCtx,
@@ -456,14 +492,14 @@ export async function revokeOwnSessionHelper(
       lastRevokedNotice: { reason: 'LOGGED_OUT', at },
       ...(mfaStep === undefined ? {} : { mfaLastUsedStep: mfaStep, mfaFailedAttempts: 0, mfaAttemptWindowAt: null }),
     } });
-    return { at };
+    return { at, isSystemAccount: user.isSystemAccount };
   });
   if (result.exception) {
     const failure = sessionAuditFailure(result.exception);
     await recordSessionAudit(deps.auditLogService, 'LOGOUT', failure.outcome, failure.reason, { actor, sessionId, client: meta });
     throw result.exception;
   }
-  await completeLogout(deps, actor.id, sessionId, result.at, meta, 'SELF_REAUTH_REVOKE');
+  await completeLogout(deps, actor.id, sessionId, result.at, meta, 'SELF_REAUTH_REVOKE', result.isSystemAccount);
 }
 
 export async function revokeUserSessionHelper(
@@ -478,13 +514,14 @@ export async function revokeUserSessionHelper(
       id: true,
       username: true,
       isSuperAdmin: true,
+      isSystemAccount: true,
       activeSessionId: true,
       activeSessionIp: true,
       activeSessionDevice: true,
       employee: { select: { fullName: true } },
     },
   });
-  if (!existing) {
+  if (!existing || existing.isSystemAccount) {
     await recordSessionAudit(deps.auditLogService, 'ADMIN_REVOKE', 'DENIED', 'ACCOUNT_UNAVAILABLE', {
       actor, client: clientMeta, targetUserId,
     });
@@ -575,7 +612,7 @@ export async function getUserSessionHistoryHelper(
   limit = 5,
 ): Promise<UserSessionHistoryResponse> {
   const user = await findUserWithEmployee(deps.prisma, targetUserId);
-  if (!user) {
+  if (!user || user.isSystemAccount) {
     throw new NotFoundException('Không tìm thấy tài khoản');
   }
 

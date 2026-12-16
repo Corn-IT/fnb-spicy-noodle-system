@@ -366,6 +366,7 @@ export const AuthPrincipalSchema = z.object({
   employeeId: IdSchema,
   username: z.string().min(1),
   isSuperAdmin: z.boolean(),
+  isSystemAccount: z.boolean().optional(),
   permissions: UserPermissionsSchema,
   sessionId: z.string().min(1).optional(),
 });

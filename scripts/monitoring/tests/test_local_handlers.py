@@ -299,3 +299,22 @@ class TestLocalHandlers(unittest.TestCase):
             hr_cnt = local_router.try_answer_locally("Từ 15h đến 17h hôm nay có bao nhiêu đơn mang về?", cfg=self.cfg)
             self.assertIn("15h–17h", hr_cnt["text"])
             self.assertIn("2 đơn Mang về", hr_cnt["text"])
+
+    def test_system_account_excluded_from_bot_sql(self) -> None:
+        session_sql: list[str] = []
+        with mock.patch.object(
+            local_entities,
+            "run_readonly_sql_json",
+            side_effect=lambda q, max_rows=20, cfg=None: session_sql.append(q) or [],
+        ):
+            local_router.try_answer_locally("Ai đang đăng nhập ở IP nào?", cfg=self.cfg)
+        self.assertTrue(any("u.is_system_account = FALSE" in q for q in session_sql))
+
+        staff_sql: list[str] = []
+        with mock.patch.object(
+            local_router,
+            "run_readonly_sql_json",
+            side_effect=lambda q, max_rows=20, cfg=None: staff_sql.append(q) or [],
+        ):
+            local_router.try_answer_locally("Danh sách nhân viên của quán", cfg=self.cfg)
+        self.assertTrue(any("u.is_system_account = TRUE" in q for q in staff_sql))

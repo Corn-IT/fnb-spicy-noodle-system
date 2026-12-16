@@ -25,6 +25,7 @@ import {
   type UpdateDiningTableInput,
 } from '@fnb/shared';
 import { Prisma } from '@prisma/client';
+import { isSystemAccountRequest } from '../../../common/context/request-context';
 import {
   addChange,
   addCreateField,
@@ -646,7 +647,12 @@ export async function approveQrOrderHelper(
       }
       const updated = await tx.order.update({
         where: { id },
-        data: { status: 'VOIDED', cashierId, voidReason: parsed.reason },
+        data: {
+          status: 'VOIDED',
+          cashierId,
+          voidReason: parsed.reason,
+          ...(isSystemAccountRequest() ? { voidedBySystem: true } : {}),
+        },
       });
       if (current.tableId !== null && !isQueuedOrder) {
         const queuedNext = await findQueuedOrderForTable(tx, current.tableId, id);

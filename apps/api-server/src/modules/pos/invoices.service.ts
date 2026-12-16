@@ -23,6 +23,7 @@ import {
   type VoidInvoiceRequest,
 } from '@fnb/shared';
 import { AuditLogService, formatPaymentMethodVi } from '../../common/audit/audit-log.service';
+import { isSystemAccountRequest } from '../../common/context/request-context';
 import {
   addChange,
   addContext,
@@ -411,7 +412,12 @@ export class InvoicesService {
       }
       const voided = await tx.order.update({
         where: { id },
-        data: { status: 'VOIDED', voidReason: parsed.data.voidReason, pendingPaymentEdit: Prisma.DbNull },
+        data: {
+          status: 'VOIDED',
+          voidReason: parsed.data.voidReason,
+          pendingPaymentEdit: Prisma.DbNull,
+          ...(isSystemAccountRequest() ? { voidedBySystem: true } : {}),
+        },
         select: { id: true, orderCode: true, status: true, voidReason: true },
       });
       const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);

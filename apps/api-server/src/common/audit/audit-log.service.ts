@@ -10,6 +10,7 @@ export interface AuditActor {
   id?: number | null;
   fullName?: string;
   username?: string;
+  isSystemAccount?: boolean;
 }
 
 export interface RecordAuditParams {
@@ -43,17 +44,43 @@ export class AuditLogService {
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
+  async isSystemAccountUsername(username?: string | null): Promise<boolean> {
+    const trimmed = typeof username === 'string' ? username.trim() : '';
+    if (!trimmed || typeof this.prisma.user?.findFirst !== 'function') {
+      return false;
+    }
+    try {
+      const matched = await this.prisma.user.findFirst({
+        where: { isSystemAccount: true, username: trimmed },
+        select: { id: true },
+      });
+      return Boolean(matched);
+    } catch {
+      return false;
+    }
+  }
+
   async record(params: RecordAuditParams): Promise<void> {
     const db = (params.tx ?? this.prisma) as unknown as {
       auditLog?: { create: (args: unknown) => Promise<unknown> };
-      user?: { findUnique: (args: unknown) => Promise<{ username?: string; employee?: { fullName?: string | null } | null } | null> };
+      user?: {
+        findUnique?: (args: unknown) => Promise<{
+          username?: string;
+          isSystemAccount?: boolean;
+          employee?: { fullName?: string | null } | null;
+        } | null>;
+      };
     };
 
     if (typeof db.auditLog?.create !== 'function') return;
 
     const reqCtx = getRequestContext();
+    if (reqCtx?.isSystemAccount === true) return;
+    if (typeof params.actor === 'object' && params.actor?.isSystemAccount === true) return;
+
     try {
-      const actorInfo = await this.resolveActor(params.actor);
+      const actorInfo = await this.resolveActor(params.actor, db.user);
+      if (actorInfo.isSystemAccount) return;
       const moduleLabel = AUDIT_MODULE_CONFIG[params.module]?.moduleLabel ?? params.module;
       const normalizedAction = params.action.trim().slice(0, 32) || 'Thao tác';
       const actionPhrase = (params.message?.trim() || `${params.action.trim()} ${params.detail.trim()}`.trim());
@@ -172,33 +199,58 @@ export class AuditLogService {
     };
   }
 
-  private async resolveActor(actor?: AuditActor | number | null): Promise<{
+  private async resolveActor(
+    actor?: AuditActor | number | null,
+    txUserRepo?: {
+      findUnique?: (args: unknown) => Promise<{
+        username?: string;
+        isSystemAccount?: boolean;
+        employee?: { fullName?: string | null } | null;
+      } | null>;
+    },
+  ): Promise<{
     id: number | null;
     fullName: string;
     username: string;
+    isSystemAccount: boolean;
   }> {
     if (actor === undefined || actor === null) {
-      return { id: null, fullName: 'Hệ thống', username: 'system' };
+      return { id: null, fullName: 'Hệ thống', username: 'system', isSystemAccount: false };
     }
 
     const actorId = typeof actor === 'number' ? actor : (actor.id ?? null);
     let fullName = typeof actor === 'number' ? undefined : actor.fullName;
     let username = typeof actor === 'number' ? undefined : actor.username;
+    let isSystemAccount = typeof actor === 'number' ? undefined : actor.isSystemAccount;
 
-    if (actorId !== null && (!fullName || !username) && typeof this.prisma.user?.findUnique === 'function') {
-      const user = await this.prisma.user.findUnique({
+    const findUnique =
+      typeof txUserRepo?.findUnique === 'function'
+        ? txUserRepo.findUnique.bind(txUserRepo)
+        : typeof this.prisma.user?.findUnique === 'function'
+          ? this.prisma.user.findUnique.bind(this.prisma.user)
+          : null;
+
+    if (actorId !== null && (!fullName || !username || isSystemAccount === undefined) && findUnique) {
+      const user = await findUnique({
         where: { id: actorId },
         select: {
           username: true,
+          isSystemAccount: true,
           employee: { select: { fullName: true } },
         },
       });
       username = username ?? user?.username;
       fullName = fullName ?? user?.employee?.fullName ?? undefined;
+      isSystemAccount = isSystemAccount ?? Boolean(user?.isSystemAccount);
     }
 
     const resolvedUsername = username ?? (actorId !== null ? `user_${actorId}` : 'system');
     const resolvedFullName = fullName ?? resolvedUsername;
-    return { id: actorId, fullName: resolvedFullName, username: resolvedUsername };
+    return {
+      id: actorId,
+      fullName: resolvedFullName,
+      username: resolvedUsername,
+      isSystemAccount: Boolean(isSystemAccount),
+    };
   }
 }
