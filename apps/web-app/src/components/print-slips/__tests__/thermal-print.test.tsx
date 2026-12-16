@@ -167,12 +167,17 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
         />,
       );
 
-      expect(screen.getByTestId('kitchen-addon-batch-banner-BEP_NAU')).toHaveTextContent(
-        '[GỌI THÊM - LƯỢT 2]',
-      );
-      expect(screen.getByTestId('kitchen-transfer-notice-BEP_NAU')).toHaveTextContent(
+      const addonBanner = screen.getByTestId('kitchen-addon-batch-banner-BEP_NAU');
+      expect(addonBanner).toHaveTextContent('[GỌI THÊM - LƯỢT 2]');
+      expect(addonBanner).toHaveClass('bg-black', 'text-white');
+      expect(addonBanner).not.toHaveClass('bg-white');
+
+      const transferNotice = screen.getByTestId('kitchen-transfer-notice-BEP_NAU');
+      expect(transferNotice).toHaveTextContent(
         '[GHI CHÚ ĐỔI BÀN: Chuyển từ BÀN 01 sang BÀN 07]',
       );
+      expect(transferNotice).toHaveClass('bg-black', 'text-white');
+      expect(transferNotice).not.toHaveClass('bg-white');
     });
 
     it('should also format takeaway label "MANG VỀ #08" and auto-generate "[GỌI THÊM - LƯỢT 2]" when batchNo > 1 even if batchLabel is omitted', () => {
@@ -203,11 +208,35 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
         '[GHI CHÚ ĐỔI BÀN: Chuyển từ BÀN 01 sang BÀN 07]',
       );
     });
+
+    it('renders solid black reprint banner on KitchenSplitSlip when isReprint is true', () => {
+      render(
+        <KitchenSplitSlip
+          orderCode="HD-20261108-0046"
+          tableLabel="BÀN 09"
+          isReprint
+          tickets={[
+            {
+              station: 'BEP_CHIEN',
+              stationTitle: 'BẾP CHIÊN',
+              logoType: 'FRENCH_FRIES',
+              batchNo: 1,
+              items: [{ name: 'Pizza Thập Cẩm Size M', qty: 1, modifiers: [], note: '' }],
+            },
+          ]}
+        />,
+      );
+
+      const reprintBanner = screen.getByTestId('kitchen-reprint-banner-BEP_CHIEN');
+      expect(reprintBanner).toHaveTextContent('*** BẢN SAO - IN LẠI ***');
+      expect(reprintBanner).toHaveClass('bg-black', 'text-white');
+      expect(reprintBanner).not.toHaveClass('bg-white');
+    });
   });
 
   describe('AC-10.3: Table Transfer Notice Slip (EC-POS-04), Kitchen Cancel Item Slip (EC-POS-06 Branch B), Official Receipt Slip (PAID) & Automatic POS Print Triggers', () => {
     it('should render TableTransferNoticeSlip (Template 2) with warning header, source/target tables, and affected stations', () => {
-      render(
+      const { container } = render(
         <TableTransferNoticeSlip
           orderCode="HD-20261108-0039"
           fromLabel="Bàn 01"
@@ -223,6 +252,9 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(screen.getByText(/HD-20261108-0039/)).toBeInTheDocument();
       expect(screen.getByText(/BẾP NẤU/)).toBeInTheDocument();
       expect(screen.getByText(/QUẦY NƯỚC UỐNG|QUẦY PHA CHẾ/)).toBeInTheDocument();
+      container.querySelectorAll('[data-print-kind="banner"]').forEach((banner) => {
+        expect(banner).toHaveClass('bg-black', 'text-white');
+      });
     });
 
     it('should render KitchenCancelItemSlip (Template 3) with separate .ticket-page per cancelled item slip', () => {
@@ -254,6 +286,11 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(
         screen.getByText(/^BÀN 07 - HUỶ 02 TRÀ ĐÀO CAM SẢ$/i),
       ).toBeInTheDocument();
+      const cancelBanners = container.querySelectorAll('[data-print-kind="banner"]');
+      expect(cancelBanners).toHaveLength(4);
+      cancelBanners.forEach((banner) => {
+        expect(banner).toHaveClass('bg-black', 'text-white');
+      });
     });
 
     it('should render OfficialReceiptSlip (Template 5) with PAID status and detailed breakdown for CASH, TRANSFER, and SPLIT payments', () => {
@@ -1337,6 +1374,9 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       );
 
       expect(screen.getByText('Trà Sữa Truyền Thống (M)')).toBeInTheDocument();
+      const takeawayHeading = screen.getByTestId('kitchen-takeaway-heading-PHA_CHE');
+      expect(takeawayHeading).toHaveTextContent('*** MANG VỀ ***');
+      expect(takeawayHeading).toHaveClass('bg-black', 'text-white');
       const takeawaySection = screen.getByTestId('kitchen-takeaway-section-PHA_CHE');
       expect(takeawaySection).toHaveTextContent('*** MANG VỀ ***');
       expect(takeawaySection).toHaveTextContent('Trà Đào Cam Sả (L)');

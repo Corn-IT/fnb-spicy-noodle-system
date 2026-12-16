@@ -213,7 +213,7 @@ export function KitchenSplitSlip({
                 <div
                   data-testid={`kitchen-addon-batch-banner-${ticket.station}`}
                   data-print-kind="banner"
-                  className="mt-0.5 border-2 border-black bg-white px-1 py-0.5 text-center font-extrabold uppercase tracking-wider text-black"
+                  className="mt-0.5 bg-black px-1.5 py-0.5 text-center font-extrabold uppercase tracking-wider text-white"
                 >
                   {batchBannerText}
                 </div>
@@ -223,7 +223,7 @@ export function KitchenSplitSlip({
                 <div
                   data-testid={`kitchen-transfer-notice-${ticket.station}`}
                   data-print-kind="banner"
-                  className="mt-0.5 border-2 border-black bg-white px-1 py-0.5 text-center font-extrabold uppercase text-black"
+                  className="mt-0.5 bg-black px-1.5 py-0.5 text-center font-extrabold uppercase text-white"
                 >
                   {transferNoticeText}
                 </div>
@@ -233,7 +233,7 @@ export function KitchenSplitSlip({
                 <div
                   data-testid={`kitchen-reprint-banner-${ticket.station}`}
                   data-print-kind="banner"
-                  className="mt-0.5 border-2 border-black bg-white px-1 py-0.5 text-center font-black uppercase tracking-wider text-black"
+                  className="mt-0.5 bg-black px-1.5 py-0.5 text-center font-black uppercase tracking-wider text-white"
                 >
                   {normalizedReprintLabel}
                 </div>
@@ -384,7 +384,7 @@ export function KitchenSplitSlip({
                         <div
                           data-testid={`kitchen-takeaway-heading-${ticket.station}`}
                           data-print-kind="banner"
-                          className="my-0.5 border-2 border-black bg-white px-1 py-0.5 text-center font-extrabold uppercase tracking-wider text-black"
+                          className="my-0.5 bg-black px-1.5 py-0.5 text-center font-extrabold uppercase tracking-wider text-white"
                         >
                           *** MANG VỀ ***
                         </div>
