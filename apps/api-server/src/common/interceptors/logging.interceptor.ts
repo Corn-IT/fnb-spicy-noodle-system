@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { finalize, type Observable } from 'rxjs';
+import { isSystemAccountRequest } from '../context/request-context';
 import type { RequestWithId } from '../middleware/request-id.middleware';
 import { TelegramAlertService } from '../monitoring/telegram-alert.service';
 import { extractClientIp } from '../security/client-info.util';
@@ -16,6 +17,7 @@ import { requestLogRoute } from '../security/redact.util';
 
 type MonitoredRequest = RequestWithId & {
   __routeHandler?: string;
+  user?: { isSystemAccount?: boolean };
 };
 
 @Injectable()
@@ -50,6 +52,10 @@ export class LoggingInterceptor implements NestInterceptor {
       this.logger.log(
         `HTTP request completed: requestId=${request.requestId} method=${request.method} path=${safePath} durationMs=${Math.round(durationMs)}`,
       );
+
+      if (request.user?.isSystemAccount || isSystemAccountRequest()) {
+        return;
+      }
 
       this.telegramAlert?.recordRequestMetric({
         method: request.method ?? 'GET',

@@ -474,6 +474,7 @@ def _answer_staff_list(cfg: dict[str, str] | None = None) -> dict[str, Any]:
         FROM employees e
         LEFT JOIN v_bot_lookup pos ON pos.id = e.position_id
         WHERE e.is_deleted = FALSE
+          AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id AND u.is_system_account = TRUE)
         ORDER BY e.id ASC
         """,
         max_rows=50,

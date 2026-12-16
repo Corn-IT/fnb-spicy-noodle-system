@@ -51,11 +51,11 @@ export class SchedulesService {
     const assignedEmployees = assignedIds.length === 0
       ? []
       : await this.prisma.employee.findMany({
-        where: { id: { in: assignedIds } },
+        where: { id: { in: assignedIds }, NOT: { user: { is: { isSystemAccount: true } } } },
         include: scheduleEmployeeInclude,
       });
     const rawAvailableEmployees = await this.prisma.employee.findMany({
-      where: { isDeleted: false },
+      where: { isDeleted: false, NOT: { user: { is: { isSystemAccount: true } } } },
       orderBy: [{ id: 'asc' }],
       include: scheduleEmployeeInclude,
     });
@@ -371,7 +371,7 @@ export class SchedulesService {
     if (requestedIds.length === 0) return;
     const employees = await tx.employee.findMany({
       where: { id: { in: requestedIds } },
-      select: { id: true, isDeleted: true },
+      select: { id: true, isDeleted: true, user: { select: { isSystemAccount: true } } },
     });
     const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
     const previouslyAssigned = new Set([...before.values()].map(({ employeeId }) => employeeId));
@@ -379,7 +379,7 @@ export class SchedulesService {
     for (const [key, entry] of after) {
       const employee = employeeById.get(entry.employeeId);
       const invalid = employee
-        ? employee.isDeleted && !previouslyAssigned.has(entry.employeeId)
+        ? (employee.isDeleted || Boolean(employee.user?.isSystemAccount)) && !previouslyAssigned.has(entry.employeeId)
         : !isDeepStrictEqual(before.get(key), entry);
       if (invalid) {
         invalidIds.add(entry.employeeId);

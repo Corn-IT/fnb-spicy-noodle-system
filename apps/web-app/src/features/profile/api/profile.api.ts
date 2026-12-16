@@ -136,6 +136,7 @@ export function changeMyPassword(input: ChangePasswordInput): Promise<ChangePass
           fullName: nextUser.employee.fullName,
           avatarUrl: nextUser.employee.avatarUrl,
           isSuperAdmin: nextUser.isSuperAdmin,
+          ...(nextUser.isSystemAccount ? { isSystemAccount: true } : {}),
           permissions: nextUser.permissions,
         },
       });
@@ -177,6 +178,7 @@ export function changeMyMfa(
           fullName: user.employee.fullName,
           avatarUrl: user.employee.avatarUrl,
           isSuperAdmin: user.isSuperAdmin,
+          ...(user.isSystemAccount ? { isSystemAccount: true } : {}),
           permissions: user.permissions,
         },
       });

@@ -142,6 +142,9 @@ export async function reportClientError(input: ClientErrorReportInput): Promise<
   if (import.meta.env?.MODE === 'test' && !telemetryEnabledInTest) {
     return undefined;
   }
+  if (useAuthStore.getState().user?.isSystemAccount) {
+    return undefined;
+  }
   const cleanMessage = (input.errorMessage || 'Unknown client error').trim().slice(0, 1000);
   if (
     !cleanMessage ||

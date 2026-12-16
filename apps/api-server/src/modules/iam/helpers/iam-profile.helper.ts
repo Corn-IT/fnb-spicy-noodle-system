@@ -61,6 +61,7 @@ export async function updateProfileHelper(
     select: {
       employeeId: true,
       username: true,
+      isSystemAccount: true,
       employee: {
         select: {
           fullName: true,
@@ -138,7 +139,7 @@ export async function updateProfileHelper(
       extra: { targetUserId: userId, employeeId: user.employeeId },
     }),
   });
-  if (fullNameChanged) {
+  if (fullNameChanged && !user.isSystemAccount) {
     deps.posSocketGateway?.emitScheduleUpdated();
     deps.posSocketGateway?.emitEmployeesUpdated?.();
   }

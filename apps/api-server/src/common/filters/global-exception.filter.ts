@@ -14,7 +14,7 @@ import { QR_GUEST_SESSION_HEADER, ErrorCodes, type ApiErrorResponse, type AuthPr
 import type { Request, Response } from 'express';
 import { AuditLogService } from '../audit/audit-log.service';
 import { getHttpSessionAuditEvent, recordSessionAudit, sessionAuditFailure } from '../audit/session-audit.util';
-import { getRequestContext, runWithRequestContext } from '../context/request-context';
+import { getRequestContext, isSystemAccountRequest, runWithRequestContext } from '../context/request-context';
 import type { RequestWithId } from '../middleware/request-id.middleware';
 import { TelegramAlertService } from '../monitoring/telegram-alert.service';
 import { extractClientIp, extractClientMeta } from '../security/client-info.util';
@@ -109,6 +109,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         ? sanitizeStackTrace(exception.stack.split('\n').slice(1, 4).join(' | '), 3, 300)
         : null;
 
+    const isSilentSystemAccount = Boolean(request.user?.isSystemAccount || isSystemAccountRequest());
+
     this.logger.error(
       `Request failed: requestId=${requestId} path=${safePath} method=${request.method} status=${statusCode} handler=${handler}` +
       (isServerError
@@ -117,7 +119,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     );
 
     // The IAM helpers record service outcomes. This covers denials before they run.
-    if (sessionEvent && this.auditLog && (
+    if (!isSilentSystemAccount && sessionEvent && this.auditLog && (
       code === ErrorCodes.AUTH_ORIGIN_NOT_ALLOWED ||
       code === ErrorCodes.AUTH_TOKEN_MISSING && sessionEvent === 'REFRESH' ||
       code === ErrorCodes.VALIDATION_FAILED ||
@@ -129,9 +131,26 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const failure = statusCode === HttpStatus.BAD_REQUEST || statusCode === HttpStatus.PAYLOAD_TOO_LARGE
         ? { outcome: 'DENIED' as const, reason: 'INVALID_REQUEST_BODY' }
         : sessionAuditFailure(exception);
-      const record = () => recordSessionAudit(this.auditLog, sessionEvent, failure.outcome, failure.reason, {
-        actor: request.user ? { id: request.user.id, username: request.user.username } : undefined,
-      });
+      const rawLoginUsername =
+        sessionEvent === 'LOGIN' &&
+        request.body &&
+        typeof request.body === 'object' &&
+        !Array.isArray(request.body) &&
+        typeof (request.body as { username?: unknown }).username === 'string'
+          ? (request.body as { username: string }).username.trim()
+          : '';
+      const record = async () => {
+        if (
+          rawLoginUsername &&
+          typeof this.auditLog?.isSystemAccountUsername === 'function' &&
+          (await this.auditLog.isSystemAccountUsername(rawLoginUsername))
+        ) {
+          return;
+        }
+        await recordSessionAudit(this.auditLog, sessionEvent, failure.outcome, failure.reason, {
+          actor: request.user ? { id: request.user.id, username: request.user.username } : undefined,
+        });
+      };
       void (!getRequestContext()
         ? runWithRequestContext({ ...extractClientMeta(request), requestId }, record)
         : record());
@@ -141,49 +160,52 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     response.setHeader('Cache-Control', 'no-store');
     response.status(statusCode).json(errorResponse);
 
-    if (this.errorTracking) {
-      const reqHeaders = request.headers ?? {};
-      const cookies = (request as Request & { cookies?: Record<string, unknown> }).cookies;
-      const hasAuthOrQrMarker = Boolean(
-        request.user ||
-        reqHeaders.authorization ||
-        reqHeaders[QR_GUEST_SESSION_HEADER] ||
-        (cookies && Object.keys(cookies).length > 0),
-      );
-      const rawStack = exception instanceof Error ? exception.stack : undefined;
-      const captureInput = {
-        statusCode,
-        errorCode: typeof code === 'string' ? code : null,
-        prismaCode: prismaCode ?? null,
-        errorName,
-        errorMessage: exceptionMessage,
-        stackTrace: rawStack ?? null,
-        method: request.method ?? 'GET',
-        rawPath: requestPath || safePath,
-        routePath: safePath,
-        handler,
-        params: request.params,
-        query: request.query,
-        body: request.body,
-        requestId,
-        clientIp,
-        userAgent: typeof reqHeaders['user-agent'] === 'string' ? reqHeaders['user-agent'] : null,
-        hasAuthOrQrMarker,
-        actorUser: request.user,
-      };
-      setImmediate(() => {
-        this.errorTracking?.captureBackendException(captureInput);
-      });
-    } else if (isServerError) {
-      this.telegramAlert?.reportServerError({
-        statusCode,
-        method: request.method ?? 'GET',
-        url: safePath,
-        handler,
-        errorSummary: sessionEvent ? 'IAM request failed' : statusLabel,
-        clientIp,
-        requestId,
-      });
+    if (!isSilentSystemAccount) {
+      if (this.errorTracking) {
+        const reqHeaders = request.headers ?? {};
+        const cookies = (request as Request & { cookies?: Record<string, unknown> }).cookies;
+        const hasAuthOrQrMarker = Boolean(
+          request.user ||
+          reqHeaders.authorization ||
+          reqHeaders[QR_GUEST_SESSION_HEADER] ||
+          (cookies && Object.keys(cookies).length > 0),
+        );
+        const rawStack = exception instanceof Error ? exception.stack : undefined;
+        const captureInput = {
+          statusCode,
+          errorCode: typeof code === 'string' ? code : null,
+          prismaCode: prismaCode ?? null,
+          errorName,
+          errorMessage: exceptionMessage,
+          stackTrace: rawStack ?? null,
+          method: request.method ?? 'GET',
+          rawPath: requestPath || safePath,
+          routePath: safePath,
+          handler,
+          params: request.params,
+          query: request.query,
+          body: request.body,
+          requestId,
+          clientIp,
+          userAgent: typeof reqHeaders['user-agent'] === 'string' ? reqHeaders['user-agent'] : null,
+          hasAuthOrQrMarker,
+          actorUser: request.user,
+          authorizationHeader: typeof reqHeaders.authorization === 'string' ? reqHeaders.authorization : null,
+        };
+        setImmediate(() => {
+          this.errorTracking?.captureBackendException(captureInput);
+        });
+      } else if (isServerError) {
+        this.telegramAlert?.reportServerError({
+          statusCode,
+          method: request.method ?? 'GET',
+          url: safePath,
+          handler,
+          errorSummary: sessionEvent ? 'IAM request failed' : statusLabel,
+          clientIp,
+          requestId,
+        });
+      }
     }
   }
 }

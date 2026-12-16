@@ -263,4 +263,33 @@ describe('error-breadcrumbs & error-telemetry', () => {
     const postBody = JSON.parse(String(telemetryCalls()[1]?.[1]?.body)) as { errorMessage: string };
     expect(postBody.errorMessage).toContain('POST /api/v1/public/orders/qr —');
   });
+
+  it('skips all client error telemetry when authenticated user is a system account', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+    );
+
+    useAuthStore.getState().setAuth({
+      accessToken: 'sys-jwt-token',
+      user: {
+        id: 99,
+        employeeId: 99,
+        username: 'sys_maint',
+        fullName: 'System Maintainer',
+        isSuperAdmin: true,
+        isSystemAccount: true,
+        permissions: {} as never,
+      },
+    });
+
+    const eventId = await reportClientError({
+      kind: 'RUNTIME_CRASH',
+      errorName: 'TypeError',
+      errorMessage: 'Silent system crash',
+      pageUrl: '/pos',
+    });
+
+    expect(eventId).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

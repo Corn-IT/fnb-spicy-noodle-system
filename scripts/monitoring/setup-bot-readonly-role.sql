@@ -24,7 +24,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM fnb_bot_ro;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM fnb_bot_ro;
 -- Explicitly revoke column grants from previous installations.
 REVOKE SELECT (
-  id, employee_id, username, is_super_admin, role_label, permissions, ui_preferences,
+  id, employee_id, username, is_super_admin, is_system_account, role_label, permissions, ui_preferences,
   is_active, active_session_id, active_session_ip, active_session_device, active_session_agent,
   active_session_at, last_revoked_notice, created_at
 ) ON public.users FROM fnb_bot_ro;
@@ -47,7 +47,7 @@ FROM public.master_data
 WHERE category = 'SYSTEM_CONFIG' AND normalized_name = 'store_settings';
 
 GRANT SELECT ON public.v_bot_lookup, public.v_bot_ai_settings TO fnb_bot_ro;
-GRANT SELECT (id, employee_id, username, role_label, is_active, active_session_ip, active_session_device, active_session_at)
+GRANT SELECT (id, employee_id, username, role_label, is_active, is_system_account, active_session_ip, active_session_device, active_session_at)
 ON public.users TO fnb_bot_ro;
 GRANT SELECT (id, full_name, short_name, position_id, specialty_id, is_deleted, phone, bank_name, bank_account_no, start_date)
 ON public.employees TO fnb_bot_ro;

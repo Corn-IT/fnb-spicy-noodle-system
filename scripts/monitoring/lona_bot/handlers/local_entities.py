@@ -93,7 +93,7 @@ def _handle_targeted_slice(norm_q: str, period_arg: str, cfg: dict[str, str] | N
                    to_char(u.active_session_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI dd/mm') AS at_vn
             FROM users u
             LEFT JOIN employees e ON e.id = u.employee_id
-            WHERE u.is_active = TRUE AND u.active_session_ip IS NOT NULL
+            WHERE u.is_active = TRUE AND u.is_system_account = FALSE AND u.active_session_ip IS NOT NULL
             ORDER BY u.active_session_at DESC NULLS LAST
             """,
             max_rows=20,

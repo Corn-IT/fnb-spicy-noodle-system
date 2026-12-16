@@ -118,7 +118,7 @@ export async function listUsersHelper(deps: IamRuntimeDeps, input: UserListQuery
     });
   }
   const { page, limit, keyword } = parsed.data;
-  let where: Prisma.UserWhereInput = {};
+  let where: Prisma.UserWhereInput = { isSystemAccount: false };
   if (keyword) {
     const [matchedUserIds, matchedEmpIds, matchedPositionIds] = await Promise.all([
       queryMatchingIdsBySearchNorm(deps.prisma, 'users', ['username', 'role_label'], keyword),
@@ -127,6 +127,7 @@ export async function listUsersHelper(deps: IamRuntimeDeps, input: UserListQuery
     ]);
     if (matchedUserIds !== null || matchedEmpIds !== null || matchedPositionIds !== null) {
       where = {
+        isSystemAccount: false,
         OR: [
           ...(matchedUserIds ? [{ id: { in: matchedUserIds } }] : []),
           ...(matchedEmpIds ? [{ employeeId: { in: matchedEmpIds } }] : []),
@@ -138,6 +139,7 @@ export async function listUsersHelper(deps: IamRuntimeDeps, input: UserListQuery
     } else {
       const variants = buildIyFallbackKeywords(keyword);
       where = {
+        isSystemAccount: false,
         OR: variants.flatMap((v) => [
           { username: { contains: v, mode: 'insensitive' as const } },
           { roleLabel: { contains: v, mode: 'insensitive' as const } },
@@ -165,9 +167,9 @@ export async function createUserHelper(
 ): Promise<UserAdminRecord> {
   const employee = await deps.prisma.employee.findUnique({
     where: { id: input.employeeId },
-    select: { id: true, isDeleted: true, fullName: true, user: { select: { id: true } } },
+    select: { id: true, isDeleted: true, fullName: true, user: { select: { id: true, isSystemAccount: true } } },
   });
-  if (!employee || employee.isDeleted) {
+  if (!employee || employee.isDeleted || employee.user?.isSystemAccount) {
     throw new NotFoundException({ code: ErrorCodes.HR_EMPLOYEE_DELETED, message: 'Không tìm thấy nhân viên đang hoạt động' });
   }
   if (employee.user) {
@@ -262,7 +264,7 @@ export async function updateUserAccountHelper(
       where: { id },
       include: { employee: { include: { position: true, specialty: true } } },
     });
-    if (!existing) throw new NotFoundException('Không tìm thấy tài khoản');
+    if (!existing || existing.isSystemAccount) throw new NotFoundException('Không tìm thấy tài khoản');
     if (existing.isSuperAdmin) {
       throw new ForbiddenException({
         code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
@@ -275,9 +277,9 @@ export async function updateUserAccountHelper(
     if (input.employeeId !== undefined && input.employeeId !== existing.employeeId) {
       const targetEmployee = await tx.employee.findUnique({
         where: { id: input.employeeId },
-        select: { id: true, fullName: true, isDeleted: true, user: { select: { id: true } } },
+        select: { id: true, fullName: true, isDeleted: true, user: { select: { id: true, isSystemAccount: true } } },
       });
-      if (!targetEmployee || targetEmployee.isDeleted) {
+      if (!targetEmployee || targetEmployee.isDeleted || targetEmployee.user?.isSystemAccount) {
         throw new NotFoundException({
           code: ErrorCodes.HR_EMPLOYEE_DELETED,
           message: 'Không tìm thấy nhân viên đang hoạt động',
@@ -471,6 +473,7 @@ export async function updateUserPermissionsHelper(
     select: {
       id: true,
       isSuperAdmin: true,
+      isSystemAccount: true,
       permissions: true,
       isActive: true,
       activeSessionId: true,
@@ -478,7 +481,7 @@ export async function updateUserPermissionsHelper(
       activeSessionDevice: true,
     },
   });
-  if (!existing) throw new NotFoundException('Không tìm thấy tài khoản');
+  if (!existing || existing.isSystemAccount) throw new NotFoundException('Không tìm thấy tài khoản');
   if (existing.isSuperAdmin) {
     throw new ForbiddenException({
       code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
@@ -655,6 +658,7 @@ export async function resetUserPasswordHelper(
       select: {
         id: true,
         isSuperAdmin: true,
+        isSystemAccount: true,
         username: true,
         activeSessionId: true,
         activeSessionIp: true,
@@ -662,7 +666,7 @@ export async function resetUserPasswordHelper(
         employee: { select: { fullName: true } },
       },
     });
-    if (!existing) throw new NotFoundException('Không tìm thấy tài khoản');
+    if (!existing || existing.isSystemAccount) throw new NotFoundException('Không tìm thấy tài khoản');
     if (existing.isSuperAdmin && actor && existing.id !== actor.id) {
       throw new ForbiddenException({
         code: ErrorCodes.RBAC_SUPER_ADMIN_REQUIRED,
