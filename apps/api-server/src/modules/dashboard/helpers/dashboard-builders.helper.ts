@@ -737,6 +737,8 @@ export async function buildDiscountsAndRisk(
   let manualDiscountAmount = 0;
 
   const codeAgg = new Map<number, { discountId: number; code: string; name: string; usedCountInPeriod: number; totalDiscountedInPeriod: number }>();
+  const seenCodeClusters = new Set<string>();
+  const seenManualClusters = new Set<number>();
   let move = 0;
   let merge = 0;
   let swap = 0;
@@ -748,8 +750,12 @@ export async function buildDiscountsAndRisk(
     if (discAmt > 0 && order.discountSnapshot) {
       const snap = DiscountSnapshotSchema.safeParse(order.discountSnapshot);
       if (snap.success) {
+        const splitRootOrderId = snap.data.splitRootOrderId;
         if (snap.data.kind === 'MANUAL') {
-          manualDiscountCount += 1;
+          if (splitRootOrderId === undefined || !seenManualClusters.has(splitRootOrderId)) {
+            manualDiscountCount += 1;
+            if (splitRootOrderId !== undefined) seenManualClusters.add(splitRootOrderId);
+          }
           manualDiscountAmount = roundMoney(manualDiscountAmount + discAmt);
         } else if (snap.data.discountId !== null && snap.data.code) {
           const prev = codeAgg.get(snap.data.discountId) ?? {
@@ -759,7 +765,11 @@ export async function buildDiscountsAndRisk(
             usedCountInPeriod: 0,
             totalDiscountedInPeriod: 0,
           };
-          prev.usedCountInPeriod += 1;
+          const clusterKey = splitRootOrderId !== undefined ? `${snap.data.discountId}:${splitRootOrderId}` : null;
+          if (clusterKey === null || !seenCodeClusters.has(clusterKey)) {
+            prev.usedCountInPeriod += 1;
+            if (clusterKey !== null) seenCodeClusters.add(clusterKey);
+          }
           prev.totalDiscountedInPeriod = roundMoney(prev.totalDiscountedInPeriod + discAmt);
           codeAgg.set(snap.data.discountId, prev);
         }

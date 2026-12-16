@@ -19,6 +19,9 @@ export interface TouchMenuBoardProps {
   canAddItems: boolean;
   /** Số lượng món đã có trong giỏ / hoá đơn theo productId, hiện trên ô món. */
   quantityByProductId: Map<number, number>;
+  showAddonServingModeSelector?: boolean;
+  addonIsTakeaway?: boolean;
+  onChangeAddonIsTakeaway?: (isTakeaway: boolean) => void;
   onAddItem: (item: PosMenuSelectedItem) => void;
 }
 
@@ -37,6 +40,9 @@ export function TouchMenuBoard({
   products,
   canAddItems,
   quantityByProductId,
+  showAddonServingModeSelector = false,
+  addonIsTakeaway = false,
+  onChangeAddonIsTakeaway,
   onAddItem,
 }: TouchMenuBoardProps) {
   const { getCategoriesForStation, filterProducts } = usePosMenuCatalog(products);
@@ -104,6 +110,46 @@ export function TouchMenuBoard({
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {showAddonServingModeSelector && onChangeAddonIsTakeaway ? (
+          <div
+            data-testid="touch-menu-addon-serving-mode-selector"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2"
+          >
+            <span className="text-xs font-bold text-foreground">
+              Hình thức món gọi thêm cho bàn này:
+            </span>
+            <div className="inline-flex rounded-lg border bg-background p-0.5 shadow-2xs">
+              <button
+                type="button"
+                data-testid="touch-menu-addon-mode-dine-in"
+                aria-pressed={!addonIsTakeaway}
+                onClick={() => onChangeAddonIsTakeaway(false)}
+                className={cn(
+                  'min-h-9 rounded-md px-3 py-1 text-xs font-bold transition-colors',
+                  !addonIsTakeaway
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Dùng tại bàn
+              </button>
+              <button
+                type="button"
+                data-testid="touch-menu-addon-mode-takeaway"
+                aria-pressed={addonIsTakeaway}
+                onClick={() => onChangeAddonIsTakeaway(true)}
+                className={cn(
+                  'min-h-9 rounded-md px-3 py-1 text-xs font-bold transition-colors',
+                  addonIsTakeaway
+                    ? 'bg-amber-700 text-white shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Mang về
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="relative shrink-0 border-b p-2.5">
           <Search className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -226,6 +272,8 @@ export function TouchMenuBoard({
 
       <ProductOptionsDialog
         product={modalProduct}
+        showTakeawayToggle={showAddonServingModeSelector}
+        defaultIsTakeaway={addonIsTakeaway}
         onClose={() => setModalProduct(null)}
         onConfirm={onAddItem}
       />

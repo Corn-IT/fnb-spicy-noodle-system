@@ -21,6 +21,9 @@ export interface DiscountCalcRule {
   targetCategoryIds?: readonly number[];
   targetProductIds?: readonly number[];
   minOrderAmount?: number | null;
+  remainingFixedAmount?: number | null;
+  remainingMaxDiscountAmount?: number | null;
+  splitCommittedEligibleSubtotal?: number | null;
 }
 
 export interface DiscountCalculationResult {
@@ -31,6 +34,18 @@ export interface DiscountCalculationResult {
   totalAmount: number;
   warningCode: DiscountWarningCode | null;
   warningMessage: string | null;
+}
+
+export interface SplitDiscountCalculationResult {
+  subtotalAmount: number;
+  eligibleSubtotal: number;
+  eligibleQty: number;
+  discountAmount: number;
+  totalAmount: number;
+  fullOrderCalc: DiscountCalculationResult;
+  nextRemainingFixedAmount: number | null;
+  nextRemainingMaxDiscountAmount: number | null;
+  nextSplitCommittedEligibleSubtotal: number;
 }
 
 export interface DiscountScheduleCandidate {
@@ -66,6 +81,22 @@ function floorToThousand(rawValue: number): number {
   return Math.floor(normalized / 1000) * 1000;
 }
 
+function filterEligibleItems(
+  activeItems: readonly DiscountCalculableItem[],
+  rule: DiscountCalcRule,
+): DiscountCalculableItem[] {
+  const categorySet = new Set(rule.targetCategoryIds ?? []);
+  const productSet = new Set(rule.targetProductIds ?? []);
+
+  return activeItems.filter((item) => {
+    if (rule.scope === 'ORDER') return true;
+    if (rule.scope === 'CATEGORY') {
+      return item.categoryId != null && categorySet.has(item.categoryId);
+    }
+    return productSet.has(item.productId);
+  });
+}
+
 /**
  * Computes order subtotal, rounded discount amount (floor to nearest 1,000 VND),
  * payable total, and eligibility warnings from current non-cancelled items and a discount rule/snapshot.
@@ -92,16 +123,7 @@ export function calculateOrderDiscount(
     };
   }
 
-  const categorySet = new Set(rule.targetCategoryIds ?? []);
-  const productSet = new Set(rule.targetProductIds ?? []);
-
-  const eligibleItems = activeItems.filter((item) => {
-    if (rule.scope === 'ORDER') return true;
-    if (rule.scope === 'CATEGORY') {
-      return item.categoryId != null && categorySet.has(item.categoryId);
-    }
-    return productSet.has(item.productId);
-  });
+  const eligibleItems = filterEligibleItems(activeItems, rule);
 
   const eligibleSubtotal = roundMoney2(
     eligibleItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -120,7 +142,10 @@ export function calculateOrderDiscount(
     };
   }
 
-  if (rule.minOrderAmount != null && eligibleSubtotal < rule.minOrderAmount) {
+  const effectiveMinOrderAmountCheck = roundMoney2(
+    eligibleSubtotal + (rule.splitCommittedEligibleSubtotal ?? 0),
+  );
+  if (rule.minOrderAmount != null && effectiveMinOrderAmountCheck < rule.minOrderAmount) {
     return {
       subtotalAmount,
       eligibleSubtotal,
@@ -135,11 +160,15 @@ export function calculateOrderDiscount(
   let rawDiscount = 0;
   if (rule.valueType === 'PERCENT') {
     rawDiscount = (eligibleSubtotal * rule.value) / 100;
-    if (rule.maxDiscountAmount != null) {
-      rawDiscount = Math.min(rawDiscount, rule.maxDiscountAmount);
+    const effectiveCap = rule.remainingMaxDiscountAmount ?? rule.maxDiscountAmount;
+    if (effectiveCap != null) {
+      rawDiscount = Math.min(rawDiscount, effectiveCap);
     }
   } else {
-    rawDiscount = rule.scope === 'ORDER' ? rule.value : rule.value * eligibleQty;
+    rawDiscount =
+      rule.scope === 'ORDER'
+        ? (rule.remainingFixedAmount ?? rule.value)
+        : rule.value * eligibleQty;
   }
 
   let discountAmount = floorToThousand(rawDiscount);
@@ -160,6 +189,157 @@ export function calculateOrderDiscount(
     totalAmount,
     warningCode: null,
     warningMessage: null,
+  };
+}
+
+/**
+ * Computes discounted split totals and remaining parent discount budgets for provisional split bills and split checkouts.
+ */
+export function calculateSplitOrderDiscount(
+  allActiveItems: readonly DiscountCalculableItem[],
+  selectedSplitItems: readonly DiscountCalculableItem[],
+  rule: DiscountCalcRule | null | undefined,
+  options?: { isFullSelection?: boolean },
+): SplitDiscountCalculationResult {
+  const splitActiveItems = selectedSplitItems.filter((item) => item.kitchenStatus !== 'CANCELLED');
+  const subtotalAmount = roundMoney2(
+    splitActiveItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+  );
+  const fullOrderCalc = calculateOrderDiscount(allActiveItems, rule);
+
+  if (!rule) {
+    const totalQty = splitActiveItems.reduce((sum, item) => sum + item.quantity, 0);
+    return {
+      subtotalAmount,
+      eligibleSubtotal: subtotalAmount,
+      eligibleQty: totalQty,
+      discountAmount: 0,
+      totalAmount: subtotalAmount,
+      fullOrderCalc,
+      nextRemainingFixedAmount: null,
+      nextRemainingMaxDiscountAmount: null,
+      nextSplitCommittedEligibleSubtotal: 0,
+    };
+  }
+
+  const splitEligibleItems = filterEligibleItems(splitActiveItems, rule);
+  const eligibleSubtotal = roundMoney2(
+    splitEligibleItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+  );
+  const eligibleQty = splitEligibleItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  const prevCommitted = rule.splitCommittedEligibleSubtotal ?? 0;
+  const fixedBudget =
+    rule.valueType === 'FIXED' && rule.scope === 'ORDER'
+      ? roundMoney2(Math.max(0, rule.remainingFixedAmount ?? rule.value))
+      : null;
+  const effectiveCapRaw = rule.remainingMaxDiscountAmount ?? rule.maxDiscountAmount;
+  const percentCap =
+    rule.valueType === 'PERCENT' && effectiveCapRaw != null
+      ? roundMoney2(Math.max(0, effectiveCapRaw))
+      : null;
+
+  if (fullOrderCalc.discountAmount <= 0 || fullOrderCalc.warningCode !== null) {
+    return {
+      subtotalAmount,
+      eligibleSubtotal,
+      eligibleQty,
+      discountAmount: 0,
+      totalAmount: subtotalAmount,
+      fullOrderCalc,
+      nextRemainingFixedAmount: fixedBudget,
+      nextRemainingMaxDiscountAmount: percentCap,
+      nextSplitCommittedEligibleSubtotal: prevCommitted,
+    };
+  }
+
+  const nextSplitCommittedEligibleSubtotal = roundMoney2(prevCommitted + eligibleSubtotal);
+
+  if (options?.isFullSelection) {
+    const discountAmount = Math.min(fullOrderCalc.discountAmount, subtotalAmount);
+    const totalAmount = roundMoney2(Math.max(0, subtotalAmount - discountAmount));
+    return {
+      subtotalAmount,
+      eligibleSubtotal,
+      eligibleQty,
+      discountAmount,
+      totalAmount,
+      fullOrderCalc,
+      nextRemainingFixedAmount: fixedBudget !== null ? 0 : null,
+      nextRemainingMaxDiscountAmount: percentCap !== null ? 0 : null,
+      nextSplitCommittedEligibleSubtotal,
+    };
+  }
+
+  if (splitEligibleItems.length === 0 || eligibleSubtotal <= 0 || eligibleQty <= 0) {
+    return {
+      subtotalAmount,
+      eligibleSubtotal: 0,
+      eligibleQty: 0,
+      discountAmount: 0,
+      totalAmount: subtotalAmount,
+      fullOrderCalc,
+      nextRemainingFixedAmount: fixedBudget,
+      nextRemainingMaxDiscountAmount: percentCap,
+      nextSplitCommittedEligibleSubtotal,
+    };
+  }
+
+  let discountAmount = 0;
+  if (rule.valueType === 'FIXED' && (rule.scope === 'CATEGORY' || rule.scope === 'PRODUCT')) {
+    discountAmount = Math.min(
+      floorToThousand(rule.value * eligibleQty),
+      roundMoney2(eligibleSubtotal),
+      fullOrderCalc.discountAmount,
+    );
+  } else if (rule.valueType === 'PERCENT' && percentCap === null) {
+    discountAmount = Math.min(
+      floorToThousand((eligibleSubtotal * rule.value) / 100),
+      roundMoney2(eligibleSubtotal),
+      fullOrderCalc.discountAmount,
+    );
+  } else if (rule.valueType === 'FIXED' && rule.scope === 'ORDER') {
+    const budget = fixedBudget ?? 0;
+    const raw =
+      fullOrderCalc.eligibleSubtotal > 0
+        ? (budget * eligibleSubtotal) / fullOrderCalc.eligibleSubtotal
+        : 0;
+    discountAmount = Math.min(
+      floorToThousand(raw),
+      roundMoney2(eligibleSubtotal),
+      fullOrderCalc.discountAmount,
+      budget,
+    );
+  } else if (rule.valueType === 'PERCENT' && percentCap !== null) {
+    const rawUncappedSplit = (eligibleSubtotal * rule.value) / 100;
+    const fullUncapped = (fullOrderCalc.eligibleSubtotal * rule.value) / 100;
+    const raw =
+      fullUncapped > percentCap && fullOrderCalc.eligibleSubtotal > 0
+        ? Math.min(rawUncappedSplit, (percentCap * eligibleSubtotal) / fullOrderCalc.eligibleSubtotal)
+        : Math.min(rawUncappedSplit, percentCap);
+    discountAmount = Math.min(
+      floorToThousand(raw),
+      roundMoney2(eligibleSubtotal),
+      fullOrderCalc.discountAmount,
+      percentCap,
+    );
+  }
+
+  if (discountAmount < 0) discountAmount = 0;
+  const totalAmount = roundMoney2(Math.max(0, subtotalAmount - discountAmount));
+
+  return {
+    subtotalAmount,
+    eligibleSubtotal,
+    eligibleQty,
+    discountAmount,
+    totalAmount,
+    fullOrderCalc,
+    nextRemainingFixedAmount:
+      fixedBudget !== null ? roundMoney2(Math.max(0, fixedBudget - discountAmount)) : null,
+    nextRemainingMaxDiscountAmount:
+      percentCap !== null ? roundMoney2(Math.max(0, percentCap - discountAmount)) : null,
+    nextSplitCommittedEligibleSubtotal,
   };
 }
 

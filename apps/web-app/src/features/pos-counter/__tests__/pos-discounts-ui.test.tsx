@@ -216,6 +216,49 @@ describe('Story 18 — POS Discount UI, Split/Merge Guards & Invoices Discount F
     fireEvent.click(screen.getByTestId('btn-remove-discount'));
     expect(onRemoveDiscount).toHaveBeenCalledTimes(1);
 
+    // Discounted order with >= 2 units keeps split provisional & split checkout enabled;
+    // when hasDiscountedSplit=true, changing discount is locked while remove remains enabled.
+    const { unmount: unmountLocked } = render(
+      <LiveInvoicePanel
+        order={{
+          ...baseOrder,
+          discountSnapshot: { ...baseOrder.discountSnapshot!, hasDiscountedSplit: true },
+        }}
+        draftTarget={null}
+        draftItems={[]}
+        isSplitPending={false}
+        isProvisionalPending={false}
+        isApprovingQr={false}
+        isSubmittingDraft={false}
+        onUpdateDraftQty={vi.fn()}
+        onRemoveDraftItem={vi.fn()}
+        onSubmitDraftOrder={vi.fn()}
+        onApproveQrOrder={vi.fn()}
+        onUpdateOrderItemQuantity={vi.fn()}
+        onRemoveOrCancelOrderItem={vi.fn()}
+        onOpenTableAction={vi.fn()}
+        onSplitKitchen={vi.fn()}
+        onPrintProvisionalBill={vi.fn()}
+        onOpenCheckout={vi.fn()}
+        onOpenDiscount={onOpenDiscount}
+        onRemoveDiscount={onRemoveDiscount}
+        onOpenSplitProvisionalBill={vi.fn()}
+        onOpenSplitCheckout={vi.fn()}
+      />,
+    );
+    const openBtns = screen.getAllByTestId('btn-open-discount');
+    expect(openBtns[openBtns.length - 1]).toBeDisabled();
+    const removeBtns = screen.getAllByTestId('btn-remove-discount');
+    expect(removeBtns[removeBtns.length - 1]).toBeEnabled();
+
+    const provBtns = screen.getAllByTestId('btn-provisional-bill');
+    fireEvent.click(provBtns[provBtns.length - 1]!);
+    expect(screen.getByTestId('provisional-option-split')).toBeEnabled();
+    const checkoutBtns = screen.getAllByTestId('btn-checkout');
+    fireEvent.click(checkoutBtns[checkoutBtns.length - 1]!);
+    expect(screen.getByTestId('checkout-option-split')).toBeEnabled();
+    unmountLocked();
+
     render(
       <TableActionDialog
         open={true}

@@ -47,6 +47,7 @@ import {
   verifyTakeawayGuestSessionToken,
 } from '../../common/security/takeaway-qr.util';
 import { normalizeVietnameseString } from '../../common/utils/normalized-string.util';
+import { businessDateString, dateAtVietnamMidnight } from '../../common/utils/business-date.util';
 import { formatOrderTakeawayLabel, normalizeTakeawayLabelFormat } from '../../common/utils/takeaway-format.util';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 
@@ -474,6 +475,8 @@ export class MenuService {
         orderSource: true,
         takeawayNumber: true,
         takeawayLabelFormat: true,
+        takeawayPickupStatus: true,
+        paidAt: true,
         tableSeatState: true,
         tableReleasedAt: true,
         provisionalPrintedAt: true,
@@ -503,7 +506,18 @@ export class MenuService {
         },
       },
     });
-    if (!order || (order.status !== 'PENDING' && order.status !== 'SERVING') || order.items.length === 0) {
+    const isActiveOpen = order && (order.status === 'PENDING' || order.status === 'SERVING');
+    const businessDayStart = dateAtVietnamMidnight(businessDateString(new Date()));
+    const isPaidWaitingTakeaway =
+      Boolean(order) &&
+      Boolean(takeawayCheck) &&
+      order?.orderType === 'TAKEAWAY' &&
+      order?.status === 'PAID' &&
+      (order as { takeawayPickupStatus?: string }).takeawayPickupStatus === 'WAITING_PICKUP' &&
+      (order as { paidAt?: Date | null }).paidAt !== null &&
+      (order as { paidAt?: Date | null }).paidAt !== undefined &&
+      (order as { paidAt: Date }).paidAt >= businessDayStart;
+    if (!order || (!isActiveOpen && !isPaidWaitingTakeaway) || order.items.length === 0) {
       return null;
     }
     if (takeawayCheck) {
@@ -518,11 +532,17 @@ export class MenuService {
     const rawSeatState = (order as { tableSeatState?: string | null }).tableSeatState;
     const rawReleasedAt = (order as { tableReleasedAt?: Date | null }).tableReleasedAt;
     const rawProvisionalPrintedAt = (order as { provisionalPrintedAt?: Date | null }).provisionalPrintedAt;
+    const rawPickupStatus = (order as { takeawayPickupStatus?: string | null }).takeawayPickupStatus;
+    const rawPaidAt = (order as { paidAt?: Date | null }).paidAt;
 
     const activeOrder = {
       orderId: order.id,
       orderCode: order.orderCode,
       status: order.status,
+      ...(rawPickupStatus === 'WAITING_PICKUP' || rawPickupStatus === 'HANDED_OVER'
+        ? { takeawayPickupStatus: rawPickupStatus }
+        : {}),
+      ...(rawPaidAt ? { paidAt: rawPaidAt.toISOString() } : {}),
       ...(rawSeatState ? { tableSeatState: rawSeatState } : {}),
       ...(rawReleasedAt !== undefined
         ? { tableReleasedAt: rawReleasedAt ? rawReleasedAt.toISOString() : null }

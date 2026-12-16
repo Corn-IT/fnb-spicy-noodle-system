@@ -96,6 +96,39 @@ async function openSplitDialog(page: Page, scale: number, mode: 'checkout' | 'pr
   return dialog;
 }
 
+async function openDiscountedSplitDialog(page: Page, scale: number, mode: 'checkout' | 'provisional') {
+  await installResponsiveFixture(page, '/pos', scale, {
+    posOrderDetailOverride: {
+      subtotalAmount: 299000,
+      discountAmount: 29000,
+      discountId: 1,
+      discountSnapshot: {
+        kind: 'CODE',
+        discountId: 1,
+        code: 'GIAM10VIP',
+        name: 'Ưu đãi 10% tối đa 50k cho đơn bàn lớn',
+        valueType: 'PERCENT',
+        value: 10,
+        maxDiscountAmount: 50000,
+        scope: 'ORDER',
+        targetCategoryIds: [],
+        targetProductIds: [],
+        minOrderAmount: 100000,
+        appliedAt: '2026-12-16T01:00:00.000Z',
+        appliedBy: 1,
+        reason: null,
+      },
+      totalAmount: 270000,
+    },
+  });
+  await page.getByTestId('table-card-1').click();
+  await page.getByTestId(mode === 'checkout' ? 'btn-checkout' : 'btn-provisional-bill').click();
+  await page.getByTestId(`${mode}-option-split`).click();
+  const dialog = page.getByTestId('split-order-items-dialog');
+  await dialog.getByTestId('split-item-toggle-1001').click();
+  return dialog;
+}
+
 const qrLockCases = [
   {
     name: 'invalid token',
@@ -244,6 +277,28 @@ const states: ReadonlyArray<readonly [string, OpenState]> = [
     const dialog = await openSplitDialog(page, scale, 'checkout');
     await dialog.getByTestId('split-payment-method-SPLIT').click();
     return [
+      dialog.getByTestId('split-selected-total'),
+      dialog.getByTestId('split-order-cash-input'),
+      dialog.getByTestId('split-order-transfer-input'),
+      dialog.getByTestId('confirm-split-checkout-noprint-btn'),
+    ];
+  }],
+  ['POS discounted split provisional bill', async (page, scale) => {
+    const dialog = await openDiscountedSplitDialog(page, scale, 'provisional');
+    return [
+      dialog.getByTestId('split-item-qty-1001'),
+      dialog.getByTestId('split-selected-subtotal'),
+      dialog.getByTestId('split-selected-discount'),
+      dialog.getByTestId('split-selected-total'),
+      dialog.getByTestId('confirm-split-provisional-btn'),
+    ];
+  }],
+  ['POS discounted split checkout combined payment', async (page, scale) => {
+    const dialog = await openDiscountedSplitDialog(page, scale, 'checkout');
+    await dialog.getByTestId('split-payment-method-SPLIT').click();
+    return [
+      dialog.getByTestId('split-selected-subtotal'),
+      dialog.getByTestId('split-selected-discount'),
       dialog.getByTestId('split-selected-total'),
       dialog.getByTestId('split-order-cash-input'),
       dialog.getByTestId('split-order-transfer-input'),

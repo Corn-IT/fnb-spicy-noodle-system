@@ -106,6 +106,9 @@ function createPosDiscountHarness(options: {
   const lockCalls: string[] = [];
   const executeSqlCalls: string[] = [];
   let orderState = options.initialOrder ?? makeOrderRow();
+  let nextCreatedOrderId = 100;
+  const createdPaidOrders: Array<Record<string, unknown>> = [];
+  let splitQuoteRecord: Record<string, unknown> | null = null;
   let itemsState = (options.initialItems ?? [
     {
       id: 1,
@@ -146,9 +149,15 @@ function createPosDiscountHarness(options: {
     order: {
       findUnique: vi.fn(async () => ({
         ...orderState,
-        items: itemsState,
+        items: itemsState.filter((it) => it.orderId === orderState.id),
         table: orderState.table,
       })),
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        const created = { id: nextCreatedOrderId++, ...args.data };
+        createdPaidOrders.push(created);
+        return created;
+      }),
       update: vi.fn(async (args: { data: Record<string, unknown> }) => {
         orderState = {
           ...orderState,
@@ -166,7 +175,33 @@ function createPosDiscountHarness(options: {
       count: vi.fn(async () => 0),
     },
     orderItem: {
-      findMany: vi.fn(async () => itemsState),
+      findMany: vi.fn(async (args?: { where?: { orderId?: number } }) => {
+        const targetId = args?.where?.orderId;
+        if (targetId !== undefined) {
+          return itemsState.filter((it) => it.orderId === targetId && it.kitchenStatus !== 'CANCELLED');
+        }
+        return itemsState;
+      }),
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        const nextId = itemsState.length + 10;
+        const created = {
+          id: nextId,
+          orderId: Number(args.data.orderId),
+          productId: Number(args.data.productId),
+          categoryId: 100,
+          productName: 'Món Tách',
+          quantity: Number(args.data.quantity),
+          unitPrice: args.data.unitPrice as Prisma.Decimal,
+          modifiersSnapshot: args.data.modifiersSnapshot ?? [],
+          itemNote: (args.data.itemNote as string | null) ?? null,
+          batchNo: Number(args.data.batchNo ?? 1),
+          kitchenStatus: String(args.data.kitchenStatus ?? 'PRINTED'),
+          createdAt: new Date(),
+          product: { id: Number(args.data.productId), name: 'Món Tách', categoryId: 100, station: 'BEP_NAU' },
+        };
+        itemsState.push(created);
+        return created;
+      }),
       createMany: vi.fn(async (args: { data: Array<Record<string, unknown>> }) => {
         for (const row of args.data) {
           const nextId = itemsState.length + 1;
@@ -208,7 +243,19 @@ function createPosDiscountHarness(options: {
       update: vi.fn(async () => ({})),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
-    splitPaymentQuote: { findUnique: vi.fn().mockResolvedValue(null) },
+    splitPaymentQuote: {
+      findUnique: vi.fn(async () => splitQuoteRecord),
+      upsert: vi.fn(async (args: { create: Record<string, unknown> }) => {
+        splitQuoteRecord = { ...args.create };
+        return splitQuoteRecord;
+      }),
+      update: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        if (splitQuoteRecord) {
+          splitQuoteRecord = { ...splitQuoteRecord, ...args.data };
+        }
+        return splitQuoteRecord;
+      }),
+    },
     product: {
       findMany: vi.fn(async () => [
         { id: 11, name: 'Mì Cay Bò', categoryId: 100, price: new Prisma.Decimal(100000), station: 'BEP_NAU', isAvailable: true, modifierGroups: [] },
@@ -287,6 +334,7 @@ function createPosDiscountHarness(options: {
     gateway,
     lockCalls,
     executeSqlCalls,
+    createdPaidOrders,
     getOrderState: () => orderState,
     setOrderState: (next: MockOrderRow) => {
       orderState = next;
@@ -425,15 +473,252 @@ describe('POS & Invoice Discount Integration (Story 18)', () => {
     expect(harness.executeSqlCalls.some((sql) => sql.includes('UPDATE discounts'))).toBe(false);
   });
 
-  it('blocks split-checkout and split-provisional-bill with 409 POS_DISCOUNT_BLOCKS_SPLIT when discounted', async () => {
+  it('inherits discount for split-provisional-bill & split-checkout, preserves minOrderAmount, tracks remaining budget, consumes 1 used_count slot, and locks changing discount after split', async () => {
+    const fixedSnapshot = {
+      kind: 'CODE',
+      discountId: 7,
+      code: 'GIAM20K',
+      name: 'Giảm 20k đơn từ 150k',
+      valueType: 'FIXED',
+      value: 20000,
+      maxDiscountAmount: null,
+      scope: 'ORDER',
+      targetCategoryIds: [],
+      targetProductIds: [],
+      minOrderAmount: 150000,
+      appliedAt: '2026-11-15T09:00:00.000Z',
+      appliedBy: 2,
+      reason: null,
+    };
+
     const harness = createPosDiscountHarness({
       initialOrder: makeOrderRow({
+        subtotalAmount: new Prisma.Decimal(200000),
         discountAmount: new Prisma.Decimal(20000),
+        discountId: 7,
+        discountSnapshot: fixedSnapshot,
+        totalAmount: new Prisma.Decimal(180000),
+      }),
+      initialItems: [
+        {
+          id: 1,
+          orderId: 42,
+          productId: 11,
+          categoryId: 100,
+          productName: 'Mì Cay Bò',
+          quantity: 1,
+          unitPrice: 120000,
+          kitchenStatus: 'PRINTED',
+        },
+        {
+          id: 2,
+          orderId: 42,
+          productId: 12,
+          categoryId: 200,
+          productName: 'Lẩu Mini',
+          quantity: 1,
+          unitPrice: 80000,
+          kitchenStatus: 'PRINTED',
+        },
+      ],
+      discountRow: {
+        id: 7,
+        code: 'GIAM20K',
+        name: 'Giảm 20k đơn từ 150k',
+        valueType: 'FIXED',
+        value: new Prisma.Decimal(20000),
+        maxDiscountAmount: null,
+        scope: 'ORDER',
+        minOrderAmount: new Prisma.Decimal(150000),
+        startsAt: null,
+        endsAt: null,
+        activeWeekdays: [],
+        timeWindowStart: null,
+        timeWindowEnd: null,
+        usageLimit: 5,
+        usedCount: 0,
+        isActive: true,
+        isArchived: false,
+        targets: [],
+      },
+      executeRawReturn: 1,
+    });
+
+    // 1. Split provisional bill on 120k item -> floor(20k * 120 / 200) = 12k -> payable 108k
+    const splitBill = await harness.posService.getSplitProvisionalBill(
+      42,
+      { items: [{ orderItemId: 1, quantity: 1 }] },
+      2,
+    );
+    expect(splitBill.subtotalAmount).toBe(120000);
+    expect(splitBill.discountAmount).toBe(12000);
+    expect(splitBill.totalAmount).toBe(108000);
+    expect(splitBill.vietQrPayload).toContain('amount=108000');
+
+    const lockCountBeforeSplit = harness.lockCalls.length;
+    // 2. Partial split checkout consumes 1 used_count slot in orders->tables->discounts order
+    const partialCheckout = await harness.posService.splitCheckout(
+      42,
+      {
+        items: [{ orderItemId: 1, quantity: 1 }],
+        paymentMethod: 'TRANSFER',
+        cashAmount: 0,
+        transferAmount: 108000,
+        splitQuoteId: splitBill.splitQuoteId,
+        printReceipt: false,
+      },
+      2,
+    );
+    expect(partialCheckout).toMatchObject({
+      isFullCheckout: false,
+      paidSubtotalAmount: 120000,
+      paidDiscountAmount: 12000,
+      paidTotalAmount: 108000,
+      remainingTotalAmount: 72000, // 80k - 8k remaining fixed budget
+    });
+    const splitLockCalls = harness.lockCalls.slice(lockCountBeforeSplit);
+    expect(splitLockCalls[0]).toContain('FROM orders');
+    expect(splitLockCalls[1]).toContain('FROM dining_tables');
+    expect(splitLockCalls[2]).toContain('FROM discounts');
+    expect(harness.executeSqlCalls.filter((s) => s.includes('used_count = used_count + 1'))).toHaveLength(1);
+
+    expect(harness.createdPaidOrders[0]).toMatchObject({
+      discountId: 7,
+      subtotalAmount: new Prisma.Decimal('120000.00'),
+      discountAmount: new Prisma.Decimal('12000.00'),
+      totalAmount: new Prisma.Decimal('108000.00'),
+      discountSnapshot: expect.objectContaining({
+        splitRootOrderId: 42,
+        splitConsumedUsage: true,
+      }),
+    });
+    expect(harness.getOrderState().discountSnapshot).toMatchObject({
+      splitRootOrderId: 42,
+      splitConsumedUsage: true,
+      hasDiscountedSplit: true,
+      remainingFixedAmount: 8000,
+      splitCommittedEligibleSubtotal: 120000,
+    });
+
+    // 3. Changing discount on parent after discounted split is rejected with 409 POS_DISCOUNT_LOCKED_AFTER_SPLIT
+    const lockErr = await harness.posService
+      .applyDiscount(42, { manual: { valueType: 'FIXED', value: 5000, reason: 'Đổi mã' } }, managerWithManual)
+      .catch((e: unknown) => e as ConflictException);
+    expect(lockErr).toBeInstanceOf(ConflictException);
+    expect(lockErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT });
+
+    // 4. Final checkout of remaining order does NOT consume another used_count slot
+    const beforeSqlCount = harness.executeSqlCalls.length;
+    await harness.posService.checkout(
+      42,
+      { paymentMethod: 'CASH', totalAmount: 72000, cashAmount: 72000, transferAmount: 0, printReceipt: false },
+      2,
+    );
+    expect(harness.executeSqlCalls.slice(beforeSqlCount).some((s) => s.includes('used_count = used_count + 1'))).toBe(false);
+
+    // 5. Removing discount on remaining items before final checkout is still allowed
+    const removeHarness = createPosDiscountHarness({
+      initialOrder: makeOrderRow({
+        subtotalAmount: new Prisma.Decimal(80000),
+        discountAmount: new Prisma.Decimal(8000),
+        discountId: 7,
+        discountSnapshot: {
+          ...fixedSnapshot,
+          splitRootOrderId: 42,
+          splitConsumedUsage: true,
+          hasDiscountedSplit: true,
+          remainingFixedAmount: 8000,
+          splitCommittedEligibleSubtotal: 120000,
+        },
+        totalAmount: new Prisma.Decimal(72000),
+      }),
+      initialItems: [
+        {
+          id: 2,
+          orderId: 42,
+          productId: 12,
+          categoryId: 200,
+          productName: 'Lẩu Mini',
+          quantity: 1,
+          unitPrice: 80000,
+          kitchenStatus: 'PRINTED',
+        },
+      ],
+    });
+    const removed = await removeHarness.posService.removeDiscount(42, 2);
+    expect(removed.discountAmount).toBe(0);
+    expect(removed.totalAmount).toBe(80000);
+  });
+
+  it('invalidates split provisional quote with 409 POS_SPLIT_QUOTE_CHANGED when order discount is removed before split-checkout', async () => {
+    const harness = createPosDiscountHarness({
+      initialOrder: makeOrderRow({
+        subtotalAmount: new Prisma.Decimal(200000),
+        discountAmount: new Prisma.Decimal(20000),
+        discountId: null,
         discountSnapshot: {
           kind: 'MANUAL',
           discountId: null,
           code: null,
-          name: 'Giảm tay 20k',
+          name: 'Giảm tay 10%',
+          valueType: 'PERCENT',
+          value: 10,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-15T09:00:00.000Z',
+          appliedBy: 3,
+          reason: 'VIP',
+        },
+        totalAmount: new Prisma.Decimal(180000),
+      }),
+    });
+
+    const bill = await harness.posService.getSplitProvisionalBill(
+      42,
+      { items: [{ orderItemId: 1, quantity: 1 }] },
+      2,
+    );
+    expect(bill.discountAmount).toBe(10000);
+    expect(bill.totalAmount).toBe(90000);
+
+    await harness.posService.removeDiscount(42, 2);
+
+    const staleErr = await harness.posService
+      .splitCheckout(
+        42,
+        {
+          items: [{ orderItemId: 1, quantity: 1 }],
+          paymentMethod: 'TRANSFER',
+          cashAmount: 0,
+          transferAmount: 100000,
+          splitQuoteId: bill.splitQuoteId,
+          printReceipt: false,
+        },
+        2,
+      )
+      .catch((e: unknown) => e as ConflictException);
+    expect(staleErr).toBeInstanceOf(ConflictException);
+    expect(staleErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_SPLIT_QUOTE_CHANGED });
+  });
+
+  it('voidInvoice handles split cluster used_count refund only on last PAID discounted bill and resets SERVING root splitConsumedUsage', async () => {
+    const clusterOrders: Record<number, Record<string, unknown>> = {
+      42: {
+        id: 42,
+        orderCode: 'HD-20261115-0001',
+        orderType: 'DINE_IN',
+        tableId: 1,
+        status: 'PAID',
+        discountId: 7,
+        discountAmount: new Prisma.Decimal(8000),
+        discountSnapshot: {
+          kind: 'CODE',
+          discountId: 7,
+          code: 'GIAM20K',
+          name: 'Giảm 20k',
           valueType: 'FIXED',
           value: 20000,
           maxDiscountAmount: null,
@@ -442,24 +727,89 @@ describe('POS & Invoice Discount Integration (Story 18)', () => {
           targetProductIds: [],
           minOrderAmount: null,
           appliedAt: '2026-11-15T09:00:00.000Z',
-          appliedBy: 3,
-          reason: 'Khách VIP',
+          appliedBy: 2,
+          reason: null,
+          splitRootOrderId: 42,
+          splitConsumedUsage: true,
         },
-        totalAmount: new Prisma.Decimal(180000),
+        totalAmount: new Prisma.Decimal(72000),
+      },
+      100: {
+        id: 100,
+        orderCode: 'HD-20261115-0002',
+        orderType: 'DINE_IN',
+        tableId: 1,
+        status: 'PAID',
+        discountId: 7,
+        discountAmount: new Prisma.Decimal(12000),
+        discountSnapshot: {
+          kind: 'CODE',
+          discountId: 7,
+          code: 'GIAM20K',
+          name: 'Giảm 20k',
+          valueType: 'FIXED',
+          value: 20000,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-15T09:00:00.000Z',
+          appliedBy: 2,
+          reason: null,
+          splitRootOrderId: 42,
+          splitConsumedUsage: true,
+        },
+        totalAmount: new Prisma.Decimal(108000),
+      },
+    };
+    const lockSqls: string[] = [];
+    const execSqls: string[] = [];
+    const tx = {
+      $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
+        lockSqls.push(strings.raw.join(''));
+        return [];
       }),
-    });
+      $executeRaw: vi.fn(async (strings: TemplateStringsArray) => {
+        execSqls.push(strings.raw.join(''));
+        return 1;
+      }),
+      order: {
+        findUnique: vi.fn(async (args: { where: { id: number } }) => clusterOrders[args.where.id] ?? null),
+        count: vi.fn(async (args: { where: { id: { not: number }; status: string; discountId: number } }) =>
+          Object.values(clusterOrders).filter(
+            (o) =>
+              o.id !== args.where.id.not &&
+              o.status === args.where.status &&
+              o.discountId === args.where.discountId &&
+              Number(o.discountAmount ?? 0) > 0,
+          ).length,
+        ),
+        update: vi.fn(async (args: { where: { id: number }; data: Record<string, unknown> }) => {
+          clusterOrders[args.where.id] = { ...clusterOrders[args.where.id], ...args.data };
+          return clusterOrders[args.where.id];
+        }),
+      },
+      diningTable: { updateMany: vi.fn() },
+    };
+    const prisma = { ...tx, $transaction: vi.fn(async (fn: (c: typeof tx) => Promise<unknown>) => fn(tx)) };
+    const invoicesService = new InvoicesService(prisma as never);
 
-    const splitBillErr = await harness.posService
-      .getSplitProvisionalBill(42, { items: [{ orderItemId: 1, quantity: 1 }] }, 2)
-      .catch((e: unknown) => e as ConflictException);
-    expect(splitBillErr).toBeInstanceOf(ConflictException);
-    expect(splitBillErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_DISCOUNT_BLOCKS_SPLIT });
+    // 1. Voiding child 100 while root 42 is still PAID must NOT refund used_count
+    await invoicesService.voidInvoice(100, { voidReason: 'Khách huỷ món phần tách' }, 1);
+    expect(execSqls.filter((s) => s.includes('GREATEST(used_count - 1, 0)'))).toHaveLength(0);
 
-    const splitPayErr = await harness.posService
-      .splitCheckout(42, { items: [{ orderItemId: 1, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 100000, transferAmount: 0, printReceipt: false }, 2)
-      .catch((e: unknown) => e as ConflictException);
-    expect(splitPayErr).toBeInstanceOf(ConflictException);
-    expect(splitPayErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_DISCOUNT_BLOCKS_SPLIT });
+    // 2. Voiding last remaining PAID bill 42 DOES refund used_count once
+    await invoicesService.voidInvoice(42, { voidReason: 'Khách huỷ nốt phần còn lại' }, 1);
+    expect(execSqls.filter((s) => s.includes('GREATEST(used_count - 1, 0)'))).toHaveLength(1);
+
+    // 3. Voiding split child while root 42 is still SERVING refunds used_count AND resets splitConsumedUsage on root 42
+    clusterOrders[42]!.status = 'SERVING';
+    clusterOrders[100]!.status = 'PAID';
+    execSqls.length = 0;
+    await invoicesService.voidInvoice(100, { voidReason: 'Hoàn lượt khi bàn vẫn đang phục vụ' }, 1);
+    expect(execSqls.filter((s) => s.includes('GREATEST(used_count - 1, 0)'))).toHaveLength(1);
+    expect((clusterOrders[42]!.discountSnapshot as { splitConsumedUsage?: boolean }).splitConsumedUsage).toBe(false);
   });
 
   it('consumes discount usage atomically on checkout in lock order orders->tables->discounts and rejects 0-row race with 409 DISCOUNT_USAGE_EXHAUSTED', async () => {
@@ -732,5 +1082,169 @@ describe('POS & Invoice Discount Integration (Story 18)', () => {
     expect(Number(orders[99].discountAmount)).toBe(25000);
     expect(Number(orders[99].totalAmount)).toBe(275000);
     expect(orders[42].discountSnapshot).toBe(Prisma.JsonNull);
+  });
+
+  it('handles 3-step sequential split (sum == budget, 1 used_count), anti-bypass lock after removeDiscount, CASH stale guard, non-eligible split, PATCH items after split, 0đ 100% discount, DETACHED & full splitCheckout', async () => {
+    // A. 3-step sequential split on FIXED/ORDER 20k across 3 items (100k + 60k + 40k)
+    const seqSnapshot = {
+      kind: 'CODE',
+      discountId: 7,
+      code: 'GIAM20K',
+      name: 'Giảm 20k đơn từ 150k',
+      valueType: 'FIXED',
+      value: 20000,
+      maxDiscountAmount: null,
+      scope: 'ORDER',
+      targetCategoryIds: [],
+      targetProductIds: [],
+      minOrderAmount: 150000,
+      appliedAt: '2026-11-15T09:00:00.000Z',
+      appliedBy: 2,
+      reason: null,
+    };
+    const seqHarness = createPosDiscountHarness({
+      initialOrder: makeOrderRow({
+        subtotalAmount: new Prisma.Decimal(200000),
+        discountAmount: new Prisma.Decimal(20000),
+        discountId: 7,
+        discountSnapshot: seqSnapshot,
+        totalAmount: new Prisma.Decimal(180000),
+      }),
+      initialItems: [
+        { id: 1, orderId: 42, productId: 11, categoryId: 100, productName: 'Mì 100k', quantity: 1, unitPrice: 100000, kitchenStatus: 'PRINTED' },
+        { id: 2, orderId: 42, productId: 12, categoryId: 100, productName: 'Mì 60k', quantity: 1, unitPrice: 60000, kitchenStatus: 'PRINTED' },
+        { id: 3, orderId: 42, productId: 13, categoryId: 200, productName: 'Trà 40k', quantity: 1, unitPrice: 40000, kitchenStatus: 'PRINTED' },
+      ],
+      executeRawReturn: 1,
+    });
+
+    // Step 1: split 100k out of 200k -> discount 10k, payable 90k
+    const s1 = await seqHarness.posService.splitCheckout(
+      42,
+      { items: [{ orderItemId: 1, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 90000, transferAmount: 0, printReceipt: false },
+      2,
+    );
+    expect(s1.paidDiscountAmount).toBe(10000);
+
+    // CASH stale amount guard -> 409 POS_CONCURRENT_MODIFICATION (2 units still remain)
+    const staleCashErr = await seqHarness.posService
+      .splitCheckout(
+        42,
+        { items: [{ orderItemId: 2, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 60000, transferAmount: 0, printReceipt: false },
+        2,
+      )
+      .catch((e: unknown) => e as ConflictException);
+    expect(staleCashErr).toBeInstanceOf(ConflictException);
+    expect(staleCashErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_CONCURRENT_MODIFICATION });
+
+    // Step 2: split 60k out of remaining 100k (budget left 10k) -> discount 6k, payable 54k
+    const s2 = await seqHarness.posService.splitCheckout(
+      42,
+      { items: [{ orderItemId: 2, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 54000, transferAmount: 0, printReceipt: false },
+      2,
+    );
+    expect(s2.paidDiscountAmount).toBe(6000);
+    // Remaining 40k gets exact 4k discount -> total 36k; sum across 3 bills = 10k + 6k + 4k = 20k!
+    expect(s2.remainingTotalAmount).toBe(36000);
+    expect(seqHarness.executeSqlCalls.filter((s) => s.includes('used_count = used_count + 1'))).toHaveLength(1);
+
+    // B. PATCH items after partial discounted split: adding 100k item cannot exceed remaining budget; cancelling down triggers MIN_ORDER_NOT_MET
+    const patchedAdd = await seqHarness.posService.patchOrderItems(
+      42,
+      { addItems: [{ productId: 11, quantity: 1, modifiers: [] }] },
+      2,
+    );
+    expect(patchedAdd.discountAmount).toBe(4000);
+
+    // Anti-bypass lock: even after removeDiscount, if paid child count > 0, applyDiscount is rejected 409 POS_DISCOUNT_LOCKED_AFTER_SPLIT
+    await seqHarness.posService.removeDiscount(42, 2);
+    (seqHarness.tx.order as { count: ReturnType<typeof vi.fn> }).count.mockResolvedValueOnce(1);
+    const bypassErr = await seqHarness.posService
+      .applyDiscount(42, { manual: { valueType: 'FIXED', value: 5000, reason: 'Bypass test' } }, managerWithManual)
+      .catch((e: unknown) => e as ConflictException);
+    expect(bypassErr).toBeInstanceOf(ConflictException);
+    expect(bypassErr.getResponse()).toMatchObject({ code: ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT });
+
+    // C. Non-eligible CATEGORY split gives 0đ discount, does NOT consume used_count, and does NOT lock changing discount
+    const catHarness = createPosDiscountHarness({
+      initialOrder: makeOrderRow({
+        subtotalAmount: new Prisma.Decimal(130000),
+        discountAmount: new Prisma.Decimal(10000),
+        discountId: 8,
+        discountSnapshot: {
+          kind: 'CODE',
+          discountId: 8,
+          code: 'MICAY10K',
+          name: 'Giảm 10k món Mì',
+          valueType: 'FIXED',
+          value: 10000,
+          maxDiscountAmount: null,
+          scope: 'CATEGORY',
+          targetCategoryIds: [100],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-15T09:00:00.000Z',
+          appliedBy: 2,
+          reason: null,
+        },
+        totalAmount: new Prisma.Decimal(120000),
+      }),
+      initialItems: [
+        { id: 1, orderId: 42, productId: 11, categoryId: 100, productName: 'Mì Cay', quantity: 1, unitPrice: 100000, kitchenStatus: 'PRINTED' },
+        { id: 2, orderId: 42, productId: 12, categoryId: 200, productName: 'Trà Đào', quantity: 1, unitPrice: 30000, kitchenStatus: 'PRINTED' },
+      ],
+    });
+    const nonElig = await catHarness.posService.splitCheckout(
+      42,
+      { items: [{ orderItemId: 2, quantity: 1 }], paymentMethod: 'CASH', cashAmount: 30000, transferAmount: 0, printReceipt: false },
+      2,
+    );
+    expect(nonElig.paidDiscountAmount).toBe(0);
+    expect(nonElig.remainingTotalAmount).toBe(90000);
+    expect(catHarness.executeSqlCalls.filter((s) => s.includes('used_count = used_count + 1'))).toHaveLength(0);
+    expect((catHarness.getOrderState().discountSnapshot as { hasDiscountedSplit?: boolean }).hasDiscountedSplit).toBeUndefined();
+
+    // D. 100% discount (0đ total), DETACHED order, and full selection splitCheckout
+    const freeHarness = createPosDiscountHarness({
+      initialOrder: makeOrderRow({
+        tableSeatState: 'DETACHED',
+        subtotalAmount: new Prisma.Decimal(100000),
+        discountAmount: new Prisma.Decimal(100000),
+        discountId: 9,
+        discountSnapshot: {
+          kind: 'CODE',
+          discountId: 9,
+          code: 'FREE100',
+          name: 'Miễn phí 100%',
+          valueType: 'PERCENT',
+          value: 100,
+          maxDiscountAmount: null,
+          scope: 'ORDER',
+          targetCategoryIds: [],
+          targetProductIds: [],
+          minOrderAmount: null,
+          appliedAt: '2026-11-15T09:00:00.000Z',
+          appliedBy: 2,
+          reason: null,
+        },
+        totalAmount: new Prisma.Decimal(0),
+      }),
+      initialItems: [
+        { id: 1, orderId: 42, productId: 11, categoryId: 100, productName: 'Mì Cay', quantity: 2, unitPrice: 50000, kitchenStatus: 'PRINTED' },
+      ],
+    });
+    const freeProv = await freeHarness.posService.getSplitProvisionalBill(
+      42,
+      { items: [{ orderItemId: 1, quantity: 1 }], transferAmount: 0 },
+      2,
+    );
+    expect(freeProv.totalAmount).toBe(0);
+    const fullSplit = await freeHarness.posService.splitCheckout(
+      42,
+      { items: [{ orderItemId: 1, quantity: 2 }], paymentMethod: 'CASH', cashAmount: 0, transferAmount: 0, printReceipt: false },
+      2,
+    );
+    expect(fullSplit).toMatchObject({ isFullCheckout: true, paidDiscountAmount: 100000, paidTotalAmount: 0, status: 'PAID' });
+    expect(freeHarness.executeSqlCalls.filter((s) => s.includes('used_count = used_count + 1'))).toHaveLength(1);
   });
 });

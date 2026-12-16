@@ -83,7 +83,7 @@ describe('@fnb/shared contracts', () => {
       'QR_WIFI_REQUIRED', 'QR_GEO_REQUIRED', 'QR_GEO_OUT_OF_RANGE', 'QR_SESSION_REDIRECTED', 'QR_NOTE_CONTAINS_PAID_MODIFIER',
       'PAYMENT_QR_NOT_CONFIGURED', 'PAYMENT_QR_LOCKED_FIELD', 'PAYMENT_QR_IN_USE', 'PAYMENT_QR_CANNOT_DELETE_ACTIVE', 'PAYMENT_QR_LAST_ACTIVE', 'PAYMENT_QR_DUPLICATE_ACCOUNT',
       'STORE_ASSET_INVALID_TYPE', 'STORE_ASSET_TOO_LARGE', 'STORE_ASSET_SCAN_REJECTED', 'STORE_ASSET_SCAN_UNAVAILABLE', 'STORE_SETTINGS_CONFLICT',
-      'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT', 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS',
+      'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT', 'POS_DISCOUNT_LOCKED_AFTER_SPLIT', 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS',
       'POS_DRAFT_CONCURRENT_MODIFICATION', 'POS_DRAFT_ALREADY_SUBMITTED', 'POS_ITEM_ALREADY_PRINTED',
       'POS_ORDER_DETACHED_FOR_CHECKOUT', 'POS_TABLE_QUEUED_ORDER_EXISTS',
       'POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE', 'QR_TABLE_OCCUPIED_MODE_REQUIRED',
@@ -1133,5 +1133,121 @@ describe('@fnb/shared contracts', () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it('validates takeaway pickup statuses, checkout hold/auto-split flags, and invoice sorting queries (Story 23)', () => {
+    expect(contracts.TakeawayPickupStatusSchema.safeParse('NONE').success).toBe(true);
+    expect(contracts.TakeawayPickupStatusSchema.safeParse('WAITING_PICKUP').success).toBe(true);
+    expect(contracts.TakeawayPickupStatusSchema.safeParse('HANDED_OVER').success).toBe(true);
+    expect(contracts.TakeawayPickupStatusSchema.safeParse('READY').success).toBe(false);
+
+    expect(
+      contracts.CheckoutOrderRequestSchema.safeParse({
+        paymentMethod: 'CASH',
+        cashAmount: 85000,
+        transferAmount: 0,
+        holdForTakeawayPickup: true,
+        splitKitchenOnCheckout: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.InvoiceFilterQuerySchema.parse({
+        sortBy: 'paidAt',
+        sortDir: 'desc',
+      }),
+    ).toMatchObject({ sortBy: 'paidAt', sortDir: 'desc' });
+
+    expect(
+      contracts.InvoiceFilterQuerySchema.parse({
+        sortBy: 'orderCode',
+        sortDir: 'asc',
+      }),
+    ).toMatchObject({ sortBy: 'orderCode', sortDir: 'asc' });
+
+    expect(
+      contracts.InvoiceFilterQuerySchema.safeParse({
+        sortBy: 'totalAmount',
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.InvoiceFilterQuerySchema.safeParse({
+        sortDir: 'sideways',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.OrderDetailResponseSchema.safeParse({
+        orderId: 901,
+        orderCode: 'HD-20261217-0001',
+        orderType: 'TAKEAWAY',
+        orderSource: 'POS_COUNTER',
+        tableId: null,
+        tableLabel: null,
+        takeawayNumber: 1,
+        status: 'PAID',
+        takeawayPickupStatus: 'WAITING_PICKUP',
+        paymentMethod: 'CASH',
+        cashAmount: 65000,
+        transferAmount: 0,
+        totalAmount: 65000,
+        note: null,
+        createdAt: '2026-12-17T10:00:00.000Z',
+        paidAt: '2026-12-17T10:01:00.000Z',
+        handedOverAt: null,
+        tableTransferLogs: [],
+        items: [
+          {
+            id: 1,
+            productId: 10,
+            name: 'Mì Kim Chi Bò',
+            quantity: 1,
+            unitPrice: 65000,
+            lineTotal: 65000,
+            modifiers: [],
+            pricedModifiers: [],
+            modifierSelections: [],
+            itemNote: null,
+            kitchenStatus: 'NEW',
+            isTakeaway: true,
+            itemSource: 'POS_COUNTER',
+            batchNo: 1,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.PosOrderSummarySchema.safeParse({
+        orderId: 901,
+        orderCode: 'HD-20261217-0001',
+        orderType: 'TAKEAWAY',
+        status: 'PAID',
+        takeawayPickupStatus: 'WAITING_PICKUP',
+        takeawayNumber: 1,
+        tableId: null,
+        tableLabel: null,
+        totalAmount: 65000,
+        createdAt: '2026-12-17T10:00:00.000Z',
+        paidAt: '2026-12-17T10:01:00.000Z',
+        handedOverAt: null,
+        hasUnprintedItems: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.PublicMenuActiveOrderSchema.safeParse({
+        orderId: 901,
+        orderCode: 'HD-20261217-0001',
+        status: 'PAID',
+        takeawayPickupStatus: 'WAITING_PICKUP',
+        paidAt: '2026-12-17T10:01:00.000Z',
+        createdAt: '2026-12-17T10:00:00.000Z',
+        tableSeatState: 'SEATED',
+        totalAmount: 65000,
+        note: null,
+        items: [],
+      }).success,
+    ).toBe(true);
   });
 });

@@ -6,9 +6,14 @@ import {
   ApplyPosDiscountRequestSchema,
   ApproveQrOrderSchema,
   CheckoutOrderRequestSchema,
+  type CheckoutOrderResponse,
   CreateDiningTableSchema,
   CreatePosDraftRequestSchema,
   CreatePosOrderSchema,
+  type HandoverAllTakeawaysResponse,
+  HandoverAllTakeawaysResponseSchema,
+  type HandoverTakeawayResponse,
+  HandoverTakeawayResponseSchema,
   MergeQueuedOrderResponseSchema,
   OrderDetailResponseSchema,
   PatchOrderItemsResponseSchema,
@@ -246,12 +251,27 @@ export async function fetchPosSplitProvisionalBill(params: {
 export async function checkoutPosOrder(params: {
   orderId: number;
   input: CheckoutOrderRequest;
-}): Promise<{ orderId: number; status: 'PAID'; paidAt: string; cashDrawerGranted?: boolean }> {
+}): Promise<CheckoutOrderResponse> {
   const parsed = CheckoutOrderRequestSchema.parse(params.input);
-  return apiClient.post<{ orderId: number; status: 'PAID'; paidAt: string; cashDrawerGranted?: boolean }>(
+  return apiClient.post<CheckoutOrderResponse>(
     `/api/v1/pos/orders/${params.orderId}/checkout`,
     parsed,
   );
+}
+
+export async function handoverTakeawayOrder(orderId: number): Promise<HandoverTakeawayResponse> {
+  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/handover`, {});
+  return HandoverTakeawayResponseSchema.parse(raw);
+}
+
+export async function undoHandoverTakeawayOrder(orderId: number): Promise<HandoverTakeawayResponse> {
+  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/undo-handover`, {});
+  return HandoverTakeawayResponseSchema.parse(raw);
+}
+
+export async function handoverAllTakeaways(): Promise<HandoverAllTakeawaysResponse> {
+  const raw = await apiClient.post<unknown>('/api/v1/pos/takeaways/handover-all', {});
+  return HandoverAllTakeawaysResponseSchema.parse(raw);
 }
 
 export interface SplitCheckoutPosOrderResponse {
@@ -260,6 +280,8 @@ export interface SplitCheckoutPosOrderResponse {
   paidOrderCode: string;
   remainingOrderId: number | null;
   remainingTotalAmount: number;
+  paidSubtotalAmount?: number;
+  paidDiscountAmount?: number;
   paidTotalAmount: number;
   paidAt: string;
   status: 'PAID' | 'SERVING';
@@ -750,6 +772,45 @@ export function useRemovePosDiscountMutation() {
         queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
         queryClient.invalidateQueries({ queryKey: posQueryKeys.applicableDiscounts(orderId) }),
         queryClient.invalidateQueries({ queryKey: ['discounts'] }),
+      ]);
+    },
+  });
+}
+
+export function useHandoverTakeawayMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: handoverTakeawayOrder,
+    onSuccess: async (_data, orderId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
+      ]);
+    },
+  });
+}
+
+export function useUndoHandoverTakeawayMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: undoHandoverTakeawayOrder,
+    onSuccess: async (_data, orderId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
+      ]);
+    },
+  });
+}
+
+export function useHandoverAllTakeawaysMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: handoverAllTakeaways,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: ['pos', 'order'] }),
       ]);
     },
   });

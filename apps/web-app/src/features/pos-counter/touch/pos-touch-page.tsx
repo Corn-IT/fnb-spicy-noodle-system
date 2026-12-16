@@ -128,7 +128,15 @@ export function PosTouchPage() {
   const openedOrder = workspace.currentOrder;
   React.useEffect(() => {
     if (screen !== 'order' || !openedOrder || selectedOrderId !== openedOrder.orderId) return;
-    const action = CLOSED_ORDER_ACTION[openedOrder.status];
+    const isWaitingPickup =
+      openedOrder.orderType === 'TAKEAWAY' &&
+      openedOrder.status === 'PAID' &&
+      openedOrder.takeawayPickupStatus === 'WAITING_PICKUP';
+    if (isWaitingPickup) return;
+    const action =
+      openedOrder.status === 'PAID' && openedOrder.takeawayPickupStatus === 'HANDED_OVER'
+        ? 'được bàn giao cho khách'
+        : CLOSED_ORDER_ACTION[openedOrder.status];
     if (!action || workspace.isOrderClosedLocally(openedOrder.orderId)) return;
     notify('pos.order.closedElsewhere', {
       variant: 'warning',
@@ -138,7 +146,7 @@ export function PosTouchPage() {
     workspace.actions.clearSelection();
     setScreen('tables');
     // Chỉ phản ứng khi trạng thái đơn đổi; actions/notify ổn định theo phiên.
-  }, [screen, openedOrder?.orderId, openedOrder?.status, selectedOrderId]);
+  }, [screen, openedOrder?.orderId, openedOrder?.status, openedOrder?.takeawayPickupStatus, selectedOrderId]);
 
   // Đơn vừa thanh toán / huỷ / bị hệ thống huỷ → tự quay về sơ đồ bàn.
   React.useEffect(() => {
@@ -503,6 +511,9 @@ export function PosTouchPage() {
               onResumeDraft={workspace.actions.resumeDraft}
               onDeleteDraft={workspace.actions.deleteDraft}
               onRetryDrafts={() => void workspace.draftsQuery.refetch()}
+              canHandoverTakeaways={workspace.permissions.canUpdateOrder || workspace.permissions.canCheckout}
+              isHandoverAllPending={workspace.pending.isHandoverAllPending}
+              onHandoverAllTakeaways={() => void workspace.actions.handoverAllTakeaways()}
             />
           </div>
         </>

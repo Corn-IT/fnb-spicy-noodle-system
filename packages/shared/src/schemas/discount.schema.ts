@@ -44,6 +44,12 @@ export const DiscountSnapshotSchema = z
     appliedAt: IsoDateTimeSchema,
     appliedBy: IdSchema,
     reason: z.string().trim().max(255).nullable().optional(),
+    splitRootOrderId: IdSchema.optional(),
+    splitConsumedUsage: z.boolean().optional(),
+    hasDiscountedSplit: z.boolean().optional(),
+    remainingFixedAmount: MoneyAmountSchema.optional(),
+    remainingMaxDiscountAmount: MoneyAmountSchema.optional(),
+    splitCommittedEligibleSubtotal: MoneyAmountSchema.optional(),
   })
   .strict();
 

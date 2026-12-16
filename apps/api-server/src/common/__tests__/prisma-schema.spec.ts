@@ -50,6 +50,10 @@ const systemErrorTrackingMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261214212000_add_system_error_tracking/migration.sql'),
   'utf8',
 );
+const takeawayPickupMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261217000000_add_takeaway_pickup_and_invoice_sort_index/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -153,5 +157,16 @@ describe('Prisma schema and initial migration', () => {
     expect(systemErrorTrackingMigration).toContain('chk_error_events_actor_type');
     expect(systemErrorTrackingMigration).toContain('idx_error_issues_status_last_seen');
     expect(systemErrorTrackingMigration).toContain('idx_error_events_request_id');
+  });
+
+  it('should define takeaway pickup state and invoice paidAt sort index constraints (Story 23)', () => {
+    expect(schema).toContain('takeawayPickupStatus');
+    expect(schema).toContain('handedOverAt');
+    expect(schema).toContain('handedOverBy');
+    expect(schema).toContain('idx_orders_status_paid_at');
+    expect(takeawayPickupMigration).toContain('takeaway_pickup_status');
+    expect(takeawayPickupMigration).toContain('chk_order_takeaway_pickup_status');
+    expect(takeawayPickupMigration).toContain('idx_orders_takeaway_waiting_pickup');
+    expect(takeawayPickupMigration).toContain('idx_orders_status_paid_at');
   });
 });

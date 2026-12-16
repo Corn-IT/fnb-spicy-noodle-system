@@ -311,10 +311,22 @@ function QrOrderSession({ token }: { token: string }) {
   const activeOrder: PublicMenuActiveOrder | null = React.useMemo(() => {
     const order = menuData?.activeOrder ?? null;
     if (!order || order.items.length === 0) return null;
-    if (endedState !== null || orderStatus === 'PAID' || orderStatus === 'VOIDED') return null;
+    if (endedState !== null || orderStatus === 'VOIDED') return null;
+    const isWaitingPickupTakeaway =
+      isTakeaway &&
+      order.status === 'PAID' &&
+      order.takeawayPickupStatus === 'WAITING_PICKUP';
+    if (orderStatus === 'PAID' && !isWaitingPickupTakeaway) return null;
+    if (order.status === 'PAID' && !isWaitingPickupTakeaway) return null;
     return order;
-  }, [menuData?.activeOrder, endedState, orderStatus]);
+  }, [menuData?.activeOrder, endedState, orderStatus, isTakeaway]);
 
+  const isTakeawayWaitingPickup = Boolean(
+    isTakeaway &&
+      activeOrder &&
+      activeOrder.status === 'PAID' &&
+      activeOrder.takeawayPickupStatus === 'WAITING_PICKUP',
+  );
   const isAddonForDineIn = !isTakeaway && Boolean(resolvedActiveOrderId || activeOrder);
   const isPaidLocked = endedState?.kind === 'PAID';
   const isDetachedReadOnly = activeOrder?.tableSeatState === 'DETACHED';
@@ -935,6 +947,11 @@ function QrOrderSession({ token }: { token: string }) {
             placedTotalQty={placedTotalQty}
             takeawayKitchenProgress={takeawayKitchenProgress}
             onOpenPlacedOrders={() => setPlacedOrdersSheetOpen(true)}
+            onStartNewOrderSession={
+              isTakeawayWaitingPickup
+                ? () => startNewOrderSession(menuData?.table.tableName ?? 'Mang về')
+                : undefined
+            }
           />
         ) : null}
 
@@ -973,6 +990,7 @@ function QrOrderSession({ token }: { token: string }) {
         resolvedActiveOrderId={resolvedActiveOrderId}
         isSubmitting={submitMutation.isPending}
         isPaidLocked={isPaidLocked}
+        isTakeawayWaitingPickup={isTakeawayWaitingPickup}
         isDetachedReadOnly={isDetachedReadOnly}
         onAddonModeChange={setAddonIsTakeawayBatch}
         onOpenPlacedOrders={() => setPlacedOrdersSheetOpen(true)}
@@ -1014,6 +1032,7 @@ function QrOrderSession({ token }: { token: string }) {
         addonIsTakeawayBatch={addonIsTakeawayBatch}
         isSubmitting={submitMutation.isPending}
         isPaidLocked={isPaidLocked}
+        isTakeawayWaitingPickup={isTakeawayWaitingPickup}
         isDetachedReadOnly={isDetachedReadOnly}
         onClearCart={() => setCart([])}
         onUpdateQuantity={handleUpdateCartQuantity}

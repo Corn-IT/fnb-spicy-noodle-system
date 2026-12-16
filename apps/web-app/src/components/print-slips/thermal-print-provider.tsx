@@ -59,16 +59,20 @@ export type ThermalPrintJob =
       payload: TableQrSlipProps;
     };
 
+export interface ThermalPrintOptions {
+  append?: boolean;
+}
+
 export interface ThermalPrinterContextValue {
   printQueue: ThermalPrintJob[];
   activePrintJob: ThermalPrintJob | null;
   lastPhysicalPrintResult: PhysicalPrintDispatchResult | null;
   lastPhysicalPrintError: string | null;
-  printKitchenSplit: (payload: KitchenSplitSlipProps) => void;
+  printKitchenSplit: (payload: KitchenSplitSlipProps, options?: ThermalPrintOptions) => void;
   printTableTransferNotice: (payload: TableTransferNoticeSlipProps) => void;
   printKitchenCancelItem: (payload: KitchenCancelItemSlipProps) => void;
   printProvisionalVietQr: (payload: ProvisionalVietQrSlipData) => void;
-  printOfficialReceipt: (payload: OfficialReceiptSlipProps) => void;
+  printOfficialReceipt: (payload: OfficialReceiptSlipProps, options?: ThermalPrintOptions) => void;
   printTableQr: (payload: TableQrSlipProps) => void;
   kickCashDrawerNow: () => Promise<PhysicalPrintDispatchResult | null>;
   kickCheckoutCashDrawer: (paidOrderId: number) => Promise<PhysicalPrintDispatchResult | null>;
@@ -232,7 +236,24 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
     return () => window.clearTimeout(timerId);
   }, [activePrintJob, executeBrowserPrintAndDequeue]);
 
-  const enqueueReplacementOrAppend = React.useCallback((job: ThermalPrintJob) => {
+  React.useEffect(() => {
+    if (activePrintJob) {
+      setLastJob(activePrintJob);
+    }
+  }, [activePrintJob]);
+
+  const enqueueReplacementOrAppend = React.useCallback((job: ThermalPrintJob, append = false) => {
+    if (append) {
+      setPrintQueue((prev) => {
+        if (prev.length === 0) {
+          activePrintJobIdRef.current = job.id;
+          setLastJob(job);
+          return [job];
+        }
+        return [...prev, job];
+      });
+      return;
+    }
     activePrintJobIdRef.current = job.id;
     setLastJob(job);
     setPrintQueue([job]);
@@ -250,13 +271,16 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
       activePrintJob,
       lastPhysicalPrintResult,
       lastPhysicalPrintError,
-      printKitchenSplit: (payload) => {
+      printKitchenSplit: (payload, options) => {
         if (payload.tickets.length === 0) return;
-        enqueueReplacementOrAppend({
-          id: createJobId('kitchen-split'),
-          type: 'KITCHEN_SPLIT',
-          payload,
-        });
+        enqueueReplacementOrAppend(
+          {
+            id: createJobId('kitchen-split'),
+            type: 'KITCHEN_SPLIT',
+            payload,
+          },
+          options?.append,
+        );
       },
       printTableTransferNotice: (payload) => {
         enqueueReplacementOrAppend({
@@ -280,12 +304,15 @@ export function ThermalPrintProvider({ children }: ThermalPrintProviderProps) {
           payload: { ...payload, printedAt: new Date().toISOString() },
         });
       },
-      printOfficialReceipt: (payload) => {
-        enqueueReplacementOrAppend({
-          id: createJobId('official-receipt'),
-          type: 'OFFICIAL_RECEIPT',
-          payload: { ...payload, printedAt: new Date().toISOString() },
-        });
+      printOfficialReceipt: (payload, options) => {
+        enqueueReplacementOrAppend(
+          {
+            id: createJobId('official-receipt'),
+            type: 'OFFICIAL_RECEIPT',
+            payload: { ...payload, printedAt: new Date().toISOString() },
+          },
+          options?.append,
+        );
       },
       printTableQr: (payload) => {
         enqueueReplacementOrAppend({

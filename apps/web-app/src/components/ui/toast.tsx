@@ -15,12 +15,18 @@ export const DEFAULT_TOAST_DURATION_MS = 2200;
 export const ALERT_TOAST_DURATION_MS = 3000;
 export const MAX_VISIBLE_TOASTS = 3;
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastMessage {
   id: string;
   title: string;
   description?: string;
   variant?: ToastVariant;
   duration?: number;
+  action?: ToastAction;
 }
 
 interface ToastStore {
@@ -146,6 +152,21 @@ export function Toaster() {
                 <p className="text-xs font-medium leading-relaxed opacity-90">
                   {item.description}
                 </p>
+              ) : null}
+              {item.action ? (
+                <div className="mt-1.5">
+                  <button
+                    type="button"
+                    data-testid="toast-action-btn"
+                    onClick={() => {
+                      item.action?.onClick();
+                      dismissToast(item.id);
+                    }}
+                    className="pointer-events-auto inline-flex min-h-8 items-center rounded-md border border-current/30 bg-background/80 px-2.5 py-1 text-xs font-bold text-current shadow-2xs transition-colors hover:bg-background"
+                  >
+                    {item.action.label}
+                  </button>
+                </div>
               ) : null}
             </div>
           </div>

@@ -544,7 +544,10 @@ describe('POS parked drafts', () => {
     h.prisma.order.findUnique.mockResolvedValueOnce({ ...baseOrder, status: 'PAID' });
     await expect(svc2.getSplitProvisionalBill(70, { items: [{ orderItemId: 1, quantity: 1 }] }, 1)).rejects.toMatchObject({ status: 409 });
 
-    h.prisma.order.findUnique.mockResolvedValueOnce({ ...baseOrder, discountId: 5 });
+    h.prisma.order.findUnique.mockResolvedValueOnce({
+      ...baseOrder,
+      items: [{ ...baseOrder.items[0]!, quantity: 1 }],
+    });
     await expect(svc2.getSplitProvisionalBill(70, { items: [{ orderItemId: 1, quantity: 1 }] }, 1)).rejects.toMatchObject({ status: 409 });
 
     h.prisma.order.findUnique.mockResolvedValueOnce(baseOrder);

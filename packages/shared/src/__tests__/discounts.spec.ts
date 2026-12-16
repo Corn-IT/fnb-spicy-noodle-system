@@ -413,4 +413,179 @@ describe('@fnb/shared discount contracts & calculator (Story 18)', () => {
     ).toBe(true);
     expect(parsed.discounts).toEqual({ view: false, create: false, update: false, delete: false });
   });
+
+  describe('calculateSplitOrderDiscount (split inheritance, budget tracking, minOrderAmount)', () => {
+    const splitItems = [
+      { productId: 1, categoryId: 100, unitPrice: 60000, quantity: 1, kitchenStatus: 'PRINTED' },
+      { productId: 2, categoryId: 100, unitPrice: 40000, quantity: 1, kitchenStatus: 'PRINTED' },
+      { productId: 3, categoryId: 200, unitPrice: 30000, quantity: 1, kitchenStatus: 'PRINTED' },
+    ];
+    const baseRule = {
+      maxDiscountAmount: null,
+      targetCategoryIds: [],
+      targetProductIds: [],
+      minOrderAmount: null,
+    };
+
+    it('returns 0 discount when rule is null or full order has warning / 0 discount', () => {
+      const noRule = contracts.calculateSplitOrderDiscount(splitItems, [splitItems[0]!], null);
+      expect(noRule.subtotalAmount).toBe(60000);
+      expect(noRule.discountAmount).toBe(0);
+      expect(noRule.totalAmount).toBe(60000);
+
+      const minNotMet = contracts.calculateSplitOrderDiscount(splitItems, [splitItems[0]!], {
+        ...baseRule,
+        valueType: 'FIXED',
+        value: 20000,
+        scope: 'ORDER',
+        minOrderAmount: 200000,
+      });
+      expect(minNotMet.discountAmount).toBe(0);
+      expect(minNotMet.totalAmount).toBe(60000);
+      expect(minNotMet.fullOrderCalc.warningCode).toBe('MIN_ORDER_NOT_MET');
+    });
+
+    it('allocates FIXED + CATEGORY/PRODUCT per selected eligible unit and 0 for non-eligible items', () => {
+      const rule = {
+        ...baseRule,
+        valueType: 'FIXED' as const,
+        value: 10000,
+        scope: 'CATEGORY' as const,
+        targetCategoryIds: [100],
+      };
+      const eligibleSplit = contracts.calculateSplitOrderDiscount(splitItems, [splitItems[0]!], rule);
+      expect(eligibleSplit.discountAmount).toBe(10000);
+      expect(eligibleSplit.totalAmount).toBe(50000);
+
+      const nonEligibleSplit = contracts.calculateSplitOrderDiscount(splitItems, [splitItems[2]!], rule);
+      expect(nonEligibleSplit.discountAmount).toBe(0);
+      expect(nonEligibleSplit.totalAmount).toBe(30000);
+    });
+
+    it('allocates uncapped PERCENT on eligible items and preserves minOrderAmount via splitCommittedEligibleSubtotal', () => {
+      const twoNoodles = [
+        { productId: 1, categoryId: 100, unitPrice: 60000, quantity: 2, kitchenStatus: 'PRINTED' },
+      ];
+      const rule = {
+        ...baseRule,
+        valueType: 'PERCENT' as const,
+        value: 10,
+        scope: 'ORDER' as const,
+        minOrderAmount: 100000,
+      };
+      const splitOne = contracts.calculateSplitOrderDiscount(twoNoodles, [{ ...twoNoodles[0]!, quantity: 1 }], rule);
+      expect(splitOne.discountAmount).toBe(6000);
+      expect(splitOne.totalAmount).toBe(54000);
+      expect(splitOne.nextSplitCommittedEligibleSubtotal).toBe(60000);
+
+      // Remaining 60k still satisfies minOrderAmount = 100k because 60k + 60k >= 100k
+      const remainingCalc = contracts.calculateOrderDiscount([{ ...twoNoodles[0]!, quantity: 1 }], {
+        ...rule,
+        splitCommittedEligibleSubtotal: splitOne.nextSplitCommittedEligibleSubtotal,
+      });
+      expect(remainingCalc.warningCode).toBeNull();
+      expect(remainingCalc.discountAmount).toBe(6000);
+
+      // Cancelling down to 30k drops combined subtotal to 90k < 100k -> MIN_ORDER_NOT_MET
+      const cancelledDown = contracts.calculateOrderDiscount(
+        [{ productId: 1, categoryId: 100, unitPrice: 30000, quantity: 1, kitchenStatus: 'PRINTED' }],
+        {
+          ...rule,
+          splitCommittedEligibleSubtotal: splitOne.nextSplitCommittedEligibleSubtotal,
+        },
+      );
+      expect(cancelledDown.warningCode).toBe('MIN_ORDER_NOT_MET');
+      expect(cancelledDown.discountAmount).toBe(0);
+    });
+
+    it('pro-rates FIXED + ORDER proportionally and tracks remainingFixedAmount so total never exceeds budget', () => {
+      const rule = {
+        ...baseRule,
+        valueType: 'FIXED' as const,
+        value: 20000,
+        scope: 'ORDER' as const,
+      };
+      // 60k + 40k = 100k total; 60k split -> floor(20k * 60 / 100) = 12k
+      const twoItems = splitItems.slice(0, 2);
+      const step1 = contracts.calculateSplitOrderDiscount(twoItems, [twoItems[0]!], rule);
+      expect(step1.discountAmount).toBe(12000);
+      expect(step1.totalAmount).toBe(48000);
+      expect(step1.nextRemainingFixedAmount).toBe(8000);
+
+      // Guest stays and orders another 100k item -> remaining discount budget is still capped at 8,000!
+      const remainingAfterAdd = contracts.calculateOrderDiscount(
+        [
+          twoItems[1]!,
+          { productId: 4, categoryId: 100, unitPrice: 100000, quantity: 1, kitchenStatus: 'NEW' },
+        ],
+        { ...rule, remainingFixedAmount: step1.nextRemainingFixedAmount },
+      );
+      expect(remainingAfterAdd.discountAmount).toBe(8000);
+      expect(step1.discountAmount + remainingAfterAdd.discountAmount).toBe(20000);
+    });
+
+    it('pro-rates capped PERCENT and handles full selection exact remainder + 100% discount safely', () => {
+      const rule = {
+        ...baseRule,
+        valueType: 'PERCENT' as const,
+        value: 20,
+        maxDiscountAmount: 30000,
+        scope: 'CATEGORY' as const,
+        targetCategoryIds: [100],
+      };
+      const items200k = [
+        { productId: 1, categoryId: 100, unitPrice: 100000, quantity: 1, kitchenStatus: 'PRINTED' },
+        { productId: 2, categoryId: 100, unitPrice: 100000, quantity: 1, kitchenStatus: 'PRINTED' },
+      ];
+      // Uncapped = 40k > cap 30k -> each 100k gets 15k, remainingMaxDiscountAmount = 15k
+      const split1 = contracts.calculateSplitOrderDiscount(items200k, [items200k[0]!], rule);
+      expect(split1.discountAmount).toBe(15000);
+      expect(split1.nextRemainingMaxDiscountAmount).toBe(15000);
+
+      const fullRest = contracts.calculateSplitOrderDiscount(
+        [items200k[1]!],
+        [items200k[1]!],
+        { ...rule, remainingMaxDiscountAmount: split1.nextRemainingMaxDiscountAmount },
+        { isFullSelection: true },
+      );
+      expect(fullRest.discountAmount).toBe(15000);
+      expect(fullRest.nextRemainingMaxDiscountAmount).toBe(0);
+
+      // 100% discount results in 0đ payable
+      const fullOff = contracts.calculateSplitOrderDiscount(items200k, [items200k[0]!], {
+        ...baseRule,
+        valueType: 'PERCENT',
+        value: 100,
+        scope: 'ORDER',
+      });
+      expect(fullOff.discountAmount).toBe(100000);
+      expect(fullOff.totalAmount).toBe(0);
+    });
+
+    it('validates DiscountSnapshotSchema with split tracking metadata', () => {
+      const parsed = contracts.DiscountSnapshotSchema.parse({
+        kind: 'CODE',
+        discountId: 5,
+        code: 'GIAM20',
+        name: 'Giảm 20k',
+        valueType: 'FIXED',
+        value: 20000,
+        maxDiscountAmount: null,
+        scope: 'ORDER',
+        targetCategoryIds: [],
+        targetProductIds: [],
+        minOrderAmount: 100000,
+        appliedAt: '2026-12-16T01:00:00.000Z',
+        appliedBy: 1,
+        reason: null,
+        splitRootOrderId: 42,
+        splitConsumedUsage: true,
+        hasDiscountedSplit: true,
+        remainingFixedAmount: 8000,
+        splitCommittedEligibleSubtotal: 60000,
+      });
+      expect(parsed.splitRootOrderId).toBe(42);
+      expect(parsed.remainingFixedAmount).toBe(8000);
+    });
+  });
 });
