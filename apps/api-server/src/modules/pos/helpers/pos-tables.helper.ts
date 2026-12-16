@@ -3,6 +3,8 @@ import {
   ApproveQrOrderSchema,
   CreateDiningTableSchema,
   ErrorCodes,
+  HandoverAllTakeawaysResponseSchema,
+  HandoverTakeawayResponseSchema,
   MergeQueuedOrderResponseSchema,
   PosTableGridResponseSchema,
   QrTokenSchema,
@@ -50,6 +52,7 @@ import {
   parseRequest,
   posConflict,
   releaseOrPromoteTable,
+  startOfCurrentVietnamBusinessDay,
   type OrderRow,
   type PosRuntimeDeps,
 } from './pos-shared.helper';
@@ -59,6 +62,7 @@ async function lockTakeawayQr(tx: Prisma.TransactionClient): Promise<void> {
 }
 
 export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertState = false) {
+  const businessDayStart = startOfCurrentVietnamBusinessDay();
   const [tables, supplementalOrders, takeawayQrToken] = await Promise.all([
     deps.prisma.diningTable.findMany({
       where: { status: { in: ['AVAILABLE', 'PENDING', 'OCCUPIED'] } },
@@ -88,10 +92,22 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
     }),
     deps.prisma.order.findMany({
       where: {
-        status: { in: ['PENDING', 'SERVING'] },
         OR: [
-          { orderType: 'TAKEAWAY' },
-          { orderType: 'DINE_IN', tableSeatState: { in: ['QUEUED', 'DETACHED'] } },
+          {
+            status: { in: ['PENDING', 'SERVING'] },
+            orderType: 'TAKEAWAY',
+          },
+          {
+            status: { in: ['PENDING', 'SERVING'] },
+            orderType: 'DINE_IN',
+            tableSeatState: { in: ['QUEUED', 'DETACHED'] },
+          },
+          {
+            orderType: 'TAKEAWAY',
+            status: 'PAID',
+            takeawayPickupStatus: 'WAITING_PICKUP',
+            paidAt: { gte: businessDayStart },
+          },
         ],
       },
       orderBy: [{ createdAt: 'asc' }, { takeawayNumber: 'asc' }, { id: 'asc' }],
@@ -1315,4 +1331,295 @@ export async function mergeQueuedOrderIntoTableHelper(
     });
   }
   return response;
+}
+
+export async function handoverTakeawayOrderHelper(
+  deps: PosRuntimeDeps,
+  orderId: number,
+  userId?: number,
+) {
+  const result = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [orderId]);
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderCode: true,
+        orderType: true,
+        status: true,
+        takeawayNumber: true,
+        takeawayLabelFormat: true,
+        takeawayPickupStatus: true,
+      },
+    });
+    if (!order) {
+      throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+    }
+    if (order.orderType !== 'TAKEAWAY') {
+      throw posConflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Chỉ hỗ trợ xác nhận bàn giao cho đơn Mang về');
+    }
+    if (order.status !== 'PAID' || order.takeawayPickupStatus !== 'WAITING_PICKUP') {
+      throw posConflict(
+        ErrorCodes.POS_ORDER_NOT_ACTIVE,
+        order.takeawayPickupStatus === 'HANDED_OVER'
+          ? 'Đơn mang về này đã được bàn giao trước đó'
+          : 'Đơn mang về chưa ở trạng thái đã thanh toán chờ giao',
+      );
+    }
+    const handedOverAt = new Date();
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        takeawayPickupStatus: 'HANDED_OVER',
+        handedOverAt,
+        handedOverBy: userId ?? null,
+      },
+    });
+    const tableLabel = formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat);
+    return {
+      orderId: order.id,
+      orderCode: order.orderCode,
+      tableLabel,
+      handedOverAt,
+    };
+  });
+
+  const handedOverIso = result.handedOverAt.toISOString();
+  deps.gateway.emitOrderStatusUpdated(result.orderId, {
+    orderId: result.orderId,
+    status: 'PAID',
+    takeawayPickupStatus: 'HANDED_OVER',
+    handedOverAt: handedOverIso,
+  });
+  deps.gateway.emitTableGridSync({
+    orderId: result.orderId,
+    status: 'PAID',
+    takeawayPickupStatus: 'HANDED_OVER',
+  });
+
+  if (userId) {
+    await deps.auditLogService?.record({
+      module: 'POS',
+      action: 'Bàn giao đơn mang về',
+      detail: `${result.orderCode} (${result.tableLabel})`,
+      message: `xác nhận đã giao đơn ${result.tableLabel} (${result.orderCode}) cho khách`,
+      actor: userId,
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: `${result.orderCode} · ${result.tableLabel}`,
+        changes: [
+          {
+            field: 'Trạng thái giao hàng',
+            from: 'Đã thanh toán · Chờ giao',
+            to: 'Đã giao khách',
+            group: 'Trạng thái',
+            kind: 'status',
+          },
+        ],
+        extra: {
+          orderId: result.orderId,
+          orderCode: result.orderCode,
+          tableLabel: result.tableLabel,
+        },
+      }),
+    });
+  }
+
+  return HandoverTakeawayResponseSchema.parse({
+    orderId: result.orderId,
+    orderCode: result.orderCode,
+    takeawayPickupStatus: 'HANDED_OVER',
+    handedOverAt: handedOverIso,
+  });
+}
+
+export async function undoHandoverTakeawayOrderHelper(
+  deps: PosRuntimeDeps,
+  orderId: number,
+  userId?: number,
+) {
+  const businessDayStart = startOfCurrentVietnamBusinessDay();
+  const result = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [orderId]);
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderCode: true,
+        orderType: true,
+        status: true,
+        paidAt: true,
+        takeawayNumber: true,
+        takeawayLabelFormat: true,
+        takeawayPickupStatus: true,
+      },
+    });
+    if (!order) {
+      throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+    }
+    if (order.orderType !== 'TAKEAWAY' || order.status !== 'PAID' || order.takeawayPickupStatus !== 'HANDED_OVER') {
+      throw posConflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Chỉ có thể hoàn tác cho đơn Mang về đã xác nhận giao');
+    }
+    if (!order.paidAt || order.paidAt < businessDayStart) {
+      throw posConflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Chỉ hỗ trợ hoàn tác bàn giao trong ngày kinh doanh hiện tại');
+    }
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        takeawayPickupStatus: 'WAITING_PICKUP',
+        handedOverAt: null,
+        handedOverBy: null,
+      },
+    });
+    const tableLabel = formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat);
+    return {
+      orderId: order.id,
+      orderCode: order.orderCode,
+      tableLabel,
+    };
+  });
+
+  deps.gateway.emitOrderStatusUpdated(result.orderId, {
+    orderId: result.orderId,
+    status: 'PAID',
+    takeawayPickupStatus: 'WAITING_PICKUP',
+  });
+  deps.gateway.emitTableGridSync({
+    orderId: result.orderId,
+    status: 'PAID',
+    takeawayPickupStatus: 'WAITING_PICKUP',
+  });
+
+  if (userId) {
+    await deps.auditLogService?.record({
+      module: 'POS',
+      action: 'Hoàn tác bàn giao mang về',
+      detail: `${result.orderCode} (${result.tableLabel})`,
+      message: `hoàn tác trạng thái đã giao, đưa ${result.tableLabel} (${result.orderCode}) về chờ giao khách`,
+      actor: userId,
+      metadata: buildAuditMetadata({
+        operationType: 'STATE_CHANGE',
+        subject: `${result.orderCode} · ${result.tableLabel}`,
+        changes: [
+          {
+            field: 'Trạng thái giao hàng',
+            from: 'Đã giao khách',
+            to: 'Đã thanh toán · Chờ giao',
+            group: 'Trạng thái',
+            kind: 'status',
+          },
+        ],
+        extra: {
+          orderId: result.orderId,
+          orderCode: result.orderCode,
+          tableLabel: result.tableLabel,
+        },
+      }),
+    });
+  }
+
+  return HandoverTakeawayResponseSchema.parse({
+    orderId: result.orderId,
+    orderCode: result.orderCode,
+    takeawayPickupStatus: 'WAITING_PICKUP',
+    handedOverAt: null,
+  });
+}
+
+export async function handoverAllTakeawaysHelper(
+  deps: PosRuntimeDeps,
+  userId?: number,
+) {
+  const businessDayStart = startOfCurrentVietnamBusinessDay();
+  const result = await deps.prisma.$transaction(async (tx) => {
+    const candidates = await tx.order.findMany({
+      where: {
+        orderType: 'TAKEAWAY',
+        status: 'PAID',
+        takeawayPickupStatus: 'WAITING_PICKUP',
+        paidAt: { gte: businessDayStart },
+      },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
+    if (candidates.length === 0) {
+      return { orderIds: [] as number[], orderCodes: [] as string[], handedOverAt: new Date() };
+    }
+    const ids = candidates.map((row) => row.id);
+    await lockOrders(tx, ids);
+    const lockedOrders = await tx.order.findMany({
+      where: {
+        id: { in: ids },
+        orderType: 'TAKEAWAY',
+        status: 'PAID',
+        takeawayPickupStatus: 'WAITING_PICKUP',
+        paidAt: { gte: businessDayStart },
+      },
+      orderBy: { id: 'asc' },
+      select: { id: true, orderCode: true },
+    });
+    if (lockedOrders.length === 0) {
+      return { orderIds: [] as number[], orderCodes: [] as string[], handedOverAt: new Date() };
+    }
+    const targetIds = lockedOrders.map((o) => o.id);
+    const handedOverAt = new Date();
+    await tx.order.updateMany({
+      where: { id: { in: targetIds } },
+      data: {
+        takeawayPickupStatus: 'HANDED_OVER',
+        handedOverAt,
+        handedOverBy: userId ?? null,
+      },
+    });
+    return {
+      orderIds: targetIds,
+      orderCodes: lockedOrders.map((o) => o.orderCode),
+      handedOverAt,
+    };
+  });
+
+  if (result.orderIds.length > 0) {
+    const handedOverIso = result.handedOverAt.toISOString();
+    for (const orderId of result.orderIds) {
+      deps.gateway.emitOrderStatusUpdated(orderId, {
+        orderId,
+        status: 'PAID',
+        takeawayPickupStatus: 'HANDED_OVER',
+        handedOverAt: handedOverIso,
+      });
+    }
+    deps.gateway.emitTableGridSync({ action: 'HANDOVER_ALL_TAKEAWAYS', count: result.orderIds.length });
+    if (userId) {
+      await deps.auditLogService?.record({
+        module: 'POS',
+        action: 'Bàn giao tất cả đơn mang về',
+        detail: `${result.orderIds.length} đơn (${result.orderCodes.join(', ')})`,
+        message: `xác nhận đã giao tất cả ${result.orderIds.length} đơn mang về đang chờ`,
+        actor: userId,
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: `${result.orderIds.length} đơn Mang về`,
+          changes: [
+            {
+              field: 'Danh sách đơn bàn giao',
+              from: 'Đang chờ giao khách',
+              to: result.orderCodes.join(', '),
+              group: 'Trạng thái',
+              kind: 'list',
+            },
+          ],
+          extra: {
+            count: result.orderIds.length,
+            orderIds: result.orderIds,
+            orderCodes: result.orderCodes,
+          },
+        }),
+      });
+    }
+  }
+
+  return HandoverAllTakeawaysResponseSchema.parse({
+    count: result.orderIds.length,
+    orderIds: result.orderIds,
+  });
 }

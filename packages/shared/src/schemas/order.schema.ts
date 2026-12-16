@@ -9,6 +9,7 @@ import {
   TableActionTypeSchema,
   TableSeatStateSchema,
   TakeawayLabelFormatSchema,
+  TakeawayPickupStatusSchema,
 } from '../enums/order.enum';
 import { IdSchema, IsoDateTimeSchema, MoneyAmountSchema, PaginationFields, QrTokenSchema } from './common.schema';
 import { DiscountWarningCodeSchema } from '../enums/discount.enum';
@@ -244,6 +245,10 @@ export const PosOrderSummarySchema = z.object({
   tableSeatState: TableSeatStateSchema.optional(),
   tableReleasedAt: IsoDateTimeSchema.nullable().optional(),
   provisionalPrintedAt: IsoDateTimeSchema.nullable().optional(),
+  takeawayPickupStatus: TakeawayPickupStatusSchema.optional(),
+  paidAt: IsoDateTimeSchema.nullable().optional(),
+  handedOverAt: IsoDateTimeSchema.nullable().optional(),
+  hasUnprintedItems: z.boolean().optional(),
   status: OrderStatusSchema,
   subtotalAmount: MoneyAmountSchema.optional(),
   discountAmount: MoneyAmountSchema.optional(),
@@ -361,6 +366,7 @@ const OrderDetailItemSchema = z.object({
   modifierSelections: z.array(OrderItemModifierSelectionSchema).optional(),
   itemNote: z.string().nullable(),
   batchNo: z.number().int().positive(),
+  itemSource: OrderItemSourceSchema.optional(),
   kitchenStatus: z.enum(['NEW', 'PRINTED', 'CANCELLED']),
   isTakeaway: z.boolean().optional(),
 }).strict();
@@ -396,6 +402,8 @@ export const OrderDetailResponseSchema = z.object({
   tableSeatState: TableSeatStateSchema.optional(),
   tableReleasedAt: IsoDateTimeSchema.nullable().optional(),
   provisionalPrintedAt: IsoDateTimeSchema.nullable().optional(),
+  takeawayPickupStatus: TakeawayPickupStatusSchema.optional(),
+  handedOverAt: IsoDateTimeSchema.nullable().optional(),
   tableCurrentActiveOrder: PosOrderSummarySchema.nullable().optional(),
   status: OrderStatusSchema,
   paymentMethod: PaymentMethodSchema.nullable(),
@@ -584,6 +592,8 @@ export const CheckoutOrderRequestSchema = z.object({
   transferAmount: MoneyAmountSchema.default(0),
   printReceipt: z.boolean().default(true),
   cashDrawer: CheckoutCashDrawerSchema.optional(),
+  holdForTakeawayPickup: z.boolean().optional(),
+  splitKitchenOnCheckout: z.boolean().optional(),
 }).strict().refine((payment) => {
   if (payment.totalAmount === undefined) return true;
   switch (payment.paymentMethod) {
@@ -598,6 +608,36 @@ export const CheckoutOrderRequestSchema = z.object({
 });
 export type CheckoutOrderRequest = z.infer<typeof CheckoutOrderRequestSchema>;
 
+export const CheckoutOrderResponseSchema = z.object({
+  orderId: IdSchema,
+  status: z.literal('PAID'),
+  paidAt: IsoDateTimeSchema,
+  cashDrawerGranted: z.boolean().optional(),
+  takeawayPickupStatus: TakeawayPickupStatusSchema.optional(),
+  kitchenSplit: SplitKitchenResponseSchema.nullable().optional(),
+}).strict();
+export type CheckoutOrderResponse = z.infer<typeof CheckoutOrderResponseSchema>;
+
+export const HandoverTakeawayResponseSchema = z.object({
+  orderId: IdSchema,
+  orderCode: z.string().min(1),
+  takeawayPickupStatus: TakeawayPickupStatusSchema,
+  handedOverAt: IsoDateTimeSchema.nullable(),
+}).strict();
+export type HandoverTakeawayResponse = z.infer<typeof HandoverTakeawayResponseSchema>;
+
+export const HandoverAllTakeawaysResponseSchema = z.object({
+  count: z.number().int().min(0),
+  orderIds: z.array(IdSchema),
+}).strict();
+export type HandoverAllTakeawaysResponse = z.infer<typeof HandoverAllTakeawaysResponseSchema>;
+
+export const InvoiceSortBySchema = z.enum(['paidAt', 'orderCode']);
+export type InvoiceSortBy = z.infer<typeof InvoiceSortBySchema>;
+
+export const InvoiceSortDirSchema = z.enum(['asc', 'desc']);
+export type InvoiceSortDir = z.infer<typeof InvoiceSortDirSchema>;
+
 export const InvoiceFilterQuerySchema = z.object({
   ...PaginationFields,
   fromDate: z.iso.date().optional(),
@@ -608,6 +648,8 @@ export const InvoiceFilterQuerySchema = z.object({
   status: OrderStatusSchema.optional(),
   paymentMethod: PaymentMethodSchema.optional(),
   orderType: OrderTypeSchema.optional(),
+  sortBy: InvoiceSortBySchema.optional(),
+  sortDir: InvoiceSortDirSchema.optional(),
 }).refine((filter) => filter.fromDate === undefined || filter.toDate === undefined || filter.fromDate <= filter.toDate, {
   message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc',
   path: ['toDate'],

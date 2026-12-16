@@ -117,12 +117,15 @@ import {
   createTableHelper,
   deleteTableHelper,
   getTableGridHelper,
+  handoverAllTakeawaysHelper,
+  handoverTakeawayOrderHelper,
   mergeQueuedOrderIntoTableHelper,
   releaseTableForCheckoutHelper,
   restoreDetachedOrderHelper,
   rotateTableQrHelper,
   rotateTakeawayQrHelper,
   shortenLegacyQrTokensHelper,
+  undoHandoverTakeawayOrderHelper,
   updateTableHelper,
 } from './helpers/pos-tables.helper';
 
@@ -1048,6 +1051,18 @@ export class PosService {
 
   async mergeQueuedOrderIntoTable(id: number, userId?: number) {
     return mergeQueuedOrderIntoTableHelper(this.deps, id, userId);
+  }
+
+  async handoverTakeawayOrder(id: number, userId?: number) {
+    return handoverTakeawayOrderHelper(this.deps, id, userId);
+  }
+
+  async undoHandoverTakeawayOrder(id: number, userId?: number) {
+    return undoHandoverTakeawayOrderHelper(this.deps, id, userId);
+  }
+
+  async handoverAllTakeaways(userId?: number) {
+    return handoverAllTakeawaysHelper(this.deps, userId);
   }
 
   async getSplitProvisionalBill(id: number, input: SplitProvisionalBillRequest, userId?: number) {

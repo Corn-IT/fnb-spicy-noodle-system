@@ -6,6 +6,7 @@ import {
   TableAvailabilityChangedPayloadSchema,
   normalizeQrToken,
   type OrderStatus,
+  type TakeawayPickupStatus,
 } from '@fnb/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
@@ -38,9 +39,11 @@ export interface QrTargetRedirect {
 export interface QrOrderStatusUpdatedPayload {
   orderId?: number;
   status: OrderStatus;
+  takeawayPickupStatus?: TakeawayPickupStatus;
   message?: string;
   reason?: string;
   paidAt?: string;
+  handedOverAt?: string;
 }
 
 export interface QrEphemeralNotice {
@@ -885,8 +888,33 @@ export function useQrSessionSocket(
         }
         staleCandidateOrderIdRef.current = null;
         const prev = sessionStateRef.current;
+
+        if (payload.status === 'PAID' && payload.takeawayPickupStatus === 'WAITING_PICKUP') {
+          const resolvedWaiting = resolveCachedAppMessage('qr.status.orderPaidWaitingPickup');
+          pushEphemeralNotice({
+            dedupeKey: `paid-waiting:${payload.orderId ?? prev.activeOrderId ?? 'cur'}`,
+            variant: 'success',
+            title: resolvedWaiting.isOverridden
+              ? resolvedWaiting.title
+              : payload.message || resolvedWaiting.title,
+          });
+          setEndedState(null);
+          setAddonAutoCancelNotice(null);
+          commitSessionState(
+            (cur) => ({ ...cur, orderStatus: 'PAID' }),
+            { persist: true },
+          );
+          invalidatePublicMenu();
+          return;
+        }
+
         markOrderEnded(payload.orderId ?? prev.activeOrderId);
-        const statusKey = payload.status === 'PAID' ? 'qr.status.orderPaid' : 'qr.status.orderVoided';
+        const statusKey =
+          payload.status === 'PAID'
+            ? payload.takeawayPickupStatus === 'HANDED_OVER'
+              ? 'qr.status.orderHandedOver'
+              : 'qr.status.orderPaid'
+            : 'qr.status.orderVoided';
         const resolved = resolveCachedAppMessage(statusKey);
         const reason =
           payload.status === 'VOIDED'

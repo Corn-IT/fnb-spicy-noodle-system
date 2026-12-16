@@ -356,6 +356,8 @@ export function PosMenuPanel({
 
       <ProductOptionsDialog
         product={modalProduct}
+        showTakeawayToggle={showAddonServingModeSelector}
+        defaultIsTakeaway={addonIsTakeaway}
         onClose={() => setModalProduct(null)}
         onConfirm={onAddItem}
       />

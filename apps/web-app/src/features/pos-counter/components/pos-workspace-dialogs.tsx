@@ -33,6 +33,12 @@ export function PosWorkspaceDialogs({ workspace, nowMs }: PosWorkspaceDialogsPro
         mode="edit"
         editInstanceKey={dialogs.editingItemTarget?.editInstanceKey}
         initialValue={dialogs.editingItemTarget?.initialValue}
+        showTakeawayToggle={Boolean(
+          dialogs.editingItemTarget?.kind === 'order' &&
+            currentOrder &&
+            currentOrder.orderType === 'DINE_IN' &&
+            (currentOrder.status === 'PENDING' || currentOrder.status === 'SERVING'),
+        )}
         isSubmitting={
           dialogs.editingItemTarget?.kind === 'order' ? pending.isPatchingItems : false
         }

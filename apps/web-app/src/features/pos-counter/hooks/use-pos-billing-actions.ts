@@ -26,6 +26,8 @@ import {
   useApplyPosDiscountMutation,
   useCancelPosOrderMutation,
   useCheckoutOrderMutation,
+  useHandoverAllTakeawaysMutation,
+  useHandoverTakeawayMutation,
   useMergePosQueuedOrderMutation,
   useProvisionalBillMutation,
   useReleasePosTableMutation,
@@ -36,9 +38,11 @@ import {
   useSplitKitchenMutation,
   useSplitProvisionalBillMutation,
   useTableActionMutation,
+  useUndoHandoverTakeawayMutation,
 } from '../api/pos.api';
 import type { QueuedOrderPromptAction } from '../components/queued-order-confirm-dialog';
 import type {
+  SplitDiscountSummary,
   SplitOrderDialogMode,
   SplitSelectedItemSummary,
 } from '../components/split-order-items-dialog';
@@ -109,12 +113,13 @@ interface UsePosBillingActionsParams {
   cashierName: string | undefined;
   setSelectedOrderId: (id: number | null) => void;
   clearAddonBadge: (orderId: number) => void;
+  onResetAddonIsTakeaway?: () => void;
   markClosingLocally: (orderId: number) => void;
   unmarkClosingLocally: (orderId: number) => void;
   notifyErr: NotifyErrFn;
 }
 
-/** Manages kitchen split/reprint, provisional VietQR printing, discounts, checkout, table transfers, and order voiding. */
+/** Manages kitchen split/reprint, provisional VietQR printing, discounts, checkout, takeaway pickup handover, table transfers, and order voiding. */
 export function usePosBillingActions({
   selectedOrderId,
   currentOrder,
@@ -122,6 +127,7 @@ export function usePosBillingActions({
   cashierName,
   setSelectedOrderId,
   clearAddonBadge,
+  onResetAddonIsTakeaway,
   markClosingLocally,
   unmarkClosingLocally,
   notifyErr,
@@ -158,6 +164,9 @@ export function usePosBillingActions({
   const releaseTableMutation = useReleasePosTableMutation();
   const restoreDetachedMutation = useRestorePosDetachedOrderMutation();
   const mergeQueuedMutation = useMergePosQueuedOrderMutation();
+  const handoverTakeawayMutation = useHandoverTakeawayMutation();
+  const undoHandoverTakeawayMutation = useUndoHandoverTakeawayMutation();
+  const handoverAllTakeawaysMutation = useHandoverAllTakeawaysMutation();
 
   const handleSplitKitchen = async (releaseCurrentTableOrder?: boolean) => {
     if (!selectedOrderId || splitKitchenMutation.isPending) return;
@@ -177,6 +186,7 @@ export function usePosBillingActions({
       setQueuedConfirmAction(null);
       clearAddonBadge(selectedOrderId);
       if (response.tickets.length > 0) {
+        onResetAddonIsTakeaway?.();
         thermalPrinter.printKitchenSplit({
           orderCode: currentOrder?.orderCode ?? `#${selectedOrderId}`,
           orderType: currentOrder?.orderType,
@@ -409,47 +419,73 @@ export function usePosBillingActions({
       });
       openCheckoutDrawer(response.orderId, response.cashDrawerGranted);
 
+      const hasSplitKitchen = Boolean(
+        response.kitchenSplit && response.kitchenSplit.tickets.length > 0,
+      );
+      if (hasSplitKitchen && response.kitchenSplit && orderSnapshot) {
+        onResetAddonIsTakeaway?.();
+        thermalPrinter.printKitchenSplit({
+          orderCode: orderSnapshot.orderCode,
+          orderType: orderSnapshot.orderType,
+          tableLabel: orderSnapshot.tableLabel,
+          takeawayNumber: orderSnapshot.takeawayNumber,
+          takeawayLabelFormat: orderSnapshot.takeawayLabelFormat,
+          orderNote: orderSnapshot.note,
+          tickets: response.kitchenSplit.tickets,
+        });
+      }
+
       if (payload.printReceipt && orderSnapshot) {
         const discountLabel =
           orderSnapshot.discountSnapshot?.kind === 'CODE'
             ? (orderSnapshot.discountSnapshot.code ?? orderSnapshot.discountSnapshot.name)
             : (orderSnapshot.discountSnapshot?.name ?? null);
-        thermalPrinter.printOfficialReceipt({
-          orderCode: orderSnapshot.orderCode,
-          tableLabel: resolvePosTableLabel(orderSnapshot),
-          cashierName,
-          paidAt: response.paidAt,
-          openedAt: orderSnapshot.openedAt ?? orderSnapshot.createdAt,
-          paymentMethod: payload.paymentMethod,
-          cashAmount: payload.cashAmount,
-          transferAmount: payload.transferAmount,
-          subtotalAmount: orderSnapshot.subtotalAmount,
-          discountAmount: orderSnapshot.discountAmount,
-          discountLabel,
-          totalAmount: orderSnapshot.totalAmount,
-          items: orderSnapshot.items
-            .filter((item) => item.kitchenStatus !== 'CANCELLED')
-            .map((item) => ({
-              name: item.name,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              lineTotal: item.lineTotal,
-              modifiers: item.modifiers,
-              pricedModifiers: item.pricedModifiers,
-              note: item.itemNote,
-              ...(orderSnapshot.orderType !== 'TAKEAWAY' && item.isTakeaway
-                ? { isTakeaway: true }
-                : {}),
-            })),
-        });
+        thermalPrinter.printOfficialReceipt(
+          {
+            orderCode: orderSnapshot.orderCode,
+            tableLabel: resolvePosTableLabel(orderSnapshot),
+            cashierName,
+            paidAt: response.paidAt,
+            openedAt: orderSnapshot.openedAt ?? orderSnapshot.createdAt,
+            paymentMethod: payload.paymentMethod,
+            cashAmount: payload.cashAmount,
+            transferAmount: payload.transferAmount,
+            subtotalAmount: orderSnapshot.subtotalAmount,
+            discountAmount: orderSnapshot.discountAmount,
+            discountLabel,
+            totalAmount: orderSnapshot.totalAmount,
+            items: orderSnapshot.items
+              .filter((item) => item.kitchenStatus !== 'CANCELLED')
+              .map((item) => ({
+                name: item.name,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                lineTotal: item.lineTotal,
+                modifiers: item.modifiers,
+                pricedModifiers: item.pricedModifiers,
+                note: item.itemNote,
+                ...(orderSnapshot.orderType !== 'TAKEAWAY' && item.isTakeaway
+                  ? { isTakeaway: true }
+                  : {}),
+              })),
+          },
+          hasSplitKitchen ? { append: true } : undefined,
+        );
       }
 
       setCheckoutOpen(false);
       clearAddonBadge(selectedOrderId);
       setSelectedOrderId(null);
-      notify(payload.printReceipt ? 'pos.checkout.successWithPrint' : 'pos.checkout.successNoPrint', {
-        variant: 'success',
-      });
+      if (response.takeawayPickupStatus === 'WAITING_PICKUP') {
+        notify('pos.takeaway.checkoutWaitingPickup', {
+          variant: 'success',
+          vars: { orderCode: orderSnapshot?.orderCode ?? `#${response.orderId}` },
+        });
+      } else {
+        notify(payload.printReceipt ? 'pos.checkout.successWithPrint' : 'pos.checkout.successNoPrint', {
+          variant: 'success',
+        });
+      }
     } catch (err) {
       unmarkClosingLocally(selectedOrderId);
       notifyErr('pos.checkout.error', err);
@@ -485,7 +521,7 @@ export function usePosBillingActions({
         variant: 'success',
         vars: {
           itemCount: selectedItems.length,
-          amount: splitTotal.toLocaleString('vi-VN'),
+          amount: bill.totalAmount.toLocaleString('vi-VN'),
         },
       });
     } catch (err) {
@@ -497,6 +533,7 @@ export function usePosBillingActions({
     payload: SplitCheckoutOrderRequest,
     selectedItems: SplitSelectedItemSummary[],
     splitTotal: number,
+    discountSummary?: SplitDiscountSummary,
   ) => {
     if (!selectedOrderId || !currentOrder) return;
     markClosingLocally(selectedOrderId);
@@ -517,6 +554,16 @@ export function usePosBillingActions({
       openCheckoutDrawer(response.paidOrderId, response.cashDrawerGranted);
 
       if (payload.printReceipt) {
+        const discountLabel =
+          orderSnapshot.discountSnapshot?.kind === 'CODE'
+            ? (orderSnapshot.discountSnapshot.code ?? orderSnapshot.discountSnapshot.name)
+            : (orderSnapshot.discountSnapshot?.name ?? null);
+        const receiptSubtotal =
+          response.paidSubtotalAmount ??
+          discountSummary?.subtotalAmount ??
+          selectedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+        const receiptDiscount =
+          response.paidDiscountAmount ?? discountSummary?.discountAmount ?? 0;
         thermalPrinter.printOfficialReceipt({
           orderCode: response.paidOrderCode,
           tableLabel: resolvePosTableLabel(orderSnapshot),
@@ -526,7 +573,10 @@ export function usePosBillingActions({
           paymentMethod: payload.paymentMethod,
           cashAmount: payload.cashAmount,
           transferAmount: payload.transferAmount,
-          totalAmount: splitTotal,
+          subtotalAmount: receiptSubtotal,
+          discountAmount: receiptDiscount,
+          discountLabel,
+          totalAmount: response.paidTotalAmount ?? splitTotal,
           items: selectedItems.map((item) => ({
             name: item.name,
             quantity: item.quantity,
@@ -653,6 +703,112 @@ export function usePosBillingActions({
     }
   };
 
+  const handleUndoHandoverTakeaway = async (orderId: number, tableLabel?: string) => {
+    if (undoHandoverTakeawayMutation.isPending) return;
+    try {
+      const res = await undoHandoverTakeawayMutation.mutateAsync(orderId);
+      unmarkClosingLocally(orderId);
+      setSelectedOrderId(orderId);
+      notify('pos.takeaway.undoHandoverSuccess', {
+        variant: 'info',
+        vars: {
+          tableLabel: tableLabel ?? 'Mang về',
+          orderCode: res.orderCode,
+        },
+      });
+    } catch (err) {
+      notifyErr('pos.takeaway.handoverError', err);
+    }
+  };
+
+  const handleHandoverTakeaway = async (orderIdArg?: number) => {
+    const targetOrderId = orderIdArg ?? selectedOrderId;
+    if (!targetOrderId || handoverTakeawayMutation.isPending) return;
+    const targetLabel =
+      currentOrder && currentOrder.orderId === targetOrderId
+        ? resolvePosTableLabel(currentOrder)
+        : 'Mang về';
+    markClosingLocally(targetOrderId);
+    try {
+      const res = await handoverTakeawayMutation.mutateAsync(targetOrderId);
+      clearAddonBadge(targetOrderId);
+      if (selectedOrderId === targetOrderId) {
+        setSelectedOrderId(null);
+      }
+      notify('pos.takeaway.handoverSuccess', {
+        variant: 'success',
+        duration: 8000,
+        vars: {
+          tableLabel: targetLabel,
+          orderCode: res.orderCode,
+        },
+        action: {
+          label: 'Hoàn tác',
+          onClick: () => {
+            void handleUndoHandoverTakeaway(targetOrderId, targetLabel);
+          },
+        },
+      });
+    } catch (err) {
+      unmarkClosingLocally(targetOrderId);
+      notifyErr('pos.takeaway.handoverError', err);
+    }
+  };
+
+  const handleHandoverAllTakeaways = async () => {
+    if (handoverAllTakeawaysMutation.isPending) return;
+    try {
+      const res = await handoverAllTakeawaysMutation.mutateAsync();
+      if (selectedOrderId && res.orderIds.includes(selectedOrderId)) {
+        setSelectedOrderId(null);
+      }
+      if (res.count > 0) {
+        notify('pos.takeaway.handoverAllSuccess', {
+          variant: 'success',
+          vars: { count: res.count },
+        });
+      }
+    } catch (err) {
+      notifyErr('pos.takeaway.handoverError', err);
+    }
+  };
+
+  const handleReprintOfficialReceipt = () => {
+    if (!currentOrder || currentOrder.status !== 'PAID' || !currentOrder.paymentMethod) return;
+    const discountLabel =
+      currentOrder.discountSnapshot?.kind === 'CODE'
+        ? (currentOrder.discountSnapshot.code ?? currentOrder.discountSnapshot.name)
+        : (currentOrder.discountSnapshot?.name ?? null);
+    thermalPrinter.printOfficialReceipt({
+      orderCode: currentOrder.orderCode,
+      tableLabel: resolvePosTableLabel(currentOrder),
+      cashierName,
+      paidAt: currentOrder.paidAt ?? currentOrder.createdAt,
+      openedAt: currentOrder.openedAt ?? currentOrder.createdAt,
+      paymentMethod: currentOrder.paymentMethod,
+      cashAmount: currentOrder.cashAmount,
+      transferAmount: currentOrder.transferAmount,
+      subtotalAmount: currentOrder.subtotalAmount,
+      discountAmount: currentOrder.discountAmount,
+      discountLabel,
+      totalAmount: currentOrder.totalAmount,
+      items: currentOrder.items
+        .filter((item) => item.kitchenStatus !== 'CANCELLED')
+        .map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+          modifiers: item.modifiers,
+          pricedModifiers: item.pricedModifiers,
+          note: item.itemNote,
+          ...(currentOrder.orderType !== 'TAKEAWAY' && item.isTakeaway
+            ? { isTakeaway: true }
+            : {}),
+        })),
+    });
+  };
+
   return {
     pending: {
       isSplitPending: splitKitchenMutation.isPending,
@@ -666,6 +822,9 @@ export function usePosBillingActions({
       isReleaseTablePending: releaseTableMutation.isPending,
       isRestoreTablePending: restoreDetachedMutation.isPending,
       isMergeQueuedPending: mergeQueuedMutation.isPending,
+      isHandoverPending: handoverTakeawayMutation.isPending,
+      isUndoHandoverPending: undoHandoverTakeawayMutation.isPending,
+      isHandoverAllPending: handoverAllTakeawaysMutation.isPending,
       isSplitDialogPending:
         splitCheckoutMutation.isPending || splitProvisionalBillMutation.isPending,
     },
@@ -698,6 +857,10 @@ export function usePosBillingActions({
       confirmSplitCheckout: handleConfirmSplitCheckout,
       confirmTableAction: handleConfirmTableAction,
       cancelOrder: handleCancelOrder,
+      handoverTakeaway: handleHandoverTakeaway,
+      undoHandoverTakeaway: handleUndoHandoverTakeaway,
+      handoverAllTakeaways: handleHandoverAllTakeaways,
+      reprintOfficialReceipt: handleReprintOfficialReceipt,
     },
   };
 }

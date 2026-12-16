@@ -232,4 +232,181 @@ describe('SplitOrderItemsDialog', () => {
       180000,
     );
   });
+
+  it('inherits order discount in PROVISIONAL & CHECKOUT modes (FIXED/ORDER, capped PERCENT, CATEGORY scope, 0đ 100% discount)', () => {
+    const onPrintSplitProvisional = vi.fn();
+    const onConfirmSplitCheckout = vi.fn();
+
+    const discountedOrder: OrderDetailResponse = {
+      ...sampleOrder,
+      subtotalAmount: 210000,
+      discountAmount: 21000,
+      totalAmount: 189000,
+      discountSnapshot: {
+        kind: 'CODE',
+        discountId: 5,
+        code: 'GIAM21K',
+        name: 'Giảm 21k toàn đơn',
+        valueType: 'FIXED',
+        value: 21000,
+        maxDiscountAmount: null,
+        scope: 'ORDER',
+        targetCategoryIds: [],
+        targetProductIds: [],
+        minOrderAmount: 150000,
+        appliedAt: '2026-12-16T00:00:00.000Z',
+        appliedBy: 1,
+        reason: null,
+      },
+      items: [
+        { ...sampleOrder.items[0]!, quantity: 2, unitPrice: 60000, lineTotal: 120000, categoryId: 10 },
+        { ...sampleOrder.items[1]!, quantity: 3, unitPrice: 30000, lineTotal: 90000, categoryId: 20 },
+      ],
+    };
+
+    const { rerender } = render(
+      <SplitOrderItemsDialog
+        open
+        onOpenChange={vi.fn()}
+        mode="PROVISIONAL"
+        order={discountedOrder}
+        isSubmitting={false}
+        onPrintSplitProvisional={onPrintSplitProvisional}
+        onConfirmSplitCheckout={onConfirmSplitCheckout}
+      />,
+    );
+
+    // Select 1 x 60k + 1 x 30k = 90k out of 210k -> floor(21k * 90 / 210) = 9,000 -> total 81,000
+    fireEvent.click(screen.getByTestId('split-item-toggle-101'));
+    const row101Buttons = screen.getByTestId('split-item-row-101').querySelectorAll('button');
+    fireEvent.click(row101Buttons[1]!);
+    fireEvent.click(screen.getByTestId('split-item-toggle-102'));
+    const row102Buttons = screen.getByTestId('split-item-row-102').querySelectorAll('button');
+    fireEvent.click(row102Buttons[1]!);
+    fireEvent.click(row102Buttons[1]!);
+
+    expect(screen.getByTestId('split-selected-subtotal')).toHaveTextContent('90.000 đ');
+    expect(screen.getByTestId('split-selected-discount')).toHaveTextContent('-9.000 đ');
+    expect(screen.getByTestId('split-selected-total')).toHaveTextContent('81.000 đ');
+
+    fireEvent.click(screen.getByTestId('confirm-split-provisional-btn'));
+    expect(onPrintSplitProvisional).toHaveBeenCalledWith(expect.any(Array), 81000);
+
+    // CATEGORY + PERCENT capped in CHECKOUT mode with SPLIT payment validated against discounted total
+    const catPercentOrder: OrderDetailResponse = {
+      ...discountedOrder,
+      subtotalAmount: 210000,
+      discountAmount: 20000,
+      totalAmount: 190000,
+      discountSnapshot: {
+        kind: 'CODE',
+        discountId: 8,
+        code: 'MICAY20',
+        name: 'Giảm 20% Mì (tối đa 20k)',
+        valueType: 'PERCENT',
+        value: 20,
+        maxDiscountAmount: 20000,
+        scope: 'CATEGORY',
+        targetCategoryIds: [10],
+        targetProductIds: [],
+        minOrderAmount: null,
+        appliedAt: '2026-12-16T00:00:00.000Z',
+        appliedBy: 1,
+        reason: null,
+      },
+    };
+
+    rerender(
+      <SplitOrderItemsDialog
+        open
+        onOpenChange={vi.fn()}
+        mode="CHECKOUT"
+        order={catPercentOrder}
+        isSubmitting={false}
+        onPrintSplitProvisional={onPrintSplitProvisional}
+        onConfirmSplitCheckout={onConfirmSplitCheckout}
+      />,
+    );
+
+    // Select 1 x item 101 (category 10, 60k) -> hits cap ratio: 20k * 60/120 = 10k -> payable 50,000
+    fireEvent.click(screen.getByTestId('split-item-toggle-101'));
+    const catRow101Btns = screen.getByTestId('split-item-row-101').querySelectorAll('button');
+    fireEvent.click(catRow101Btns[1]!);
+
+    expect(screen.getByTestId('split-selected-subtotal')).toHaveTextContent('60.000 đ');
+    expect(screen.getByTestId('split-selected-discount')).toHaveTextContent('-10.000 đ');
+    expect(screen.getByTestId('split-selected-total')).toHaveTextContent('50.000 đ');
+
+    fireEvent.click(screen.getByTestId(`split-payment-method-${PaymentMethod.SPLIT}`));
+    fireEvent.change(screen.getByTestId('split-order-cash-input'), { target: { value: '30000' } });
+    fireEvent.change(screen.getByTestId('split-order-transfer-input'), { target: { value: '20000' } });
+    expect(screen.getByTestId('confirm-split-checkout-noprint-btn')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('confirm-split-checkout-noprint-btn'));
+
+    expect(onConfirmSplitCheckout).toHaveBeenLastCalledWith(
+      {
+        items: [{ orderItemId: 101, quantity: 1 }],
+        paymentMethod: PaymentMethod.SPLIT,
+        cashAmount: 30000,
+        transferAmount: 20000,
+        printReceipt: false,
+      },
+      expect.any(Array),
+      50000,
+      { subtotalAmount: 60000, discountAmount: 10000 },
+    );
+
+    // Selecting non-eligible item 102 (category 20) shows 0 đ + scope hint
+    fireEvent.click(screen.getByTestId('split-item-toggle-101'));
+    fireEvent.click(screen.getByTestId('split-item-toggle-102'));
+    expect(screen.getByTestId('split-selected-discount')).toHaveTextContent('0 đ');
+    expect(screen.getByTestId('split-discount-zero-hint')).toHaveTextContent(
+      'Món đã chọn không thuộc phạm vi ưu đãi.',
+    );
+    expect(screen.getByTestId('split-selected-total')).toHaveTextContent('90.000 đ');
+
+    // 100% discount results in 0 đ payable for both PROVISIONAL (transfer=0) and CHECKOUT (CASH=0)
+    const freeOrder: OrderDetailResponse = {
+      ...discountedOrder,
+      subtotalAmount: 210000,
+      discountAmount: 210000,
+      totalAmount: 0,
+      discountSnapshot: {
+        ...catPercentOrder.discountSnapshot!,
+        code: 'FREE100',
+        name: 'Miễn phí 100%',
+        value: 100,
+        maxDiscountAmount: null,
+        scope: 'ORDER',
+        targetCategoryIds: [],
+      },
+    };
+    rerender(
+      <SplitOrderItemsDialog
+        open
+        onOpenChange={vi.fn()}
+        mode="CHECKOUT"
+        order={freeOrder}
+        isSubmitting={false}
+        onPrintSplitProvisional={onPrintSplitProvisional}
+        onConfirmSplitCheckout={onConfirmSplitCheckout}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('split-item-toggle-102'));
+    expect(screen.getByTestId('split-selected-total')).toHaveTextContent('0 đ');
+    expect(screen.getByTestId('confirm-split-checkout-noprint-btn')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('confirm-split-checkout-noprint-btn'));
+    expect(onConfirmSplitCheckout).toHaveBeenLastCalledWith(
+      {
+        items: [{ orderItemId: 102, quantity: 3 }],
+        paymentMethod: PaymentMethod.CASH,
+        cashAmount: 0,
+        transferAmount: 0,
+        printReceipt: false,
+      },
+      expect.any(Array),
+      0,
+      { subtotalAmount: 90000, discountAmount: 90000 },
+    );
+  });
 });

@@ -111,6 +111,9 @@ export type OrderRow = {
   voidReason?: string | null;
   createdAt?: Date;
   paidAt?: Date | null;
+  takeawayPickupStatus?: string | null;
+  handedOverAt?: Date | null;
+  handedOverBy?: number | null;
   table?: { id: number; name: string; status?: string } | null;
   items?: Array<{
     id: number;
@@ -306,6 +309,10 @@ export function businessDay(now: Date): { key: string; start: Date; end: Date } 
   return { key, start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
 }
 
+export function startOfCurrentVietnamBusinessDay(now: Date = new Date()): Date {
+  return businessDay(now).start;
+}
+
 export async function lockOrderSequence(tx: Prisma.TransactionClient, businessDate: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fnb-pos-order-sequence:${businessDate}`}))`;
 }
@@ -414,6 +421,7 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
     : tableLabel;
 
   let hasUnprintedAddon: boolean | undefined;
+  let hasUnprintedItems: boolean | undefined;
   let unprintedAddonBatchNo: number | null | undefined;
   let pendingQrSince: string | null | undefined;
   let pendingQrKind: 'NEW' | 'ADDON' | null | undefined;
@@ -424,30 +432,35 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
     pendingQrSince = (order.createdAt ?? new Date(0)).toISOString();
   }
 
-  if (order.status === 'SERVING' && Array.isArray(order.items)) {
+  if (Array.isArray(order.items)) {
     const newItems = order.items.filter((i) => i.kitchenStatus === 'NEW');
-    // Chỉ kích hoạt gọi thêm khi có món NEW từ Lượt 2 trở đi (batchNo >= 2)
-    const isAddon = newItems.length > 0 && newItems.some((i) => i.batchNo >= 2);
-    if (isAddon) {
-      hasUnprintedAddon = true;
-      unprintedAddonBatchNo = Math.max(...newItems.map((i) => i.batchNo));
+    if (newItems.length > 0) {
+      hasUnprintedItems = true;
     }
-    const qrAddonItems = newItems.filter((i) => i.batchNo >= 2 && i.itemSource === 'QR_CODE');
-    if (qrAddonItems.length > 0) {
-      pendingQrKind = 'ADDON';
-      const earliestMs = Math.min(
-        ...qrAddonItems.map((i) =>
-          i.createdAt instanceof Date
-            ? i.createdAt.getTime()
-            : (order.createdAt?.getTime() ?? Date.now()),
-        ),
-      );
-      pendingQrSince = new Date(earliestMs).toISOString();
-      if (includePushAlertState) {
-        const batchNo = Math.max(...qrAddonItems.map((item) => item.batchNo));
-        const sinceMs = Math.min(...qrAddonItems.filter((item) => item.batchNo === batchNo)
-          .map((item) => item.createdAt?.getTime() ?? earliestMs));
-        latestQrAddon = { batchNo, since: new Date(sinceMs).toISOString() };
+    if (order.status === 'SERVING') {
+      // Chỉ kích hoạt gọi thêm khi có món NEW từ Lượt 2 trở đi (batchNo >= 2)
+      const isAddon = newItems.length > 0 && newItems.some((i) => i.batchNo >= 2);
+      if (isAddon) {
+        hasUnprintedAddon = true;
+        unprintedAddonBatchNo = Math.max(...newItems.map((i) => i.batchNo));
+      }
+      const qrAddonItems = newItems.filter((i) => i.batchNo >= 2 && i.itemSource === 'QR_CODE');
+      if (qrAddonItems.length > 0) {
+        pendingQrKind = 'ADDON';
+        const earliestMs = Math.min(
+          ...qrAddonItems.map((i) =>
+            i.createdAt instanceof Date
+              ? i.createdAt.getTime()
+              : (order.createdAt?.getTime() ?? Date.now()),
+          ),
+        );
+        pendingQrSince = new Date(earliestMs).toISOString();
+        if (includePushAlertState) {
+          const batchNo = Math.max(...qrAddonItems.map((item) => item.batchNo));
+          const sinceMs = Math.min(...qrAddonItems.filter((item) => item.batchNo === batchNo)
+            .map((item) => item.createdAt?.getTime() ?? earliestMs));
+          latestQrAddon = { batchNo, since: new Date(sinceMs).toISOString() };
+        }
       }
     }
   }
@@ -467,6 +480,12 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
     ...(order.provisionalPrintedAt !== undefined
       ? { provisionalPrintedAt: order.provisionalPrintedAt ? order.provisionalPrintedAt.toISOString() : null }
       : {}),
+    ...(order.takeawayPickupStatus === 'WAITING_PICKUP' || order.takeawayPickupStatus === 'HANDED_OVER'
+      ? { takeawayPickupStatus: order.takeawayPickupStatus }
+      : {}),
+    ...(order.status === 'PAID' && order.paidAt ? { paidAt: order.paidAt.toISOString() } : {}),
+    ...(order.handedOverAt ? { handedOverAt: order.handedOverAt.toISOString() } : {}),
+    ...(hasUnprintedItems ? { hasUnprintedItems: true } : {}),
     status: order.status,
     subtotalAmount: order.subtotalAmount !== undefined ? order.subtotalAmount.toNumber() : order.totalAmount.toNumber(),
     discountAmount: order.discountAmount !== undefined ? order.discountAmount.toNumber() : 0,
@@ -504,6 +523,10 @@ export function orderDetail(order: OrderRow, tableCurrentActiveOrder?: Record<st
     ...(order.provisionalPrintedAt !== undefined
       ? { provisionalPrintedAt: order.provisionalPrintedAt ? order.provisionalPrintedAt.toISOString() : null }
       : {}),
+    ...(order.takeawayPickupStatus ? { takeawayPickupStatus: order.takeawayPickupStatus } : {}),
+    ...(order.handedOverAt !== undefined
+      ? { handedOverAt: order.handedOverAt ? order.handedOverAt.toISOString() : null }
+      : {}),
     ...(tableCurrentActiveOrder !== undefined ? { tableCurrentActiveOrder } : {}),
     status: order.status,
     paymentMethod: order.paymentMethod ?? null,
@@ -533,6 +556,7 @@ export function orderDetail(order: OrderRow, tableCurrentActiveOrder?: Record<st
       modifierSelections: modifierSelections(item.modifiersSnapshot),
       itemNote: item.itemNote,
       batchNo: item.batchNo,
+      ...(item.itemSource ? { itemSource: item.itemSource } : {}),
       kitchenStatus: item.kitchenStatus,
       ...(item.isTakeaway ? { isTakeaway: true } : {}),
     })),

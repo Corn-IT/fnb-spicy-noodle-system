@@ -26,8 +26,11 @@ import {
   type DiscountSnapshot,
   type ProvisionalBillRequest,
   type SplitCheckoutOrderRequest,
+  type SplitKitchenResponse,
   type SplitProvisionalBillRequest,
+  type TakeawayPickupStatus,
 } from '@fnb/shared';
+import { splitNewOrderItemsInTx, type SplitOrderInTxInput } from '../kitchen-split.service';
 import { formatPaymentMethodVi } from '../../../common/audit/audit-log.service';
 import {
   addChange,
@@ -47,7 +50,8 @@ import { grantCheckoutDrawer } from '../cash-drawer.service';
 import {
   computeTotalsFromRows,
   extractDiscountSnapshot,
-  hasOrderDiscount,
+  hasDiscountedSplit,
+  recomputeOrderTotals,
   snapshotToCalcRule,
   toCalcItems,
 } from '../order-totals.helper';
@@ -70,7 +74,6 @@ import {
   pricedModifierNames,
   releaseOrPromoteTable,
   toCents,
-  totalForItems,
   type OrderRow,
   type PosRuntimeDeps,
 } from './pos-shared.helper';
@@ -179,6 +182,28 @@ export async function applyDiscountHelper(deps: PosRuntimeDeps, id: number, inpu
     if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
     if (order.status !== 'SERVING') {
       throw posConflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Chỉ có thể áp dụng giảm giá cho đơn đang phục vụ');
+    }
+    if (hasDiscountedSplit(order.discountSnapshot)) {
+      throw posConflict(
+        ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT,
+        'Đơn hàng đã tách thanh toán có áp dụng giảm giá nên không thể đổi sang ưu đãi khác. Bạn chỉ có thể gỡ giảm giá trên phần món còn lại.',
+      );
+    }
+    if (typeof tx.order?.count === 'function') {
+      const existingSplitChildCount = await tx.order.count({
+        where: {
+          id: { not: order.id },
+          status: 'PAID',
+          discountAmount: { gt: 0 },
+          discountSnapshot: { path: ['splitRootOrderId'], equals: order.id },
+        },
+      });
+      if (existingSplitChildCount > 0) {
+        throw posConflict(
+          ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT,
+          'Đơn hàng đã tách thanh toán có áp dụng giảm giá nên không thể áp lại ưu đãi khác cho phần món còn lại.',
+        );
+      }
     }
 
     const activeItems = (order.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
@@ -788,7 +813,7 @@ export async function getSplitProvisionalBillHelper(
       include: {
         table: { select: { id: true, name: true, status: true } },
         items: {
-          include: { product: { select: { id: true, name: true } } },
+          include: { product: { select: { id: true, name: true, categoryId: true } } },
           orderBy: [{ batchNo: 'asc' }, { id: 'asc' }],
         },
       },
@@ -796,12 +821,6 @@ export async function getSplitProvisionalBillHelper(
     if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
     if (order.status !== 'SERVING') {
       throw posConflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể in tạm tính tách đơn cho đơn đang phục vụ');
-    }
-    if (hasOrderDiscount(order)) {
-      throw posConflict(
-        ErrorCodes.POS_DISCOUNT_BLOCKS_SPLIT,
-        'Đơn hàng đang áp dụng giảm giá, vui lòng gỡ giảm giá trước khi tách tạm tính',
-      );
     }
     if (!canSplitOrderItems(order.items)) {
       throw posConflict(
@@ -861,10 +880,10 @@ export async function getSplitProvisionalBillHelper(
       note: item.itemNote,
       ...(item.isTakeaway ? { isTakeaway: true } : {}),
     })),
-    subtotalAmount: splitTotal.toNumber(),
-    discountAmount: 0,
-    discountSnapshot: null,
-    discountWarning: null,
+    subtotalAmount: split.subtotal.toNumber(),
+    discountAmount: split.discountAmount.toNumber(),
+    discountSnapshot: split.discountAmount.gt(0) ? split.discountSnapshot : null,
+    discountWarning: split.discountCalc.fullOrderCalc.warningCode,
     totalAmount: splitTotal.toNumber(),
     status: 'SERVING',
     vietQrPayload,
@@ -892,6 +911,8 @@ export async function checkoutHelper(
     tableId: number | null;
     tableLabel: string | null;
     wasDetached: boolean;
+    takeawayPickupStatus?: TakeawayPickupStatus;
+    kitchenSplit: SplitKitchenResponse | null;
     tableOutcome: { tableBecameAvailable: boolean; promotedOrderId: number | null } | null;
     cashDrawerGranted: boolean;
     paymentAccountLabel: string | null;
@@ -917,7 +938,7 @@ export async function checkoutHelper(
           paymentAccount: { select: { label: true, bankCode: true, accountNo: true } },
           items: {
             where: { kitchenStatus: { in: ['NEW', 'PRINTED'] } },
-            include: { product: { select: { name: true } } },
+            include: { product: { select: { id: true, name: true, station: true, categoryId: true } } },
             orderBy: { id: 'asc' },
           },
         },
@@ -928,7 +949,13 @@ export async function checkoutHelper(
       if (order.tableId !== null) await lockTables(tx, [order.tableId]);
 
       const appliedDiscountAmount = Number(order.discountAmount ?? 0);
-      if (order.discountId !== null && order.discountId !== undefined && appliedDiscountAmount > 0) {
+      const existingSnap = extractDiscountSnapshot(order.discountSnapshot);
+      const shouldConsumeDiscountUsage =
+        order.discountId !== null &&
+        order.discountId !== undefined &&
+        appliedDiscountAmount > 0 &&
+        !existingSnap?.splitConsumedUsage;
+      if (shouldConsumeDiscountUsage) {
         await tx.$queryRaw`SELECT id FROM discounts WHERE id = ${order.discountId} ORDER BY id ASC FOR UPDATE`;
         const affectedRows = await tx.$executeRaw`
           UPDATE discounts
@@ -977,6 +1004,16 @@ export async function checkoutHelper(
         paymentAccountLabel = `${qrSelection.account.label} (${getVietQrBankShortName(qrSelection.account.bankCode)} - ${qrSelection.account.accountNo})`;
       }
 
+      const nextCheckoutSnapshot =
+        existingSnap && shouldConsumeDiscountUsage && existingSnap.splitRootOrderId !== undefined
+          ? ({ ...existingSnap, splitConsumedUsage: true } as unknown as Prisma.InputJsonValue)
+          : undefined;
+      const takeawayPickupStatus: TakeawayPickupStatus | undefined =
+        order.orderType === 'TAKEAWAY'
+          ? parsed.holdForTakeawayPickup === true
+            ? 'WAITING_PICKUP'
+            : 'HANDED_OVER'
+          : undefined;
       const updated = await tx.order.update({
         where: { id },
         data: {
@@ -985,10 +1022,31 @@ export async function checkoutHelper(
           paymentAccountId: resolvedPaymentAccountId,
           cashAmount: fromCents(cashCents),
           transferAmount: fromCents(transferCents),
+          ...(nextCheckoutSnapshot !== undefined ? { discountSnapshot: nextCheckoutSnapshot } : {}),
+          ...(takeawayPickupStatus !== undefined
+            ? {
+                takeawayPickupStatus,
+                handedOverAt: takeawayPickupStatus === 'HANDED_OVER' ? paidAt : null,
+                handedOverBy: takeawayPickupStatus === 'HANDED_OVER' ? cashierId : null,
+              }
+            : {}),
           paidAt,
           cashierId,
         },
       });
+      let kitchenSplit: SplitKitchenResponse | null = null;
+      if (parsed.splitKitchenOnCheckout === true) {
+        const newItems = (order.items ?? []).filter((item) => item.kitchenStatus === 'NEW');
+        if (newItems.length > 0) {
+          const splitResult = await splitNewOrderItemsInTx(tx, {
+            id: order.id,
+            orderType: order.orderType,
+            tableTransferLogs: (order.tableTransferLogs ?? []) as Prisma.JsonValue,
+            items: newItems as unknown as SplitOrderInTxInput['items'],
+          });
+          kitchenSplit = splitResult.response;
+        }
+      }
       const cashDrawerGranted = await grantCheckoutDrawer(tx, id, parsed.cashDrawer, sessionId, cashCents, paidAt);
       const tableOutcome = order.tableId !== null
         ? await releaseOrPromoteTable(tx, order.tableId, order, lockedSet)
@@ -1001,6 +1059,8 @@ export async function checkoutHelper(
         tableId: order.tableId,
         tableLabel,
         wasDetached: order.tableSeatState === 'DETACHED',
+        takeawayPickupStatus,
+        kitchenSplit,
         tableOutcome: tableOutcome
           ? { tableBecameAvailable: tableOutcome.tableBecameAvailable, promotedOrderId: tableOutcome.promotedOrderId }
           : null,
@@ -1023,7 +1083,12 @@ export async function checkoutHelper(
     throw error;
   }
 
-  const payload = { orderId: id, status: 'PAID', paidAt: result.paidAt.toISOString() };
+  const payload = {
+    orderId: id,
+    status: 'PAID' as const,
+    paidAt: result.paidAt.toISOString(),
+    ...(result.takeawayPickupStatus !== undefined ? { takeawayPickupStatus: result.takeawayPickupStatus } : {}),
+  };
   deps.gateway.emitOrderStatusUpdated(id, payload);
   if (result.tableId !== null && result.tableOutcome && (result.tableOutcome.tableBecameAvailable || result.tableOutcome.promotedOrderId)) {
     deps.gateway.emitTableAvailabilityChanged?.({
@@ -1102,6 +1167,21 @@ export async function checkoutHelper(
       collapsible: true,
     });
   }
+  if (result.takeawayPickupStatus === 'WAITING_PICKUP') {
+    addChange(checkoutChanges, 'Bàn giao mang về', 'Chưa thanh toán', 'Đã thanh toán · Chờ giao khách', {
+      group: 'Trạng thái',
+      kind: 'status',
+    });
+  }
+  if (result.kitchenSplit && result.kitchenSplit.tickets.length > 0) {
+    addChange(
+      checkoutChanges,
+      'Tách bếp khi thanh toán',
+      'Có món chưa báo bếp',
+      `Đã tách ${result.kitchenSplit.tickets.length} phiếu bếp (Lượt ${result.kitchenSplit.batchNo ?? 1})`,
+      { group: 'Trạng thái', kind: 'status' },
+    );
+  }
   await deps.auditLogService?.record({
     module: 'POS',
     action: 'Thanh toán đơn',
@@ -1116,12 +1196,17 @@ export async function checkoutHelper(
         orderId: id,
         orderCode: result.order.orderCode,
         ...(result.tableLabel ? { tableLabel: result.tableLabel } : {}),
+        ...(result.takeawayPickupStatus ? { takeawayPickupStatus: result.takeawayPickupStatus } : {}),
         paymentMethodLabel: methodLabel,
         totalAmount: totalNum,
       },
     }),
   });
-  return { ...payload, ...(result.cashDrawerGranted ? { cashDrawerGranted: true } : {}) };
+  return {
+    ...payload,
+    ...(result.cashDrawerGranted ? { cashDrawerGranted: true } : {}),
+    ...(result.kitchenSplit ? { kitchenSplit: result.kitchenSplit } : {}),
+  };
 }
 
 export async function splitCheckoutHelper(
@@ -1158,6 +1243,9 @@ export async function splitCheckoutHelper(
     }>;
     remainingOrderId: number | null;
     remainingTotalAmount: number;
+    paidSubtotalAmount: number;
+    paidDiscountAmount: number;
+    discountLabel: string | null;
     paidTotalAmount: number;
     paidAt: Date;
     splitQuoteId: string | undefined;
@@ -1186,7 +1274,7 @@ export async function splitCheckoutHelper(
           table: { select: { id: true, name: true } },
           items: {
             orderBy: [{ batchNo: 'asc' }, { id: 'asc' }],
-            include: { product: { select: { id: true, name: true, station: true } } },
+            include: { product: { select: { id: true, name: true, categoryId: true, station: true } } },
           },
         },
       }) as OrderRow | null;
@@ -1194,12 +1282,6 @@ export async function splitCheckoutHelper(
       if (order.status !== 'SERVING' || order.tableSeatState === 'QUEUED') {
         throw posConflict('POS_ORDER_NOT_ACTIVE', 'Chỉ có thể tách thanh toán cho đơn đang phục vụ');
       }
-    if (hasOrderDiscount(order)) {
-      throw posConflict(
-        ErrorCodes.POS_DISCOUNT_BLOCKS_SPLIT,
-        'Đơn hàng đang áp dụng giảm giá, vui lòng gỡ giảm giá trước khi tách thanh toán',
-      );
-    }
     if (!canSplitOrderItems(order.items)) {
       throw posConflict(
         ErrorCodes.POS_SPLIT_REQUIRES_MULTIPLE_ITEMS,
@@ -1214,6 +1296,12 @@ export async function splitCheckoutHelper(
     let cashCents = 0;
     let transferCents = 0;
     if (parsed.paymentMethod === 'CASH') {
+      if (parsed.cashAmount > 0 && toCents(parsed.cashAmount) !== splitTotalCents) {
+        throw posConflict(
+          ErrorCodes.POS_CONCURRENT_MODIFICATION,
+          'Tổng tiền tách đơn đã thay đổi, vui lòng tải lại hoá đơn trước khi thanh toán',
+        );
+      }
       cashCents = splitTotalCents;
     } else if (parsed.paymentMethod === 'TRANSFER') {
       if (parsed.transferAmount > 0 && toCents(parsed.transferAmount) !== splitTotalCents) {
@@ -1233,6 +1321,32 @@ export async function splitCheckoutHelper(
 
     const paidAt = new Date();
     const transferAmount = fromCents(transferCents);
+    if (isFullSelection) {
+      await ensureQueuedOrderLockedForLeave(tx, order.tableId, order, lockedSet);
+    }
+
+    const existingSnap = split.discountSnapshot;
+    const shouldConsumeUsage =
+      order.discountId !== null &&
+      order.discountId !== undefined &&
+      split.discountAmount.gt(0) &&
+      !existingSnap?.splitConsumedUsage;
+    if (shouldConsumeUsage) {
+      await tx.$queryRaw`SELECT id FROM discounts WHERE id = ${order.discountId} ORDER BY id ASC FOR UPDATE`;
+      const affectedRows = await tx.$executeRaw`
+        UPDATE discounts
+        SET used_count = used_count + 1, updated_at = NOW()
+        WHERE id = ${order.discountId}
+          AND (usage_limit IS NULL OR used_count < usage_limit)
+      `;
+      if (Number(affectedRows) === 0) {
+        throw posConflict(
+          ErrorCodes.DISCOUNT_USAGE_EXHAUSTED,
+          'Mã giảm giá đã hết lượt sử dụng trong lúc chờ thanh toán',
+        );
+      }
+    }
+
     const quote = await consumeSplitPaymentQuote(tx, id, split, parsed, transferAmount, paidAt);
     let resolvedPaymentAccountId = quote?.paymentAccountId ?? null;
     if (resolvedPaymentAccountId === null && parsed.paymentMethod !== 'CASH') {
@@ -1254,9 +1368,15 @@ export async function splitCheckoutHelper(
     const sourceTotalBefore = toMoneyNumber(order.totalAmount);
     const cashAmountNum = fromCents(cashCents).toNumber();
     const transferAmountNum = transferAmount.toNumber();
+    const paidSubtotalAmount = split.subtotal.toNumber();
+    const paidDiscountAmount = split.discountAmount.toNumber();
+    const discountLabel = existingSnap ? (existingSnap.code ?? existingSnap.name) : null;
 
     if (isFullSelection) {
-      await ensureQueuedOrderLockedForLeave(tx, order.tableId, order, lockedSet);
+      const nextFullSnapshot =
+        existingSnap && shouldConsumeUsage
+          ? ({ ...existingSnap, splitConsumedUsage: true } as unknown as Prisma.InputJsonValue)
+          : undefined;
       await tx.order.update({
         where: { id: order.id },
         data: {
@@ -1265,6 +1385,10 @@ export async function splitCheckoutHelper(
           paymentAccountId: resolvedPaymentAccountId,
           cashAmount: fromCents(cashCents),
           transferAmount: fromCents(transferCents),
+          subtotalAmount: split.subtotal,
+          discountAmount: split.discountAmount,
+          totalAmount: split.total,
+          ...(nextFullSnapshot !== undefined ? { discountSnapshot: nextFullSnapshot } : {}),
           paidAt,
           cashierId,
         },
@@ -1289,6 +1413,9 @@ export async function splitCheckoutHelper(
         splitItemsForAudit,
         remainingOrderId: null,
         remainingTotalAmount: 0,
+        paidSubtotalAmount,
+        paidDiscountAmount,
+        discountLabel,
         paidTotalAmount: splitTotal.toNumber(),
         paidAt,
         splitQuoteId: quote?.id,
@@ -1309,6 +1436,17 @@ export async function splitCheckoutHelper(
         ? (normalizeTakeawayLabelFormat(order.takeawayLabelFormat) ?? await resolveStoreTakeawayLabelFormat(tx))
         : null;
 
+    const rootOrderId = existingSnap?.splitRootOrderId ?? order.id;
+    const hasChildDiscount = existingSnap !== null && split.discountAmount.gt(0);
+    const nextConsumedUsage = Boolean(existingSnap?.splitConsumedUsage || shouldConsumeUsage);
+    const childDiscountSnapshot: DiscountSnapshot | null = hasChildDiscount
+      ? {
+          ...existingSnap,
+          splitRootOrderId: rootOrderId,
+          splitConsumedUsage: nextConsumedUsage,
+        }
+      : null;
+
     const paidOrder = await tx.order.create({
       data: {
         orderCode: splitOrderCode,
@@ -1324,9 +1462,13 @@ export async function splitCheckoutHelper(
         paymentAccountId: resolvedPaymentAccountId,
         cashAmount: fromCents(cashCents),
         transferAmount: fromCents(transferCents),
-        subtotalAmount: splitTotal,
-        discountAmount: new Prisma.Decimal(0),
-        totalAmount: splitTotal,
+        subtotalAmount: split.subtotal,
+        discountAmount: split.discountAmount,
+        discountId: hasChildDiscount ? (order.discountId ?? null) : null,
+        discountSnapshot: childDiscountSnapshot
+          ? (childDiscountSnapshot as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        totalAmount: split.total,
         cashierId,
         note: `Tách thanh toán từ đơn ${order.orderCode}`,
         createdAt: paidAt,
@@ -1363,19 +1505,39 @@ export async function splitCheckoutHelper(
       }
     }
 
-    const remainingItems = await tx.orderItem.findMany({
-      where: { orderId: order.id, kitchenStatus: { in: ['NEW', 'PRINTED'] } },
-      select: { quantity: true, unitPrice: true },
-    });
-    const remainingTotal = totalForItems(remainingItems);
-    await tx.order.update({
-      where: { id: order.id },
-      data: {
-        subtotalAmount: remainingTotal,
-        discountAmount: new Prisma.Decimal(0),
-        totalAmount: remainingTotal,
-      },
-    });
+    let nextParentSnapshot: DiscountSnapshot | null = null;
+    if (existingSnap) {
+      nextParentSnapshot = {
+        ...existingSnap,
+        splitRootOrderId: rootOrderId,
+        ...(nextConsumedUsage ? { splitConsumedUsage: true } : {}),
+        ...(existingSnap.hasDiscountedSplit || hasChildDiscount ? { hasDiscountedSplit: true } : {}),
+      };
+      if (split.discountCalc.nextRemainingFixedAmount !== null) {
+        nextParentSnapshot.remainingFixedAmount = split.discountCalc.nextRemainingFixedAmount;
+      } else {
+        delete nextParentSnapshot.remainingFixedAmount;
+      }
+      if (split.discountCalc.nextRemainingMaxDiscountAmount !== null) {
+        nextParentSnapshot.remainingMaxDiscountAmount = split.discountCalc.nextRemainingMaxDiscountAmount;
+      } else {
+        delete nextParentSnapshot.remainingMaxDiscountAmount;
+      }
+      if (split.discountCalc.nextSplitCommittedEligibleSubtotal > 0) {
+        nextParentSnapshot.splitCommittedEligibleSubtotal =
+          split.discountCalc.nextSplitCommittedEligibleSubtotal;
+      } else {
+        delete nextParentSnapshot.splitCommittedEligibleSubtotal;
+      }
+    }
+    const remainingTotals = await recomputeOrderTotals(
+      tx,
+      order.id,
+      nextParentSnapshot,
+      nextParentSnapshot
+        ? { discountSnapshot: nextParentSnapshot as unknown as Prisma.InputJsonValue }
+        : {},
+    );
     const cashDrawerGranted = await grantCheckoutDrawer(tx, paidOrder.id, parsed.cashDrawer, sessionId, cashCents, paidAt);
 
     return {
@@ -1389,7 +1551,10 @@ export async function splitCheckoutHelper(
       transferAmountNum,
       splitItemsForAudit,
       remainingOrderId: order.id,
-      remainingTotalAmount: remainingTotal.toNumber(),
+      remainingTotalAmount: remainingTotals.totalDecimal.toNumber(),
+      paidSubtotalAmount,
+      paidDiscountAmount,
+      discountLabel,
       paidTotalAmount: splitTotal.toNumber(),
       paidAt,
       splitQuoteId: quote?.id,
@@ -1436,6 +1601,9 @@ export async function splitCheckoutHelper(
   deps.gateway.emitInvoicesUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
   deps.gateway.emitCashflowUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
   deps.gateway.emitPaymentQrUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
+  if (result.paidDiscountAmount > 0) {
+    deps.gateway.emitDiscountsUpdated?.({ reason: 'split_checkout', orderId: result.paidOrderId });
+  }
   const splitMethodLabel = formatPaymentMethodVi(parsed.paymentMethod);
   const paidFormatted = `${result.paidTotalAmount.toLocaleString('vi-VN')}đ`;
   const splitChanges: AuditChangeEntry[] = [];
@@ -1466,6 +1634,15 @@ export async function splitCheckoutHelper(
     );
   }
   addChange(splitChanges, 'Phương thức thanh toán', 'Chưa thanh toán', splitMethodLabel, { group: 'Thanh toán' });
+  if (result.paidDiscountAmount > 0) {
+    addChange(
+      splitChanges,
+      'Ưu đãi giảm giá',
+      '0đ',
+      `Tạm tính ${formatAuditMoney(result.paidSubtotalAmount)} · Giảm ${result.discountLabel ? `${result.discountLabel} ` : ''}-${formatAuditMoney(result.paidDiscountAmount)}`,
+      { group: 'Thanh toán', kind: 'money' },
+    );
+  }
   if (result.cashAmountNum > 0) {
     addChange(splitChanges, 'Tiền mặt thu', '0đ', formatAuditMoney(result.cashAmountNum), {
       group: 'Thanh toán',
@@ -1515,6 +1692,8 @@ export async function splitCheckoutHelper(
     paidOrderCode: result.paidOrderCode,
     remainingOrderId: result.remainingOrderId,
     remainingTotalAmount: result.remainingTotalAmount,
+    paidSubtotalAmount: result.paidSubtotalAmount,
+    paidDiscountAmount: result.paidDiscountAmount,
     paidTotalAmount: result.paidTotalAmount,
     paidAt: result.paidAt.toISOString(),
     status: result.status,

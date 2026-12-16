@@ -1,6 +1,24 @@
 import { type ColumnDef } from '@tanstack/react-table';
-import { ErrorCodes, formatTakeawayLabel, type OrderType, type PaymentMethod } from '@fnb/shared';
-import { Ban, CheckCircle2, Eye, FileSpreadsheet, Pencil, ShieldCheck, XCircle } from 'lucide-react';
+import {
+  ErrorCodes,
+  formatTakeawayLabel,
+  type InvoiceSortBy,
+  type InvoiceSortDir,
+  type OrderType,
+  type PaymentMethod,
+} from '@fnb/shared';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Ban,
+  CheckCircle2,
+  Eye,
+  FileSpreadsheet,
+  Pencil,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 import * as React from 'react';
 
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
@@ -71,7 +89,22 @@ export function InvoicesPage() {
   const [orderType, setOrderType] = React.useState<OrderType | ''>('');
   const [searchField, setSearchField] = React.useState<InvoiceSearchField>('order_code');
   const [keyword, setKeyword] = React.useState('');
+  const [sortBy, setSortBy] = React.useState<InvoiceSortBy>('paidAt');
+  const [sortDir, setSortDir] = React.useState<InvoiceSortDir>('desc');
   const [isExporting, setIsExporting] = React.useState(false);
+
+  const toggleColumnSort = React.useCallback(
+    (column: InvoiceSortBy) => {
+      if (sortBy === column) {
+        setSortDir((prevDir) => (prevDir === 'desc' ? 'asc' : 'desc'));
+      } else {
+        setSortBy(column);
+        setSortDir('desc');
+      }
+      setPage(1);
+    },
+    [sortBy],
+  );
 
   const [selectedOrderId, setSelectedOrderId] = React.useState<number | null>(null);
   const [editTarget, setEditTarget] = React.useState<InvoiceListItem | null>(null);
@@ -94,6 +127,8 @@ export function InvoicesPage() {
     orderType: orderType || undefined,
     searchField,
     keyword: keyword.trim() || undefined,
+    sortBy,
+    sortDir,
   });
   const { data, isLoading } = invoicesQuery;
 
@@ -225,7 +260,29 @@ export function InvoicesPage() {
       },
       {
         accessorKey: 'orderCode',
-        header: 'Mã HĐ',
+        header: () => {
+          const active = sortBy === 'orderCode';
+          const Icon = active ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+          return (
+            <button
+              type="button"
+              data-testid="invoices-sort-orderCode"
+              aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleColumnSort('orderCode');
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-1 -mx-1 py-0.5 uppercase tracking-wide transition hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'text-accent-text font-bold' : 'text-muted-foreground',
+              )}
+              title="Sắp xếp theo Mã hoá đơn"
+            >
+              <span>Mã HĐ</span>
+              <Icon className={cn('h-3.5 w-3.5 shrink-0', !active && 'opacity-50')} />
+            </button>
+          );
+        },
         size: 168,
         minSize: 160,
         cell: ({ row }) => (
@@ -259,16 +316,47 @@ export function InvoicesPage() {
         },
       },
       {
+        id: 'paidAt',
         accessorKey: 'createdAt',
-        header: 'Thời điểm',
-        size: 142,
+        header: () => {
+          const active = sortBy === 'paidAt';
+          const Icon = active ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+          return (
+            <button
+              type="button"
+              data-testid="invoices-sort-paidAt"
+              aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleColumnSort('paidAt');
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded px-1 -mx-1 py-0.5 uppercase tracking-wide transition hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'text-accent-text font-bold' : 'text-muted-foreground',
+              )}
+              title="Sắp xếp theo Thời điểm thanh toán"
+            >
+              <span>Thời điểm</span>
+              <Icon className={cn('h-3.5 w-3.5 shrink-0', !active && 'opacity-50')} />
+            </button>
+          );
+        },
+        size: 158,
+        minSize: 148,
         cell: ({ row }) => {
           const item = row.original;
           return (
             <div className="flex flex-col text-xs tabular-nums whitespace-nowrap">
               <span>{formatDateTimeCell(item.createdAt)}</span>
               {item.paidAt ? (
-                <span className="text-[11px] text-muted-foreground">
+                <span
+                  className={cn(
+                    'text-[11px]',
+                    sortBy === 'paidAt'
+                      ? 'font-semibold text-foreground/90'
+                      : 'text-muted-foreground',
+                  )}
+                >
                   TT: {formatDateTimeCell(item.paidAt)}
                 </span>
               ) : null}
@@ -384,7 +472,7 @@ export function InvoicesPage() {
         cell: ({ row }) => renderInvoiceActions(row.original),
       },
     ],
-    [page, limit, renderPaymentBadge, renderInvoiceActions],
+    [page, limit, sortBy, sortDir, toggleColumnSort, renderPaymentBadge, renderInvoiceActions],
   );
 
   const handleExportExcel = async () => {
@@ -402,6 +490,8 @@ export function InvoicesPage() {
             orderType: orderType || undefined,
             searchField: keyword.trim() ? searchField : undefined,
             keyword: keyword.trim() || undefined,
+            sortBy,
+            sortDir,
           },
         }),
       );
@@ -535,6 +625,37 @@ export function InvoicesPage() {
         isFetching={invoicesQuery.isFetching}
         isPlaceholderData={invoicesQuery.isPlaceholderData}
         emptyMessage="Không tìm thấy hoá đơn nào trong khoảng thời gian đã chọn."
+        toolbarLeft={
+          <div className="flex items-center gap-2 lg:hidden touch-ui:flex">
+            <label
+              htmlFor="invoices-mobile-sort-select"
+              className="text-xs font-semibold text-muted-foreground whitespace-nowrap"
+            >
+              Sắp xếp:
+            </label>
+            <select
+              id="invoices-mobile-sort-select"
+              data-testid="invoices-mobile-sort-select"
+              aria-label="Sắp xếp danh sách hoá đơn"
+              value={`${sortBy}:${sortDir}`}
+              onChange={(e) => {
+                const [nextBy, nextDir] = e.target.value.split(':') as [
+                  InvoiceSortBy,
+                  InvoiceSortDir,
+                ];
+                setSortBy(nextBy);
+                setSortDir(nextDir);
+                setPage(1);
+              }}
+              className="h-9 touch-ui:h-11 rounded-lg border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="paidAt:desc">Thời điểm TT mới nhất</option>
+              <option value="paidAt:asc">Thời điểm TT cũ nhất</option>
+              <option value="orderCode:desc">Mã HĐ mới nhất</option>
+              <option value="orderCode:asc">Mã HĐ cũ nhất</option>
+            </select>
+          </div>
+        }
         renderMobileCard={(item, rowIndex) => {
           const tableLabel =
             item.tableLabel ??

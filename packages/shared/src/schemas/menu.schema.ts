@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ProductStationSchema } from '../enums/station.enum';
-import { TableSeatStateSchema, TableStatusSchema } from '../enums/order.enum';
+import { TableSeatStateSchema, TableStatusSchema, TakeawayPickupStatusSchema } from '../enums/order.enum';
 import { IdSchema, MoneyAmountSchema, QrTokenSchema } from './common.schema';
 import {
   MAX_MODIFIER_QUANTITY,
@@ -256,7 +256,9 @@ export type PublicMenuActiveOrderItem = z.infer<typeof PublicMenuActiveOrderItem
 export const PublicMenuActiveOrderSchema = z.object({
   orderId: IdSchema,
   orderCode: z.string().trim().min(1),
-  status: z.enum(['PENDING', 'SERVING']),
+  status: z.enum(['PENDING', 'SERVING', 'PAID']),
+  takeawayPickupStatus: TakeawayPickupStatusSchema.optional(),
+  paidAt: z.string().nullable().optional(),
   tableSeatState: TableSeatStateSchema.optional(),
   tableReleasedAt: z.string().nullable().optional(),
   subtotalAmount: MoneyAmountSchema.optional(),

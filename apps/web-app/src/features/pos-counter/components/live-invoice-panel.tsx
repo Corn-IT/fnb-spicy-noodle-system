@@ -19,6 +19,7 @@ import {
   Loader2,
   Maximize2,
   Minus,
+  PackageCheck,
   Pencil,
   Plus,
   Printer,
@@ -90,6 +91,7 @@ export interface LiveInvoicePanelProps {
   isReleaseTablePending?: boolean;
   isRestoreTablePending?: boolean;
   isMergeQueuedPending?: boolean;
+  isHandoverPending?: boolean;
   pendingAlert?: OrderPendingAlertState | null;
   onUpdateDraftQty: (index: number, delta: number) => void;
   onRemoveDraftItem: (index: number) => void;
@@ -115,6 +117,8 @@ export interface LiveInvoicePanelProps {
   onOpenSplitProvisionalBill?: () => void;
   onOpenCheckout: () => void;
   onOpenSplitCheckout?: () => void;
+  onHandoverTakeaway?: () => void;
+  onReprintOfficialReceipt?: () => void;
   onCancelOrder?: (reason?: string) => void;
   onOpenDiscount?: () => void;
   onRemoveDiscount?: () => void;
@@ -147,6 +151,7 @@ export function LiveInvoicePanel({
   isReleaseTablePending = false,
   isRestoreTablePending = false,
   isMergeQueuedPending = false,
+  isHandoverPending = false,
   pendingAlert = null,
   onUpdateDraftQty,
   onRemoveDraftItem,
@@ -172,6 +177,8 @@ export function LiveInvoicePanel({
   onOpenSplitProvisionalBill,
   onOpenCheckout,
   onOpenSplitCheckout,
+  onHandoverTakeaway,
+  onReprintOfficialReceipt,
   onCancelOrder,
   onOpenDiscount,
   onRemoveDiscount,
@@ -185,7 +192,12 @@ export function LiveInvoicePanel({
   const { settings } = useStoreSettings();
   const [internalNowMs, setInternalNowMs] = React.useState<number>(() => Date.now());
   const isSelectedOrderActive = Boolean(
-    order && (order.status === 'PENDING' || order.status === 'SERVING'),
+    order &&
+      (order.status === 'PENDING' ||
+        order.status === 'SERVING' ||
+        (order.orderType === 'TAKEAWAY' &&
+          order.status === 'PAID' &&
+          order.takeawayPickupStatus === 'WAITING_PICKUP')),
   );
   React.useEffect(() => {
     if (nowMsProp !== undefined || !isSelectedOrderActive) return;
@@ -442,17 +454,24 @@ export function LiveInvoicePanel({
   }
 
   const isOrderActive = order.status === 'PENDING' || order.status === 'SERVING';
+  const isTakeawayWaitingPickup =
+    order.orderType === 'TAKEAWAY' &&
+    order.status === 'PAID' &&
+    order.takeawayPickupStatus === 'WAITING_PICKUP';
   const activeItems = order.items.filter((item) => item.kitchenStatus !== 'CANCELLED');
   const isAllCancelled = order.items.length > 0 && activeItems.length === 0;
-  const hasNewItems = order.items.some((item) => item.kitchenStatus === 'NEW');
+  const newItemsCount = order.items
+    .filter((item) => item.kitchenStatus === 'NEW')
+    .reduce((sum, item) => sum + item.quantity, 0);
+  const hasNewItems = newItemsCount > 0;
   const hasPrintedItems = order.items.some((item) => item.kitchenStatus === 'PRINTED');
   const canSplitByItems = canSplitOrderItems(order.items);
-  const hasDiscount = Boolean(order.discountSnapshot) || (order.discountAmount ?? 0) > 0;
+  const isDiscountLockedAfterSplit = Boolean(order.discountSnapshot?.hasDiscountedSplit);
   const hasProvisionalReleaseOption =
     order.orderType === 'DINE_IN' &&
     order.tableSeatState === 'SEATED' &&
     Boolean(onPrintProvisionalAndRelease);
-  const isSplitDisabled = isSplitPending || !hasNewItems || !isOrderActive;
+  const isSplitDisabled = isSplitPending || !hasNewItems || (!isOrderActive && !isTakeawayWaitingPickup);
 
   // Group items by batchNo
   const batchesMap = new Map<number, OrderDetailResponse['items']>();
@@ -531,6 +550,14 @@ export function LiveInvoicePanel({
               >
                 Hàng chờ bàn
               </Badge>
+            ) : isTakeawayWaitingPickup ? (
+              <Badge
+                data-testid="invoice-waiting-pickup-badge"
+                variant="outline"
+                className="shrink-0 border-emerald-600/70 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-900 dark:text-emerald-200"
+              >
+                Chờ giao khách
+              </Badge>
             ) : null}
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -608,6 +635,28 @@ export function LiveInvoicePanel({
             </Button>
           ) : null}
         </div>
+
+        {isTakeawayWaitingPickup ? (
+          <div
+            data-testid="invoice-waiting-pickup-banner"
+            className="rounded-lg border border-emerald-500/50 bg-emerald-50/80 px-2.5 py-2 text-xs text-emerald-950 dark:bg-emerald-950/35 dark:text-emerald-100"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <PackageCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                <span>Đã thanh toán ({order.paymentMethod === 'CASH' ? 'Tiền mặt' : order.paymentMethod === 'TRANSFER' ? 'Chuyển khoản' : 'Kết hợp'})</span>
+              </span>
+              {order.paidAt ? (
+                <span className="tabular-nums text-[11px] opacity-90">
+                  TT lúc {formatClockTime(order.paidAt)} · {formatElapsedSince(order.paidAt, effectiveNowMs)}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-[11px] opacity-90">
+              Đơn đang giữ ở chế độ xem món để đối chiếu khi bếp ra đồ. Bấm &quot;Xác nhận đã giao khách&quot; sau khi giao xong.
+            </p>
+          </div>
+        ) : null}
 
         {order.note ? (
           <div
@@ -869,15 +918,21 @@ export function LiveInvoicePanel({
                         </div>
                       )}
                       {isTableOrder && !isCancelled && canUpdate && isOrderActive && onToggleOrderItemTakeaway ? (
-                        <div>
+                        <div className="pt-0.5">
                           <button
                             type="button"
                             data-testid={`toggle-item-takeaway-${item.id}`}
                             onClick={() => onToggleOrderItemTakeaway(item.id, !itemIsTakeaway)}
-                            className="text-[10px] font-semibold text-muted-foreground hover:text-foreground underline"
+                            className={cn(
+                              'inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors',
+                              itemIsTakeaway
+                                ? 'border-sky-600/60 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-400/60 dark:bg-sky-950/60 dark:text-sky-200'
+                                : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground',
+                            )}
                             title={itemIsTakeaway ? 'Đổi sang dùng tại bàn' : 'Đánh dấu món này đóng hộp mang về'}
                           >
-                            {itemIsTakeaway ? 'Bỏ nhãn MV' : '+ Mang về'}
+                            <ShoppingBag className="h-3 w-3 shrink-0" />
+                            <span>{itemIsTakeaway ? 'Mang về · Đổi tại bàn' : '+ Mang về'}</span>
                           </button>
                         </div>
                       ) : null}
@@ -1009,7 +1064,12 @@ export function LiveInvoicePanel({
                     size="sm"
                     variant="outline"
                     data-testid="btn-open-discount"
-                    disabled={isDiscountPending}
+                    disabled={isDiscountPending || isDiscountLockedAfterSplit}
+                    title={
+                      isDiscountLockedAfterSplit
+                        ? 'Đơn đã tách thanh toán có giảm giá nên không thể đổi sang ưu đãi khác'
+                        : undefined
+                    }
                     onClick={onOpenDiscount}
                     className="h-7 gap-1.5 px-2.5 text-xs font-semibold"
                   >
@@ -1072,41 +1132,48 @@ export function LiveInvoicePanel({
         onChangeAddonIsTakeaway ? (
           <div
             data-testid="invoice-addon-serving-mode-selector"
-            className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
+            className="mb-2.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 space-y-1"
           >
-            <span className="text-[11px] font-bold text-muted-foreground">
-              Lượt gọi thêm:
-            </span>
-            <div className="inline-flex max-w-full rounded-md border bg-background p-0.5">
-              <button
-                type="button"
-                data-testid="invoice-addon-mode-dine-in"
-                aria-pressed={!addonIsTakeaway}
-                onClick={() => onChangeAddonIsTakeaway(false)}
-                className={cn(
-                  'rounded px-2.5 py-1 text-[11px] font-bold transition-colors',
-                  !addonIsTakeaway
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                Dùng tại bàn
-              </button>
-              <button
-                type="button"
-                data-testid="invoice-addon-mode-takeaway"
-                aria-pressed={addonIsTakeaway}
-                onClick={() => onChangeAddonIsTakeaway(true)}
-                className={cn(
-                  'rounded px-2.5 py-1 text-[11px] font-bold transition-colors',
-                  addonIsTakeaway
-                    ? 'bg-amber-700 text-white'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                Mang về
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-muted-foreground">
+                Lượt gọi thêm:
+              </span>
+              <div className="inline-flex max-w-full rounded-md border bg-background p-0.5">
+                <button
+                  type="button"
+                  data-testid="invoice-addon-mode-dine-in"
+                  aria-pressed={!addonIsTakeaway}
+                  onClick={() => onChangeAddonIsTakeaway(false)}
+                  className={cn(
+                    'rounded px-2.5 py-1 text-[11px] font-bold transition-colors',
+                    !addonIsTakeaway
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Dùng tại bàn
+                </button>
+                <button
+                  type="button"
+                  data-testid="invoice-addon-mode-takeaway"
+                  aria-pressed={addonIsTakeaway}
+                  onClick={() => onChangeAddonIsTakeaway(true)}
+                  className={cn(
+                    'rounded px-2.5 py-1 text-[11px] font-bold transition-colors',
+                    addonIsTakeaway
+                      ? 'bg-amber-700 text-white'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Mang về
+                </button>
+              </div>
             </div>
+            {addonIsTakeaway ? (
+              <p className="text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                Đang áp dụng Mang về cho các món Mới gọi của quầy chưa tách bếp.
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -1189,6 +1256,75 @@ export function LiveInvoicePanel({
                 </span>
               </Button>
             ) : null}
+          </div>
+        ) : isTakeawayWaitingPickup ? (
+          <div className="space-y-2">
+            {canSplitKitchen && hasNewItems ? (
+              <Button
+                type="button"
+                data-testid="btn-split-kitchen-waiting-pickup"
+                disabled={isSplitPending}
+                onClick={onSplitKitchen}
+                className="w-full h-10 px-3 text-xs xl:text-sm bg-amber-700 font-bold text-white hover:bg-amber-800 gap-1.5 shadow-xs"
+              >
+                {isSplitPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <Printer className="h-4 w-4 shrink-0" />
+                )}
+                <span>Tách bếp ({newItemsCount} món chưa báo bếp)</span>
+              </Button>
+            ) : null}
+
+            {(canUpdate || canCheckout) && onHandoverTakeaway ? (
+              <Button
+                type="button"
+                data-testid="btn-handover-takeaway"
+                disabled={isHandoverPending}
+                onClick={onHandoverTakeaway}
+                className="w-full h-11 px-3 text-sm bg-emerald-700 font-extrabold text-white hover:bg-emerald-800 active:scale-[0.98] gap-2 shadow-xs"
+              >
+                {isHandoverPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <PackageCheck className="h-4 w-4 shrink-0" />
+                )}
+                <span>Xác nhận đã giao khách</span>
+              </Button>
+            ) : null}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {canSplitKitchen && hasPrintedItems ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="btn-reprint-kitchen"
+                  disabled={isReprintPending}
+                  onClick={() => onReprintKitchen?.()}
+                  className="h-9 px-2.5 text-xs font-semibold gap-1.5"
+                >
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
+                  <span>In lại phiếu bếp</span>
+                </Button>
+              ) : null}
+              {onReprintOfficialReceipt ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="btn-reprint-official-receipt"
+                  onClick={onReprintOfficialReceipt}
+                  className={cn(
+                    'h-9 px-2.5 text-xs font-semibold gap-1.5',
+                    !(canSplitKitchen && hasPrintedItems) && 'sm:col-span-2',
+                  )}
+                >
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
+                  <span>In lại hoá đơn</span>
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : !canPerformAnyAction ? null : (
           <div className="space-y-2">
@@ -1302,12 +1438,6 @@ export function LiveInvoicePanel({
                         size="sm"
                         variant="outline"
                         data-testid="provisional-option-split"
-                        disabled={hasDiscount}
-                        title={
-                          hasDiscount
-                            ? 'Không thể tách món khi đơn đang áp dụng giảm giá'
-                            : undefined
-                        }
                         onClick={() => {
                           setProvisionalMenuOpen(false);
                           onOpenSplitProvisionalBill?.();
@@ -1376,12 +1506,6 @@ export function LiveInvoicePanel({
                         size="sm"
                         variant="outline"
                         data-testid="checkout-option-split"
-                        disabled={hasDiscount}
-                        title={
-                          hasDiscount
-                            ? 'Không thể tách món khi đơn đang áp dụng giảm giá'
-                            : undefined
-                        }
                         onClick={() => {
                           setCheckoutMenuOpen(false);
                           onOpenSplitCheckout?.();

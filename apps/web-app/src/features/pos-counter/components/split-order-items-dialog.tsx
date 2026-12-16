@@ -1,4 +1,5 @@
 import {
+  calculateSplitOrderDiscount,
   PaymentMethod,
   type OrderDetailResponse,
   type PaymentMethod as PaymentMethodValue,
@@ -34,6 +35,11 @@ export interface SplitSelectedItemSummary {
   isTakeaway?: boolean;
 }
 
+export interface SplitDiscountSummary {
+  subtotalAmount: number;
+  discountAmount: number;
+}
+
 export interface SplitOrderItemsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -49,6 +55,7 @@ export interface SplitOrderItemsDialogProps {
     payload: SplitCheckoutOrderRequest,
     selectedItems: SplitSelectedItemSummary[],
     splitTotal: number,
+    discountSummary?: SplitDiscountSummary,
   ) => void;
 }
 
@@ -128,13 +135,73 @@ export function SplitOrderItemsDialog({
     ];
   });
 
-  const splitTotal = selectedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const isFullSelection =
+    activeItems.length > 0 &&
+    activeItems.every((item) => (selectedQtyById[item.id] ?? 0) === item.quantity);
+
+  const splitDiscountCalc = calculateSplitOrderDiscount(
+    activeItems.map((item) => ({
+      productId: item.productId,
+      categoryId: item.categoryId ?? null,
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      kitchenStatus: item.kitchenStatus,
+    })),
+    activeItems.flatMap((item) => {
+      const qty = selectedQtyById[item.id] ?? 0;
+      if (qty <= 0) return [];
+      return [
+        {
+          productId: item.productId,
+          categoryId: item.categoryId ?? null,
+          unitPrice: item.unitPrice,
+          quantity: qty,
+          kitchenStatus: item.kitchenStatus,
+        },
+      ];
+    }),
+    order.discountSnapshot
+      ? {
+          valueType: order.discountSnapshot.valueType,
+          value: order.discountSnapshot.value,
+          maxDiscountAmount: order.discountSnapshot.maxDiscountAmount,
+          scope: order.discountSnapshot.scope,
+          targetCategoryIds: order.discountSnapshot.targetCategoryIds,
+          targetProductIds: order.discountSnapshot.targetProductIds,
+          minOrderAmount: order.discountSnapshot.minOrderAmount,
+          ...(order.discountSnapshot.remainingFixedAmount !== undefined
+            ? { remainingFixedAmount: order.discountSnapshot.remainingFixedAmount }
+            : {}),
+          ...(order.discountSnapshot.remainingMaxDiscountAmount !== undefined
+            ? { remainingMaxDiscountAmount: order.discountSnapshot.remainingMaxDiscountAmount }
+            : {}),
+          ...(order.discountSnapshot.splitCommittedEligibleSubtotal !== undefined
+            ? { splitCommittedEligibleSubtotal: order.discountSnapshot.splitCommittedEligibleSubtotal }
+            : {}),
+        }
+      : null,
+    { isFullSelection },
+  );
+
+  const splitSubtotal = splitDiscountCalc.subtotalAmount;
+  const splitDiscountAmount = splitDiscountCalc.discountAmount;
+  const splitTotal = splitDiscountCalc.totalAmount;
+  const hasOrderDiscount = Boolean(order.discountSnapshot);
+  const discountLabel =
+    order.discountSnapshot?.kind === 'CODE'
+      ? (order.discountSnapshot.code ?? order.discountSnapshot.name)
+      : (order.discountSnapshot?.name ?? 'Giảm giá');
   const hasSelection = selectedItems.length > 0 && splitTotal >= 0;
 
   const parsedCash = Number(cashInput) || 0;
   const parsedTransfer = Number(transferInput) || 0;
   const hasCustomTransfer = transferInput !== '';
-  const isProvisionalValid = hasSelection && (!hasCustomTransfer || (parsedTransfer > 0 && parsedTransfer <= splitTotal));
+  const isProvisionalValid =
+    hasSelection &&
+    (!hasCustomTransfer ||
+      (parsedTransfer >= 0 &&
+        parsedTransfer <= splitTotal &&
+        (parsedTransfer > 0 || splitTotal === 0)));
 
   const isSplitPaymentValid =
     paymentMethod === PaymentMethod.SPLIT &&
@@ -182,7 +249,14 @@ export function SplitOrderItemsDialog({
               printReceipt,
             };
 
-    onConfirmSplitCheckout(payload, selectedItems, splitTotal);
+    if (splitDiscountAmount > 0) {
+      onConfirmSplitCheckout(payload, selectedItems, splitTotal, {
+        subtotalAmount: splitSubtotal,
+        discountAmount: splitDiscountAmount,
+      });
+    } else {
+      onConfirmSplitCheckout(payload, selectedItems, splitTotal);
+    }
   };
 
   return (
@@ -294,16 +368,56 @@ export function SplitOrderItemsDialog({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-1 rounded-xl border border-border bg-muted/30 p-3">
-          <span className="text-xs sm:text-sm font-semibold text-muted-foreground">
-            Tổng tiền các món đã chọn ({selectedItems.reduce((s, i) => s + i.quantity, 0)} phần):
-          </span>
-          <span
-            data-testid="split-selected-total"
-            className="text-base sm:text-lg font-extrabold text-price tabular-nums"
-          >
-            {splitTotal.toLocaleString('vi-VN')} đ
-          </span>
+        <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 p-3">
+          {hasOrderDiscount ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
+                <span>Tạm tính món chọn:</span>
+                <span data-testid="split-selected-subtotal" className="font-semibold tabular-nums">
+                  {splitSubtotal.toLocaleString('vi-VN')} đ
+                </span>
+              </div>
+              <div
+                className={cn(
+                  'flex flex-wrap items-start justify-between gap-2 text-xs',
+                  splitDiscountAmount > 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-muted-foreground',
+                )}
+              >
+                <span className="min-w-0 flex-1 break-words leading-snug">
+                  Giảm giá ({discountLabel}):
+                </span>
+                <span data-testid="split-selected-discount" className="shrink-0 font-bold tabular-nums">
+                  {splitDiscountAmount > 0
+                    ? `-${splitDiscountAmount.toLocaleString('vi-VN')} đ`
+                    : '0 đ'}
+                </span>
+              </div>
+              {hasSelection && splitDiscountAmount === 0 ? (
+                <p
+                  data-testid="split-discount-zero-hint"
+                  className="break-words text-[11px] leading-snug text-amber-700 dark:text-amber-300"
+                >
+                  {splitDiscountCalc.fullOrderCalc.warningCode
+                    ? 'Đơn hiện chưa đủ điều kiện áp ưu đãi.'
+                    : 'Món đã chọn không thuộc phạm vi ưu đãi.'}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <span className="text-xs sm:text-sm font-semibold text-muted-foreground">
+              {hasOrderDiscount ? 'Tổng thanh toán' : 'Tổng tiền các món đã chọn'} (
+              {selectedItems.reduce((s, i) => s + i.quantity, 0)} phần):
+            </span>
+            <span
+              data-testid="split-selected-total"
+              className="text-base sm:text-lg font-extrabold text-price tabular-nums"
+            >
+              {splitTotal.toLocaleString('vi-VN')} đ
+            </span>
+          </div>
         </div>
 
         {mode === 'PROVISIONAL' ? (

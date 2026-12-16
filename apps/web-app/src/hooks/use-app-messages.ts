@@ -9,7 +9,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import * as React from 'react';
 
-import { toast, type ToastVariant } from '@/components/ui/toast';
+import { toast, type ToastAction, type ToastVariant } from '@/components/ui/toast';
 
 export type { ToastVariant };
 import {
@@ -81,6 +81,7 @@ export interface NotifyOptions {
   variant?: ToastVariant;
   vars?: MessageVars;
   duration?: number;
+  action?: ToastAction;
 }
 
 export interface UseAppMessagesResult {
@@ -121,6 +122,7 @@ export function useAppMessages(): UseAppMessagesResult {
         title: resolved.title,
         ...(resolved.description !== undefined ? { description: resolved.description } : {}),
         ...(options?.duration !== undefined ? { duration: options.duration } : {}),
+        ...(options?.action ? { action: options.action } : {}),
       });
     },
     [mergedMessages],

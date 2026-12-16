@@ -226,6 +226,27 @@ test.describe('Wave 5 — M10A/B POS Desktop & M10C Device Printer Real-Stack E2
     await expect(page.getByTestId(`pos-draft-card-${savedDraft.id}`)).toBeVisible();
 
     // Verify optimistic concurrency 409 when sending stale expectedRevision via admin API
+    const draftsSyncedP = page.waitForResponse(async (res) => {
+      if (
+        !res.url().endsWith('/api/v1/pos/drafts') ||
+        res.request().method() !== 'GET' ||
+        res.status() !== 200
+      ) {
+        return false;
+      }
+      try {
+        const payload = (await res.json()) as {
+          drafts?: Array<{ id: string | number; revision: number }>;
+        };
+        return Boolean(
+          payload.drafts?.some(
+            (d) => String(d.id) === String(savedDraft.id) && d.revision > savedDraft.revision,
+          ),
+        );
+      } catch {
+        return false;
+      }
+    });
     const saCtx = await browser.newContext();
     const saAuth = await apiLoginContext(saCtx, 'superadmin');
     const bumpDraftRes = await saCtx.request.put(`/api/v1/pos/drafts/${savedDraft.id}`, {
@@ -251,7 +272,8 @@ test.describe('Wave 5 — M10A/B POS Desktop & M10C Device Printer Real-Stack E2
     });
     expect(staleDraftRes.status()).toBe(409);
 
-    // Resume draft in UI -> verify resumed item renders, then discard draft cleanly via UI
+    // Wait for coalesced Socket.io refetch so cached draft carries the bumped revision before resume/discard
+    await draftsSyncedP;
     await page.getByTestId(`pos-resume-draft-${savedDraft.id}`).click();
     await expect(page.getByTestId('draft-item-0')).toBeVisible();
     await page.getByTestId('pos-discard-draft-btn').click();
@@ -531,31 +553,28 @@ test.describe('Wave 5 — M10A/B POS Desktop & M10C Device Printer Real-Stack E2
     expect(tnManualForbid.status()).toBe(403);
     await tnCtx.close();
 
-    // Verify split-checkout blocked (409 POS_DISCOUNT_BLOCKS_SPLIT) while discount active, then remove discount
+    // Ensure at least 2 items exist, then verify split-provisional succeeds WITH discount active and remove discount still works
+    await page.getByTestId('pos-tab-menu').click();
+    await quickAddMenuProduct(page, 0);
+
     const freshOrderA = (await (
       await saCtx.request.get(`/api/v1/pos/orders/${orderA.id}`, {
         headers: { Authorization: `Bearer ${saAuth.accessToken}` },
       })
     ).json()) as { items: Array<{ id: number; kitchenStatus: string; unitPrice: number }> };
     const activeItem = freshOrderA.items.find((i) => i.kitchenStatus !== 'CANCELLED') ?? freshOrderA.items[0];
-    const blockedSplit = await saCtx.request.post(`/api/v1/pos/orders/${orderA.id}/split-checkout`, {
+    const discountedSplitBill = await saCtx.request.post(`/api/v1/pos/orders/${orderA.id}/split-provisional-bill`, {
       headers: { Authorization: `Bearer ${saAuth.accessToken}` },
       data: {
         items: [{ orderItemId: activeItem.id, quantity: 1 }],
-        paymentMethod: 'CASH',
-        cashAmount: activeItem.unitPrice,
-        printReceipt: false,
       },
     });
-    expect(blockedSplit.status()).toBe(409);
+    expect(discountedSplitBill.status()).toBe(200);
 
     // Remove discount -> open SplitOrderItemsDialog -> Provisional vs Split Checkout
+    await page.getByTestId('pos-tab-invoice').click().catch(() => {});
     await page.getByTestId('btn-remove-discount').click();
     await expect(page.getByTestId('invoice-discount-amount')).toHaveCount(0);
-
-    // Ensure at least 2 items exist before splitting
-    await page.getByTestId('pos-tab-menu').click();
-    await quickAddMenuProduct(page, 0);
 
     // Click Provisional All -> verify order STAYS SERVING and table STAYS OCCUPIED (Invariant 4)
     await page.getByTestId('btn-provisional-bill').click();

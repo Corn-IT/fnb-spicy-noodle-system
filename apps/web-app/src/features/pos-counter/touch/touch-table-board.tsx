@@ -1,8 +1,16 @@
 import { formatTakeawayLabel, formatTakeawaySuffix, type PosDraftResponse, type PosOrderSummary, type PosTableGridResponse } from '@fnb/shared';
-import { BellRing, Clock3, Plus, ShoppingBag } from 'lucide-react';
+import { BellRing, CheckCheck, Clock3, Plus, ShoppingBag } from 'lucide-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   evaluateOrderPendingAlert,
   type OrderPendingAlertState,
@@ -45,6 +53,18 @@ export interface TouchTableBoardProps {
   onResumeDraft: (draft: PosDraftResponse) => void;
   onDeleteDraft: (draft: PosDraftResponse) => void;
   onRetryDrafts: () => void;
+  canHandoverTakeaways?: boolean;
+  isHandoverAllPending?: boolean;
+  onHandoverAllTakeaways?: () => void;
+}
+
+const TOUCH_PICKUP_OVERDUE_MINUTES = 20;
+
+function resolveTouchPickupWaitMinutes(order: PosOrderSummary, nowMs: number): number {
+  const refIso = order.paidAt ?? order.createdAt;
+  const parsed = Date.parse(refIso);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.floor((nowMs - parsed) / 60_000));
 }
 
 const formatMoney = (amount: number) => `${amount.toLocaleString('vi-VN')}`;
@@ -109,7 +129,11 @@ export function TouchTableBoard({
   onResumeDraft,
   onDeleteDraft,
   onRetryDrafts,
+  canHandoverTakeaways = false,
+  isHandoverAllPending = false,
+  onHandoverAllTakeaways,
 }: TouchTableBoardProps) {
+  const [handoverAllOpen, setHandoverAllOpen] = React.useState(false);
   const reminderConfig = getActiveQrReminderConfig();
   const grid = useGridColumns('tables', columns);
 
@@ -118,6 +142,14 @@ export function TouchTableBoard({
     [tables, onlyOccupied],
   );
   const sortedTakeaways = React.useMemo(() => sortTakeawaysForBoard(takeaways), [takeaways]);
+  const waitingPickupCount = React.useMemo(
+    () =>
+      sortedTakeaways.filter(
+        (order) =>
+          order.status === 'PAID' && order.takeawayPickupStatus === 'WAITING_PICKUP',
+      ).length,
+    [sortedTakeaways],
+  );
 
   const renderNewTakeawayTile = () =>
     canCreateOrder ? (
@@ -148,6 +180,39 @@ export function TouchTableBoard({
     ) : null;
 
   const renderTakeawayCard = (order: PosOrderSummary) => {
+    const isWaitingPickup =
+      order.status === 'PAID' && order.takeawayPickupStatus === 'WAITING_PICKUP';
+    const pickupWaitMins = isWaitingPickup ? resolveTouchPickupWaitMinutes(order, nowMs) : 0;
+    const isPickupOverdue = isWaitingPickup && pickupWaitMins >= TOUCH_PICKUP_OVERDUE_MINUTES;
+
+    if (isWaitingPickup) {
+      return (
+        <TouchBoardCard
+          key={`takeaway-${order.orderId}`}
+          testId={`touch-takeaway-card-${order.orderId}`}
+          title={
+            order.takeawayNumber
+              ? `#${formatTakeawaySuffix(order.takeawayNumber, order.takeawayLabelFormat)}`
+              : resolveTakeawayLabel(order)
+          }
+          eyebrow={
+            <>
+              <ShoppingBag className="h-3.5 w-3.5" />
+              Mang về
+            </>
+          }
+          tone={isPickupOverdue ? 'pickupOverdue' : 'waitingPickup'}
+          isOverdue={false}
+          isPickupOverdue={isPickupOverdue}
+          badge={isPickupOverdue ? `Chờ giao ${pickupWaitMins}p` : 'Đã TT · Chờ giao'}
+          secondaryBadge={order.hasUnprintedItems ? 'Chưa tách bếp' : null}
+          elapsed={formatElapsedSince(order.paidAt ?? order.createdAt, nowMs)}
+          amount={formatMoney(order.totalAmount)}
+          onSelect={() => onSelectTakeaway(order)}
+        />
+      );
+    }
+
     const alert = evaluateOrderPendingAlert(
       order,
       order.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
@@ -295,6 +360,27 @@ export function TouchTableBoard({
           onSelectOrder={(order) => (onSelectCounterSettlingOrder ?? onSelectTakeaway)(order)}
         />
       ) : null}
+      {(tab === 'all' || tab === 'takeaway') &&
+      waitingPickupCount >= 2 &&
+      canHandoverTakeaways &&
+      onHandoverAllTakeaways ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/50 bg-emerald-50/80 px-3 py-2 dark:bg-emerald-950/35">
+          <span className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+            Có {waitingPickupCount} đơn Mang về đã thanh toán đang chờ giao khách
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="touch-handover-all-takeaways"
+            disabled={isHandoverAllPending}
+            onClick={() => setHandoverAllOpen(true)}
+            className="h-11 gap-2 border-emerald-700 bg-emerald-700 px-4 text-sm font-bold text-white hover:bg-emerald-800"
+          >
+            <CheckCheck className="h-4 w-4 shrink-0" />
+            <span>Đã giao tất cả ({waitingPickupCount})</span>
+          </Button>
+        </div>
+      ) : null}
       {grid.clamped ? (
         <p data-testid="touch-board-columns-clamped" className="text-xs font-medium text-muted-foreground">
           Màn hình hẹp: tự giảm còn {grid.columns} thẻ mỗi hàng để dễ chạm.
@@ -341,6 +427,34 @@ export function TouchTableBoard({
           {emptyMessage}
         </p>
       ) : null}
+
+      <Dialog open={handoverAllOpen} onOpenChange={setHandoverAllOpen}>
+        <DialogContent data-testid="touch-handover-all-confirm-dialog">
+          <DialogHeader>
+            <DialogTitle>Xác nhận đã giao tất cả đơn Mang về?</DialogTitle>
+            <DialogDescription>
+              Đánh dấu đã bàn giao cho toàn bộ <strong>{waitingPickupCount} đơn Mang về</strong> đang chờ giao trong ngày hôm nay.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" className="h-12" onClick={() => setHandoverAllOpen(false)}>
+              Huỷ
+            </Button>
+            <Button
+              type="button"
+              data-testid="touch-confirm-handover-all-btn"
+              disabled={isHandoverAllPending}
+              className="h-12 bg-emerald-700 font-bold text-white hover:bg-emerald-800"
+              onClick={() => {
+                setHandoverAllOpen(false);
+                onHandoverAllTakeaways?.();
+              }}
+            >
+              Xác nhận đã giao tất cả
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -348,9 +462,11 @@ export function TouchTableBoard({
 interface TouchBoardCardProps {
   testId: string;
   title: string;
-  tone: 'available' | 'pending' | 'occupied';
+  tone: 'available' | 'pending' | 'occupied' | 'waitingPickup' | 'pickupOverdue';
   isOverdue: boolean;
+  isPickupOverdue?: boolean;
   badge: string | null;
+  secondaryBadge?: string | null;
   elapsed: string | null;
   amount: string | null;
   /** Dòng nhỏ phía trên tên (VD: "Mang về") để tên chính ngắn gọn, không bị cắt chữ. */
@@ -363,23 +479,32 @@ function TouchBoardCard({
   title,
   tone,
   isOverdue,
+  isPickupOverdue = false,
   badge,
+  secondaryBadge,
   elapsed,
   amount,
   eyebrow,
   onSelect,
 }: TouchBoardCardProps) {
+  const isWaitingCard = tone === 'waitingPickup' || tone === 'pickupOverdue';
   return (
     <button
       type="button"
       data-testid={testId}
       data-tone={tone}
       data-overdue={isOverdue ? 'true' : undefined}
+      data-pickup-state={isWaitingCard ? 'WAITING_PICKUP' : undefined}
+      data-pickup-overdue={isPickupOverdue ? 'true' : undefined}
       onClick={onSelect}
       className={cn(
         'relative flex w-full min-h-36 flex-col items-stretch justify-between gap-2 overflow-hidden rounded-2xl border-2 p-3 min-[900px]:p-4 text-left shadow-xs transition-transform active:scale-[0.97]',
         tone === 'available' &&
           'border-emerald-600/60 bg-emerald-50 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-950/45 dark:text-emerald-100',
+        tone === 'waitingPickup' &&
+          'border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/55 dark:text-emerald-100',
+        tone === 'pickupOverdue' &&
+          'border-amber-600 bg-amber-100 text-amber-950 ring-2 ring-amber-500/60 dark:border-amber-500 dark:bg-amber-950/65 dark:text-amber-100',
         tone === 'pending' &&
           !isOverdue &&
           'animate-pulse border-amber-500 bg-amber-100 text-amber-950 dark:border-amber-400 dark:bg-amber-950/65 dark:text-amber-100',
@@ -397,13 +522,33 @@ function TouchBoardCard({
           ) : null}
           <span className="block text-lg min-[900px]:text-2xl font-extrabold leading-tight [overflow-wrap:anywhere]">{title}</span>
         </span>
-        {badge ? <BellRing className="h-5 w-5 min-[900px]:h-6 min-[900px]:w-6 shrink-0 animate-bounce" /> : null}
+        {badge && !isWaitingCard ? (
+          <BellRing className="h-5 w-5 min-[900px]:h-6 min-[900px]:w-6 shrink-0 animate-bounce" />
+        ) : null}
       </div>
 
-      {badge ? (
-        <span className="self-start rounded-md bg-black/25 px-2 py-0.5 text-sm font-extrabold dark:bg-black/40">
-          {badge}
-        </span>
+      {badge || secondaryBadge ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {badge ? (
+            <span
+              className={cn(
+                'self-start rounded-md px-2 py-0.5 text-sm font-extrabold',
+                tone === 'waitingPickup'
+                  ? 'bg-emerald-700 text-white'
+                  : tone === 'pickupOverdue'
+                    ? 'bg-amber-700 text-white'
+                    : 'bg-black/25 dark:bg-black/40',
+              )}
+            >
+              {badge}
+            </span>
+          ) : null}
+          {secondaryBadge ? (
+            <span className="self-start rounded-md bg-amber-700 px-2 py-0.5 text-xs font-extrabold text-white">
+              {secondaryBadge}
+            </span>
+          ) : null}
+        </div>
       ) : null}
 
       {tone === 'available' ? (

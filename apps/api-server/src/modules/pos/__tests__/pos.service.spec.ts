@@ -2114,7 +2114,7 @@ describe('PosService', () => {
     const harness = createHarness();
     const service = createPosService(harness);
 
-    // 1. splitCheckout blocks when order has active discount or invalid item selection
+    // 1. splitCheckout rejects orders with fewer than 2 active item units (POS_SPLIT_REQUIRES_MULTIPLE_ITEMS)
     harness.tx.order.findUnique
       .mockResolvedValueOnce({ id: 50, tableId: 7 })
       .mockResolvedValueOnce({

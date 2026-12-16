@@ -105,6 +105,8 @@ export function useInvoicesQuery(filter: InvoiceFilterQuery) {
           status: filter.status,
           paymentMethod: filter.paymentMethod,
           orderType: filter.orderType,
+          sortBy: filter.sortBy,
+          sortDir: filter.sortDir,
         },
       }),
     placeholderData: keepPreviousData,

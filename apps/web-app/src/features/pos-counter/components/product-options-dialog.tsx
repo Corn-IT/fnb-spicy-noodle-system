@@ -42,6 +42,7 @@ export interface ProductOptionsDialogInitialValue {
   manualSubstituteByModifierId: Record<number, number>;
   modifierQuantityById?: Record<number, number>;
   itemNote?: string;
+  isTakeaway?: boolean;
 }
 
 export interface ProductOptionsDialogProps {
@@ -49,6 +50,8 @@ export interface ProductOptionsDialogProps {
   mode?: 'create' | 'edit';
   editInstanceKey?: string;
   initialValue?: ProductOptionsDialogInitialValue;
+  showTakeawayToggle?: boolean;
+  defaultIsTakeaway?: boolean;
   isSubmitting?: boolean;
   onClose: () => void;
   onConfirm: (item: PosMenuSelectedItem) => void | Promise<void>;
@@ -63,6 +66,8 @@ export function ProductOptionsDialog({
   mode = 'create',
   editInstanceKey,
   initialValue,
+  showTakeawayToggle = false,
+  defaultIsTakeaway = false,
   isSubmitting = false,
   onClose,
   onConfirm,
@@ -85,6 +90,8 @@ export function ProductOptionsDialog({
             product={product}
             mode={mode}
             initialValue={initialValue}
+            showTakeawayToggle={showTakeawayToggle}
+            defaultIsTakeaway={defaultIsTakeaway}
             isSubmitting={isSubmitting}
             onClose={onClose}
             onConfirm={onConfirm}
@@ -99,6 +106,8 @@ interface ProductOptionsFormProps {
   product: Product;
   mode: 'create' | 'edit';
   initialValue?: ProductOptionsDialogInitialValue;
+  showTakeawayToggle: boolean;
+  defaultIsTakeaway: boolean;
   isSubmitting: boolean;
   onClose: () => void;
   onConfirm: (item: PosMenuSelectedItem) => void | Promise<void>;
@@ -108,6 +117,8 @@ function ProductOptionsForm({
   product,
   mode,
   initialValue,
+  showTakeawayToggle,
+  defaultIsTakeaway,
   isSubmitting,
   onClose,
   onConfirm,
@@ -115,6 +126,9 @@ function ProductOptionsForm({
   const { notify } = useAppMessages();
   const { settings } = useStoreSettings();
   const [quantity, setQuantity] = React.useState(() => Math.max(1, initialValue?.quantity ?? 1));
+  const [isTakeaway, setIsTakeaway] = React.useState(
+    () => initialValue?.isTakeaway ?? defaultIsTakeaway,
+  );
   const [selectedByGroup, setSelectedByGroup] = React.useState<Record<number, number[]>>(() =>
     initialValue ? { ...initialValue.selectedByGroup } : buildInitialSelectedByGroup(product),
   );
@@ -190,6 +204,7 @@ function ProductOptionsForm({
         modifiers: computedPayload.modifiers,
         modifierLabels: computedPayload.modifierLabels,
         itemNote: itemNote.trim() ? itemNote.trim() : undefined,
+        ...(showTakeawayToggle ? { isTakeaway } : {}),
       });
       onClose();
     } catch {
@@ -613,6 +628,47 @@ function ProductOptionsForm({
             className="flex w-full rounded-xl border border-input bg-background px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring touch-ui:text-base"
           />
         </div>
+
+        {showTakeawayToggle ? (
+          <div
+            data-testid="pos-item-takeaway-toggle"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 px-3 py-2"
+          >
+            <span className="text-xs font-bold text-foreground touch-ui:text-sm">
+              Hình thức phục vụ món này
+            </span>
+            <div className="inline-flex rounded-lg border bg-background p-0.5">
+              <button
+                type="button"
+                data-testid="pos-modal-mode-dine-in"
+                aria-pressed={!isTakeaway}
+                onClick={() => setIsTakeaway(false)}
+                className={cn(
+                  'min-h-8 rounded-md px-3 py-1 text-xs font-bold transition-colors touch-ui:min-h-10 touch-ui:text-sm',
+                  !isTakeaway
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Dùng tại bàn
+              </button>
+              <button
+                type="button"
+                data-testid="pos-modal-mode-takeaway"
+                aria-pressed={isTakeaway}
+                onClick={() => setIsTakeaway(true)}
+                className={cn(
+                  'min-h-8 rounded-md px-3 py-1 text-xs font-bold transition-colors touch-ui:min-h-10 touch-ui:text-sm',
+                  isTakeaway
+                    ? 'bg-amber-700 text-white shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Mang về
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex items-center justify-between border-t border-border/40 pt-3">
           <span className="text-sm font-bold touch-ui:text-base">Số lượng món</span>
