@@ -1,5 +1,6 @@
 import {
   DashboardOverviewResponseSchema,
+  isChunkLoadErrorMessage,
   PaymentAccountSchema,
   PosTableGridResponseSchema,
   ProductSchema,
@@ -9,6 +10,7 @@ import * as React from 'react';
 import { z } from 'zod';
 
 import { apiClient } from '@/lib/api-client';
+import { reloadWithCooldown } from '@/lib/app-version-sync';
 import { HANDBOOK_PATH } from '@/lib/app-navigation';
 import { queryClient } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
@@ -19,16 +21,23 @@ export const HR_SOCKET_SYNCED_STALE_TIME_MS = 15_000;
 type LazyComponentModule = Promise<{ default: React.ComponentType<Record<string, never>> }>;
 type RouteChunkLoader = () => LazyComponentModule;
 
-function createMemoizedLoader<TModule extends Record<string, unknown>>(
+let activeBackgroundPrefetchCount = 0;
+
+export function createMemoizedLoader<TModule extends Record<string, unknown>>(
   importer: () => Promise<TModule>,
   pick: (mod: TModule) => React.ComponentType<Record<string, never>>,
 ): RouteChunkLoader {
   let cachedPromise: LazyComponentModule | null = null;
   return () => {
+    const isBackgroundInvocation = activeBackgroundPrefetchCount > 0;
     if (!cachedPromise) {
       cachedPromise = importer()
         .then((mod) => ({ default: pick(mod) }))
         .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err ?? '');
+          if (!isBackgroundInvocation && isChunkLoadErrorMessage(msg) && reloadWithCooldown()) {
+            return new Promise<never>(() => undefined);
+          }
           cachedPromise = null;
           throw err;
         });
@@ -450,10 +459,22 @@ export function prefetchRouteChunk(path: string): Promise<void> {
     return Promise.resolve();
   }
   loadedChunkPaths.add(path);
-  return loader()
+  activeBackgroundPrefetchCount += 1;
+  let loadPromise: LazyComponentModule;
+  try {
+    loadPromise = loader();
+  } catch {
+    activeBackgroundPrefetchCount = Math.max(0, activeBackgroundPrefetchCount - 1);
+    loadedChunkPaths.delete(path);
+    return Promise.resolve();
+  }
+  return loadPromise
     .then(() => undefined)
     .catch(() => {
       loadedChunkPaths.delete(path);
+    })
+    .finally(() => {
+      activeBackgroundPrefetchCount = Math.max(0, activeBackgroundPrefetchCount - 1);
     });
 }
 

@@ -11,12 +11,17 @@ import { useAuthStore } from '@/stores/auth.store';
 import {
   cancelRoutePrefetch,
   clearAllRoutePrefetchTimers,
+  createMemoizedLoader,
   loadQrOrderPage,
   prefetchRouteChunk,
   prefetchRouteData,
   scheduleRoutePrefetch,
   startIdleRouteChunkWarmup,
 } from '@/lib/route-prefetch';
+import {
+  resetAppVersionSyncForTests,
+  setAppReloadHandlerForTests,
+} from '@/lib/app-version-sync';
 
 const stubComponent = () => null;
 
@@ -264,5 +269,46 @@ describe('route-prefetch', () => {
     if (origIdle !== undefined) {
       Object.defineProperty(window, 'requestIdleCallback', { configurable: true, value: origIdle });
     }
+  });
+
+  it('auto-reloads once on foreground createMemoizedLoader chunk error, rethrows when on cooldown, and never reloads on non-chunk error', async () => {
+    resetAppVersionSyncForTests();
+    const navMock = vi.fn();
+    setAppReloadHandlerForTests(navMock);
+
+    // 1. Non-chunk error rethrows cleanly without triggering reload
+    const nonChunkLoader = createMemoizedLoader(
+      async () => {
+        throw new Error('Syntax mismatch');
+      },
+      () => stubComponent,
+    );
+    await expect(nonChunkLoader()).rejects.toThrow('Syntax mismatch');
+    expect(navMock).not.toHaveBeenCalled();
+
+    // 2. First foreground chunk failure triggers reload and keeps pending promise to avoid flashing fallback
+    const chunkLoader = createMemoizedLoader(
+      async () => {
+        throw new Error('Failed to fetch dynamically imported module: /assets/pos-counter-old.js');
+      },
+      () => stubComponent,
+    );
+    const pendingOrRace = await Promise.race([
+      chunkLoader().then(() => 'resolved', () => 'rejected'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 30)),
+    ]);
+    expect(pendingOrRace).toBe('pending');
+    expect(navMock).toHaveBeenCalledTimes(1);
+
+    // 3. Second chunk failure within 30s cooldown rethrows to RouteErrorFallback
+    const secondLoader = createMemoizedLoader(
+      async () => {
+        throw new Error('Failed to fetch dynamically imported module: /assets/pos-counter-old.js');
+      },
+      () => stubComponent,
+    );
+    await expect(secondLoader()).rejects.toThrow('Failed to fetch dynamically imported module');
+    expect(navMock).toHaveBeenCalledTimes(1);
+    resetAppVersionSyncForTests();
   });
 });

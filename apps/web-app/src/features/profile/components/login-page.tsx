@@ -10,6 +10,7 @@ import {
 import { AlertCircle, Clock, Lock, ShieldAlert, User, X } from 'lucide-react';
 import * as React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { ZodError } from 'zod';
 
 import { StoreBrandLogo } from '@/components/store-brand-logo';
 import { ThemeSwitcherPopover } from '@/components/theme';
@@ -27,11 +28,33 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { useLoginMutation } from '@/features/profile/api/auth.api';
+import { checkForNewAppVersion, performAppNavigation, reloadWithCooldown } from '@/lib/app-version-sync';
 import { resolvePosHomePath } from '@/lib/pos-device-mode';
 import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings';
 import { ApiClientError } from '@/lib/api-client';
 import { type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
+
+function isVersionSchemaMismatchError(err: unknown): boolean {
+  if (err instanceof ZodError) return true;
+  if (err instanceof Error && err.name === 'AppVersionMismatchError') return true;
+  if (err instanceof Error) {
+    const trimmed = err.message.trim();
+    if (trimmed.startsWith('[') && trimmed.includes('"code"') && trimmed.includes('"path"')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function formatLoginErrorMessage(err: unknown): string {
+  if (isVersionSchemaMismatchError(err)) {
+    return 'Phiên bản trình duyệt đã cũ so với máy chủ. Vui lòng tải lại trang và đăng nhập lại.';
+  }
+  return err instanceof Error
+    ? err.message
+    : 'Tên đăng nhập hoặc mật khẩu không chính xác';
+}
 
 function formatKickTimestamp(iso?: string | null): string {
   if (!iso) return '';
@@ -114,6 +137,7 @@ export function LoginPage() {
 
   // Nếu cùng trình duyệt đã có phiên đăng nhập sống và mở lại /login, tự điều hướng về POS để tránh tự đá chính mình.
   React.useEffect(() => {
+    if (loginPending.current) return;
     if (currentUser && currentAccessToken && !activeAuthNotice) {
       navigate(resolveDestination(), { replace: true });
     }
@@ -136,7 +160,13 @@ export function LoginPage() {
       if (result?.recoveryExpiresAt) {
         notify('profile.recoveryLoginReminder', { duration: 10_000 });
       }
-      navigate(resolveDestination(), { replace: true });
+      const destination = resolveDestination();
+      const versionCheck = await checkForNewAppVersion({ force: true, timeoutMs: 800 });
+      if (versionCheck.hasUpdate) {
+        performAppNavigation(destination);
+        return;
+      }
+      navigate(destination, { replace: true });
     } catch (err) {
       if (!payload.force && err instanceof ApiClientError && err.code === ErrorCodes.AUTH_SESSION_CONFLICT_ONLINE) {
         const parsedDetails = ActiveSessionConflictDetailsSchema.safeParse(err.details);
@@ -147,6 +177,14 @@ export function LoginPage() {
         return;
       }
 
+      if (isVersionSchemaMismatchError(err)) {
+        const destination = resolveDestination();
+        const versionCheck = await checkForNewAppVersion({ force: true, timeoutMs: 800 });
+        if (versionCheck.hasUpdate && reloadWithCooldown(destination)) {
+          return;
+        }
+      }
+
       if (err instanceof ApiClientError &&
           (err.code === ErrorCodes.AUTH_MFA_REQUIRED || err.code === ErrorCodes.AUTH_MFA_INVALID)) {
         setShowTotp(true);
@@ -154,11 +192,7 @@ export function LoginPage() {
         setRecoveryCode('');
       }
       setPendingConflict(null);
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Tên đăng nhập hoặc mật khẩu không chính xác',
-      );
+      setFormError(formatLoginErrorMessage(err));
     } finally {
       loginPending.current = false;
     }

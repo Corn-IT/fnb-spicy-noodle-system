@@ -11,6 +11,7 @@ import { AuditLogItemSchema } from './audit-log.schema';
 import { IdSchema, IsoDateSchema, IsoDateTimeSchema, MoneyAmountSchema, SignedMoneyAmountSchema } from './common.schema';
 import { PosTableGridResponseSchema } from './order.schema';
 import { PaymentAccountSchema, PaymentAccountStatusSchema } from './payment-qr.schema';
+import { stripStrictForResponse } from './response-compat.util';
 
 export const DashboardPresetSchema = z.enum(['today', 'yesterday', '7d', 'month', 'custom']);
 export type DashboardPreset = z.infer<typeof DashboardPresetSchema>;
@@ -285,7 +286,7 @@ export const DashboardRecentInvoiceItemSchema = z.object({
   paidAt: IsoDateTimeSchema.nullable(),
 }).strict();
 
-export const DashboardOverviewResponseSchema = z.object({
+const StrictDashboardOverviewResponseSchema = z.object({
   meta: z.object({
     preset: DashboardPresetSchema,
     fromDate: IsoDateSchema,
@@ -362,6 +363,7 @@ export const DashboardOverviewResponseSchema = z.object({
   recentInvoices: z.array(DashboardRecentInvoiceItemSchema),
   recentAuditLogs: z.array(AuditLogItemSchema),
 }).strict();
+export const DashboardOverviewResponseSchema = stripStrictForResponse(StrictDashboardOverviewResponseSchema);
 
 export const DashboardDailyItemSaleRowSchema = z.object({
   productId: IdSchema,
@@ -377,7 +379,7 @@ export const DashboardDailyItemSaleRowSchema = z.object({
 }).strict();
 export type DashboardDailyItemSaleRow = z.infer<typeof DashboardDailyItemSaleRowSchema>;
 
-export const DashboardDailyItemSalesResponseSchema = z.object({
+const StrictDashboardDailyItemSalesResponseSchema = z.object({
   meta: z.object({
     preset: DashboardPresetSchema,
     fromDate: IsoDateSchema,
@@ -400,6 +402,7 @@ export const DashboardDailyItemSalesResponseSchema = z.object({
   stations: z.array(z.string().min(1)),
   items: z.array(DashboardDailyItemSaleRowSchema),
 }).strict();
+export const DashboardDailyItemSalesResponseSchema = stripStrictForResponse(StrictDashboardDailyItemSalesResponseSchema);
 export type DashboardDailyItemSalesResponse = z.infer<typeof DashboardDailyItemSalesResponseSchema>;
 
 export type DashboardOverviewResponse = z.infer<typeof DashboardOverviewResponseSchema>;

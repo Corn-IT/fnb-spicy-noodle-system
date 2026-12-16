@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+
+import * as contracts from '../index';
+
+describe('Deploy forward-compatibility: strict Requests vs strip-tolerant Responses', () => {
+  const validPrefsPayload = {
+    theme: 'dark' as const,
+    themeFollowStore: true,
+    themeCustomization: {
+      presetId: 'spicy-terracotta',
+      brandColor: '#C86428',
+    },
+    sidebarWidth: 260,
+    columnWidths: { invoices: 180 },
+    displayScale: { globalPercent: 110, perPath: { '/pos': 105 } },
+    navOrder: ['/pos', '/dashboard'],
+    navGroupOrder: ['sales', 'finance'],
+    sidebarCollapsed: false,
+    voiceAlertEnabled: true,
+  };
+
+  it('keeps strict validation (rejecting unknown keys) on all Request / Write schemas', () => {
+    expect(
+      contracts.LoginRequestSchema.safeParse({
+        username: 'admin',
+        password: 'Password@123',
+        unexpectedField: true,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.UpdateUiPreferencesSchema.safeParse({
+        theme: 'dark',
+        futureUnknownPref: 'x',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.UpdateUiPreferencesSchema.safeParse({
+        themeCustomization: { brandColor: '#C86428', futureNestedKey: 1 },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.UserPermissionsSchema.safeParse({
+        pos: { view: true, futurePosPerm: true },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.UpdatePermissionsSchema.safeParse({
+        permissions: { pos: { view: true, futurePosPerm: true } },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.CreateUserSchema.safeParse({
+        employeeId: 2,
+        username: 'cashier02',
+        password: 'LongValidPassword#2026',
+        permissions: { pos: { view: true }, futureModule: { view: true } },
+      }).success,
+    ).toBe(false);
+
+    const validSettings = contracts.PublicStoreSettingsResponseSchema.parse({
+      ...contracts.DEFAULT_STORE_SETTINGS,
+      updatedAt: null,
+      assets: { logo: null, favicon: null, qrLogo: null },
+    });
+    const baseSettings = {
+      ...validSettings,
+      expectedUpdatedAt: null,
+      qr: { ...validSettings.qr, futureQrToggle: true },
+    };
+    delete (baseSettings as Record<string, unknown>).updatedAt;
+    delete (baseSettings as Record<string, unknown>).assets;
+    expect(contracts.UpdateStoreSettingsSchema.safeParse(baseSettings).success).toBe(false);
+
+    expect(
+      contracts.DashboardQuerySchema.safeParse({
+        preset: 'today',
+        unknownFilter: 'hack',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts and strips unknown future keys on Auth, Profile, Socket, StoreSettings, and Dashboard Response schemas', () => {
+    const authRes = contracts.AuthResponseSchema.safeParse({
+      accessToken: 'jwt-token-1',
+      futureTopLevelFlag: 'ignore-me',
+      user: {
+        id: 1,
+        employeeId: 1,
+        username: 'admin',
+        isSuperAdmin: false,
+        roleLabel: null,
+        futureUserField: 42,
+        permissions: {
+          pos: { view: true, configureDevicePrinter: true, futurePosPerm: true },
+          futureModule: { view: true },
+        },
+        employee: {
+          fullName: 'Nguyễn Văn Admin',
+          shortName: 'N.V.Admin',
+          avatarUrl: null,
+          position: null,
+          specialty: null,
+        },
+        uiPreferences: {
+          ...validPrefsPayload,
+          futurePrefToggle: 'enabled',
+          themeCustomization: {
+            ...validPrefsPayload.themeCustomization,
+            futureColorToken: '#FFFFFF',
+          },
+          displayScale: {
+            ...validPrefsPayload.displayScale,
+            futureScaleMode: 'compact',
+          },
+        },
+      },
+    });
+    expect(authRes.success).toBe(true);
+    if (authRes.success) {
+      expect((authRes.data as Record<string, unknown>).futureTopLevelFlag).toBeUndefined();
+      expect((authRes.data.user.permissions.pos as Record<string, unknown>).futurePosPerm).toBeUndefined();
+      expect(authRes.data.user.permissions.pos.configureDevicePrinter).toBe(true);
+      expect((authRes.data.user.uiPreferences as Record<string, unknown>).futurePrefToggle).toBeUndefined();
+      expect(authRes.data.user.uiPreferences.themeFollowStore).toBe(true);
+    }
+
+    const socketPermRes = contracts.PermissionsUpdatedSocketPayloadSchema.safeParse({
+      userId: 5,
+      permissions: { pos: { view: true, futureSubPerm: true } },
+      updatedAt: '2026-12-16T10:00:00.000Z',
+      futureEnvelope: true,
+    });
+    expect(socketPermRes.success).toBe(true);
+
+    const storeSettingsRes = contracts.PublicStoreSettingsResponseSchema.safeParse({
+      ...contracts.DEFAULT_STORE_SETTINGS,
+      updatedAt: '2026-12-16T10:00:00.000Z',
+      assets: { logo: null, favicon: null, qrLogo: null },
+      futureStoreFeature: { enabled: true },
+      qr: { ...contracts.DEFAULT_STORE_SETTINGS.qr, futureQrFeature: true },
+      aiAssistant: { ...contracts.DEFAULT_STORE_SETTINGS.aiAssistant, futureAiOption: 'fast' },
+    });
+    expect(storeSettingsRes.success).toBe(true);
+    if (storeSettingsRes.success) {
+      expect((storeSettingsRes.data.qr as Record<string, unknown>).futureQrFeature).toBeUndefined();
+    }
+
+    const dailySalesRes = contracts.DashboardDailyItemSalesResponseSchema.safeParse({
+      meta: {
+        preset: 'today',
+        fromDate: '2026-12-16',
+        toDate: '2026-12-16',
+        generatedAt: '2026-12-16T10:00:00.000Z',
+        blindMode: false,
+        canViewProfit: true,
+        canViewSales: true,
+        futureMetaField: 'x',
+      },
+      summary: {
+        totalProductsSold: 1,
+        totalQuantity: 2,
+        totalRevenue: 100000,
+        totalOrders: 1,
+        futureSummaryField: 99,
+      },
+      categories: [{ id: 1, name: 'Mì cay', futureCatField: 1 }],
+      stations: ['BEP_NAU'],
+      items: [],
+      futureDashboardField: true,
+    });
+    expect(dailySalesRes.success).toBe(true);
+  });
+
+  it('still rejects invalid field types inside forward-compatible Response schemas', () => {
+    expect(
+      contracts.AuthResponseSchema.safeParse({
+        accessToken: '',
+        user: {
+          id: 'not-an-id',
+          employeeId: 1,
+          username: 'admin',
+          isSuperAdmin: false,
+          permissions: { pos: { view: 'yes' } },
+          employee: {
+            fullName: 'A',
+            shortName: 'A',
+            avatarUrl: null,
+            position: null,
+            specialty: null,
+          },
+          uiPreferences: validPrefsPayload,
+        },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.UiPreferencesSchema.safeParse({
+        sidebarWidth: 'wide',
+      }).success,
+    ).toBe(false);
+  });
+});

@@ -13,15 +13,28 @@ import { useUiPreferencesStore } from '@/stores/ui-preferences.store';
 
 export type LoginApiResult = AuthResponse;
 
+export class AppVersionMismatchError extends Error {
+  constructor(
+    message = 'Phiên bản trình duyệt đã cũ so với máy chủ. Vui lòng tải lại trang và đăng nhập lại.',
+  ) {
+    super(message);
+    this.name = 'AppVersionMismatchError';
+  }
+}
+
 export async function loginWithCredentials(input: LoginRequest): Promise<LoginApiResult> {
   const validated = LoginRequestSchema.parse(input);
   return changeBrowserSession(async (options) => {
-    const response = await apiClient.post<AuthResponse>('/api/v1/auth/login', validated, {
+    const rawResponse = await apiClient.post<AuthResponse>('/api/v1/auth/login', validated, {
       ...options,
       skipAuthRefresh: true,
     });
 
-    AuthResponseSchema.parse(response);
+    const parsed = AuthResponseSchema.safeParse(rawResponse);
+    if (!parsed.success) {
+      throw new AppVersionMismatchError();
+    }
+    const response = parsed.data;
 
     useAuthStore.getState().setAuth({
       accessToken: response.accessToken,
