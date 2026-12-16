@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LoginPasswordSchema, NewPasswordSchema, TotpCodeSchema } from './password.schema';
 import { IdSchema, IsoDateTimeSchema } from './common.schema';
+import { stripStrictForResponse } from './response-compat.util';
 import {
   ALLOWED_STORE_NAV_GROUP_KEYS,
   ALLOWED_STORE_NAV_PATHS,
@@ -74,7 +75,7 @@ const UiPreferenceFields = {
   voiceAlertEnabled: z.boolean(),
 };
 
-export const UiPreferencesSchema = z.object({
+const StrictUiPreferencesSchema = z.object({
   theme: UiPreferenceFields.theme.default('system'),
   themeFollowStore: UiPreferenceFields.themeFollowStore.optional(),
   themeCustomization: UiPreferenceFields.themeCustomization.optional(),
@@ -88,6 +89,8 @@ export const UiPreferencesSchema = z.object({
   // Undefined means the account never chose, so the default (enabled) applies.
   voiceAlertEnabled: UiPreferenceFields.voiceAlertEnabled.optional(),
 }).strict();
+/** Forward-compatible response schema for reading stored/returned UI preferences (strips unknown keys). */
+export const UiPreferencesSchema = stripStrictForResponse(StrictUiPreferencesSchema);
 export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
 
 export const UpdateUiPreferencesSchema = z.object({

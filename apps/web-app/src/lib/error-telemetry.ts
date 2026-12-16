@@ -9,6 +9,7 @@ import {
 } from '@fnb/shared';
 
 import { env } from '@/config/env';
+import { detectCurrentAppEntryHash, isAutoReloadPending } from '@/lib/app-version-sync';
 import { getBreadcrumbs } from '@/lib/error-breadcrumbs';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -69,19 +70,7 @@ function detectDeviceType(): string {
 }
 
 function detectEntryBuildVersion(): string | undefined {
-  if (typeof document === 'undefined') return undefined;
-  return Array.from(document.scripts)
-    .map((script) => {
-      try {
-        const url = new URL(script.src, window.location.href);
-        return url.origin === window.location.origin && /^\/assets\/(?:index|main)-[\w-]+\.js$/.test(url.pathname)
-          ? url.pathname.split('/').pop()
-          : undefined;
-      } catch {
-        return undefined;
-      }
-    })
-    .find(Boolean);
+  return detectCurrentAppEntryHash() ?? undefined;
 }
 
 function detectQrTableName(pageUrl: string): string | undefined {
@@ -277,6 +266,7 @@ export function installGlobalErrorTelemetry(): () => void {
     const stackTrace = event.error instanceof Error ? event.error.stack : undefined;
     if (isIgnorableClientNoiseError({ message: msg, stackTrace, filename: event.filename })) return;
     const isChunk = /chunk|dynamically imported module|loading css chunk/i.test(msg);
+    if (isChunk && isAutoReloadPending()) return;
     void reportClientError({
       kind: isChunk ? 'CHUNK_LOAD_ERROR' : 'RUNTIME_CRASH',
       errorName: event.error instanceof Error ? event.error.name : 'Error',
@@ -305,6 +295,7 @@ export function installGlobalErrorTelemetry(): () => void {
       return;
     }
     const isChunk = /chunk|dynamically imported module|loading css chunk/i.test(msg);
+    if (isChunk && isAutoReloadPending()) return;
     void reportClientError({
       kind: isChunk ? 'CHUNK_LOAD_ERROR' : 'UNHANDLED_REJECTION',
       errorName: reason instanceof Error ? reason.name : 'UnhandledRejection',

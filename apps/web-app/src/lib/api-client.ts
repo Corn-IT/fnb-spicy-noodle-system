@@ -21,6 +21,24 @@ const PASSIVE_BACKGROUND_NETWORK_ENDPOINTS = new Set([
 ]);
 const GET_NETWORK_RETRY_WINDOW_MS = 30_000;
 const recentGetNetworkFailures = new Map<string, number>();
+const serverReachableListeners = new Set<() => void>();
+
+export function subscribeServerReachable(listener: () => void): () => void {
+  serverReachableListeners.add(listener);
+  return () => {
+    serverReachableListeners.delete(listener);
+  };
+}
+
+export function notifyServerReachable(): void {
+  for (const listener of serverReachableListeners) {
+    try {
+      listener();
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
 
 export function clearNetworkErrorTrackingForTests(): void {
   recentGetNetworkFailures.clear();
@@ -215,6 +233,9 @@ async function attemptTokenRefresh(sessionLockHeld?: true, signal?: AbortSignal 
         },
       });
       const refreshData: unknown = await response.json().catch(() => null);
+      if (response.status < 502) {
+        notifyServerReachable();
+      }
       if (!stillOwnsSession()) return null;
 
       if (!response.ok) {
@@ -502,6 +523,9 @@ async function request<T>(
         const bodyText = response.status === 204 || response.status === 205 ? '' : await response.text();
         return { response, bodyText, blob: null };
       }, rest.signal, timeoutMs);
+      if (fetchResult.response.status < 502) {
+        notifyServerReachable();
+      }
       if (upperMethod === 'GET' || upperMethod === 'HEAD') {
         recentGetNetworkFailures.delete(safeCleanPath);
       }

@@ -11,6 +11,7 @@ import {
   type QrNoteGuardSettings,
 } from '../utils/qr-note-guard.util';
 import { IsoDateTimeSchema } from './common.schema';
+import { stripStrictForResponse } from './response-compat.util';
 
 const PlainText = (max: number) => z.string().trim().max(max);
 const HexColorSchema = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Mã màu phải có dạng #RRGGBB');
@@ -672,18 +673,20 @@ export const StoreMessagesMapSchema = z
     }
   });
 
-export const StoreMessagesResponseSchema = z.object({
+const StrictStoreMessagesResponseSchema = z.object({
   messages: StoreMessagesMapSchema,
   updatedAt: IsoDateTimeSchema.nullable(),
 }).strict();
+export const StoreMessagesResponseSchema = stripStrictForResponse(StrictStoreMessagesResponseSchema);
 
 export type StoreMessagesResponse = z.infer<typeof StoreMessagesResponseSchema>;
 
-export const PublicStoreSettingsResponseSchema = StoreSettingsSchema.extend({
+const StrictPublicStoreSettingsResponseSchema = StoreSettingsSchema.extend({
   updatedAt: IsoDateTimeSchema.nullable(),
   assets: StoreSettingsAssetsSchema,
   qrMessages: StoreMessagesMapSchema.optional(),
 }).strict();
+export const PublicStoreSettingsResponseSchema = stripStrictForResponse(StrictPublicStoreSettingsResponseSchema);
 
 export type PublicStoreSettingsResponse = z.infer<typeof PublicStoreSettingsResponseSchema>;
 

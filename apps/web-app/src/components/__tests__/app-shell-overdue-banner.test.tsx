@@ -12,7 +12,12 @@ import {
 } from '@/components/layout/app-shell';
 import { usePosCashierSocket } from '@/features/pos-counter/hooks/use-pos-cashier-socket';
 import { useToastStore } from '@/components/ui/toast';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, notifyServerReachable } from '@/lib/api-client';
+import {
+  resetAppVersionSyncForTests,
+  setAppReloadHandlerForTests,
+  setCurrentAppEntryHashForTests,
+} from '@/lib/app-version-sync';
 import * as qrVoiceAnnouncer from '@/lib/qr-voice-announcer';
 import { QueryProvider } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
@@ -54,6 +59,7 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
     localStorage.clear();
     sessionStorage.clear();
     activeMockSocket = null;
+    resetAppVersionSyncForTests();
     resetAppShellOrderAlertDedupForTesting();
     useToastStore.getState().clearToasts();
     useAuthStore.getState().setAuth({
@@ -75,6 +81,9 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
   afterEach(() => {
     cleanup();
     useAuthStore.getState().clearAuth();
+    resetAppVersionSyncForTests();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     localStorage.clear();
     sessionStorage.clear();
@@ -666,5 +675,117 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
         useToastStore.getState().toasts.filter((t) => `${t.title}`.includes('Bàn 05')),
       ).toHaveLength(1);
     });
+  });
+
+  it('clears VPN false-offline banner when API becomes reachable or Socket connects', async () => {
+    activeMockSocket = new FakeShellSocket();
+    activeMockSocket.connected = false;
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ tables: [], takeaways: [] });
+
+    render(
+      <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/dashboard" element={<div data-testid="dash-vpn">Dash</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    expect(await screen.findByTestId('dash-vpn')).toBeInTheDocument();
+
+    // 1. Browser offline event (e.g. VPN virtual adapter) shows banner, then API reachability clears it
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(await screen.findByTestId('network-offline-banner')).toBeInTheDocument();
+
+    act(() => {
+      notifyServerReachable();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('network-offline-banner')).not.toBeInTheDocument();
+    });
+
+    // 2. Subsequent offline event cleared when Socket reconnects
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(await screen.findByTestId('network-offline-banner')).toBeInTheDocument();
+
+    act(() => {
+      activeMockSocket!.connected = true;
+      activeMockSocket!.emitFromServer('connect', undefined);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('network-offline-banner')).not.toBeInTheDocument();
+    });
+  });
+
+  it('displays non-auto-dismissing update banner with safety warning on new deploy hash, supports dismiss per version, and reloads on confirmation', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-16T16:30:00.000Z'));
+
+    activeMockSocket = new FakeShellSocket();
+    setCurrentAppEntryHashForTests('index-v1.js');
+    const navMock = vi.fn();
+    setAppReloadHandlerForTests(navMock);
+
+    let servedHtml = '<script type="module" src="/assets/index-v2.js"></script>';
+    const fetchMock = vi.fn(async () => new Response(servedHtml, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ tables: [], takeaways: [] });
+
+    render(
+      <QueryProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/dashboard" element={<div data-testid="dash-upd">Dash</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    expect(screen.getByTestId('dash-upd')).toBeInTheDocument();
+
+    // Trigger socket reconnect after deploy
+    await act(async () => {
+      activeMockSocket!.emitFromServer('connect', undefined);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const banner = screen.getByTestId('app-update-available-banner');
+    expect(banner).toHaveTextContent('Hệ thống đã có phiên bản mới');
+    expect(banner).toHaveTextContent('Chỉ bấm cập nhật khi đang không thao tác dở');
+
+    // Does NOT auto-dismiss even after 10 minutes
+    await act(async () => {
+      vi.advanceTimersByTime(600_000);
+    });
+    expect(screen.getByTestId('app-update-available-banner')).toBeInTheDocument();
+
+    // Clicking "Để sau" hides for v2
+    fireEvent.click(screen.getByTestId('app-update-dismiss-btn'));
+    expect(screen.queryByTestId('app-update-available-banner')).not.toBeInTheDocument();
+
+    // When an even newer v3 deploys and user returns to tab after 60s throttle -> banner re-appears
+    servedHtml = '<script type="module" src="/assets/index-v3.js"></script>';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => {
+      vi.advanceTimersByTime(65_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('app-update-available-banner')).toBeInTheDocument();
+
+    // Clicking "Cập nhật ngay" triggers reload
+    fireEvent.click(screen.getByTestId('app-update-reload-btn'));
+    expect(navMock).toHaveBeenCalledTimes(1);
   });
 });

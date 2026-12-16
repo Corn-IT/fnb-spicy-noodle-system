@@ -1,8 +1,13 @@
 import { ErrorCodes } from '@fnb/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '@/lib/api-client';
+import {
+  resetAppVersionSyncForTests,
+  setAppReloadHandlerForTests,
+  setCurrentAppEntryHashForTests,
+} from '@/lib/app-version-sync';
 
 import { LoginPage } from './login-page';
 
@@ -52,7 +57,13 @@ async function submitLogin() {
 
 describe('LoginPage return navigation', () => {
   beforeEach(() => {
+    resetAppVersionSyncForTests();
     mutateAsyncMock.mockReset().mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    resetAppVersionSyncForTests();
+    vi.unstubAllGlobals();
   });
 
   it('returns an authenticated user to the originally requested protected route', async () => {
@@ -145,4 +156,52 @@ describe('LoginPage return navigation', () => {
     });
   });
 
+  it('reloads cleanly to fresh build via performAppNavigation after login when index.html hash changed (even when store auth updates mid-flight)', async () => {
+    const { useAuthStore } = await import('@/stores/auth.store');
+    const navMock = vi.fn();
+    setCurrentAppEntryHashForTests('index-old.js');
+    setAppReloadHandlerForTests(navMock);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response('<script type="module" src="/assets/index-new.js"></script>', { status: 200 }),
+      ),
+    );
+    mutateAsyncMock.mockImplementationOnce(async () => {
+      useAuthStore.getState().setAuth({
+        accessToken: 'tok-fresh',
+        user: {
+          id: 1,
+          employeeId: 1,
+          username: 'cashier01',
+          fullName: 'Thu ngan',
+          isSuperAdmin: true,
+          permissions: {} as never,
+        },
+      });
+      return {};
+    });
+
+    renderLogin('/pos');
+    await submitLogin();
+
+    await waitFor(() => expect(navMock).toHaveBeenCalledWith('/pos'));
+    useAuthStore.getState().clearAuth();
+  });
+
+  it('displays a friendly Vietnamese message and NEVER raw Zod unrecognized_keys JSON on version mismatch', async () => {
+    mutateAsyncMock.mockRejectedValueOnce(
+      new Error(
+        '[{"code":"unrecognized_keys","keys":["configureDevicePrinter"],"path":["user","permissions","pos"],"message":"Unrecognized key"}]',
+      ),
+    );
+
+    renderLogin();
+    await submitLogin();
+
+    const alertEl = await screen.findByRole('alert');
+    expect(alertEl).toHaveTextContent('Phiên bản trình duyệt đã cũ so với máy chủ');
+    expect(alertEl).not.toHaveTextContent('unrecognized_keys');
+    expect(alertEl).not.toHaveTextContent('configureDevicePrinter');
+  });
 });

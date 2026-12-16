@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, PaginationFields } from './common.schema';
 import { EmployeeProfileSchema, ProfileMfaStatusSchema, ProfileSessionInfoSchema, RecoveryCodeSchema, UiPreferencesSchema } from './profile.schema';
 import { LoginPasswordSchema, NewPasswordSchema, TotpCodeSchema } from './password.schema';
+import { stripStrictForResponse } from './response-compat.util';
 
 export const ModulePermissionsSchema = z.object({
   view: z.boolean().default(false),
@@ -274,6 +275,8 @@ const BaseUserPermissionsSchema = z.object({
 }).strict();
 
 export const UserPermissionsSchema = z.preprocess(normalizeLegacyPermissions, BaseUserPermissionsSchema);
+/** Forward-compatible response permissions schema (strips unknown permission flags on older clients). */
+export const ResponseUserPermissionsSchema = stripStrictForResponse(UserPermissionsSchema);
 export type UserPermissions = z.infer<typeof UserPermissionsSchema>;
 
 export const defaultUserPermissions: UserPermissions = {
@@ -339,7 +342,7 @@ export type SessionRevokedSocketPayload = z.infer<typeof SessionRevokedSocketPay
 
 export const PermissionsUpdatedSocketPayloadSchema = z.object({
   userId: IdSchema,
-  permissions: UserPermissionsSchema,
+  permissions: ResponseUserPermissionsSchema,
   updatedAt: IsoDateTimeSchema,
 });
 export type PermissionsUpdatedSocketPayload = z.infer<typeof PermissionsUpdatedSocketPayloadSchema>;
@@ -367,7 +370,7 @@ export const AuthPrincipalSchema = z.object({
   username: z.string().min(1),
   isSuperAdmin: z.boolean(),
   isSystemAccount: z.boolean().optional(),
-  permissions: UserPermissionsSchema,
+  permissions: ResponseUserPermissionsSchema,
   sessionId: z.string().min(1).optional(),
 });
 export type AuthPrincipal = z.infer<typeof AuthPrincipalSchema>;
@@ -410,7 +413,7 @@ export const ProfileResponseSchema = z.object({
   id: IdSchema,
   username: z.string().min(1),
   isSuperAdmin: z.boolean(),
-  permissions: UserPermissionsSchema,
+  permissions: ResponseUserPermissionsSchema,
   uiPreferences: UiPreferencesSchema,
   employee: EmployeeProfileSchema,
   session: ProfileSessionInfoSchema.optional(),

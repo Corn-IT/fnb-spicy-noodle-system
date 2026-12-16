@@ -1,6 +1,6 @@
 import { QrAutoCancelledPayloadSchema, SocketEvents, type PosTableGridResponse } from '@fnb/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, WifiOff } from 'lucide-react';
+import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 import * as React from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -30,6 +30,13 @@ import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { useMobileOrderAlertLifecycle } from '@/hooks/use-mobile-order-alerts';
 import { resolveNavLabel, useStoreSettings } from '@/hooks/use-store-settings';
 import { useSyncAccountPreferencesOnFocus } from '@/hooks/use-sync-account-preferences-on-focus';
+import { subscribeServerReachable } from '@/lib/api-client';
+import {
+  checkForNewAppVersion,
+  getDetectedRemoteAppHash,
+  performAppNavigation,
+  subscribeAppUpdateAvailable,
+} from '@/lib/app-version-sync';
 import { fetchPosTableGrid, POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-grid-query';
 import {
   useQrPendingReminderMonitor,
@@ -155,6 +162,10 @@ export function AppShell() {
   );
   const [isSocketDisconnected, setIsSocketDisconnected] = React.useState<boolean>(false);
   const [isResyncingAfterWake, setIsResyncingAfterWake] = React.useState<boolean>(false);
+  const [availableUpdateHash, setAvailableUpdateHash] = React.useState<string | null>(() =>
+    getDetectedRemoteAppHash(),
+  );
+  const [dismissedUpdateHash, setDismissedUpdateHash] = React.useState<string | null>(null);
 
   // Chỉ màn bán hàng POS trực tiếp (`/pos` và `/pos/touch`) có `usePosWorkspace` nghe socket QR.
   // Các màn con trong Touch Shell (`/pos/touch/hub`, `/pos/touch/invoices`...) vẫn cần AppShell
@@ -264,33 +275,61 @@ export function AppShell() {
     };
   }, [accessToken, canReceivePosAlerts, queryClient]);
 
-  // Track browser online/offline state and auto-resync queries upon recovery
+  // Track browser online/offline state, clear VPN false-offline on real HTTP/socket reachability,
+  // and check for newly deployed frontend versions on foreground wake-up.
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleOnline = () => {
       setIsBrowserOnline(true);
       void queryClient.invalidateQueries();
+      void checkForNewAppVersion();
     };
     const handleOffline = () => {
       setIsBrowserOnline(false);
     };
+    const handleAppVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void checkForNewAppVersion();
+      }
+    };
+    const unsubscribeReachable = subscribeServerReachable(() => {
+      setIsBrowserOnline(true);
+    });
+    const unsubscribeUpdate = subscribeAppUpdateAvailable((remoteHash) => {
+      setAvailableUpdateHash(remoteHash);
+    });
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleAppVisibility);
+    }
     return () => {
+      unsubscribeReachable();
+      unsubscribeUpdate();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleAppVisibility);
+      }
     };
   }, [queryClient]);
 
-  // Track realtime Socket disconnect / server crash and auto-resync upon reconnect
+  // Track realtime Socket disconnect / server crash and auto-resync + version check upon reconnect
   React.useEffect(() => {
     if (!socket) {
       setIsSocketDisconnected(false);
       return;
     }
+    if (socket.connected) {
+      setIsBrowserOnline(true);
+      setIsSocketDisconnected(false);
+    }
     const handleConnect = () => {
+      setIsBrowserOnline(true);
       setIsSocketDisconnected(false);
       void queryClient.invalidateQueries();
+      void checkForNewAppVersion();
     };
     const handleDisconnect = () => {
       setIsSocketDisconnected(true);
@@ -579,6 +618,50 @@ export function AppShell() {
           />
         )}
         <MobileAudioActivationBanner compact={isPosTouchRoute} />
+        {availableUpdateHash &&
+        availableUpdateHash !== dismissedUpdateHash &&
+        isBrowserOnline &&
+        !isSocketDisconnected ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="app-update-available-banner"
+            className={cn(
+              'shrink-0 w-full flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-sky-200 bg-sky-50 px-3 py-2 text-sky-950 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-50 print:hidden',
+              isPosTouchRoute && 'px-3.5 py-2.5',
+            )}
+          >
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-xs font-bold leading-snug sm:text-sm break-words">
+                  Hệ thống đã có phiên bản mới
+                </p>
+                <p className="text-xs leading-snug text-sky-900 dark:text-sky-100 break-words">
+                  Lưu ý: Chỉ bấm cập nhật khi đang không thao tác dở (nhập đơn, thanh toán hay điền biểu mẫu).
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="app-update-reload-btn"
+                onClick={() => performAppNavigation()}
+                className="inline-flex min-h-9 touch-ui:min-h-11 items-center justify-center rounded-md bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-sky-800 dark:bg-sky-400 dark:text-slate-950 dark:hover:bg-sky-300 whitespace-nowrap"
+              >
+                Cập nhật ngay
+              </button>
+              <button
+                type="button"
+                data-testid="app-update-dismiss-btn"
+                onClick={() => setDismissedUpdateHash(availableUpdateHash)}
+                className="inline-flex min-h-9 touch-ui:min-h-11 items-center justify-center rounded-md border border-sky-300 bg-white px-3 py-1.5 text-xs font-medium text-sky-950 transition-colors hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-900 dark:text-sky-50 dark:hover:bg-sky-800 whitespace-nowrap"
+              >
+                Để sau
+              </button>
+            </div>
+          </div>
+        ) : null}
         {!isPosLiveBoardRoute && overdueQrItems.length > 0 ? (
           <button
             type="button"
