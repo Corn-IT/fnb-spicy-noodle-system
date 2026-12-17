@@ -1,0 +1,4 @@
+device_profile,viewport,user_agent_class,scenarios,result
+iPhone 13 Safari,390x844,Mobile Safari WebKit,Group-join banner + clientSubmissionId network-drop retry + offline/online recovery + held-table add-on,PASS
+Pixel 7 Chrome,412x915,Android Chrome,Group-join banner + clientSubmissionId network-drop retry + offline/online recovery + held-table add-on,PASS
+Zalo-QA Android WebView,360x780,Zalo Embedded WebView,Group-join banner + clientSubmissionId network-drop retry + offline/online recovery + held-table add-on,PASS
