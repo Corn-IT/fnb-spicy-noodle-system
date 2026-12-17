@@ -738,6 +738,7 @@ describe('CashflowService', () => {
 
     expect(salesSql).toContain("WHERE status = 'PAID'");
     expect(salesSql).not.toContain('takeaway_pickup_status');
+    expect(salesSql).not.toContain('table_hold_status');
     expect(settlement.status).toBe('MATCHED');
     expect(settlement.totalCashSales).toBe(455_000);
     expect(settlement.totalTransferSales).toBe(730_000);

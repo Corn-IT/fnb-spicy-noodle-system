@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import * as contracts from '../index';
+import { stripStrictForResponse } from '../schemas/response-compat.util';
 
 describe('Deploy forward-compatibility: strict Requests vs strip-tolerant Responses', () => {
   const validPrefsPayload = {
@@ -203,5 +205,32 @@ describe('Deploy forward-compatibility: strict Requests vs strip-tolerant Respon
         sidebarWidth: 'wide',
       }).success,
     ).toBe(false);
+  });
+
+  it('stripStrictForResponse recursively strips tuple, union, pipe, and handles non-Zod inputs safely', () => {
+    const nonSchema = {} as unknown as z.ZodTypeAny;
+    expect(stripStrictForResponse(nonSchema)).toBe(nonSchema);
+
+    const tupleSchema = stripStrictForResponse(
+      z.tuple([z.object({ a: z.string() }).strict()], z.object({ r: z.number() }).strict()),
+    );
+    expect(tupleSchema.parse([{ a: 'ok', extra: 1 }, { r: 2, extra2: 3 }])).toEqual([
+      { a: 'ok' },
+      { r: 2 },
+    ]);
+
+    const simpleTupleSchema = stripStrictForResponse(
+      z.tuple([z.object({ b: z.boolean() }).strict()]),
+    );
+    expect(simpleTupleSchema.parse([{ b: true, extra: 1 }])).toEqual([{ b: true }]);
+
+    const pipeUnionSchema = stripStrictForResponse(
+      z.union([
+        z.object({ kind: z.literal('A') }).strict(),
+        z.object({ n: z.number() }).strict().pipe(z.object({ n: z.number() }).strict()),
+      ]),
+    );
+    expect(pipeUnionSchema.parse({ kind: 'A', futureFlag: true })).toEqual({ kind: 'A' });
+    expect(pipeUnionSchema.parse({ n: 5, extraNum: 1 })).toEqual({ n: 5 });
   });
 });

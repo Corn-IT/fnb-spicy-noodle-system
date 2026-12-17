@@ -96,6 +96,7 @@ import {
   cancellationSlips,
   createdOrderResponse,
   ensureQueuedOrderLockedForLeave,
+  findHeldPaidOrderForTable,
   lockOrderSequence,
   lockOrders,
   lockTables,
@@ -106,6 +107,7 @@ import {
   orderSummary,
   parseRequest,
   posConflict,
+  releaseHeldPaidOrderInTx,
   releaseOrPromoteTable,
   resolveOrderItems,
   totalForItems,
@@ -121,11 +123,13 @@ import {
   handoverTakeawayOrderHelper,
   mergeQueuedOrderIntoTableHelper,
   releaseTableForCheckoutHelper,
+  releaseTableHoldHelper,
   restoreDetachedOrderHelper,
   rotateTableQrHelper,
   rotateTakeawayQrHelper,
   shortenLegacyQrTokensHelper,
   undoHandoverTakeawayOrderHelper,
+  undoTableHoldHelper,
   updateTableHelper,
 } from './helpers/pos-tables.helper';
 
@@ -162,74 +166,128 @@ export class PosService {
     };
   }
 
-  async createOrder(input: CreatePosOrderInput, cashierId: number) {
+  async createOrder(
+    input: CreatePosOrderInput,
+    cashierId: number,
+    attempt = 0,
+    extraLockOrderIds: number[] = [],
+  ): Promise<ReturnType<typeof createdOrderResponse>> {
     const parsed = this.parseRequest(CreatePosOrderSchema, input);
-    const createdResult = await this.prisma.$transaction(async (tx) => {
-      let table: { id: number; name: string; status: string; activeOrderId: number | null } | null = null;
-      if (parsed.orderType === 'DINE_IN') {
-        const tableId = parsed.tableId;
-        if (tableId === undefined || tableId === null) throw new BadRequestException('Đơn tại bàn cần chọn bàn');
-        await this.lockTables(tx, [tableId]);
-        table = await tx.diningTable.findUnique({ where: { id: tableId } });
-        if (!table || table.status !== 'AVAILABLE' || table.activeOrderId !== null) {
-          throw this.conflict('POS_TABLE_NOT_AVAILABLE', 'Bàn đã có khách hoặc không còn trống');
+    let createdResult: {
+      created: ReturnType<typeof createdOrderResponse>;
+      itemLines: string[];
+      orderNote: string | null;
+      releasedHoldOrderId: number | null;
+    };
+    try {
+      createdResult = await this.prisma.$transaction(async (tx) => {
+        let table: { id: number; name: string; status: string; activeOrderId: number | null } | null = null;
+        let releasedHoldOrderId: number | null = null;
+        if (parsed.orderType === 'DINE_IN') {
+          const tableId = parsed.tableId;
+          if (tableId === undefined || tableId === null) throw new BadRequestException('Đơn tại bàn cần chọn bàn');
+          if (extraLockOrderIds.length > 0) {
+            await this.lockOrders(tx, extraLockOrderIds);
+          }
+          const lockedSet = new Set(extraLockOrderIds);
+          await this.lockTables(tx, [tableId]);
+          table = await tx.diningTable.findUnique({ where: { id: tableId } });
+          const heldOrder = await findHeldPaidOrderForTable(tx, tableId);
+          if (heldOrder && (!table || table.activeOrderId === null)) {
+            if (!lockedSet.has(heldOrder.id)) {
+              throw new RetryWithLockedOrders([heldOrder.id]);
+            }
+            if (parsed.releaseHeldTable !== true) {
+              throw this.conflict(
+                ErrorCodes.POS_TABLE_HELD_CONFIRM_RELEASE,
+                'Bàn đang giữ cho khách đã thanh toán trước đó. Vui lòng xác nhận giải phóng bàn trước khi mở đơn mới.',
+              );
+            }
+            await releaseHeldPaidOrderInTx(tx, heldOrder.id, cashierId, new Date());
+            releasedHoldOrderId = heldOrder.id;
+          } else if (!table || table.status !== 'AVAILABLE' || table.activeOrderId !== null) {
+            throw this.conflict('POS_TABLE_NOT_AVAILABLE', 'Bàn đã có khách hoặc không còn trống');
+          }
         }
-      }
 
-      const now = new Date();
-      const businessDay = this.businessDay(now);
-      await this.lockOrderSequence(tx, businessDay.key);
-      const orderCode = await this.nextOrderCode(tx, businessDay);
-      const takeawayNumber = parsed.orderType === 'TAKEAWAY'
-        ? await allocateTakeawayNumber(tx, now)
-        : null;
-      const takeawayLabelFormat = parsed.orderType === 'TAKEAWAY'
-        ? await resolveStoreTakeawayLabelFormat(tx)
-        : null;
-      const productNameMap = new Map<number, string>();
-      const items = await this.resolveItems(tx, parsed.items, { productNameMap });
-      const totalAmount = this.totalForItems(items);
-      const order = await tx.order.create({
-        data: {
-          orderCode,
-          orderType: parsed.orderType,
-          orderSource: 'POS_COUNTER',
-          tableId: parsed.orderType === 'DINE_IN' ? parsed.tableId : null,
-          takeawayNumber,
-          takeawayLabelFormat,
-          tableSeatState: parsed.orderType === 'DINE_IN' ? 'SEATED' : 'NONE',
-          tableReleasedAt: null,
-          status: 'SERVING',
-          cashierId,
-          note: parsed.note,
-          subtotalAmount: totalAmount,
-          discountAmount: new Prisma.Decimal(0),
-          totalAmount,
-          createdAt: now,
-          items: { create: items.map((item) => ({ ...item, batchNo: 1 })) },
-        },
+        const now = new Date();
+        const businessDay = this.businessDay(now);
+        await this.lockOrderSequence(tx, businessDay.key);
+        const orderCode = await this.nextOrderCode(tx, businessDay);
+        const takeawayNumber = parsed.orderType === 'TAKEAWAY'
+          ? await allocateTakeawayNumber(tx, now)
+          : null;
+        const takeawayLabelFormat = parsed.orderType === 'TAKEAWAY'
+          ? await resolveStoreTakeawayLabelFormat(tx)
+          : null;
+        const productNameMap = new Map<number, string>();
+        const items = await this.resolveItems(tx, parsed.items, { productNameMap });
+        const totalAmount = this.totalForItems(items);
+        const order = await tx.order.create({
+          data: {
+            orderCode,
+            orderType: parsed.orderType,
+            orderSource: 'POS_COUNTER',
+            tableId: parsed.orderType === 'DINE_IN' ? parsed.tableId : null,
+            takeawayNumber,
+            takeawayLabelFormat,
+            tableSeatState: parsed.orderType === 'DINE_IN' ? 'SEATED' : 'NONE',
+            tableReleasedAt: null,
+            status: 'SERVING',
+            cashierId,
+            note: parsed.note,
+            subtotalAmount: totalAmount,
+            discountAmount: new Prisma.Decimal(0),
+            totalAmount,
+            createdAt: now,
+            items: { create: items.map((item) => ({ ...item, batchNo: 1 })) },
+          },
+        });
+        if (table) {
+          await tx.diningTable.update({ where: { id: table.id }, data: { status: 'OCCUPIED', activeOrderId: order.id } });
+          await releaseDraftsForOccupiedTable(tx, table.id);
+        }
+        return {
+          created: this.createdOrderResponse(order as OrderRow, table?.name ?? null),
+          itemLines: items.map((item) =>
+            formatAuditOrderLine({
+              name: productNameMap.get(item.productId) ?? `Món #${item.productId}`,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice.toNumber(),
+              modifiers: extractModifierDisplayLabels(item.modifiersSnapshot),
+              note: item.itemNote,
+              isTakeaway: item.isTakeaway,
+            }),
+          ),
+          orderNote: parsed.note?.trim() || null,
+          releasedHoldOrderId,
+        };
       });
-      if (table) {
-        await tx.diningTable.update({ where: { id: table.id }, data: { status: 'OCCUPIED', activeOrderId: order.id } });
-        await releaseDraftsForOccupiedTable(tx, table.id);
+    } catch (error) {
+      if (error instanceof RetryWithLockedOrders && attempt < 15) {
+        return this.createOrder(input, cashierId, attempt + 1, [
+          ...new Set([...extraLockOrderIds, ...error.extraLockOrderIds]),
+        ]);
       }
-      return {
-        created: this.createdOrderResponse(order as OrderRow, table?.name ?? null),
-        itemLines: items.map((item) =>
-          formatAuditOrderLine({
-            name: productNameMap.get(item.productId) ?? `Món #${item.productId}`,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice.toNumber(),
-            modifiers: extractModifierDisplayLabels(item.modifiersSnapshot),
-            note: item.itemNote,
-            isTakeaway: item.isTakeaway,
-          }),
-        ),
-        orderNote: parsed.note?.trim() || null,
-      };
-    });
+      throw error;
+    }
 
-    const { created, itemLines, orderNote } = createdResult;
+    const { created, itemLines, orderNote, releasedHoldOrderId } = createdResult;
+    if (releasedHoldOrderId !== null) {
+      this.gateway.emitOrderStatusUpdated(releasedHoldOrderId, {
+        orderId: releasedHoldOrderId,
+        status: 'PAID',
+        tableHoldStatus: 'RELEASED',
+      });
+      if (created.tableId !== null) {
+        this.gateway.emitTableAvailabilityChanged?.({
+          tableId: created.tableId,
+          reason: 'HOLD_RELEASED',
+          availableForNewGuest: false,
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
     this.gateway.emitTableGridSync({ orderId: created.orderId, tableId: created.tableId, status: created.status });
     const isTakeaway = created.orderType === 'TAKEAWAY';
     const targetDesc = created.tableLabel ?? 'Mang về';
@@ -387,7 +445,19 @@ export class PosService {
         tableCurrentActiveOrder = null;
       }
     }
-    return this.orderDetail(order, tableCurrentActiveOrder);
+    let tableHeldPaidOrder: { orderId: number; orderCode: string; totalAmount: number; paidAt: string } | null | undefined;
+    if (order.orderType === 'DINE_IN' && order.tableId !== null && ['PENDING', 'SERVING'].includes(order.status)) {
+      const held = await findHeldPaidOrderForTable(this.prisma, order.tableId, order.id);
+      tableHeldPaidOrder = held
+        ? {
+            orderId: held.id,
+            orderCode: held.orderCode,
+            totalAmount: toMoneyNumber(held.totalAmount),
+            paidAt: (held.paidAt ?? new Date(0)).toISOString(),
+          }
+        : null;
+    }
+    return this.orderDetail(order, tableCurrentActiveOrder, tableHeldPaidOrder);
   }
 
   async approveQrOrder(id: number, input: ApproveQrOrderInput, cashierId: number) {
@@ -1063,6 +1133,14 @@ export class PosService {
 
   async handoverAllTakeaways(userId?: number) {
     return handoverAllTakeawaysHelper(this.deps, userId);
+  }
+
+  async releaseTableHold(id: number, userId: number) {
+    return releaseTableHoldHelper(this.deps, id, userId);
+  }
+
+  async undoTableHold(id: number, userId: number) {
+    return undoTableHoldHelper(this.deps, id, userId);
   }
 
   async getSplitProvisionalBill(id: number, input: SplitProvisionalBillRequest, userId?: number) {

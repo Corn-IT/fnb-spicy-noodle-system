@@ -34,6 +34,8 @@ describe('POS and invoice HTTP routes', () => {
     releaseTableForCheckout: vi.fn(async () => ({ orderId: 43, tableSeatState: 'DETACHED' })),
     restoreDetachedOrder: vi.fn(async () => ({ orderId: 43, tableSeatState: 'SEATED' })),
     mergeQueuedOrderIntoTable: vi.fn(async () => ({ mergedOrderId: 44, targetOrderId: 43 })),
+    releaseTableHold: vi.fn(async () => ({ orderId: 43, orderCode: 'HD-43', tableId: 5, tableLabel: 'Bàn 05', tableHoldStatus: 'RELEASED', tableStatus: 'AVAILABLE', releasedAt: '2026-12-19T06:00:00.000Z', promotedQueuedOrderId: null })),
+    undoTableHold: vi.fn(async () => ({ orderId: 43, orderCode: 'HD-43', tableId: 5, tableLabel: 'Bàn 05', tableHoldStatus: 'HOLDING', tableStatus: 'OCCUPIED' })),
   };
   const invoicesService = {
     list: vi.fn(async () => ({ page: 1, limit: 20, total: 0, items: [] })),
@@ -549,6 +551,36 @@ describe('POS and invoice HTTP routes', () => {
       }
     } finally {
       await extApp.close();
+    }
+  });
+
+  it('enforces RBAC on dine-in table-hold release and undo endpoints (401 unauth, 403 insufficient, 200 with pos.checkout or pos.tableAction)', async () => {
+    const previous = cashierRecord.permissions;
+    try {
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-hold/release`, { method: 'POST' })).status).toBe(401);
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-hold/undo`, { method: 'POST' })).status).toBe(401);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, update: true, checkout: false, tableAction: false } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-hold/release`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-hold/undo`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(403);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, checkout: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-hold/release`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+      expect(posService.releaseTableHold).toHaveBeenCalledWith(43, 2);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, tableAction: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-hold/undo`, {
+        method: 'POST', headers: { authorization: 'Bearer cashier-token' },
+      })).status).toBe(200);
+      expect(posService.undoTableHold).toHaveBeenCalledWith(43, 2);
+    } finally {
+      cashierRecord.permissions = previous;
     }
   });
 });

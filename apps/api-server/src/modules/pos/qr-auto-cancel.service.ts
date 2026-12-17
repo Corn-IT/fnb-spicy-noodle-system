@@ -19,7 +19,14 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { formatOrderTakeawayLabel } from '../../common/utils/takeaway-format.util';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { recomputeOrderTotals } from './order-totals.helper';
-import { RetryWithLockedOrders, findQueuedOrderForTable, lockOrders } from './helpers/pos-shared.helper';
+import {
+  RetryWithLockedOrders,
+  findQueuedOrderForTable,
+  lockOrders,
+  lockTables,
+  releaseHeldPaidOrderInTx,
+  startOfCurrentVietnamBusinessDay,
+} from './helpers/pos-shared.helper';
 import { WebPushService, type OverdueReminderPushItem } from './web-push.service';
 
 const AUTO_CANCEL_POLL_INTERVAL_MS = 10_000;
@@ -93,6 +100,11 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
       void this.sweepOverdueQrPushReminders().catch((err) => {
         this.logger.warn(
           `QR overdue push reminder sweep failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+      void this.releaseExpiredTableHolds().catch((err) => {
+        this.logger.warn(
+          `Dine-in table hold rollover sweep failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       });
     }, AUTO_CANCEL_POLL_INTERVAL_MS);
@@ -641,6 +653,169 @@ export class QrAutoCancelService implements OnModuleInit, OnModuleDestroy {
       return dueEntries;
     } finally {
       this.isSweepingReminders = false;
+    }
+  }
+
+  /**
+   * Releases dine-in table holds from prior Vietnam (+07:00) business days at 00:00 rollover.
+   */
+  async releaseExpiredTableHolds(now: Date = new Date()): Promise<number[]> {
+    if (typeof this.prisma.order?.findMany !== 'function') {
+      return [];
+    }
+    const businessDayStart = startOfCurrentVietnamBusinessDay(now);
+    const candidates = await this.prisma.order.findMany({
+      where: {
+        orderType: 'DINE_IN',
+        status: 'PAID',
+        tableHoldStatus: 'HOLDING',
+        paidAt: { lt: businessDayStart },
+      },
+      orderBy: [{ paidAt: 'asc' }, { id: 'asc' }],
+      take: BATCH_SWEEP_LIMIT,
+      select: { id: true },
+    });
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      return [];
+    }
+
+    const releasedOrderIds: number[] = [];
+    for (const candidate of candidates) {
+      const outcome = await this.releaseOneExpiredTableHold(candidate.id, businessDayStart, now);
+      if (!outcome) continue;
+      releasedOrderIds.push(outcome.orderId);
+      this.gateway.emitOrderStatusUpdated(outcome.orderId, {
+        orderId: outcome.orderId,
+        status: 'PAID',
+        tableHoldStatus: 'RELEASED',
+      });
+      this.gateway.emitTableAvailabilityChanged?.({
+        tableId: outcome.tableId,
+        reason: outcome.promotedOrderId ? 'QUEUED_PROMOTED' : 'HOLD_RELEASED',
+        availableForNewGuest: outcome.tableBecameAvailable,
+        timestamp: now.toISOString(),
+      });
+      this.gateway.emitTableGridSync({
+        action: 'TABLE_HOLD_ROLLOVER_RELEASED',
+        orderId: outcome.orderId,
+        tableId: outcome.tableId,
+      });
+      await this.auditLogService?.record({
+        module: 'POS',
+        action: 'Tự giải phóng bàn giữ qua ngày',
+        detail: `${outcome.tableLabel} (${outcome.orderCode})`,
+        message: `hệ thống tự giải phóng ${outcome.tableLabel} khi sang ngày kinh doanh mới`,
+        actor: null,
+        metadata: buildAuditMetadata({
+          operationType: 'STATE_CHANGE',
+          subject: `${outcome.tableLabel} · ${outcome.orderCode}`,
+          changes: [
+            {
+              field: 'Trạng thái giữ bàn',
+              from: 'Đã thanh toán · Khách còn ngồi',
+              to: outcome.tableBecameAvailable ? 'Bàn trống (Qua ngày kinh doanh)' : 'Đã trả giữ bàn (Qua ngày kinh doanh)',
+              group: 'Trạng thái',
+              kind: 'status',
+            },
+          ],
+          extra: { orderId: outcome.orderId, orderCode: outcome.orderCode, tableId: outcome.tableId },
+        }),
+      });
+    }
+    return releasedOrderIds;
+  }
+
+  private async releaseOneExpiredTableHold(
+    orderId: number,
+    businessDayStart: Date,
+    now: Date,
+    attempt = 0,
+    extraLockOrderIds: number[] = [],
+  ): Promise<{
+    orderId: number;
+    orderCode: string;
+    tableId: number;
+    tableLabel: string;
+    promotedOrderId: number | null;
+    tableBecameAvailable: boolean;
+  } | null> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const lockIds = [...new Set([orderId, ...extraLockOrderIds])];
+        await lockOrders(tx, lockIds);
+        const lockedSet = new Set(lockIds);
+
+        const order = await tx.order.findUnique({
+          where: { id: orderId },
+          include: { table: { select: { id: true, name: true } } },
+        });
+        if (
+          !order ||
+          order.orderType !== 'DINE_IN' ||
+          order.status !== 'PAID' ||
+          order.tableHoldStatus !== 'HOLDING' ||
+          !order.paidAt ||
+          order.paidAt >= businessDayStart ||
+          order.tableId === null
+        ) {
+          return null;
+        }
+
+        const queuedOrder = await findQueuedOrderForTable(tx, order.tableId, order.id);
+        if (queuedOrder && !lockedSet.has(queuedOrder.id)) {
+          throw new RetryWithLockedOrders([queuedOrder.id]);
+        }
+
+        await lockTables(tx, [order.tableId]);
+        const table = await tx.diningTable.findUnique({
+          where: { id: order.tableId },
+          select: { id: true, name: true, activeOrderId: true },
+        });
+        if (!table) return null;
+
+        await releaseHeldPaidOrderInTx(tx, order.id, null, now);
+
+        let promotedOrderId: number | null = null;
+        let tableBecameAvailable = false;
+        if (table.activeOrderId === null) {
+          if (queuedOrder) {
+            await tx.order.update({
+              where: { id: queuedOrder.id },
+              data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+            });
+            await tx.diningTable.update({
+              where: { id: table.id },
+              data: {
+                status: queuedOrder.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
+                activeOrderId: queuedOrder.id,
+              },
+            });
+            promotedOrderId = queuedOrder.id;
+          } else {
+            await tx.diningTable.update({
+              where: { id: table.id },
+              data: { status: 'AVAILABLE', activeOrderId: null },
+            });
+            tableBecameAvailable = true;
+          }
+        }
+
+        return {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          tableId: table.id,
+          tableLabel: table.name,
+          promotedOrderId,
+          tableBecameAvailable,
+        };
+      });
+    } catch (error) {
+      if (error instanceof RetryWithLockedOrders && attempt < 15) {
+        return this.releaseOneExpiredTableHold(orderId, businessDayStart, now, attempt + 1, [
+          ...new Set([...extraLockOrderIds, ...error.extraLockOrderIds]),
+        ]);
+      }
+      throw error;
     }
   }
 }

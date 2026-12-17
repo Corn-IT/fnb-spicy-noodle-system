@@ -687,4 +687,34 @@ describe('QR menu layout settings', () => {
       '/pos/touch/hub',
     ]);
   });
+
+  it('validates qr.groupJoinWindowMinutes bounds [0..60] and merges legacy defaults to 15', () => {
+    for (const validVal of [0, 1, 15, 60]) {
+      expect(
+        contracts.StoreSettingsSchema.safeParse({
+          ...contracts.DEFAULT_STORE_SETTINGS,
+          qr: { ...contracts.DEFAULT_STORE_SETTINGS.qr, groupJoinWindowMinutes: validVal },
+        }).success,
+      ).toBe(true);
+    }
+
+    for (const invalidVal of [-1, 61, 1.5, '15', Number.NaN, null]) {
+      expect(
+        contracts.StoreSettingsSchema.safeParse({
+          ...contracts.DEFAULT_STORE_SETTINGS,
+          qr: { ...contracts.DEFAULT_STORE_SETTINGS.qr, groupJoinWindowMinutes: invalidVal },
+        }).success,
+      ).toBe(false);
+    }
+
+    const legacy = structuredClone(contracts.DEFAULT_STORE_SETTINGS) as Record<string, unknown>;
+    delete (legacy.qr as Record<string, unknown>).groupJoinWindowMinutes;
+    const parsedLegacy = contracts.StoreSettingsSchema.parse(
+      contracts.mergeStoreSettingsWithDefaults(legacy),
+    );
+    expect(parsedLegacy.qr.groupJoinWindowMinutes).toBe(15);
+    expect(contracts.sanitizeTouchBottomNav(null)).toEqual(
+      contracts.cloneDefaultTouchBottomNav(),
+    );
+  });
 });

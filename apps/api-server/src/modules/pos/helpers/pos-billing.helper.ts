@@ -28,6 +28,7 @@ import {
   type SplitCheckoutOrderRequest,
   type SplitKitchenResponse,
   type SplitProvisionalBillRequest,
+  type TableHoldStatus,
   type TakeawayPickupStatus,
 } from '@fnb/shared';
 import { splitNewOrderItemsInTx, type SplitOrderInTxInput } from '../kitchen-split.service';
@@ -60,6 +61,7 @@ import {
   RetryWithLockedOrders,
   businessDay,
   ensureQueuedOrderLockedForLeave,
+  findHeldPaidOrderForTable,
   fromCents,
   lockOrderSequence,
   lockOrders,
@@ -72,6 +74,7 @@ import {
   parseRequest,
   posConflict,
   pricedModifierNames,
+  releaseHeldPaidOrderInTx,
   releaseOrPromoteTable,
   toCents,
   type OrderRow,
@@ -912,6 +915,7 @@ export async function checkoutHelper(
     tableLabel: string | null;
     wasDetached: boolean;
     takeawayPickupStatus?: TakeawayPickupStatus;
+    tableHoldStatus?: TableHoldStatus;
     kitchenSplit: SplitKitchenResponse | null;
     tableOutcome: { tableBecameAvailable: boolean; promotedOrderId: number | null } | null;
     cashDrawerGranted: boolean;
@@ -945,7 +949,28 @@ export async function checkoutHelper(
       }) as (OrderRow & { paymentAccount?: { label: string; bankCode: string; accountNo: string } | null }) | null;
       if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
       if (order.status !== 'SERVING') throw posConflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để thanh toán');
-      await ensureQueuedOrderLockedForLeave(tx, order.tableId, order, lockedSet);
+      if (parsed.holdTableAfterPayment === true) {
+        if (
+          order.orderType !== 'DINE_IN' ||
+          order.tableSeatState !== 'SEATED' ||
+          order.tableId === null
+        ) {
+          throw new UnprocessableEntityException({
+            code: 'VALIDATION_FAILED',
+            message: 'Chỉ đơn tại bàn đang ngồi bàn mới hỗ trợ thanh toán giữ bàn',
+          });
+        }
+      }
+      const existingHeldOrder =
+        order.tableId !== null
+          ? await findHeldPaidOrderForTable(tx, order.tableId, order.id)
+          : null;
+      if (existingHeldOrder && !lockedSet.has(existingHeldOrder.id)) {
+        throw new RetryWithLockedOrders([existingHeldOrder.id]);
+      }
+      if (parsed.holdTableAfterPayment !== true) {
+        await ensureQueuedOrderLockedForLeave(tx, order.tableId, order, lockedSet);
+      }
       if (order.tableId !== null) await lockTables(tx, [order.tableId]);
 
       const appliedDiscountAmount = Number(order.discountAmount ?? 0);
@@ -1014,6 +1039,17 @@ export async function checkoutHelper(
             ? 'WAITING_PICKUP'
             : 'HANDED_OVER'
           : undefined;
+      const tableHoldStatus: TableHoldStatus | undefined =
+        order.orderType === 'DINE_IN' &&
+        order.tableSeatState === 'SEATED' &&
+        order.tableId !== null
+          ? parsed.holdTableAfterPayment === true
+            ? 'HOLDING'
+            : undefined
+          : undefined;
+      if (existingHeldOrder) {
+        await releaseHeldPaidOrderInTx(tx, existingHeldOrder.id, cashierId, paidAt);
+      }
       const updated = await tx.order.update({
         where: { id },
         data: {
@@ -1030,6 +1066,7 @@ export async function checkoutHelper(
                 handedOverBy: takeawayPickupStatus === 'HANDED_OVER' ? cashierId : null,
               }
             : {}),
+          ...(tableHoldStatus !== undefined ? { tableHoldStatus } : {}),
           paidAt,
           cashierId,
         },
@@ -1048,9 +1085,21 @@ export async function checkoutHelper(
         }
       }
       const cashDrawerGranted = await grantCheckoutDrawer(tx, id, parsed.cashDrawer, sessionId, cashCents, paidAt);
-      const tableOutcome = order.tableId !== null
-        ? await releaseOrPromoteTable(tx, order.tableId, order, lockedSet)
-        : null;
+      let tableOutcome: { tableBecameAvailable: boolean; promotedOrderId: number | null } | null = null;
+      if (order.tableId !== null) {
+        if (tableHoldStatus === 'HOLDING') {
+          await tx.diningTable.updateMany({
+            where: { id: order.tableId, activeOrderId: order.id },
+            data: { status: 'OCCUPIED', activeOrderId: null },
+          });
+        } else {
+          const outcome = await releaseOrPromoteTable(tx, order.tableId, order, lockedSet);
+          tableOutcome = {
+            tableBecameAvailable: outcome.tableBecameAvailable,
+            promotedOrderId: outcome.promotedOrderId,
+          };
+        }
+      }
       const tableLabel = order.table?.name ?? (order.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat) : null);
       const discountSnap = extractDiscountSnapshot(order.discountSnapshot);
       return {
@@ -1060,10 +1109,9 @@ export async function checkoutHelper(
         tableLabel,
         wasDetached: order.tableSeatState === 'DETACHED',
         takeawayPickupStatus,
+        tableHoldStatus,
         kitchenSplit,
-        tableOutcome: tableOutcome
-          ? { tableBecameAvailable: tableOutcome.tableBecameAvailable, promotedOrderId: tableOutcome.promotedOrderId }
-          : null,
+        tableOutcome,
         cashDrawerGranted,
         paymentAccountLabel,
         cashAmountNum: fromCents(cashCents).toNumber(),
@@ -1088,9 +1136,17 @@ export async function checkoutHelper(
     status: 'PAID' as const,
     paidAt: result.paidAt.toISOString(),
     ...(result.takeawayPickupStatus !== undefined ? { takeawayPickupStatus: result.takeawayPickupStatus } : {}),
+    ...(result.tableHoldStatus !== undefined ? { tableHoldStatus: result.tableHoldStatus } : {}),
   };
   deps.gateway.emitOrderStatusUpdated(id, payload);
-  if (result.tableId !== null && result.tableOutcome && (result.tableOutcome.tableBecameAvailable || result.tableOutcome.promotedOrderId)) {
+  if (result.tableId !== null && result.tableHoldStatus === 'HOLDING') {
+    deps.gateway.emitTableAvailabilityChanged?.({
+      tableId: result.tableId,
+      reason: 'HELD_AFTER_PAID',
+      availableForNewGuest: false,
+      timestamp: result.paidAt.toISOString(),
+    });
+  } else if (result.tableId !== null && result.tableOutcome && (result.tableOutcome.tableBecameAvailable || result.tableOutcome.promotedOrderId)) {
     deps.gateway.emitTableAvailabilityChanged?.({
       tableId: result.tableId,
       reason: result.tableOutcome.promotedOrderId ? 'QUEUED_PROMOTED' : 'PAID',
@@ -1114,10 +1170,18 @@ export async function checkoutHelper(
     kind: 'status',
   });
   if (result.tableId !== null && result.tableLabel && !result.wasDetached) {
-    addChange(checkoutChanges, 'Trạng thái bàn', `${result.tableLabel} (Có khách)`, `${result.tableLabel} (Bàn trống)`, {
-      group: 'Trạng thái',
-      kind: 'status',
-    });
+    addChange(
+      checkoutChanges,
+      'Trạng thái bàn',
+      `${result.tableLabel} (Có khách)`,
+      result.tableHoldStatus === 'HOLDING'
+        ? `${result.tableLabel} (Đã thanh toán · Giữ bàn cho khách ngồi lại)`
+        : `${result.tableLabel} (Bàn trống)`,
+      {
+        group: 'Trạng thái',
+        kind: 'status',
+      },
+    );
   } else if (result.tableId !== null && result.tableLabel && result.wasDetached) {
     addChange(checkoutChanges, 'Khu vực thanh toán', 'Chờ thanh toán tại quầy', 'Hoàn tất tại quầy', {
       group: 'Trạng thái',
@@ -1228,6 +1292,7 @@ export async function splitCheckoutHelper(
     sourceOrderCode: string;
     tableLabel: string | null;
     wasDetached?: boolean;
+    tableHoldStatus?: TableHoldStatus;
     tableOutcome?: { tableBecameAvailable: boolean; promotedOrderId: number | null } | null;
     sourceTotalBefore: number;
     cashAmountNum: number;
@@ -1291,6 +1356,31 @@ export async function splitCheckoutHelper(
 
     const split = resolveSplitSelection(order, parsed.items);
     const { total: splitTotal, isFullSelection } = split;
+
+    if (parsed.holdTableAfterPayment === true) {
+      if (
+        !isFullSelection ||
+        order.orderType !== 'DINE_IN' ||
+        order.tableSeatState !== 'SEATED' ||
+        order.tableId === null
+      ) {
+        throw new UnprocessableEntityException({
+          code: 'VALIDATION_FAILED',
+          message: 'Chỉ áp dụng giữ bàn khi thanh toán toàn bộ phần còn lại của đơn tại bàn',
+        });
+      }
+    }
+
+    const existingHeldOrder =
+      isFullSelection && order.tableId !== null
+        ? await findHeldPaidOrderForTable(tx, order.tableId, order.id)
+        : null;
+    if (existingHeldOrder && !lockedSet.has(existingHeldOrder.id)) {
+      throw new RetryWithLockedOrders([existingHeldOrder.id]);
+    }
+    if (isFullSelection && parsed.holdTableAfterPayment !== true) {
+      await ensureQueuedOrderLockedForLeave(tx, order.tableId, order, lockedSet);
+    }
 
     const splitTotalCents = toCents(splitTotal);
     let cashCents = 0;
@@ -1377,6 +1467,16 @@ export async function splitCheckoutHelper(
         existingSnap && shouldConsumeUsage
           ? ({ ...existingSnap, splitConsumedUsage: true } as unknown as Prisma.InputJsonValue)
           : undefined;
+      const tableHoldStatus: TableHoldStatus | undefined =
+        order.orderType === 'DINE_IN' &&
+        order.tableSeatState === 'SEATED' &&
+        order.tableId !== null &&
+        parsed.holdTableAfterPayment === true
+          ? 'HOLDING'
+          : undefined;
+      if (existingHeldOrder) {
+        await releaseHeldPaidOrderInTx(tx, existingHeldOrder.id, cashierId, paidAt);
+      }
       await tx.order.update({
         where: { id: order.id },
         data: {
@@ -1389,14 +1489,27 @@ export async function splitCheckoutHelper(
           discountAmount: split.discountAmount,
           totalAmount: split.total,
           ...(nextFullSnapshot !== undefined ? { discountSnapshot: nextFullSnapshot } : {}),
+          ...(tableHoldStatus !== undefined ? { tableHoldStatus } : {}),
           paidAt,
           cashierId,
         },
       });
       const cashDrawerGranted = await grantCheckoutDrawer(tx, order.id, parsed.cashDrawer, sessionId, cashCents, paidAt);
-      const tableOutcome = order.tableId !== null
-        ? await releaseOrPromoteTable(tx, order.tableId, order, lockedSet)
-        : null;
+      let tableOutcome: { tableBecameAvailable: boolean; promotedOrderId: number | null } | null = null;
+      if (order.tableId !== null) {
+        if (tableHoldStatus === 'HOLDING') {
+          await tx.diningTable.updateMany({
+            where: { id: order.tableId, activeOrderId: order.id },
+            data: { status: 'OCCUPIED', activeOrderId: null },
+          });
+        } else {
+          const outcome = await releaseOrPromoteTable(tx, order.tableId, order, lockedSet);
+          tableOutcome = {
+            tableBecameAvailable: outcome.tableBecameAvailable,
+            promotedOrderId: outcome.promotedOrderId,
+          };
+        }
+      }
       return {
         isFullCheckout: true,
         paidOrderId: order.id,
@@ -1404,9 +1517,8 @@ export async function splitCheckoutHelper(
         sourceOrderCode: order.orderCode,
         tableLabel: sourceTableLabel,
         wasDetached: order.tableSeatState === 'DETACHED',
-        tableOutcome: tableOutcome
-          ? { tableBecameAvailable: tableOutcome.tableBecameAvailable, promotedOrderId: tableOutcome.promotedOrderId }
-          : null,
+        tableHoldStatus,
+        tableOutcome,
         sourceTotalBefore,
         cashAmountNum,
         transferAmountNum,
@@ -1578,8 +1690,16 @@ export async function splitCheckoutHelper(
       orderId: id,
       status: 'PAID',
       paidAt: result.paidAt.toISOString(),
+      ...(result.tableHoldStatus !== undefined ? { tableHoldStatus: result.tableHoldStatus } : {}),
     });
-    if (result.tableId !== null && result.tableOutcome && (result.tableOutcome.tableBecameAvailable || result.tableOutcome.promotedOrderId)) {
+    if (result.tableId !== null && result.tableHoldStatus === 'HOLDING') {
+      deps.gateway.emitTableAvailabilityChanged?.({
+        tableId: result.tableId,
+        reason: 'HELD_AFTER_PAID',
+        availableForNewGuest: false,
+        timestamp: result.paidAt.toISOString(),
+      });
+    } else if (result.tableId !== null && result.tableOutcome && (result.tableOutcome.tableBecameAvailable || result.tableOutcome.promotedOrderId)) {
       deps.gateway.emitTableAvailabilityChanged?.({
         tableId: result.tableId,
         reason: result.tableOutcome.promotedOrderId ? 'QUEUED_PROMOTED' : 'PAID',
@@ -1697,6 +1817,7 @@ export async function splitCheckoutHelper(
     paidTotalAmount: result.paidTotalAmount,
     paidAt: result.paidAt.toISOString(),
     status: result.status,
+    ...(result.tableHoldStatus !== undefined ? { tableHoldStatus: result.tableHoldStatus } : {}),
     ...(result.cashDrawerGranted ? { cashDrawerGranted: true } : {}),
   };
 }

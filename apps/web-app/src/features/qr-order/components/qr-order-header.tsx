@@ -28,6 +28,7 @@ interface QrOrderHeaderProps {
   orderStatus: OrderStatus | null;
   isJoinCurrentAvailable?: boolean;
   isJoiningCurrent?: boolean;
+  groupJoinBannerCreatedAt?: string | null;
   effectiveQrPreference?: QrGuestThemeChoice;
   effectiveQrTheme?: 'light' | 'dark';
   systemMode?: 'light' | 'dark';
@@ -47,6 +48,16 @@ const GUEST_THEME_OPTIONS: ReadonlyArray<{
   { value: 'system', label: 'Theo thiết bị' },
 ];
 
+function formatOrderTimeVi(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+}
+
 /** Sticky header displaying store branding, table/takeaway banner, and realtime status notices. */
 export function QrOrderHeader({
   qrLogoUrl,
@@ -64,6 +75,7 @@ export function QrOrderHeader({
   orderStatus,
   isJoinCurrentAvailable = false,
   isJoiningCurrent = false,
+  groupJoinBannerCreatedAt = null,
   effectiveQrPreference = 'system',
   effectiveQrTheme = 'light',
   systemMode = 'light',
@@ -345,6 +357,25 @@ export function QrOrderHeader({
                   : `${resolveMessage('qr.status.orderPending').title} (Mới gọi món)`}
               </span>
             </div>
+          </div>
+        ) : null}
+
+        {!isTakeaway &&
+        !endedState &&
+        !activeOrder &&
+        groupJoinBannerCreatedAt ? (
+          <div
+            data-testid="qr-group-join-banner"
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-lg border border-primary/35 bg-primary/10 px-3 py-2 text-[13px] font-semibold text-foreground"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-accent-text" />
+            <span className="break-words">
+              {resolveMessage('qr.groupJoin.banner', {
+                createdAt: formatOrderTimeVi(groupJoinBannerCreatedAt),
+              }).title}
+            </span>
           </div>
         ) : null}
 

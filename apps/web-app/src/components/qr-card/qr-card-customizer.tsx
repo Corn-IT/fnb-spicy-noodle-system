@@ -87,6 +87,7 @@ export function QrCardCustomizer({
           theme: 'system',
           backgroundPatternEnabled: true,
           menuLayout: 'expanded',
+          groupJoinWindowMinutes: 15,
           noteGuard: cloneDefaultQrNoteGuardSettings(),
         },
         qrCard: value,

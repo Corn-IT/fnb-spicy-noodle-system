@@ -1,6 +1,8 @@
 import type { PublicMenuResponse } from '@fnb/shared';
 import { expect, test, type BrowserContext } from '@playwright/test';
 
+import { runIsolatedLabSql } from './utils/isolated-lab-sql';
+
 async function loginRealAdmin(context: BrowserContext, baseURL: string) {
   const res = await context.request.post('/api/v1/auth/login', {
     headers: { Origin: new URL(baseURL).origin },
@@ -148,6 +150,12 @@ test.describe('@real Table Turnover Layer 1 & Layer 2 Full-Stack Smoke', () => {
       expect(posBRes.status()).toBe(201);
       const posBOrder = (await posBRes.json()) as { orderId: number };
       createdOrderIds.push(posBOrder.orderId);
+
+      // Story 24 sets a default 15-minute group-join window from the table's first SEATED order.
+      // Backdate posBOrder beyond the 15-minute window so Layer 2 tests the post-window occupied choice & QUEUED flow.
+      runIsolatedLabSql(
+        `UPDATE orders SET created_at = NOW() - INTERVAL '20 minutes' WHERE id = ${posBOrder.orderId};`,
+      );
 
       const pubMenuBRes = await guestB.request.get(
         `/api/v1/public/menu?token=${encodeURIComponent(tableB.qrToken!)}`,

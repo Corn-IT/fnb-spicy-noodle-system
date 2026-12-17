@@ -7,7 +7,9 @@ import {
 import { z } from 'zod';
 
 const DRAFT_PREFIX = 'fnb_qr_draft_cart_';
+const PENDING_SUBMISSION_PREFIX = 'fnb_qr_pending_sub_';
 const DRAFT_TTL_MS = 4 * 60 * 60_000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DraftCartItemSchema = z.object({
   productId: IdSchema,
   name: z.string(),
@@ -119,5 +121,70 @@ export function migrateStoredDraftCart(
     }
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function readPendingSubmissionId(qrToken: string): string | null {
+  if (!qrToken) return null;
+  try {
+    const raw = localStorage.getItem(PENDING_SUBMISSION_PREFIX + qrToken);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { id?: unknown; expiresAt?: unknown } | null;
+    if (
+      typeof parsed?.id !== 'string' ||
+      !UUID_PATTERN.test(parsed.id) ||
+      typeof parsed.expiresAt !== 'number' ||
+      parsed.expiresAt <= Date.now()
+    ) {
+      localStorage.removeItem(PENDING_SUBMISSION_PREFIX + qrToken);
+      return null;
+    }
+    return parsed.id;
+  } catch {
+    return null;
+  }
+}
+
+export function ensurePendingSubmissionId(qrToken: string): string {
+  const existing = readPendingSubmissionId(qrToken);
+  if (existing) return existing;
+  const nextId = generateUuidV4();
+  if (qrToken) {
+    try {
+      localStorage.setItem(
+        PENDING_SUBMISSION_PREFIX + qrToken,
+        JSON.stringify({ id: nextId, expiresAt: Date.now() + DRAFT_TTL_MS }),
+      );
+    } catch {
+      // Storage unavailable: keep generated ID for current attempt.
+    }
+  }
+  return nextId;
+}
+
+export function clearPendingSubmissionId(qrToken: string): void {
+  if (!qrToken) return;
+  try {
+    localStorage.removeItem(PENDING_SUBMISSION_PREFIX + qrToken);
+  } catch {
+    // Best effort cleanup.
   }
 }

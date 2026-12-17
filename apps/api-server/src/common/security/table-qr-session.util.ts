@@ -11,6 +11,7 @@ type TableQrOrder = {
   tableId: number | null;
   status: string;
   tableSeatState?: string | null;
+  tableHoldStatus?: string | null;
   qrTransferGrants?: unknown;
 };
 
@@ -22,6 +23,7 @@ export type ResolvedTableQrOrderTarget = {
   takeawayNumber: number | null;
   takeawayLabelFormat?: string | null;
   tableSeatState?: string | null;
+  tableHoldStatus?: string | null;
   status: string;
   mergedIntoOrderId: number | null;
   qrTransferGrants?: unknown;
@@ -83,6 +85,9 @@ export function mergeTableQrGrants(...sources: unknown[]): TableQrGrant[] {
 }
 
 export function mayAccessOrderFromTableQr(order: TableQrOrder, table: TableQrIdentity): boolean {
+  if (order.status === 'PAID') {
+    return order.tableHoldStatus === 'HOLDING' && order.tableId === table.id;
+  }
   if (order.status !== 'PENDING' && order.status !== 'SERVING' && order.status !== 'MERGED') return false;
   if (
     order.status !== 'MERGED' &&
@@ -117,6 +122,7 @@ export async function resolveTableQrOrderTarget(
         takeawayNumber: true,
         takeawayLabelFormat: true,
         tableSeatState: true,
+        tableHoldStatus: true,
         status: true,
         mergedIntoOrderId: true,
         qrTransferGrants: true,

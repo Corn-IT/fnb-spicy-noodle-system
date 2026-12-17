@@ -27,6 +27,8 @@ import {
   QrSecurityConfigResponseSchema,
   ReleaseTableForCheckoutRequestSchema,
   ReleaseTableForCheckoutResponseSchema,
+  type ReleaseTableHoldResponse,
+  ReleaseTableHoldResponseSchema,
   ReprintKitchenRequestSchema,
   RestoreDetachedOrderRequestSchema,
   RestoreDetachedOrderResponseSchema,
@@ -41,6 +43,8 @@ import {
   SubmitPosDraftResponseSchema,
   TableActionRequestSchema,
   TableActionResponseSchema,
+  type UndoTableHoldResponse,
+  UndoTableHoldResponseSchema,
   UpdateDiningTableSchema,
   UpdatePosDraftRequestSchema,
   UpdateQrSecurityConfigSchema,
@@ -274,6 +278,16 @@ export async function handoverAllTakeaways(): Promise<HandoverAllTakeawaysRespon
   return HandoverAllTakeawaysResponseSchema.parse(raw);
 }
 
+export async function releaseTableHold(orderId: number): Promise<ReleaseTableHoldResponse> {
+  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/table-hold/release`, {});
+  return ReleaseTableHoldResponseSchema.parse(raw);
+}
+
+export async function undoTableHold(orderId: number): Promise<UndoTableHoldResponse> {
+  const raw = await apiClient.post<unknown>(`/api/v1/pos/orders/${orderId}/table-hold/undo`, {});
+  return UndoTableHoldResponseSchema.parse(raw);
+}
+
 export interface SplitCheckoutPosOrderResponse {
   isFullCheckout: boolean;
   paidOrderId: number;
@@ -285,6 +299,7 @@ export interface SplitCheckoutPosOrderResponse {
   paidTotalAmount: number;
   paidAt: string;
   status: 'PAID' | 'SERVING';
+  tableHoldStatus?: 'NONE' | 'HOLDING' | 'RELEASED';
   cashDrawerGranted?: boolean;
 }
 
@@ -811,6 +826,32 @@ export function useHandoverAllTakeawaysMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
         queryClient.invalidateQueries({ queryKey: ['pos', 'order'] }),
+      ]);
+    },
+  });
+}
+
+export function useReleaseTableHoldMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: releaseTableHold,
+    onSuccess: async (_data, orderId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
+      ]);
+    },
+  });
+}
+
+export function useUndoTableHoldMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: undoTableHold,
+    onSuccess: async (_data, orderId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() }),
+        queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(orderId) }),
       ]);
     },
   });

@@ -15,9 +15,12 @@ function createHarness() {
     }),
     order: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(async () => null),
       update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 1 })),
     },
     diningTable: {
+      findUnique: vi.fn(),
       update: vi.fn(),
     },
     orderItem: {
@@ -395,5 +398,66 @@ describe('QrAutoCancelService (12-minute auto-cancel & row-lock safety)', () => 
     h.prisma.orderItem.findMany.mockResolvedValueOnce([]);
     const secondDue = await service.sweepOverdueQrPushReminders(now);
     expect(secondDue).toEqual([]);
+  });
+
+  it('releaseExpiredTableHolds releases prior-business-day held orders in Vietnam timezone (+07:00) and frees tables', async () => {
+    const h = createHarness();
+    // 2026-12-19 00:30 VN time = 2026-12-18T17:30:00Z -> cutoff = 2026-12-18T17:00:00Z
+    const now = new Date('2026-12-18T17:30:00.000Z');
+    h.prisma.order.findMany.mockResolvedValueOnce([
+      {
+        id: 801,
+        orderCode: 'HD-801',
+        tableId: 5,
+        paidAt: new Date('2026-12-18T14:00:00.000Z'),
+        table: { id: 5, name: 'Bàn 05' },
+      },
+    ]);
+    h.tx.order.findUnique.mockResolvedValueOnce({
+      id: 801,
+      orderCode: 'HD-801',
+      orderType: 'DINE_IN',
+      tableId: 5,
+      status: 'PAID',
+      tableHoldStatus: 'HOLDING',
+      paidAt: new Date('2026-12-18T14:00:00.000Z'),
+      table: { id: 5, name: 'Bàn 05' },
+    });
+    h.tx.diningTable.findUnique.mockResolvedValueOnce({
+      id: 5,
+      name: 'Bàn 05',
+      status: 'OCCUPIED',
+      activeOrderId: null,
+    });
+    h.tx.order.findFirst.mockResolvedValueOnce(null);
+    h.tx.order.update.mockResolvedValueOnce({ count: 1 });
+
+    const service = new QrAutoCancelService(h.prisma as never, h.gateway as never, h.auditLogService as never);
+    const released = await service.releaseExpiredTableHolds(now);
+
+    expect(released).toEqual([801]);
+    expect(h.prisma.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          orderType: 'DINE_IN',
+          status: 'PAID',
+          tableHoldStatus: 'HOLDING',
+          paidAt: { lt: new Date('2026-12-18T17:00:00.000Z') },
+        }),
+      }),
+    );
+    expect(h.tx.diningTable.update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { status: 'AVAILABLE', activeOrderId: null },
+    });
+    expect(h.gateway.emitOrderStatusUpdated).toHaveBeenCalledWith(
+      801,
+      expect.objectContaining({ orderId: 801, status: 'PAID', tableHoldStatus: 'RELEASED' }),
+    );
+    expect(h.gateway.emitTableGridSync).toHaveBeenCalledWith({
+      action: 'TABLE_HOLD_ROLLOVER_RELEASED',
+      orderId: 801,
+      tableId: 5,
+    });
   });
 });

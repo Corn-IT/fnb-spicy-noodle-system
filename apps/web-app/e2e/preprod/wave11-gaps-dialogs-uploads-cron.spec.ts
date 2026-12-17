@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
@@ -7,6 +6,7 @@ import {
   DEFAULT_STORE_SETTINGS,
   serializeQrReminderConfig,
 } from '@fnb/shared';
+import { runIsolatedLabSql } from '../utils/isolated-lab-sql';
 import {
   apiLoginContext,
   captureAndAudit,
@@ -60,19 +60,6 @@ function makeSolidPngBuffer(width = 128, height = 128): Buffer {
     makePngChunk('IDAT', compressed),
     makePngChunk('IEND', Buffer.alloc(0)),
   ]);
-}
-
-function runIsolatedLabSql(sql: string): string {
-  const databaseUrl = process.env.FNB_E2E_ISOLATED_DATABASE_URL;
-  if (process.env.E2E_REAL_ISOLATED !== '1' || !databaseUrl) {
-    throw new Error('Wave 11C needs the connection URL of its isolated loopback database.');
-  }
-  const url = new URL(databaseUrl);
-  if (url.protocol !== 'postgresql:' || url.hostname !== '127.0.0.1' || url.pathname !== '/fnb_pos_e2e_audit') {
-    throw new Error('Wave 11C refuses to modify any database outside its isolated loopback lab.');
-  }
-  url.search = '';
-  return execFileSync('psql', [url.toString(), '-t', '-A', '-c', sql], { encoding: 'utf8' });
 }
 
 async function navigateSpa(page: Page, targetRoute: string): Promise<void> {

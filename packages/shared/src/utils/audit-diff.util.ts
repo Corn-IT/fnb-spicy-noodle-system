@@ -424,6 +424,11 @@ export function diffStoreSettings(
     { key: 'theme', label: 'Giao diện QR mặc định', format: (v) => THEME_LABELS[String(v)] ?? String(v) },
     { key: 'backgroundPatternEnabled', label: 'Hoạ tiết nền ẩm thực', format: (v) => formatAuditBool(Boolean(v)), kind: 'boolean' },
     { key: 'menuLayout', label: 'Kiểu hiển thị thực đơn QR', format: (v) => QR_LAYOUT_LABELS[String(v)] ?? String(v) },
+    {
+      key: 'groupJoinWindowMinutes',
+      label: 'Khung thời gian tự gộp nhóm QR (phút)',
+      format: (v) => (Number(v) === 0 ? 'Tắt (0 phút)' : `${String(v ?? 15)} phút`),
+    },
   ]);
   const bGuard = asRec(bQr.noteGuard);
   const aGuard = asRec(aQr.noteGuard);

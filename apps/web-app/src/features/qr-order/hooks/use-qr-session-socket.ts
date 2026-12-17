@@ -6,6 +6,7 @@ import {
   TableAvailabilityChangedPayloadSchema,
   normalizeQrToken,
   type OrderStatus,
+  type TableHoldStatus,
   type TakeawayPickupStatus,
 } from '@fnb/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -40,6 +41,7 @@ export interface QrOrderStatusUpdatedPayload {
   orderId?: number;
   status: OrderStatus;
   takeawayPickupStatus?: TakeawayPickupStatus;
+  tableHoldStatus?: TableHoldStatus;
   message?: string;
   reason?: string;
   paidAt?: string;
@@ -897,6 +899,25 @@ export function useQrSessionSocket(
             title: resolvedWaiting.isOverridden
               ? resolvedWaiting.title
               : payload.message || resolvedWaiting.title,
+          });
+          setEndedState(null);
+          setAddonAutoCancelNotice(null);
+          commitSessionState(
+            (cur) => ({ ...cur, orderStatus: 'PAID' }),
+            { persist: true },
+          );
+          invalidatePublicMenu();
+          return;
+        }
+
+        if (payload.status === 'PAID' && payload.tableHoldStatus === 'HOLDING') {
+          const resolvedHeld = resolveCachedAppMessage('qr.status.heldTablePaid');
+          pushEphemeralNotice({
+            dedupeKey: `paid-held:${payload.orderId ?? prev.activeOrderId ?? 'cur'}`,
+            variant: 'success',
+            title: resolvedHeld.isOverridden
+              ? resolvedHeld.title
+              : payload.message || resolvedHeld.title,
           });
           setEndedState(null);
           setAddonAutoCancelNotice(null);

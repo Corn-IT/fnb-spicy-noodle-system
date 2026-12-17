@@ -3877,7 +3877,7 @@
       {
         "title": "Trang khách QR và kiểm soát ghi chú",
         "paragraphs": [
-          "Chọn bố cục mặc định Mở rộng, Cuộn ngang 2 hàng hoặc Danh mục cột trái theo cách muốn hiển thị thực đơn. Kiểm tên, màu và bố cục trên một mã bàn thử. Khách có thể thay bố cục trên thiết bị của họ.",
+          "Chọn bố cục mặc định Mở rộng, Cuộn ngang 2 hàng hoặc Danh mục cột trái theo cách muốn hiển thị thực đơn và thiết lập Khung thời gian tự gộp đơn nhóm khi quét QR bàn (0–60 phút, mặc định 15 phút; đặt 0 để tắt và luôn hỏi khách mới/nhóm cũ). Kiểm tên, màu và bố cục trên một mã bàn thử. Khách có thể thay bố cục trên thiết bị của họ.",
           "Nếu cấu hình gợi ý chế biến hoặc từ đồng nghĩa, dùng bộ thử nghiệm nhanh với một món đã biết. Rà trường hợp ghi chú thuần chế biến và ghi tên tuỳ chọn trả phí. Kiểm tra điều kiện Wi-Fi hoặc vị trí theo quyền và cấu hình QR đang áp dụng."
         ],
         "images": [

@@ -197,6 +197,7 @@ function extractFormSettings(source: StoreSettings): StoreSettings {
     qr: {
       ...source.qr,
       menuLayout: source.qr?.menuLayout ?? 'expanded',
+      groupJoinWindowMinutes: source.qr?.groupJoinWindowMinutes ?? 15,
       noteGuard: source.qr?.noteGuard
         ? {
             enabled: source.qr.noteGuard.enabled,
@@ -280,6 +281,9 @@ function normalizeDraftBeforeSubmit(draft: StoreSettings): StoreSettings {
       storeName: draft.qr.storeName.trim(),
       subtitle: draft.qr.subtitle.trim(),
       welcomeMessage: draft.qr.welcomeMessage.trim(),
+      groupJoinWindowMinutes: Number.isFinite(draft.qr.groupJoinWindowMinutes)
+        ? Math.max(0, Math.min(60, Math.trunc(draft.qr.groupJoinWindowMinutes)))
+        : 15,
       noteGuard: {
         enabled: draft.qr.noteGuard.enabled,
         quickNoteChips: sanitizeChipList(draft.qr.noteGuard.quickNoteChips),
@@ -1216,6 +1220,44 @@ export function StoreSettingsPage() {
             </div>
 
             {renderFoodWallpaperControl('qr-bg-pattern-toggle', 'qr-bg-pattern-toggle')}
+
+            <div className="space-y-2 border-t pt-4">
+              <label
+                htmlFor="qr-group-join-window-input"
+                className="block text-sm font-semibold"
+              >
+                Khung thời gian tự gộp đơn nhóm khi quét QR bàn (phút)
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Trong khoảng thời gian này kể từ lúc đơn đầu tiên của bàn được tạo, thiết bị khác quét cùng mã QR gửi món sẽ tự gộp chung vào đơn bàn mà không hỏi lại (0–60 phút; đặt 0 để tắt và luôn hỏi khách mới/nhóm cũ).
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id="qr-group-join-window-input"
+                  data-testid="qr-group-join-window-input"
+                  type="number"
+                  min={0}
+                  max={60}
+                  step={1}
+                  disabled={!canUpdate}
+                  value={draft.qr.groupJoinWindowMinutes}
+                  onChange={(event) => {
+                    const parsedVal = Number.parseInt(event.target.value, 10);
+                    setDraft((prev) => ({
+                      ...prev,
+                      qr: {
+                        ...prev.qr,
+                        groupJoinWindowMinutes: Number.isNaN(parsedVal) ? 0 : parsedVal,
+                      },
+                    }));
+                  }}
+                  className="w-28"
+                />
+                <span className="text-xs font-medium text-muted-foreground">
+                  phút (mặc định 15 phút)
+                </span>
+              </div>
+            </div>
           </div>
 
           <QrNoteGuardSettingsCard
