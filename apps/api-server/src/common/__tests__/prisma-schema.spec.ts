@@ -54,6 +54,14 @@ const takeawayPickupMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261217000000_add_takeaway_pickup_and_invoice_sort_index/migration.sql'),
   'utf8',
 );
+const qrSubmissionIdMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261218000000_add_order_item_client_submission_id/migration.sql'),
+  'utf8',
+);
+const tableHoldMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261219000000_add_dine_in_table_hold/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
@@ -89,6 +97,13 @@ describe('Prisma schema and initial migration', () => {
     expect(productHiddenSortMigration).toContain('chk_products_hidden_unavailable');
     expect(productHiddenSortMigration).toContain('idx_products_visibility_sort');
     expect(productHiddenSortMigration).toContain('ROW_NUMBER() OVER (ORDER BY "sort_order" ASC, "id" ASC)');
+    expect(schema).toContain('clientSubmissionId');
+    expect(qrSubmissionIdMigration).toContain('client_submission_id');
+    expect(qrSubmissionIdMigration).toContain('idx_order_items_client_submission');
+    expect(schema).toContain('tableHoldStatus');
+    expect(schema).toContain('tableHoldReleasedAt');
+    expect(tableHoldMigration).toContain('chk_order_table_hold');
+    expect(tableHoldMigration).toContain('idx_one_holding_order_per_table');
   });
 
   it('should keep every monetary column as Decimal(12, 2)', () => {

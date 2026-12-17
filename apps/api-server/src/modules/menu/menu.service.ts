@@ -30,6 +30,8 @@ import {
   type UpdateProductInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
+import { resolveStoreQrRuntimeConfig } from '../../common/utils/qr-note-guard-config.util';
+import { findHeldPaidOrderForTable } from '../pos/helpers/pos-shared.helper';
 import {
   addChange,
   addCreateField,
@@ -278,6 +280,7 @@ export class MenuService {
     }
 
     const catalog = await this.getCachedPublicMenuCatalog();
+    const qrRuntimeConfig = await resolveStoreQrRuntimeConfig(this.prisma);
     const tableRevision = table.qrRevision ?? 1;
     const hasVerifiedSameOrderToken = Boolean(
       options?.activeOrderId &&
@@ -297,6 +300,7 @@ export class MenuService {
 
     let redirect: PublicMenuRedirect | null = null;
     let sameTableOwnOrderId: number | null = null;
+    let sameTableOwnIsPaidHold = false;
     if (resolvedTarget) {
       if (resolvedTarget.orderType === 'TAKEAWAY') {
         const takeawayQrToken = await getOrCreateTakeawayQrToken(this.prisma);
@@ -330,16 +334,35 @@ export class MenuService {
           ),
         };
       } else if (resolvedTarget.orderType === 'DINE_IN' && resolvedTarget.tableId === table.id) {
-        // Guest A holding DETACHED counter-settling session OR Guest B holding QUEUED session on the same table.
-        sameTableOwnOrderId = resolvedTarget.id;
+        if (
+          resolvedTarget.status === 'PAID' &&
+          resolvedTarget.tableHoldStatus === 'HOLDING'
+        ) {
+          sameTableOwnIsPaidHold = true;
+          // When a linked open order already exists on the table, upgrade the guest's session to it.
+          sameTableOwnOrderId = table.activeOrderId ?? resolvedTarget.id;
+        } else {
+          // Guest A holding DETACHED counter-settling session OR Guest B holding QUEUED session on the same table.
+          sameTableOwnOrderId = resolvedTarget.id;
+        }
       }
     }
+
+    const heldPaidOrder =
+      !redirect && table.status === 'OCCUPIED' && table.activeOrderId === null
+        ? await findHeldPaidOrderForTable(this.prisma, table.id)
+        : null;
+    const isHeldAfterPayment = Boolean(heldPaidOrder);
 
     const orderIdToInspect = redirect
       ? null
       : sameTableOwnOrderId ?? (table.activeOrderId !== null ? table.activeOrderId : null);
     const loadedOrderResult =
-      orderIdToInspect !== null ? await this.loadPublicActiveOrder(orderIdToInspect) : null;
+      orderIdToInspect !== null
+        ? await this.loadPublicActiveOrder(orderIdToInspect, undefined, {
+            allowPaidHoldingDineIn: sameTableOwnOrderId !== null && sameTableOwnIsPaidHold && table.activeOrderId === null,
+          })
+        : null;
 
     const provisionalPrinted = Boolean(loadedOrderResult?.provisionalPrintedAt);
     const hasQueuedOrder =
@@ -356,12 +379,14 @@ export class MenuService {
             }),
           )
         : false;
+    const isTableActiveForJoin = table.status === 'OCCUPIED' || table.status === 'PENDING';
     const isJoinCurrentAvailable =
       !redirect &&
-      table.status === 'OCCUPIED' &&
-      table.activeOrderId !== null &&
-      !provisionalPrinted &&
-      !hasQueuedOrder;
+      ((isTableActiveForJoin &&
+        table.activeOrderId !== null &&
+        !provisionalPrinted &&
+        !hasQueuedOrder) ||
+        (isHeldAfterPayment && !hasQueuedOrder));
 
     const canExposeOrder = Boolean(
       loadedOrderResult?.activeOrder &&
@@ -369,7 +394,8 @@ export class MenuService {
         (sameTableOwnOrderId !== null ||
           hasVerifiedSameOrderToken ||
           (options?.joinCurrentOrder === true &&
-            table.status === 'OCCUPIED' &&
+            isTableActiveForJoin &&
+            table.activeOrderId !== null &&
             !provisionalPrinted &&
             !hasQueuedOrder)),
     );
@@ -378,6 +404,28 @@ export class MenuService {
     const activeGuestSessionToken = exposedActiveOrder
       ? signTableGuestSessionToken(exposedActiveOrder.orderId, table.id, tableRevision)
       : undefined;
+
+    let groupJoinWindowEndsAt: string | null = null;
+    let activeOrderHint: { createdAt: string; itemCount: number } | null = null;
+    if (
+      !isHeldAfterPayment &&
+      isJoinCurrentAvailable &&
+      sameTableOwnOrderId === null &&
+      !hasVerifiedSameOrderToken &&
+      loadedOrderResult?.activeOrder
+    ) {
+      const createdAtIso = loadedOrderResult.activeOrder.createdAt;
+      const createdAtMs = new Date(createdAtIso).getTime();
+      const windowMs = qrRuntimeConfig.groupJoinWindowMinutes * 60_000;
+      const endsAtMs =
+        Number.isFinite(createdAtMs) && windowMs > 0 ? createdAtMs + windowMs : null;
+      groupJoinWindowEndsAt =
+        endsAtMs !== null && endsAtMs > Date.now() ? new Date(endsAtMs).toISOString() : null;
+      activeOrderHint = {
+        createdAt: createdAtIso,
+        itemCount: loadedOrderResult.activeOrder.items.reduce((sum, item) => sum + item.quantity, 0),
+      };
+    }
 
     return PublicMenuResponseSchema.parse({
       orderMode: 'DINE_IN',
@@ -389,6 +437,9 @@ export class MenuService {
         isJoinCurrentAvailable,
         hasQueuedOrder,
         provisionalPrinted: sameTableOwnOrderId !== null ? false : provisionalPrinted,
+        groupJoinWindowEndsAt,
+        activeOrderHint,
+        ...(isHeldAfterPayment ? { isHeldAfterPayment: true } : {}),
       },
       stations: catalog.stations,
       categories: catalog.categories,
@@ -462,6 +513,7 @@ export class MenuService {
   private async loadPublicActiveOrder(
     orderId: number,
     takeawayCheck?: { requireTakeawayGuestToken: string },
+    options?: { allowPaidHoldingDineIn?: boolean },
   ) {
     if (typeof this.prisma.order?.findUnique !== 'function') {
       return null;
@@ -478,6 +530,7 @@ export class MenuService {
         takeawayPickupStatus: true,
         paidAt: true,
         tableSeatState: true,
+        tableHoldStatus: true,
         tableReleasedAt: true,
         provisionalPrintedAt: true,
         note: true,
@@ -517,7 +570,13 @@ export class MenuService {
       (order as { paidAt?: Date | null }).paidAt !== null &&
       (order as { paidAt?: Date | null }).paidAt !== undefined &&
       (order as { paidAt: Date }).paidAt >= businessDayStart;
-    if (!order || (!isActiveOpen && !isPaidWaitingTakeaway) || order.items.length === 0) {
+    const isPaidHoldingDineIn =
+      Boolean(order) &&
+      Boolean(options?.allowPaidHoldingDineIn) &&
+      order?.orderType === 'DINE_IN' &&
+      order?.status === 'PAID' &&
+      (order as { tableHoldStatus?: string }).tableHoldStatus === 'HOLDING';
+    if (!order || (!isActiveOpen && !isPaidWaitingTakeaway && !isPaidHoldingDineIn) || order.items.length === 0) {
       return null;
     }
     if (takeawayCheck) {
@@ -530,6 +589,7 @@ export class MenuService {
     }
 
     const rawSeatState = (order as { tableSeatState?: string | null }).tableSeatState;
+    const rawHoldStatus = (order as { tableHoldStatus?: string | null }).tableHoldStatus;
     const rawReleasedAt = (order as { tableReleasedAt?: Date | null }).tableReleasedAt;
     const rawProvisionalPrintedAt = (order as { provisionalPrintedAt?: Date | null }).provisionalPrintedAt;
     const rawPickupStatus = (order as { takeawayPickupStatus?: string | null }).takeawayPickupStatus;
@@ -544,6 +604,9 @@ export class MenuService {
         : {}),
       ...(rawPaidAt ? { paidAt: rawPaidAt.toISOString() } : {}),
       ...(rawSeatState ? { tableSeatState: rawSeatState } : {}),
+      ...(rawHoldStatus === 'NONE' || rawHoldStatus === 'HOLDING' || rawHoldStatus === 'RELEASED'
+        ? { tableHoldStatus: rawHoldStatus }
+        : {}),
       ...(rawReleasedAt !== undefined
         ? { tableReleasedAt: rawReleasedAt ? rawReleasedAt.toISOString() : null }
         : {}),

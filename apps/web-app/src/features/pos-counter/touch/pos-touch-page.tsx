@@ -132,11 +132,17 @@ export function PosTouchPage() {
       openedOrder.orderType === 'TAKEAWAY' &&
       openedOrder.status === 'PAID' &&
       openedOrder.takeawayPickupStatus === 'WAITING_PICKUP';
-    if (isWaitingPickup) return;
+    const isDineInHolding =
+      openedOrder.orderType === 'DINE_IN' &&
+      openedOrder.status === 'PAID' &&
+      openedOrder.tableHoldStatus === 'HOLDING';
+    if (isWaitingPickup || isDineInHolding) return;
     const action =
       openedOrder.status === 'PAID' && openedOrder.takeawayPickupStatus === 'HANDED_OVER'
         ? 'được bàn giao cho khách'
-        : CLOSED_ORDER_ACTION[openedOrder.status];
+        : openedOrder.status === 'PAID' && openedOrder.tableHoldStatus === 'RELEASED'
+          ? 'được giải phóng khỏi bàn'
+          : CLOSED_ORDER_ACTION[openedOrder.status];
     if (!action || workspace.isOrderClosedLocally(openedOrder.orderId)) return;
     notify('pos.order.closedElsewhere', {
       variant: 'warning',
@@ -146,7 +152,14 @@ export function PosTouchPage() {
     workspace.actions.clearSelection();
     setScreen('tables');
     // Chỉ phản ứng khi trạng thái đơn đổi; actions/notify ổn định theo phiên.
-  }, [screen, openedOrder?.orderId, openedOrder?.status, openedOrder?.takeawayPickupStatus, selectedOrderId]);
+  }, [
+    screen,
+    openedOrder?.orderId,
+    openedOrder?.status,
+    openedOrder?.takeawayPickupStatus,
+    openedOrder?.tableHoldStatus,
+    selectedOrderId,
+  ]);
 
   // Đơn vừa thanh toán / huỷ / bị hệ thống huỷ → tự quay về sơ đồ bàn.
   React.useEffect(() => {

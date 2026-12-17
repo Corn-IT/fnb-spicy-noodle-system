@@ -92,6 +92,7 @@ export interface LiveInvoicePanelProps {
   isRestoreTablePending?: boolean;
   isMergeQueuedPending?: boolean;
   isHandoverPending?: boolean;
+  isReleasingTableHold?: boolean;
   pendingAlert?: OrderPendingAlertState | null;
   onUpdateDraftQty: (index: number, delta: number) => void;
   onRemoveDraftItem: (index: number) => void;
@@ -118,6 +119,7 @@ export interface LiveInvoicePanelProps {
   onOpenCheckout: () => void;
   onOpenSplitCheckout?: () => void;
   onHandoverTakeaway?: () => void;
+  onReleaseTableHold?: () => void;
   onReprintOfficialReceipt?: () => void;
   onCancelOrder?: (reason?: string) => void;
   onOpenDiscount?: () => void;
@@ -152,6 +154,7 @@ export function LiveInvoicePanel({
   isRestoreTablePending = false,
   isMergeQueuedPending = false,
   isHandoverPending = false,
+  isReleasingTableHold = false,
   pendingAlert = null,
   onUpdateDraftQty,
   onRemoveDraftItem,
@@ -178,6 +181,7 @@ export function LiveInvoicePanel({
   onOpenCheckout,
   onOpenSplitCheckout,
   onHandoverTakeaway,
+  onReleaseTableHold,
   onReprintOfficialReceipt,
   onCancelOrder,
   onOpenDiscount,
@@ -197,7 +201,10 @@ export function LiveInvoicePanel({
         order.status === 'SERVING' ||
         (order.orderType === 'TAKEAWAY' &&
           order.status === 'PAID' &&
-          order.takeawayPickupStatus === 'WAITING_PICKUP')),
+          order.takeawayPickupStatus === 'WAITING_PICKUP') ||
+        (order.orderType === 'DINE_IN' &&
+          order.status === 'PAID' &&
+          order.tableHoldStatus === 'HOLDING')),
   );
   React.useEffect(() => {
     if (nowMsProp !== undefined || !isSelectedOrderActive) return;
@@ -458,6 +465,10 @@ export function LiveInvoicePanel({
     order.orderType === 'TAKEAWAY' &&
     order.status === 'PAID' &&
     order.takeawayPickupStatus === 'WAITING_PICKUP';
+  const isDineInTableHolding =
+    order.orderType === 'DINE_IN' &&
+    order.status === 'PAID' &&
+    order.tableHoldStatus === 'HOLDING';
   const activeItems = order.items.filter((item) => item.kitchenStatus !== 'CANCELLED');
   const isAllCancelled = order.items.length > 0 && activeItems.length === 0;
   const newItemsCount = order.items
@@ -655,6 +666,37 @@ export function LiveInvoicePanel({
             <p className="mt-0.5 text-[11px] opacity-90">
               Đơn đang giữ ở chế độ xem món để đối chiếu khi bếp ra đồ. Bấm &quot;Xác nhận đã giao khách&quot; sau khi giao xong.
             </p>
+          </div>
+        ) : isDineInTableHolding ? (
+          <div
+            data-testid="invoice-dinein-hold-banner"
+            className="rounded-lg border border-teal-500/50 bg-teal-50/80 px-2.5 py-2 text-xs text-teal-950 dark:bg-teal-950/35 dark:text-teal-100"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock3 className="h-4 w-4 text-teal-700 dark:text-teal-300 shrink-0" />
+                <span>Đã thanh toán · Khách còn ngồi</span>
+              </span>
+              {order.paidAt ? (
+                <span className="tabular-nums text-[11px] opacity-90">
+                  TT lúc {formatClockTime(order.paidAt)} · {formatElapsedSince(order.paidAt, effectiveNowMs)}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-[11px] opacity-90">
+              Bàn đang được giữ để khách dùng bữa tiếp hoặc gọi thêm món qua QR. Bấm &quot;Khách đã rời bàn&quot; khi bàn trống.
+            </p>
+          </div>
+        ) : order.tableHeldPaidOrder ? (
+          <div
+            data-testid="invoice-linked-held-paid-banner"
+            className="rounded-lg border border-teal-500/50 bg-teal-50/80 px-2.5 py-2 text-xs text-teal-950 dark:bg-teal-950/35 dark:text-teal-100"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+              <span>
+                Đã TT trước: {order.tableHeldPaidOrder.totalAmount.toLocaleString('vi-VN')} đ (HĐ #{order.tableHeldPaidOrder.orderCode})
+              </span>
+            </div>
           </div>
         ) : null}
 
@@ -1290,6 +1332,58 @@ export function LiveInvoicePanel({
                   <PackageCheck className="h-4 w-4 shrink-0" />
                 )}
                 <span>Xác nhận đã giao khách</span>
+              </Button>
+            ) : null}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {canSplitKitchen && hasPrintedItems ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="btn-reprint-kitchen"
+                  disabled={isReprintPending}
+                  onClick={() => onReprintKitchen?.()}
+                  className="h-9 px-2.5 text-xs font-semibold gap-1.5"
+                >
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
+                  <span>In lại phiếu bếp</span>
+                </Button>
+              ) : null}
+              {onReprintOfficialReceipt ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="btn-reprint-official-receipt"
+                  onClick={onReprintOfficialReceipt}
+                  className={cn(
+                    'h-9 px-2.5 text-xs font-semibold gap-1.5',
+                    !(canSplitKitchen && hasPrintedItems) && 'sm:col-span-2',
+                  )}
+                >
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
+                  <span>In lại hoá đơn</span>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : isDineInTableHolding ? (
+          <div className="space-y-2">
+            {(canTableAction || canCheckout) && onReleaseTableHold ? (
+              <Button
+                type="button"
+                data-testid="btn-release-table-hold"
+                disabled={isReleasingTableHold}
+                onClick={onReleaseTableHold}
+                className="w-full h-11 px-3 text-sm bg-teal-700 font-extrabold text-white hover:bg-teal-800 active:scale-[0.98] gap-2 shadow-xs"
+              >
+                {isReleasingTableHold ? (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <PackageCheck className="h-4 w-4 shrink-0" />
+                )}
+                <span>Khách đã rời bàn</span>
               </Button>
             ) : null}
 

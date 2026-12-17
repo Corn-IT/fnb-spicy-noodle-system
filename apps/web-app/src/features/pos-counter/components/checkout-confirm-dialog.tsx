@@ -43,9 +43,11 @@ export function CheckoutConfirmDialog({
   const [cashInput, setCashInput] = React.useState('');
   const [transferInput, setTransferInput] = React.useState('');
   const [holdForTakeawayPickup, setHoldForTakeawayPickup] = React.useState(true);
+  const [holdTableAfterPayment, setHoldTableAfterPayment] = React.useState(false);
   const [splitKitchenOnCheckout, setSplitKitchenOnCheckout] = React.useState(true);
 
   const isTakeawayOrder = order?.orderType === 'TAKEAWAY';
+  const canHoldTable = order?.orderType === 'DINE_IN' && order?.tableSeatState === 'SEATED';
   const unprintedQuantity = React.useMemo(
     () =>
       (order?.items ?? [])
@@ -60,6 +62,7 @@ export function CheckoutConfirmDialog({
       setCashInput('');
       setTransferInput('');
       setHoldForTakeawayPickup(order.orderType === 'TAKEAWAY');
+      setHoldTableAfterPayment(false);
       setSplitKitchenOnCheckout(
         order.orderType === 'TAKEAWAY' &&
           order.items.some((item) => item.kitchenStatus === 'NEW'),
@@ -119,7 +122,13 @@ export function CheckoutConfirmDialog({
           holdForTakeawayPickup,
           ...(unprintedQuantity > 0 ? { splitKitchenOnCheckout } : {}),
         }
-      : basePayload;
+      : canHoldTable && holdTableAfterPayment
+        ? {
+            ...basePayload,
+            holdTableAfterPayment: true,
+            ...(unprintedQuantity > 0 ? { splitKitchenOnCheckout } : {}),
+          }
+        : basePayload;
 
     onConfirmCheckout(payload);
   };
@@ -160,7 +169,9 @@ export function CheckoutConfirmDialog({
                 .{' '}
                 {isTakeawayOrder
                   ? 'Sau khi xác nhận, đơn Mang về được ghi nhận Đã thanh toán.'
-                  : 'Sau khi xác nhận, đơn chuyển sang Đã thanh toán và giải phóng bàn về trống.'}
+                  : canHoldTable && holdTableAfterPayment
+                    ? 'Sau khi xác nhận, hoá đơn được ghi nhận Đã thanh toán và bàn tiếp tục được giữ để khách ngồi lại.'
+                    : 'Sau khi xác nhận, đơn chuyển sang Đã thanh toán và giải phóng bàn về trống.'}
               </>
             )}
           </DialogDescription>
@@ -301,6 +312,82 @@ export function CheckoutConfirmDialog({
                     </span>
                     <span className="block text-[11px] font-medium opacity-90">
                       Tự động tách &amp; in phiếu bếp ngay khi xác nhận thanh toán
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          ) : canHoldTable ? (
+            <div className="space-y-3">
+              <div
+                data-testid="checkout-dinein-hold-mode"
+                className="space-y-2 rounded-xl border border-teal-500/40 bg-teal-50/60 p-3 dark:bg-teal-950/25"
+              >
+                <p className="text-xs font-bold text-foreground">
+                  Trạng thái bàn sau khi thu tiền
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-testid="checkout-dinein-leave-btn"
+                    aria-pressed={!holdTableAfterPayment}
+                    onClick={() => {
+                      setHoldTableAfterPayment(false);
+                      setSplitKitchenOnCheckout(false);
+                    }}
+                    className={cn(
+                      'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition select-none touch-ui:min-h-12',
+                      !holdTableAfterPayment
+                        ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">Khách đã rời bàn</span>
+                    <span className={cn('text-[11px] leading-snug', !holdTableAfterPayment ? 'text-primary-foreground/85' : 'text-muted-foreground')}>
+                      Thanh toán xong và giải phóng bàn về trống
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="checkout-dinein-hold-btn"
+                    aria-pressed={holdTableAfterPayment}
+                    onClick={() => {
+                      setHoldTableAfterPayment(true);
+                      if (unprintedQuantity > 0) setSplitKitchenOnCheckout(true);
+                    }}
+                    className={cn(
+                      'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition select-none touch-ui:min-h-12',
+                      holdTableAfterPayment
+                        ? 'border-teal-700 bg-teal-700 text-white shadow-xs'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">Còn khách ngồi lại — giữ bàn</span>
+                    <span className={cn('text-[11px] leading-snug', holdTableAfterPayment ? 'text-teal-100' : 'text-muted-foreground')}>
+                      Thu tiền trước, bàn vẫn giữ để khách ăn tiếp hoặc gọi thêm
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {holdTableAfterPayment && unprintedQuantity > 0 ? (
+                <label
+                  data-testid="checkout-dinein-auto-split-warning"
+                  className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-500/60 bg-amber-50/80 p-3 text-xs text-amber-950 dark:bg-amber-950/35 dark:text-amber-100"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="checkout-dinein-auto-split-kitchen"
+                    checked={splitKitchenOnCheckout}
+                    onChange={(e) => setSplitKitchenOnCheckout(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-amber-700"
+                  />
+                  <span className="space-y-0.5">
+                    <span className="block font-extrabold">
+                      Đơn còn {unprintedQuantity} phần món chưa tách xuống bếp
+                    </span>
+                    <span className="block text-[11px] font-medium opacity-90">
+                      Tự động tách &amp; in phiếu bếp ngay khi xác nhận thanh toán giữ bàn
                     </span>
                   </span>
                 </label>

@@ -542,6 +542,137 @@ describe('MenuService', () => {
     expect(joinRes.redirect).toBeUndefined();
   });
 
+  it('exposes groupJoinWindowEndsAt and privacy-safe activeOrderHint on PENDING & OCCUPIED tables while suppressing them on provisional print or QUEUED (S24-U9/S02)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T12:05:00.000Z'));
+    try {
+      const orderCreatedAt = new Date('2026-12-17T12:00:00.000Z');
+      const productRow = {
+        id: 1,
+        name: 'Mì Cay Bò',
+        subtitle: null,
+        categoryId: 10,
+        price: { toNumber: () => 55000 },
+        station: 'BEP_NAU',
+        isAvailable: true,
+        isHidden: false,
+        sortOrder: 1,
+        category: { id: 10, name: 'Mì Cay', isActive: true },
+        modifierGroups: [],
+        comboParents: [],
+      };
+      const prisma = {
+        diningTable: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 4,
+            name: 'Bàn 04',
+            status: 'PENDING',
+            activeOrderId: 401,
+            qrRevision: 1,
+          }),
+        },
+        product: { findMany: vi.fn().mockResolvedValue([productRow]) },
+        masterData: {
+          findUnique: vi.fn().mockResolvedValue({
+            isActive: true,
+            metadata: { qr: { groupJoinWindowMinutes: 15 } },
+          }),
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+        order: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 401,
+            orderCode: 'HD-401',
+            orderType: 'DINE_IN',
+            orderSource: 'QR_CODE',
+            tableSeatState: 'SEATED',
+            tableReleasedAt: null,
+            provisionalPrintedAt: null,
+            status: 'PENDING',
+            subtotalAmount: new Prisma.Decimal('110000'),
+            discountAmount: new Prisma.Decimal('0'),
+            totalAmount: new Prisma.Decimal('110000'),
+            createdAt: orderCreatedAt,
+            table: { name: 'Bàn 04' },
+            items: [
+              {
+                id: 1,
+                productId: 1,
+                quantity: 2,
+                unitPrice: new Prisma.Decimal('55000'),
+                modifiersSnapshot: [],
+                itemNote: null,
+                batchNo: 1,
+                kitchenStatus: 'NEW',
+                createdAt: orderCreatedAt,
+                product: { name: 'Mì Cay Bò' },
+              },
+            ],
+          }),
+          findFirst: vi.fn().mockResolvedValue(null),
+        },
+      };
+      const svc = new MenuService(prisma as never);
+      const res = await svc.getPublicMenu('ban04-aaaa');
+      expect(res.table.isJoinCurrentAvailable).toBe(true);
+      expect(res.table.groupJoinWindowEndsAt).toBe('2026-12-17T12:15:00.000Z');
+      expect(res.table.activeOrderHint).toEqual({
+        createdAt: orderCreatedAt.toISOString(),
+        itemCount: 2,
+      });
+      // Privacy-First: activeOrder stays null and no item names/prices/codes leak
+      expect(res.activeOrder).toBeNull();
+      expect(res.guestSessionToken).toBeUndefined();
+
+      // Past 15-minute window: groupJoinWindowEndsAt becomes null, activeOrderHint & isJoinCurrentAvailable remain available
+      vi.setSystemTime(new Date('2026-12-17T12:16:00.000Z'));
+      const expiredRes = await svc.getPublicMenu('ban04-aaaa');
+      expect(expiredRes.table.groupJoinWindowEndsAt).toBeNull();
+      expect(expiredRes.table.isJoinCurrentAvailable).toBe(true);
+      expect(expiredRes.table.activeOrderHint).toEqual({
+        createdAt: orderCreatedAt.toISOString(),
+        itemCount: 2,
+      });
+
+      // Provisional printed hides both window & hint
+      prisma.order.findUnique.mockResolvedValueOnce({
+        id: 401,
+        orderCode: 'HD-401',
+        orderType: 'DINE_IN',
+        orderSource: 'QR_CODE',
+        tableSeatState: 'SEATED',
+        tableReleasedAt: null,
+        provisionalPrintedAt: new Date('2026-12-17T12:04:00.000Z'),
+        status: 'SERVING',
+        subtotalAmount: new Prisma.Decimal('110000'),
+        discountAmount: new Prisma.Decimal('0'),
+        totalAmount: new Prisma.Decimal('110000'),
+        createdAt: orderCreatedAt,
+        table: { name: 'Bàn 04' },
+        items: [
+          {
+            id: 1,
+            productId: 1,
+            quantity: 2,
+            unitPrice: new Prisma.Decimal('55000'),
+            modifiersSnapshot: [],
+            itemNote: null,
+            batchNo: 1,
+            kitchenStatus: 'PRINTED',
+            createdAt: orderCreatedAt,
+            product: { name: 'Mì Cay Bò' },
+          },
+        ],
+      });
+      const provRes = await svc.getPublicMenu('ban04-aaaa');
+      expect(provRes.table.isJoinCurrentAvailable).toBe(false);
+      expect(provRes.table.groupJoinWindowEndsAt).toBeNull();
+      expect(provRes.table.activeOrderHint).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('redirects multi-hop MOVE -> MERGE table guest and TAKEAWAY -> DINE_IN guest cleanly', async () => {
     const table1Token = 'a'.repeat(64);
     const table4Token = 'd'.repeat(64);

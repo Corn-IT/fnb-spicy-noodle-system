@@ -32,9 +32,21 @@ interface QrOccupiedTableChoiceSheetProps {
   isSubmitting: boolean;
   isJoining: boolean;
   canJoinCurrent?: boolean;
+  isHeldAfterPayment?: boolean;
+  activeOrderHint?: { createdAt: string; itemCount: number } | null;
   onSelectNewGuest: () => void;
   onSelectJoinCurrent: () => void;
   onInspectCurrentOrder?: () => void;
+}
+
+function formatHintTimeVi(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
 }
 
 /**
@@ -49,6 +61,8 @@ export function QrOccupiedTableChoiceSheet({
   isSubmitting,
   isJoining,
   canJoinCurrent = true,
+  isHeldAfterPayment = false,
+  activeOrderHint = null,
   onSelectNewGuest,
   onSelectJoinCurrent,
   onInspectCurrentOrder,
@@ -73,11 +87,23 @@ export function QrOccupiedTableChoiceSheet({
 
   const promptTitle = resolveMessage('qr.occupied.promptTitle', { tableName }).title;
   const newGuestTitle = resolveMessage('qr.occupied.newGuestLabel', { tableName }).title;
-  const joinCurrentTitle = resolveMessage('qr.occupied.joinCurrentLabel').title;
+  const joinCurrentTitle = isHeldAfterPayment
+    ? resolveMessage('qr.occupied.joinHeldTableLabel').title
+    : resolveMessage('qr.occupied.joinCurrentLabel').title;
+  const activeOrderHintText =
+    canJoinCurrent && activeOrderHint
+      ? resolveMessage('qr.occupied.activeOrderHint', {
+          createdAt: formatHintTimeVi(activeOrderHint.createdAt),
+          itemCount: activeOrderHint.itemCount,
+        }).title
+      : null;
 
   const confirmCopy =
     pendingChoice === 'JOIN_CURRENT'
-      ? resolveMessage('qr.occupied.confirmJoin', { cartCount, tableName })
+      ? resolveMessage(
+          isHeldAfterPayment ? 'qr.occupied.confirmJoinHeldTable' : 'qr.occupied.confirmJoin',
+          { cartCount, tableName },
+        )
       : pendingChoice === 'NEW_GUEST'
         ? resolveMessage('qr.occupied.confirmNewGuest', { tableName })
         : null;
@@ -137,6 +163,15 @@ export function QrOccupiedTableChoiceSheet({
             <SheetDescription className="text-xs sm:text-[13px] text-muted-foreground leading-relaxed">
               Để tránh nhầm hoá đơn giữa khách trước và bạn, vui lòng chọn chế độ gọi món phù hợp ({cartCount} món trong giỏ).
             </SheetDescription>
+            {activeOrderHintText ? (
+              <p
+                id="qr-occupied-active-order-hint"
+                data-testid="qr-occupied-active-order-hint"
+                className="mt-1 inline-flex w-fit max-w-full items-center rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-foreground break-words"
+              >
+                {activeOrderHintText}
+              </p>
+            ) : null}
           </SheetHeader>
 
           <SheetBody className="flex-none space-y-2.5 overflow-visible px-4 py-2.5 sm:px-6">
@@ -144,6 +179,7 @@ export function QrOccupiedTableChoiceSheet({
               <button
                 type="button"
                 data-testid="qr-choice-join-current-btn"
+                aria-describedby={activeOrderHintText ? 'qr-occupied-active-order-hint' : undefined}
                 disabled={isSubmitting || isJoining}
                 onClick={() => setPendingChoice('JOIN_CURRENT')}
                 className="flex w-full items-start gap-3 rounded-2xl border-2 border-primary bg-primary/10 p-3 text-left transition hover:bg-primary/15 active:scale-[0.99] disabled:opacity-50"

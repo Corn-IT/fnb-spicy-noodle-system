@@ -1318,5 +1318,61 @@ describe('InvoicesService', () => {
       }),
     );
     expect(gateway.emitTableGridSync).toHaveBeenCalledWith({ orderId: 990, status: 'VOIDED' });
+
+    // voidInvoice on DINE_IN HOLDING order resets tableHoldStatus -> NONE and frees OCCUPIED empty table
+    tx.order.findUnique.mockResolvedValueOnce({
+      id: 991,
+      orderCode: 'HD-991',
+      orderType: 'DINE_IN',
+      tableId: 5,
+      takeawayNumber: null,
+      status: 'PAID',
+      tableHoldStatus: 'HOLDING',
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('65000.00'),
+      transferAmount: new Prisma.Decimal('0.00'),
+      totalAmount: new Prisma.Decimal('65000.00'),
+      paidAt: new Date('2026-12-19T03:00:00.000Z'),
+    });
+    (tx.order as unknown as { findFirst: ReturnType<typeof vi.fn> }).findFirst = vi.fn().mockResolvedValueOnce(null);
+    const tableMock = {
+      findUnique: vi.fn().mockResolvedValueOnce({
+        id: 5,
+        name: 'Bàn 05',
+        status: 'OCCUPIED',
+        activeOrderId: null,
+      }),
+      update: vi.fn(),
+    };
+    (tx as unknown as { diningTable: typeof tableMock }).diningTable = tableMock;
+    tx.order.update.mockResolvedValueOnce({
+      id: 991,
+      orderCode: 'HD-991',
+      orderType: 'DINE_IN',
+      tableId: 5,
+      status: 'VOIDED',
+      tableHoldStatus: 'NONE',
+      paymentMethod: 'CASH',
+      cashAmount: new Prisma.Decimal('65000.00'),
+      transferAmount: new Prisma.Decimal('0.00'),
+      totalAmount: new Prisma.Decimal('65000.00'),
+      voidReason: 'Khách đổi ý huỷ hoá đơn giữ bàn',
+      voidedBy: 1,
+      voidedAt: new Date('2026-12-19T03:05:00.000Z'),
+    });
+    await svc.voidInvoice(991, { voidReason: 'Khách đổi ý huỷ hoá đơn giữ bàn' }, 1);
+    expect(tx.order.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: 991 },
+        data: expect.objectContaining({
+          status: 'VOIDED',
+          tableHoldStatus: 'NONE',
+        }),
+      }),
+    );
+    expect(tableMock.update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { status: 'AVAILABLE', activeOrderId: null },
+    });
   });
 });

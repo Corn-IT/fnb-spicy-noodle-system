@@ -109,3 +109,15 @@ export const TakeawayPickupStatusSchema = z.enum([
   TakeawayPickupStatus.WAITING_PICKUP,
   TakeawayPickupStatus.HANDED_OVER,
 ]);
+
+export const TableHoldStatus = {
+  NONE: 'NONE',
+  HOLDING: 'HOLDING',
+  RELEASED: 'RELEASED',
+} as const;
+export type TableHoldStatus = (typeof TableHoldStatus)[keyof typeof TableHoldStatus];
+export const TableHoldStatusSchema = z.enum([
+  TableHoldStatus.NONE,
+  TableHoldStatus.HOLDING,
+  TableHoldStatus.RELEASED,
+]);

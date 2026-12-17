@@ -264,6 +264,12 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
       setDualOrderTable(table);
       return;
     }
+    if (table.heldPaidOrder && !table.activeOrder && !table.queuedOrder) {
+      drafts.detachDraftOnOpenOrder();
+      setSelectedOrderId(table.heldPaidOrder.orderId);
+      emitViewChange('order-opened');
+      return;
+    }
     if (table.status === 'AVAILABLE' || (!table.activeOrderId && !table.queuedOrder)) {
       if (!canCreateOrder) {
         setSelectedOrderId(null);
@@ -299,9 +305,18 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
   const handleSelectOrderById = (orderId: number): boolean => {
     if (!gridData || !Number.isInteger(orderId) || orderId <= 0) return false;
     const matchedTable = gridData.tables.find(
-      (table) => table.activeOrderId === orderId || table.queuedOrder?.orderId === orderId,
+      (table) =>
+        table.activeOrderId === orderId ||
+        table.queuedOrder?.orderId === orderId ||
+        table.heldPaidOrder?.orderId === orderId,
     );
     if (matchedTable) {
+      if (matchedTable.heldPaidOrder?.orderId === orderId && !matchedTable.activeOrder && !matchedTable.queuedOrder) {
+        drafts.detachDraftOnOpenOrder();
+        setSelectedOrderId(orderId);
+        emitViewChange('order-opened');
+        return true;
+      }
       const picked =
         matchedTable.queuedOrder?.orderId === orderId
           ? matchedTable.queuedOrder
@@ -368,11 +383,18 @@ export function usePosWorkspace({ onViewChange }: UsePosWorkspaceOptions = {}) {
   const confirmQueuedActionWithRelease = async () => {
     const action = billing.dialogs.queuedConfirmAction;
     if (!action) return;
+    const isHeldOnlyRelease = Boolean(
+      currentOrder?.tableHeldPaidOrder && !currentOrder.tableCurrentActiveOrder,
+    );
     if (action === 'approve') {
-      await orderItems.approveQrOrder(true);
+      await orderItems.approveQrOrder(
+        isHeldOnlyRelease ? { releaseHeldTable: true } : { releaseCurrentTableOrder: true },
+      );
       billing.dialogs.setQueuedConfirmAction(null);
     } else {
-      await billing.actions.splitKitchen(true);
+      await billing.actions.splitKitchen(
+        isHeldOnlyRelease ? { releaseHeldTable: true } : { releaseCurrentTableOrder: true },
+      );
     }
   };
 

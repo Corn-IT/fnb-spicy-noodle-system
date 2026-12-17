@@ -183,6 +183,8 @@ export function QrPlacedOrdersSheet({
                     ? 'Đang thanh toán tại quầy (chỉ xem)'
                     : activeOrder.tableSeatState === 'QUEUED'
                       ? 'Đang chờ quầy duyệt chuyển bàn'
+                    : activeOrder.status === 'PAID' && activeOrder.tableHoldStatus === 'HOLDING'
+                      ? 'Đã thanh toán · Đang giữ bàn (gọi thêm tính hoá đơn mới)'
                       : activeOrder.status === 'PENDING'
                         ? 'Đang chờ thu ngân xác nhận'
                         : 'Đang phục vụ'

@@ -115,12 +115,18 @@ export function usePosOrderItems({
     onAddDraftMenuItem(item);
   };
 
-  const handleApproveQrOrder = async (releaseCurrentTableOrder?: boolean) => {
+  const handleApproveQrOrder = async (
+    releaseOrOptions?: boolean | { releaseCurrentTableOrder?: boolean; releaseHeldTable?: boolean },
+  ) => {
     if (!selectedOrderId) return;
+    const opts =
+      typeof releaseOrOptions === 'boolean'
+        ? { releaseCurrentTableOrder: releaseOrOptions }
+        : (releaseOrOptions ?? {});
     if (
       currentOrder?.tableSeatState === 'QUEUED' &&
-      currentOrder.tableCurrentActiveOrder &&
-      !releaseCurrentTableOrder &&
+      ((currentOrder.tableCurrentActiveOrder && !opts.releaseCurrentTableOrder) ||
+        (currentOrder.tableHeldPaidOrder && !opts.releaseHeldTable)) &&
       onRequireApproveReleaseConfirm
     ) {
       onRequireApproveReleaseConfirm();
@@ -131,14 +137,16 @@ export function usePosOrderItems({
         orderId: selectedOrderId,
         input: {
           approved: true,
-          ...(releaseCurrentTableOrder ? { releaseCurrentTableOrder: true } : {}),
+          ...(opts.releaseCurrentTableOrder ? { releaseCurrentTableOrder: true } : {}),
+          ...(opts.releaseHeldTable ? { releaseHeldTable: true } : {}),
         },
       });
       notify('pos.order.approveQrSuccess', { variant: 'success' });
     } catch (err) {
       if (
         err instanceof ApiClientError &&
-        err.code === ErrorCodes.POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE &&
+        (err.code === ErrorCodes.POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE ||
+          err.code === ErrorCodes.POS_TABLE_HELD_CONFIRM_RELEASE) &&
         onRequireApproveReleaseConfirm
       ) {
         void queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(selectedOrderId) });

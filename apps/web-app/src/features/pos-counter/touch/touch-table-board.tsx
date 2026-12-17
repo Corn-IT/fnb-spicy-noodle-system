@@ -59,10 +59,18 @@ export interface TouchTableBoardProps {
 }
 
 const TOUCH_PICKUP_OVERDUE_MINUTES = 20;
+const TOUCH_TABLE_HOLD_WARNING_MINUTES = 45;
 
 function resolveTouchPickupWaitMinutes(order: PosOrderSummary, nowMs: number): number {
   const refIso = order.paidAt ?? order.createdAt;
   const parsed = Date.parse(refIso);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.floor((nowMs - parsed) / 60_000));
+}
+
+function resolveTouchHoldMinutes(isoDate: string | null | undefined, nowMs: number): number {
+  if (!isoDate) return 0;
+  const parsed = Date.parse(isoDate);
   if (!Number.isFinite(parsed)) return 0;
   return Math.max(0, Math.floor((nowMs - parsed) / 60_000));
 }
@@ -255,6 +263,27 @@ export function TouchTableBoard({
 
   const renderTableCard = (table: PosTable) => {
     const order = table.activeOrder;
+    const heldPaidOrder = table.heldPaidOrder ?? null;
+    if (heldPaidOrder && !order && table.status === 'OCCUPIED') {
+      const heldMins = resolveTouchHoldMinutes(heldPaidOrder.paidAt, nowMs);
+      const isHoldWarning = heldMins >= TOUCH_TABLE_HOLD_WARNING_MINUTES;
+      return (
+        <TouchBoardCard
+          key={`table-${table.id}`}
+          testId={`touch-table-card-${table.id}`}
+          title={table.name}
+          tone={isHoldWarning ? 'heldWarning' : 'held'}
+          isOverdue={false}
+          isHoldWarning={isHoldWarning}
+          badge={isHoldWarning ? `Giữ bàn ${heldMins}p` : 'Đã TT · Khách còn ngồi'}
+          secondaryBadge={table.queuedOrder ? 'Khách mới (+1)' : null}
+          elapsed={formatElapsedSince(heldPaidOrder.paidAt, nowMs)}
+          amount={formatMoney(heldPaidOrder.totalAmount)}
+          onSelect={() => onSelectTable(table)}
+        />
+      );
+    }
+
     const alert = evaluateOrderPendingAlert(order, table.status, nowMs, reminderConfig);
     const addonBatch =
       (table.activeOrderId !== null ? addonBadgesByOrderId[table.activeOrderId] : undefined) ??
@@ -275,6 +304,9 @@ export function TouchTableBoard({
         ? `${baseBadge} • Khách mới (+1)`
         : 'Khách mới (+1)'
       : baseBadge;
+    const secondaryBadge = heldPaidOrder
+      ? `Đã TT trước ${formatMoney(heldPaidOrder.totalAmount)} đ`
+      : null;
 
     return (
       <TouchBoardCard
@@ -290,6 +322,7 @@ export function TouchTableBoard({
         }
         isOverdue={alert.isOverdue}
         badge={badge}
+        secondaryBadge={secondaryBadge}
         elapsed={order ? formatElapsedSince(order.createdAt, nowMs) : null}
         amount={order ? formatMoney(order.totalAmount) : null}
         onSelect={() => onSelectTable(table)}
@@ -462,9 +495,10 @@ export function TouchTableBoard({
 interface TouchBoardCardProps {
   testId: string;
   title: string;
-  tone: 'available' | 'pending' | 'occupied' | 'waitingPickup' | 'pickupOverdue';
+  tone: 'available' | 'pending' | 'occupied' | 'waitingPickup' | 'pickupOverdue' | 'held' | 'heldWarning';
   isOverdue: boolean;
   isPickupOverdue?: boolean;
+  isHoldWarning?: boolean;
   badge: string | null;
   secondaryBadge?: string | null;
   elapsed: string | null;
@@ -480,6 +514,7 @@ function TouchBoardCard({
   tone,
   isOverdue,
   isPickupOverdue = false,
+  isHoldWarning = false,
   badge,
   secondaryBadge,
   elapsed,
@@ -488,6 +523,7 @@ function TouchBoardCard({
   onSelect,
 }: TouchBoardCardProps) {
   const isWaitingCard = tone === 'waitingPickup' || tone === 'pickupOverdue';
+  const isHeldCard = tone === 'held' || tone === 'heldWarning';
   return (
     <button
       type="button"
@@ -496,6 +532,8 @@ function TouchBoardCard({
       data-overdue={isOverdue ? 'true' : undefined}
       data-pickup-state={isWaitingCard ? 'WAITING_PICKUP' : undefined}
       data-pickup-overdue={isPickupOverdue ? 'true' : undefined}
+      data-hold-state={isHeldCard ? 'HOLDING' : undefined}
+      data-hold-warning={isHoldWarning ? 'true' : undefined}
       onClick={onSelect}
       className={cn(
         'relative flex w-full min-h-36 flex-col items-stretch justify-between gap-2 overflow-hidden rounded-2xl border-2 p-3 min-[900px]:p-4 text-left shadow-xs transition-transform active:scale-[0.97]',
@@ -504,6 +542,10 @@ function TouchBoardCard({
         tone === 'waitingPickup' &&
           'border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/55 dark:text-emerald-100',
         tone === 'pickupOverdue' &&
+          'border-amber-600 bg-amber-100 text-amber-950 ring-2 ring-amber-500/60 dark:border-amber-500 dark:bg-amber-950/65 dark:text-amber-100',
+        tone === 'held' &&
+          'border-teal-600 bg-teal-50 text-teal-950 dark:border-teal-500 dark:bg-teal-950/55 dark:text-teal-100',
+        tone === 'heldWarning' &&
           'border-amber-600 bg-amber-100 text-amber-950 ring-2 ring-amber-500/60 dark:border-amber-500 dark:bg-amber-950/65 dark:text-amber-100',
         tone === 'pending' &&
           !isOverdue &&
@@ -522,7 +564,7 @@ function TouchBoardCard({
           ) : null}
           <span className="block text-lg min-[900px]:text-2xl font-extrabold leading-tight [overflow-wrap:anywhere]">{title}</span>
         </span>
-        {badge && !isWaitingCard ? (
+        {badge && !isWaitingCard && !isHeldCard ? (
           <BellRing className="h-5 w-5 min-[900px]:h-6 min-[900px]:w-6 shrink-0 animate-bounce" />
         ) : null}
       </div>
@@ -535,16 +577,18 @@ function TouchBoardCard({
                 'self-start rounded-md px-2 py-0.5 text-sm font-extrabold',
                 tone === 'waitingPickup'
                   ? 'bg-emerald-700 text-white'
-                  : tone === 'pickupOverdue'
-                    ? 'bg-amber-700 text-white'
-                    : 'bg-black/25 dark:bg-black/40',
+                  : tone === 'held'
+                    ? 'bg-teal-700 text-white'
+                    : tone === 'pickupOverdue' || tone === 'heldWarning'
+                      ? 'bg-amber-700 text-white'
+                      : 'bg-black/25 dark:bg-black/40',
               )}
             >
               {badge}
             </span>
           ) : null}
           {secondaryBadge ? (
-            <span className="self-start rounded-md bg-amber-700 px-2 py-0.5 text-xs font-extrabold text-white">
+            <span className="self-start rounded-md bg-teal-700 px-2 py-0.5 text-xs font-extrabold text-white">
               {secondaryBadge}
             </span>
           ) : null}

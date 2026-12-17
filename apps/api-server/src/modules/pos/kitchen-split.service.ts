@@ -11,7 +11,13 @@ import {
 import type { KitchenStation, ReprintKitchenRequest, SplitKitchenRequest, SplitKitchenResponse } from '@fnb/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
-import { RetryWithLockedOrders, lockOrders, lockTables } from './helpers/pos-shared.helper';
+import {
+  RetryWithLockedOrders,
+  findHeldPaidOrderForTable,
+  lockOrders,
+  lockTables,
+  releaseHeldPaidOrderInTx,
+} from './helpers/pos-shared.helper';
 
 const stationPrintInfo: Record<string, { stationTitle: string; logoType: string }> = {
   BEP_NAU: { stationTitle: 'BẾP NẤU (MÌ CAY)', logoType: 'CHEF_HAT_NOODLE' },
@@ -318,6 +324,21 @@ export class KitchenSplitService {
               data: { tableSeatState: 'DETACHED', tableReleasedAt: new Date() },
             });
             detachedOrder = { id: prevActive.id, orderCode: prevActive.orderCode };
+          } else if (table) {
+            const heldOrder = await findHeldPaidOrderForTable(tx, order.tableId, orderId);
+            if (heldOrder) {
+              if (!lockedSet.has(heldOrder.id)) {
+                throw new RetryWithLockedOrders([heldOrder.id]);
+              }
+              if (options?.releaseHeldTable !== true) {
+                throw new ConflictException({
+                  code: ErrorCodes.POS_TABLE_HELD_CONFIRM_RELEASE,
+                  message:
+                    'Bàn đang giữ cho khách đã thanh toán trước đó. Hãy xác nhận giải phóng bàn để tách bếp đơn mới.',
+                });
+              }
+              await releaseHeldPaidOrderInTx(tx, heldOrder.id, _userId ?? null, new Date());
+            }
           }
         }
 

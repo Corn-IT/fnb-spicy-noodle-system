@@ -254,6 +254,10 @@ function LiveOrderCart({
     order.orderType === 'TAKEAWAY' &&
     order.status === 'PAID' &&
     order.takeawayPickupStatus === 'WAITING_PICKUP';
+  const isDineInTableHolding =
+    order.orderType === 'DINE_IN' &&
+    order.status === 'PAID' &&
+    order.tableHoldStatus === 'HOLDING';
   const activeItems = order.items.filter((item) => item.kitchenStatus !== 'CANCELLED');
   const isAllCancelled = order.items.length > 0 && activeItems.length === 0;
   const newItemCount = order.items
@@ -457,6 +461,28 @@ function LiveOrderCart({
           </span>
           <span className="font-medium opacity-90">
             Kiểm tra món khi bếp ra đồ rồi bấm &quot;Xác nhận đã giao khách&quot;.
+          </span>
+        </div>
+      ) : isDineInTableHolding ? (
+        <div
+          data-testid="touch-dinein-hold-banner"
+          className="mx-3 mt-3 flex shrink-0 flex-col gap-1 rounded-xl border border-teal-500/50 bg-teal-50/80 px-3 py-2 text-xs font-bold text-teal-950 dark:bg-teal-950/35 dark:text-teal-100"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <PackageCheck className="h-4 w-4 text-teal-700 dark:text-teal-300 shrink-0" />
+            <span>Đã thanh toán · Khách còn ngồi</span>
+          </span>
+          <span className="font-medium opacity-90">
+            Bàn vẫn đang giữ để khách ăn tiếp hoặc gọi thêm món. Bấm &quot;Khách đã rời bàn&quot; khi khách ra về.
+          </span>
+        </div>
+      ) : order.tableHeldPaidOrder ? (
+        <div
+          data-testid="touch-linked-held-paid-banner"
+          className="mx-3 mt-3 flex shrink-0 flex-col gap-1 rounded-xl border border-teal-500/50 bg-teal-50/80 px-3 py-2 text-xs font-bold text-teal-950 dark:bg-teal-950/35 dark:text-teal-100"
+        >
+          <span>
+            Đã TT trước: {formatMoney(order.tableHeldPaidOrder.totalAmount)} (HĐ #{order.tableHeldPaidOrder.orderCode})
           </span>
         </div>
       ) : order.tableSeatState === 'DETACHED' ? (
@@ -741,6 +767,54 @@ function LiveOrderCart({
                   <PackageCheck className="h-5 w-5" />
                 )}
                 <span>Xác nhận đã giao khách</span>
+              </Button>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-2">
+              {canSplitKitchen && hasPrintedItems ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="touch-reprint-kitchen"
+                  disabled={pending.isReprintPending}
+                  onClick={() => void actions.reprintKitchen()}
+                  className="h-12 text-xs font-bold"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>In lại bếp</span>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="touch-reprint-official-receipt"
+                onClick={() => actions.reprintOfficialReceipt()}
+                className={cn(
+                  'h-12 text-xs font-bold',
+                  !(canSplitKitchen && hasPrintedItems) && 'col-span-2',
+                )}
+              >
+                <Printer className="h-4 w-4" />
+                <span>In lại hoá đơn</span>
+              </Button>
+            </div>
+          </div>
+        ) : isDineInTableHolding ? (
+          <div className="space-y-2">
+            {(canTableAction || canCheckout) ? (
+              <Button
+                type="button"
+                data-testid="touch-release-table-hold"
+                disabled={pending.isReleasingTableHold}
+                onClick={() => void actions.releaseTableHold()}
+                className="h-14 w-full bg-teal-700 text-base font-extrabold text-white hover:bg-teal-800"
+              >
+                {pending.isReleasingTableHold ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <PackageCheck className="h-5 w-5" />
+                )}
+                <span>Khách đã rời bàn</span>
               </Button>
             ) : null}
 

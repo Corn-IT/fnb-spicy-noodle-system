@@ -1125,5 +1125,12 @@ describe('StoreSettingsPage (Story 14)', () => {
     await user.click(screen.getByTestId('print-template-tab-kitchenCancel'));
     await user.click(screen.getByTestId('print-template-tab-tableTransfer'));
     await user.click(screen.getByTestId('print-template-tab-official'));
+
+    // Exercise QR group-join window minutes input (Story 24)
+    await user.click(screen.getByRole('tab', { name: /Trang khách QR/i }));
+    const groupJoinInput = screen.getByTestId('qr-group-join-window-input') as HTMLInputElement;
+    expect(groupJoinInput.value).toBe('15');
+    fireEvent.change(groupJoinInput, { target: { value: '20' } });
+    expect(groupJoinInput.value).toBe('20');
   });
 });

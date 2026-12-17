@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ProductStationSchema } from '../enums/station.enum';
-import { TableSeatStateSchema, TableStatusSchema, TakeawayPickupStatusSchema } from '../enums/order.enum';
+import { TableHoldStatusSchema, TableSeatStateSchema, TableStatusSchema, TakeawayPickupStatusSchema } from '../enums/order.enum';
 import { IdSchema, MoneyAmountSchema, QrTokenSchema } from './common.schema';
 import {
   MAX_MODIFIER_QUANTITY,
@@ -261,6 +261,7 @@ export const PublicMenuActiveOrderSchema = z.object({
   paidAt: z.string().nullable().optional(),
   tableSeatState: TableSeatStateSchema.optional(),
   tableReleasedAt: z.string().nullable().optional(),
+  tableHoldStatus: TableHoldStatusSchema.optional(),
   subtotalAmount: MoneyAmountSchema.optional(),
   discountAmount: MoneyAmountSchema.optional(),
   totalAmount: MoneyAmountSchema,
@@ -280,6 +281,12 @@ export const PublicMenuRedirectSchema = z.object({
 }).strict();
 export type PublicMenuRedirect = z.infer<typeof PublicMenuRedirectSchema>;
 
+export const PublicMenuActiveOrderHintSchema = z.object({
+  createdAt: z.string(),
+  itemCount: z.number().int().nonnegative(),
+}).strict();
+export type PublicMenuActiveOrderHint = z.infer<typeof PublicMenuActiveOrderHintSchema>;
+
 export const PublicMenuResponseSchema = z.object({
   orderMode: z.enum(['DINE_IN', 'TAKEAWAY']).optional(),
   table: z.object({
@@ -290,6 +297,9 @@ export const PublicMenuResponseSchema = z.object({
     isJoinCurrentAvailable: z.boolean().optional(),
     hasQueuedOrder: z.boolean().optional(),
     provisionalPrinted: z.boolean().optional(),
+    groupJoinWindowEndsAt: z.string().nullable().optional(),
+    activeOrderHint: PublicMenuActiveOrderHintSchema.nullable().optional(),
+    isHeldAfterPayment: z.boolean().optional(),
   }).strict(),
   stations: z.array(PublicMenuStationSchema).optional(),
   categories: z.array(PublicMenuCategorySchema).optional(),
