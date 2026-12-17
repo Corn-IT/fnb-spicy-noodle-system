@@ -20,7 +20,7 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [11 · Hoá đơn, nhập kho và kết ca trên giao diện](story-11-frontend-invoices-inventory-and-cashflow.md)
 - [12 · Quản trị nhân sự, MDM, RBAC và đóng gói triển khai](story-12-frontend-hr-excel-schedule-mdm-and-rbac.md)
 
-## 13–22 · Thanh toán, cấu hình cửa hàng, POS cảm ứng và chống sót ghi chú QR
+## 13–25 · Thanh toán, cấu hình cửa hàng, POS cảm ứng và giữ bàn / gộp nhóm QR
 
 - [13 · Xoay vòng mã QR thanh toán](story-13-payment-qr-rotation.md)
 - [14 · Cấu hình và nhận diện cửa hàng](story-14-dynamic-store-settings-and-branding.md)
@@ -33,3 +33,5 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [21 · Khung POS cảm ứng và trung tâm quản lý](story-21-pos-touch-shell-and-hub.md)
 - [22 · Chống bỏ sót & gian lận đồ gọi thêm trong ghi chú QR](story-22-qr-note-guard-anti-fraud.md)
 - [23 · Gọi thêm Mang về (QR + POS), Hàng đợi Chờ giao & Sắp xếp Hoá đơn](story-23-mixed-takeaway-addon-pickup-queue-and-invoice-sorting.md)
+- [24 · Khung thời gian tự gộp đơn nhóm QR & Idempotency `clientSubmissionId`](story-24-qr-group-join-window-and-idempotency.md)
+- [25 · Thanh toán trước & Giữ bàn Tại bàn (`table_hold_status`)](story-25-dine-in-pay-and-hold-table.md)

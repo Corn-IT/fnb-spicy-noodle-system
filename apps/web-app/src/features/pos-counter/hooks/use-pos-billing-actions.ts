@@ -31,6 +31,7 @@ import {
   useMergePosQueuedOrderMutation,
   useProvisionalBillMutation,
   useReleasePosTableMutation,
+  useReleaseTableHoldMutation,
   useRemovePosDiscountMutation,
   useReprintKitchenMutation,
   useRestorePosDetachedOrderMutation,
@@ -39,6 +40,7 @@ import {
   useSplitProvisionalBillMutation,
   useTableActionMutation,
   useUndoHandoverTakeawayMutation,
+  useUndoTableHoldMutation,
 } from '../api/pos.api';
 import type { QueuedOrderPromptAction } from '../components/queued-order-confirm-dialog';
 import type {
@@ -167,21 +169,37 @@ export function usePosBillingActions({
   const handoverTakeawayMutation = useHandoverTakeawayMutation();
   const undoHandoverTakeawayMutation = useUndoHandoverTakeawayMutation();
   const handoverAllTakeawaysMutation = useHandoverAllTakeawaysMutation();
+  const releaseTableHoldMutation = useReleaseTableHoldMutation();
+  const undoTableHoldMutation = useUndoTableHoldMutation();
 
-  const handleSplitKitchen = async (releaseCurrentTableOrder?: boolean) => {
+  const handleSplitKitchen = async (
+    releaseOrOptions?: boolean | { releaseCurrentTableOrder?: boolean; releaseHeldTable?: boolean },
+  ) => {
     if (!selectedOrderId || splitKitchenMutation.isPending) return;
+    const opts =
+      typeof releaseOrOptions === 'boolean'
+        ? { releaseCurrentTableOrder: releaseOrOptions }
+        : (releaseOrOptions ?? {});
     if (
       currentOrder?.tableSeatState === 'QUEUED' &&
-      currentOrder.tableCurrentActiveOrder &&
-      !releaseCurrentTableOrder
+      ((currentOrder.tableCurrentActiveOrder && !opts.releaseCurrentTableOrder) ||
+        (currentOrder.tableHeldPaidOrder && !opts.releaseHeldTable))
     ) {
       setQueuedConfirmAction('split-kitchen');
       return;
     }
     try {
+      const hasInput = Boolean(opts.releaseCurrentTableOrder || opts.releaseHeldTable);
       const response = await splitKitchenMutation.mutateAsync({
         orderId: selectedOrderId,
-        ...(releaseCurrentTableOrder ? { input: { releaseCurrentTableOrder: true } } : {}),
+        ...(hasInput
+          ? {
+              input: {
+                ...(opts.releaseCurrentTableOrder ? { releaseCurrentTableOrder: true } : {}),
+                ...(opts.releaseHeldTable ? { releaseHeldTable: true } : {}),
+              },
+            }
+          : {}),
       });
       setQueuedConfirmAction(null);
       clearAddonBadge(selectedOrderId);
@@ -210,7 +228,8 @@ export function usePosBillingActions({
     } catch (err) {
       if (
         err instanceof ApiClientError &&
-        err.code === ErrorCodes.POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE
+        (err.code === ErrorCodes.POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE ||
+          err.code === ErrorCodes.POS_TABLE_HELD_CONFIRM_RELEASE)
       ) {
         void queryClient.invalidateQueries({ queryKey: posQueryKeys.orderDetail(selectedOrderId) });
         void queryClient.invalidateQueries({ queryKey: posQueryKeys.tableGrid() });
@@ -481,6 +500,14 @@ export function usePosBillingActions({
           variant: 'success',
           vars: { orderCode: orderSnapshot?.orderCode ?? `#${response.orderId}` },
         });
+      } else if (response.tableHoldStatus === 'HOLDING') {
+        notify('pos.tableHold.checkoutHeldSuccess', {
+          variant: 'success',
+          vars: {
+            tableLabel: orderSnapshot ? resolvePosTableLabel(orderSnapshot) : 'Bàn',
+            orderCode: orderSnapshot?.orderCode ?? `#${response.orderId}`,
+          },
+        });
       } else {
         notify(payload.printReceipt ? 'pos.checkout.successWithPrint' : 'pos.checkout.successNoPrint', {
           variant: 'success',
@@ -598,20 +625,30 @@ export function usePosBillingActions({
       } else {
         unmarkClosingLocally(selectedOrderId);
       }
-      notify(
-        response.isFullCheckout
-          ? 'pos.split.checkoutFullSuccess'
-          : 'pos.split.checkoutPartialSuccess',
-        {
+      if (response.tableHoldStatus === 'HOLDING') {
+        notify('pos.tableHold.checkoutHeldSuccess', {
           variant: 'success',
-          vars: response.isFullCheckout
-            ? undefined
-            : {
-                paidOrderCode: response.paidOrderCode,
-                remainingAmount: response.remainingTotalAmount.toLocaleString('vi-VN'),
-              },
-        },
-      );
+          vars: {
+            tableLabel: resolvePosTableLabel(orderSnapshot),
+            orderCode: response.paidOrderCode,
+          },
+        });
+      } else {
+        notify(
+          response.isFullCheckout
+            ? 'pos.split.checkoutFullSuccess'
+            : 'pos.split.checkoutPartialSuccess',
+          {
+            variant: 'success',
+            vars: response.isFullCheckout
+              ? undefined
+              : {
+                  paidOrderCode: response.paidOrderCode,
+                  remainingAmount: response.remainingTotalAmount.toLocaleString('vi-VN'),
+                },
+          },
+        );
+      }
     } catch (err) {
       unmarkClosingLocally(selectedOrderId);
       notifyErr('pos.split.checkoutError', err);
@@ -773,6 +810,62 @@ export function usePosBillingActions({
     }
   };
 
+  const handleUndoTableHold = async (orderId: number, tableLabel?: string) => {
+    if (undoTableHoldMutation.isPending) return;
+    try {
+      const res = await undoTableHoldMutation.mutateAsync(orderId);
+      unmarkClosingLocally(orderId);
+      setSelectedOrderId(orderId);
+      notify('pos.tableHold.undoSuccess', {
+        variant: 'info',
+        vars: {
+          tableLabel: res.tableLabel ?? tableLabel ?? 'Bàn',
+          orderCode: res.orderCode,
+        },
+      });
+    } catch (err) {
+      notifyErr('pos.tableHold.undoError', err);
+    }
+  };
+
+  const handleReleaseTableHold = async (orderIdArg?: number) => {
+    const targetOrderId = orderIdArg ?? selectedOrderId;
+    if (!targetOrderId || releaseTableHoldMutation.isPending) return;
+    const heldTable = gridData?.tables.find(
+      (t) => t.heldPaidOrder?.orderId === targetOrderId,
+    );
+    const targetLabel =
+      heldTable?.name ??
+      (currentOrder && currentOrder.orderId === targetOrderId
+        ? resolvePosTableLabel(currentOrder)
+        : 'Bàn');
+    markClosingLocally(targetOrderId);
+    try {
+      const res = await releaseTableHoldMutation.mutateAsync(targetOrderId);
+      clearAddonBadge(targetOrderId);
+      if (selectedOrderId === targetOrderId) {
+        setSelectedOrderId(null);
+      }
+      notify('pos.tableHold.releaseSuccess', {
+        variant: 'success',
+        duration: 8000,
+        vars: {
+          tableLabel: res.tableLabel || targetLabel,
+          orderCode: res.orderCode,
+        },
+        action: {
+          label: 'Hoàn tác',
+          onClick: () => {
+            void handleUndoTableHold(targetOrderId, res.tableLabel || targetLabel);
+          },
+        },
+      });
+    } catch (err) {
+      unmarkClosingLocally(targetOrderId);
+      notifyErr('pos.tableHold.releaseError', err);
+    }
+  };
+
   const handleReprintOfficialReceipt = () => {
     if (!currentOrder || currentOrder.status !== 'PAID' || !currentOrder.paymentMethod) return;
     const discountLabel =
@@ -825,6 +918,8 @@ export function usePosBillingActions({
       isHandoverPending: handoverTakeawayMutation.isPending,
       isUndoHandoverPending: undoHandoverTakeawayMutation.isPending,
       isHandoverAllPending: handoverAllTakeawaysMutation.isPending,
+      isReleasingTableHold: releaseTableHoldMutation.isPending,
+      isUndoingTableHold: undoTableHoldMutation.isPending,
       isSplitDialogPending:
         splitCheckoutMutation.isPending || splitProvisionalBillMutation.isPending,
     },
@@ -860,6 +955,8 @@ export function usePosBillingActions({
       handoverTakeaway: handleHandoverTakeaway,
       undoHandoverTakeaway: handleUndoHandoverTakeaway,
       handoverAllTakeaways: handleHandoverAllTakeaways,
+      releaseTableHold: handleReleaseTableHold,
+      undoTableHold: handleUndoTableHold,
       reprintOfficialReceipt: handleReprintOfficialReceipt,
     },
   };

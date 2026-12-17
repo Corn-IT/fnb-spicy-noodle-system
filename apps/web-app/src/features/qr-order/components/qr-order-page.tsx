@@ -23,6 +23,8 @@ import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings
 import { ApiClientError } from '@/lib/api-client';
 import { useMenuSyncListener } from '@/lib/menu-sync';
 import {
+  clearPendingSubmissionId,
+  ensurePendingSubmissionId,
   migrateStoredDraftCart,
   qrCartLineKey,
   readStoredDraftCart,
@@ -262,6 +264,27 @@ function QrOrderSession({ token }: { token: string }) {
 
   const [takeawayNote, setTakeawayNote] = React.useState('');
   const [addonIsTakeawayBatch, setAddonIsTakeawayBatch] = React.useState(false);
+  const [nowMs, setNowMs] = React.useState(() => Date.now());
+  const draftSignatureRef = React.useRef<string | null>(null);
+  const currentDraftSignature = React.useMemo(
+    () =>
+      JSON.stringify({
+        items: cart.map((c) => [c.key, c.quantity, c.itemNote ?? '']),
+        takeawayNote: takeawayNote.trim(),
+        addonIsTakeawayBatch,
+      }),
+    [cart, takeawayNote, addonIsTakeawayBatch],
+  );
+  React.useEffect(() => {
+    if (draftSignatureRef.current === null) {
+      draftSignatureRef.current = currentDraftSignature;
+      return;
+    }
+    if (draftSignatureRef.current !== currentDraftSignature) {
+      draftSignatureRef.current = currentDraftSignature;
+      clearPendingSubmissionId(token);
+    }
+  }, [currentDraftSignature, token]);
   const [editingCartKey, setEditingCartKey] = React.useState<string | null>(null);
   const [reopenCartAfterEdit, setReopenCartAfterEdit] = React.useState(false);
   const [noteErrorCartKeys, setNoteErrorCartKeys] = React.useState<Set<string>>(() => new Set());
@@ -316,8 +339,12 @@ function QrOrderSession({ token }: { token: string }) {
       isTakeaway &&
       order.status === 'PAID' &&
       order.takeawayPickupStatus === 'WAITING_PICKUP';
-    if (orderStatus === 'PAID' && !isWaitingPickupTakeaway) return null;
-    if (order.status === 'PAID' && !isWaitingPickupTakeaway) return null;
+    const isHeldPaidDineIn =
+      !isTakeaway &&
+      order.status === 'PAID' &&
+      order.tableHoldStatus === 'HOLDING';
+    if (orderStatus === 'PAID' && !isWaitingPickupTakeaway && !isHeldPaidDineIn) return null;
+    if (order.status === 'PAID' && !isWaitingPickupTakeaway && !isHeldPaidDineIn) return null;
     return order;
   }, [menuData?.activeOrder, endedState, orderStatus, isTakeaway]);
 
@@ -327,12 +354,47 @@ function QrOrderSession({ token }: { token: string }) {
       activeOrder.status === 'PAID' &&
       activeOrder.takeawayPickupStatus === 'WAITING_PICKUP',
   );
+  const isHeldPaidDineIn = Boolean(
+    !isTakeaway &&
+      activeOrder &&
+      activeOrder.status === 'PAID' &&
+      activeOrder.tableHoldStatus === 'HOLDING',
+  );
   const isAddonForDineIn = !isTakeaway && Boolean(resolvedActiveOrderId || activeOrder);
   const isPaidLocked = endedState?.kind === 'PAID';
   const isDetachedReadOnly = activeOrder?.tableSeatState === 'DETACHED';
   const isJoinCurrentAvailable = Boolean(
     !isTakeaway && !endedState && !activeOrder && menuData?.table.isJoinCurrentAvailable,
   );
+  const groupJoinWindowEndsAtStr = menuData?.table.groupJoinWindowEndsAt ?? null;
+  React.useEffect(() => {
+    if (!groupJoinWindowEndsAtStr) return;
+    const endsAtMs = new Date(groupJoinWindowEndsAtStr).getTime();
+    if (!Number.isFinite(endsAtMs)) return;
+    const remainingMs = endsAtMs - Date.now();
+    if (remainingMs <= 0) {
+      setNowMs(Date.now());
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setNowMs(Date.now()),
+      Math.min(remainingMs + 50, 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [groupJoinWindowEndsAtStr]);
+  const groupJoinWindowEndsAtMs = groupJoinWindowEndsAtStr
+    ? new Date(groupJoinWindowEndsAtStr).getTime()
+    : null;
+  const isGroupJoinWindowActive = Boolean(
+    !isTakeaway &&
+      !endedState &&
+      !activeOrder &&
+      isJoinCurrentAvailable &&
+      groupJoinWindowEndsAtMs !== null &&
+      Number.isFinite(groupJoinWindowEndsAtMs) &&
+      groupJoinWindowEndsAtMs > nowMs,
+  );
+  const activeOrderHint = menuData?.table.activeOrderHint ?? null;
 
   const productById = React.useMemo(
     () => new Map((menuData?.products ?? []).map((p) => [p.id, p])),
@@ -689,11 +751,22 @@ function QrOrderSession({ token }: { token: string }) {
       return;
     }
 
+    const currentGroupJoinActive = Boolean(
+      !isTakeaway &&
+        !endedState &&
+        !activeOrder &&
+        isJoinCurrentAvailable &&
+        groupJoinWindowEndsAtMs !== null &&
+        Number.isFinite(groupJoinWindowEndsAtMs) &&
+        groupJoinWindowEndsAtMs > Date.now(),
+    );
     let resolvedGuestIntent: QrGuestIntent | undefined = explicitIntent;
     if (!isTakeaway && !resolvedActiveOrderId && menuData && menuData.table.status !== 'AVAILABLE') {
       if (!resolvedGuestIntent) {
         if (menuData.table.provisionalPrinted) {
           resolvedGuestIntent = 'NEW_GUEST';
+        } else if (currentGroupJoinActive) {
+          resolvedGuestIntent = undefined;
         } else {
           setCartSheetOpen(false);
           setOccupiedChoiceOpen(true);
@@ -702,10 +775,13 @@ function QrOrderSession({ token }: { token: string }) {
       }
     }
 
+    const clientSubmissionId = ensurePendingSubmissionId(token);
+
     try {
       markSubmittingAddon(resolvedActiveOrderId);
       const response = await submitMutation.mutateAsync({
         qrToken: token,
+        clientSubmissionId,
         ...(resolvedActiveOrderId ? { activeOrderId: resolvedActiveOrderId } : {}),
         ...(resolvedActiveOrderId && guestSessionToken ? { guestSessionToken } : {}),
         ...(resolvedGuestIntent ? { guestIntent: resolvedGuestIntent } : {}),
@@ -723,6 +799,7 @@ function QrOrderSession({ token }: { token: string }) {
         })),
       });
 
+      clearPendingSubmissionId(token);
       setOccupiedChoiceOpen(false);
       registerSubmittedOrder({
         activeOrderId: response.activeOrderId,
@@ -736,10 +813,31 @@ function QrOrderSession({ token }: { token: string }) {
       setAddonIsTakeawayBatch(false);
       writeStoredDraftCart(token, []);
       void queryClient.invalidateQueries({ queryKey: ['public-menu', token] });
-      notify('qr.order.submitSuccess', {
-        variant: 'success',
-        vars: { batchNo: response.batchNo, tableLabel: response.currentTableLabel },
-      });
+      if (response.autoJoined) {
+        const joinedDate = response.joinedOrderCreatedAt
+          ? new Date(response.joinedOrderCreatedAt)
+          : new Date();
+        const joinedTime = Number.isNaN(joinedDate.getTime())
+          ? ''
+          : joinedDate.toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'Asia/Ho_Chi_Minh',
+            });
+        notify('qr.groupJoin.autoJoined', {
+          variant: 'success',
+          vars: {
+            tableLabel: response.currentTableLabel,
+            createdAt: joinedTime,
+            batchNo: response.batchNo,
+          },
+        });
+      } else {
+        notify('qr.order.submitSuccess', {
+          variant: 'success',
+          vars: { batchNo: response.batchNo, tableLabel: response.currentTableLabel },
+        });
+      }
     } catch (err) {
       clearSubmittingAddon();
       const apiErr = err instanceof ApiClientError ? err : null;
@@ -781,6 +879,9 @@ function QrOrderSession({ token }: { token: string }) {
         setCartSheetOpen(false);
         setOccupiedChoiceOpen(true);
         return;
+      }
+      if (apiErr?.code === ErrorCodes.QR_SUBMISSION_CONFLICT) {
+        clearPendingSubmissionId(token);
       }
       if (apiErr?.code === ErrorCodes.POS_ORDER_DETACHED_FOR_CHECKOUT) {
         notify('qr.status.orderDetached', { variant: 'warning' });
@@ -920,6 +1021,9 @@ function QrOrderSession({ token }: { token: string }) {
         orderStatus={orderStatus}
         isJoinCurrentAvailable={isJoinCurrentAvailable}
         isJoiningCurrent={isJoiningCurrent}
+        groupJoinBannerCreatedAt={
+          isGroupJoinWindowActive ? (activeOrderHint?.createdAt ?? null) : null
+        }
         effectiveQrPreference={effectiveQrPreference}
         effectiveQrTheme={effectiveQrTheme}
         systemMode={systemMode}
@@ -938,6 +1042,30 @@ function QrOrderSession({ token }: { token: string }) {
             onOpenPlacedOrders={() => setPlacedOrdersSheetOpen(true)}
             onStartNewOrderSession={() => startNewOrderSession(menuData.table.tableName)}
           />
+        ) : null}
+
+        {isHeldPaidDineIn && activeOrder ? (
+          <div
+            data-testid="qr-dinein-held-paid-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-500/40 bg-teal-500/10 px-3.5 py-2.5 text-xs text-teal-950 dark:text-teal-100 shadow-xs"
+          >
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="font-extrabold">
+                Đơn #{activeOrder.orderCode} đã thanh toán ({activeOrder.totalAmount.toLocaleString('vi-VN')} đ) · Đang giữ bàn
+              </p>
+              <p className="text-[11px] opacity-90">
+                Bạn vẫn có thể gọi thêm món cùng bàn (món gọi thêm sẽ tính thành hoá đơn mới).
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="qr-dinein-held-view-orders-btn"
+              onClick={() => setPlacedOrdersSheetOpen(true)}
+              className="shrink-0 rounded-lg border border-teal-600/40 bg-background px-2.5 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-500/10 dark:text-teal-200"
+            >
+              Xem đơn đã gửi
+            </button>
+          </div>
         ) : null}
 
         {isTakeaway && activeOrder ? (
@@ -1056,6 +1184,8 @@ function QrOrderSession({ token }: { token: string }) {
         isSubmitting={submitMutation.isPending}
         isJoining={isJoiningCurrent}
         canJoinCurrent={isJoinCurrentAvailable}
+        isHeldAfterPayment={Boolean(menuData?.table.isHeldAfterPayment)}
+        activeOrderHint={activeOrderHint}
         onSelectNewGuest={() => void handleSubmitOrder('NEW_GUEST')}
         onSelectJoinCurrent={() => void handleSubmitOrder('JOIN_CURRENT')}
         onInspectCurrentOrder={() => void handlePreviewCurrentOrder('choice-sheet')}

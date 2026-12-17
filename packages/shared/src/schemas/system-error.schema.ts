@@ -455,6 +455,19 @@ export function getSystemErrorImpactHint(input: {
       ? `Khách tại ${tableLabel} quét khi bàn đang có đơn mở — màn hình đang hỏi khách chọn Gọi thêm món hoặc Tạo đơn chờ riêng.`
       : 'Khách quét QR vào bàn đang có đơn mở — hệ thống đang hỏi khách chọn Gọi thêm hoặc Tạo đơn chờ riêng.';
   }
+  if (code === 'QR_SUBMISSION_CONFLICT') {
+    return tableLabel
+      ? `Thiết bị tại ${tableLabel} gửi lại mã đơn đã dùng nhưng khác giỏ hàng hoặc khác bàn — hệ thống đã chặn để tránh trùng món.`
+      : 'Thiết bị gửi lại mã chống trùng nhưng khác nội dung giỏ hàng hoặc khác bàn — hệ thống đã chặn an toàn.';
+  }
+  if (code === 'POS_TABLE_HELD_CONFIRM_RELEASE') {
+    return tableLabel
+      ? `${tableLabel} đang giữ chỗ cho khách đã thanh toán — thu ngân cần xác nhận khách cũ đã rời bàn trước khi nhận đơn mới.`
+      : 'Bàn đang giữ chỗ sau thanh toán — thu ngân cần xác nhận giải phóng bàn trước khi tạo/duyệt đơn mới.';
+  }
+  if (code === 'POS_TABLE_HOLD_UNDO_EXPIRED') {
+    return 'Yêu cầu hoàn tác giải phóng bàn đã quá 8 giây hoặc bàn đã nhận khách mới — giữ nguyên trạng thái hiện tại.';
+  }
   if (code === 'QR_NOTE_CONTAINS_PAID_MODIFIER') {
     return tableLabel
       ? `Khách tại ${tableLabel} nhập yêu cầu topping tính phí vào ô ghi chú miễn phí — khách cần tick mục Tuỳ chọn món.`

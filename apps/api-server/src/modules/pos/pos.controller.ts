@@ -530,6 +530,34 @@ export class PosController {
     return this.posService.handoverAllTakeaways(userId);
   }
 
+  @Post('pos/orders/:id/table-hold/release')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'checkout' },
+    { module: 'pos', action: 'tableAction' },
+  )
+  releaseTableHold(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') userId: number,
+  ) {
+    return this.posService.releaseTableHold(id, userId);
+  }
+
+  @Post('pos/orders/:id/table-hold/undo')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RbacGuard)
+  @RequireAnyPermission(
+    { module: 'pos', action: 'checkout' },
+    { module: 'pos', action: 'tableAction' },
+  )
+  undoTableHold(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') userId: number,
+  ) {
+    return this.posService.undoTableHold(id, userId);
+  }
+
   @Post('pos/orders/:id/split-checkout')
   @UseGuards(JwtAuthGuard, RbacGuard)
   @RequirePermission('pos', 'checkout')

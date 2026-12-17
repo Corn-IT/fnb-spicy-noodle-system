@@ -86,7 +86,7 @@ describe('@fnb/shared contracts', () => {
       'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT', 'POS_DISCOUNT_LOCKED_AFTER_SPLIT', 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS',
       'POS_DRAFT_CONCURRENT_MODIFICATION', 'POS_DRAFT_ALREADY_SUBMITTED', 'POS_ITEM_ALREADY_PRINTED',
       'POS_ORDER_DETACHED_FOR_CHECKOUT', 'POS_TABLE_QUEUED_ORDER_EXISTS',
-      'POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE', 'QR_TABLE_OCCUPIED_MODE_REQUIRED',
+      'POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE', 'POS_TABLE_HELD_CONFIRM_RELEASE', 'POS_TABLE_HOLD_UNDO_EXPIRED', 'QR_TABLE_OCCUPIED_MODE_REQUIRED', 'QR_SUBMISSION_CONFLICT',
       'AI_ASSISTANT_DISABLED',
     ]);
     expect(contracts.ErrorCodes.AUTH_TOKEN_EXPIRED).toBe('AUTH_TOKEN_EXPIRED');
@@ -1249,5 +1249,138 @@ describe('@fnb/shared contracts', () => {
         items: [],
       }).success,
     ).toBe(true);
+  });
+
+  it('validates Story 24 group-join window & idempotent clientSubmissionId contracts', () => {
+    const validUuid = '7f9e31c2-5b8d-4e92-8b3d-2f4a90b7d101';
+    expect(
+      contracts.CreateQrOrderSchema.safeParse({
+        qrToken: 'a'.repeat(64),
+        items: [{ productId: 1, quantity: 1, modifiers: [] }],
+        clientSubmissionId: validUuid,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.CreateQrOrderSchema.safeParse({
+        qrToken: 'a'.repeat(64),
+        items: [{ productId: 1, quantity: 1, modifiers: [] }],
+        clientSubmissionId: 'not-a-uuid',
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.CreateQrOrderSchema.safeParse({
+        qrToken: 'a'.repeat(64),
+        items: [{ productId: 1, quantity: 1, modifiers: [] }],
+        guestIntent: 'FOO',
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.CreateQrOrderSchema.safeParse({
+        qrToken: 'a'.repeat(64),
+        items: [{ productId: 1, quantity: 1, modifiers: [] }],
+        extraUnsupported: true,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.QrOrderResponseSchema.safeParse({
+        orderId: 10,
+        activeOrderId: 10,
+        orderCode: 'HD-20261217-0010',
+        currentTableLabel: 'Bàn 02',
+        status: 'PENDING',
+        batchNo: 2,
+        totalAmount: 110000,
+        autoJoined: true,
+        joinedOrderCreatedAt: '2026-12-17T12:05:00.000Z',
+        idempotentReplay: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.PublicMenuResponseSchema.safeParse({
+        orderMode: 'DINE_IN',
+        table: {
+          tableId: 2,
+          tableName: 'Bàn 02',
+          status: 'PENDING',
+          activeOrderId: null,
+          isJoinCurrentAvailable: true,
+          hasQueuedOrder: false,
+          provisionalPrinted: false,
+          groupJoinWindowEndsAt: '2026-12-17T12:20:00.000Z',
+          activeOrderHint: { createdAt: '2026-12-17T12:05:00.000Z', itemCount: 3 },
+        },
+        products: [],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates Story 25 dine-in table hold contracts', () => {
+    expect(contracts.TableHoldStatusSchema.safeParse('HOLDING').success).toBe(true);
+    expect(contracts.TableHoldStatusSchema.safeParse('RELEASED').success).toBe(true);
+    expect(contracts.TableHoldStatusSchema.safeParse('INVALID').success).toBe(false);
+    expect(
+      contracts.CheckoutOrderRequestSchema.safeParse({
+        paymentMethod: 'CASH',
+        cashAmount: 55000,
+        transferAmount: 0,
+        holdTableAfterPayment: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.SplitCheckoutOrderRequestSchema.safeParse({
+        items: [{ orderItemId: 1, quantity: 1 }],
+        paymentMethod: 'TRANSFER',
+        cashAmount: 0,
+        transferAmount: 55000,
+        holdTableAfterPayment: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.ReleaseTableHoldResponseSchema.safeParse({
+        orderId: 50,
+        orderCode: 'HD-20261217-0050',
+        tableId: 2,
+        tableLabel: 'Bàn 02',
+        tableHoldStatus: 'RELEASED',
+        promotedOrderId: null,
+        tableBecameAvailable: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.UndoTableHoldResponseSchema.safeParse({
+        orderId: 50,
+        orderCode: 'HD-20261217-0050',
+        tableId: 2,
+        tableLabel: 'Bàn 02',
+        tableHoldStatus: 'HOLDING',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.UpdatePosDraftRequestSchema.safeParse({
+        orderType: 'TAKEAWAY',
+        tableId: 1,
+        items: [],
+        note: null,
+        expectedRevision: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.PosDraftResponseSchema.safeParse({
+        orderType: null,
+        tableId: 2,
+        items: [],
+        note: null,
+        id: 'd1',
+        revision: 1,
+        tableName: null,
+        createdAt: '2026-12-17T10:00:00.000Z',
+        updatedAt: '2026-12-17T10:00:00.000Z',
+      }).success,
+    ).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('')).toBe(false);
+    expect(contracts.isAllowedLocalBridgeUrl('http://127.0.0.1:0')).toBe(false);
   });
 });

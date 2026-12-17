@@ -260,6 +260,9 @@ export function PosUnifiedPage() {
               canHandoverTakeaways={canUpdateOrder || canCheckout}
               isHandoverAllPending={pending.isHandoverAllPending}
               onHandoverAllTakeaways={() => void actions.handoverAllTakeaways()}
+              canReleaseTableHold={canTableAction || canCheckout}
+              isReleasingTableHold={pending.isReleasingTableHold}
+              onReleaseTableHold={(orderId) => void actions.releaseTableHold(orderId)}
             />
           </TabsContent>
 
@@ -343,6 +346,7 @@ export function PosUnifiedPage() {
           isRestoreTablePending={pending.isRestoreTablePending}
           isMergeQueuedPending={pending.isMergeQueuedPending}
           isHandoverPending={pending.isHandoverPending}
+          isReleasingTableHold={pending.isReleasingTableHold}
           pendingAlert={selectedPendingAlert}
           onUpdateDraftQty={actions.updateDraftQty}
           onRemoveDraftItem={actions.removeDraftItem}
@@ -369,6 +373,7 @@ export function PosUnifiedPage() {
           onOpenCheckout={() => dialogs.setCheckoutOpen(true)}
           onOpenSplitCheckout={() => dialogs.setSplitDialogMode('CHECKOUT')}
           onHandoverTakeaway={() => void actions.handoverTakeaway()}
+          onReleaseTableHold={() => void actions.releaseTableHold()}
           onReprintOfficialReceipt={actions.reprintOfficialReceipt}
           onCancelOrder={actions.cancelOrder}
           onOpenDiscount={() => dialogs.setDiscountDialogOpen(true)}

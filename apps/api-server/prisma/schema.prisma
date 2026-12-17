@@ -85,7 +85,8 @@ model User {
   createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   employee      Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   orders        Order[]
-  handedOverOrders Order[]             @relation("OrderHandedOverBy")
+  handedOverOrders        Order[]             @relation("OrderHandedOverBy")
+  tableHoldReleasedOrders Order[]             @relation("OrderTableHoldReleasedBy")
   imports       InventoryImport[]
   settlements   CashDrawerSettlement[]
   schedules     WorkSchedule[]
@@ -234,12 +235,16 @@ model Order {
   takeawayPickupStatus String        @default("NONE") @map("takeaway_pickup_status") @db.VarChar(20)
   handedOverAt       DateTime?       @map("handed_over_at") @db.Timestamptz(6)
   handedOverBy       Int?            @map("handed_over_by")
+  tableHoldStatus    String          @default("NONE") @map("table_hold_status") @db.VarChar(20)
+  tableHoldReleasedAt DateTime?      @map("table_hold_released_at") @db.Timestamptz(6)
+  tableHoldReleasedBy Int?           @map("table_hold_released_by")
   table              DiningTable?    @relation("OrderTable", fields: [tableId], references: [id], onDelete: Restrict)
   activeTables       DiningTable[]   @relation("ActiveOrder")
   mergedInto         Order?          @relation("OrderMerge", fields: [mergedIntoOrderId], references: [id], onDelete: Restrict)
   mergedOrders       Order[]         @relation("OrderMerge")
   cashier            User?           @relation(fields: [cashierId], references: [id], onDelete: SetNull)
   handedOverByUser   User?           @relation("OrderHandedOverBy", fields: [handedOverBy], references: [id], onDelete: SetNull)
+  tableHoldReleasedByUser User?      @relation("OrderTableHoldReleasedBy", fields: [tableHoldReleasedBy], references: [id], onDelete: SetNull)
   paymentAccount     PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
   discount           Discount?       @relation(fields: [discountId], references: [id], onDelete: Restrict)
   items              OrderItem[]
@@ -372,11 +377,12 @@ model OrderItem {
   itemNote          String?  @map("item_note") @db.Text
   batchNo           Int      @default(1) @map("batch_no")
   itemSource        String   @default("POS_COUNTER") @map("item_source") @db.VarChar(16)
-  kitchenStatus     String   @default("NEW") @map("kitchen_status") @db.VarChar(16)
-  isTakeaway        Boolean  @default(false) @map("is_takeaway")
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product           Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  kitchenStatus      String   @default("NEW") @map("kitchen_status") @db.VarChar(16)
+  isTakeaway         Boolean  @default(false) @map("is_takeaway")
+  clientSubmissionId String?  @map("client_submission_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order              Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([orderId, kitchenStatus], map: "idx_order_items_order_kitchen")
   @@index([kitchenStatus, itemSource, createdAt], map: "idx_order_items_qr_pending")

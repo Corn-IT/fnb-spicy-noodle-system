@@ -114,6 +114,9 @@ export type OrderRow = {
   takeawayPickupStatus?: string | null;
   handedOverAt?: Date | null;
   handedOverBy?: number | null;
+  tableHoldStatus?: string | null;
+  tableHoldReleasedAt?: Date | null;
+  tableHoldReleasedBy?: number | null;
   table?: { id: number; name: string; status?: string } | null;
   items?: Array<{
     id: number;
@@ -207,6 +210,74 @@ export async function findQueuedOrderForTable(
   return found ?? null;
 }
 
+export type HeldPaidOrderSnapshot = {
+  id: number;
+  orderCode: string;
+  orderType: string;
+  status: string;
+  tableId: number | null;
+  tableHoldStatus: string;
+  totalAmount: Prisma.Decimal;
+  paidAt: Date | null;
+};
+
+export async function findHeldPaidOrderForTable(
+  tx: unknown,
+  tableId: number,
+  excludeOrderId?: number,
+): Promise<HeldPaidOrderSnapshot | null> {
+  const client = tx as { order?: { findFirst?: (args: unknown) => Promise<unknown> } } | null | undefined;
+  if (typeof client?.order?.findFirst !== 'function') {
+    return null;
+  }
+  const found = (await client.order.findFirst({
+    where: {
+      tableId,
+      orderType: 'DINE_IN',
+      status: 'PAID',
+      tableHoldStatus: 'HOLDING',
+      ...(excludeOrderId !== undefined ? { id: { not: excludeOrderId } } : {}),
+    },
+    orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true,
+      orderCode: true,
+      orderType: true,
+      status: true,
+      tableId: true,
+      tableHoldStatus: true,
+      totalAmount: true,
+      paidAt: true,
+    },
+  })) as Partial<HeldPaidOrderSnapshot> | null;
+  if (
+    !found ||
+    typeof found.id !== 'number' ||
+    found.tableHoldStatus !== 'HOLDING' ||
+    found.status !== 'PAID' ||
+    found.orderType === 'TAKEAWAY'
+  ) {
+    return null;
+  }
+  return found as HeldPaidOrderSnapshot;
+}
+
+export async function releaseHeldPaidOrderInTx(
+  tx: Prisma.TransactionClient,
+  heldOrderId: number,
+  releasedBy: number | null,
+  releasedAt: Date = new Date(),
+): Promise<void> {
+  await tx.order.update({
+    where: { id: heldOrderId },
+    data: {
+      tableHoldStatus: 'RELEASED',
+      tableHoldReleasedAt: releasedAt,
+      tableHoldReleasedBy: releasedBy,
+    },
+  });
+}
+
 export async function ensureQueuedOrderLockedForLeave(
   tx: Prisma.TransactionClient,
   tableId: number | null,
@@ -233,6 +304,25 @@ export async function releaseOrPromoteTable(
   lockedOrderIds?: ReadonlySet<number>,
 ): Promise<TableLeavingResult> {
   if (leavingOrder.tableSeatState === 'DETACHED' || leavingOrder.tableSeatState === 'QUEUED') {
+    return {
+      tableBecameAvailable: false,
+      promotedOrderId: null,
+      promotedOrderStatus: null,
+    };
+  }
+
+  const remainingHold = await findHeldPaidOrderForTable(tx, tableId, leavingOrder.id);
+  if (remainingHold) {
+    const { count } = await tx.diningTable.updateMany({
+      where: { id: tableId, activeOrderId: leavingOrder.id },
+      data: { status: 'OCCUPIED', activeOrderId: null },
+    });
+    if (count !== 1) {
+      throw posConflict(
+        ErrorCodes.POS_CONCURRENT_MODIFICATION,
+        'Bàn không còn trỏ tới đơn này, vui lòng tải lại sơ đồ bàn',
+      );
+    }
     return {
       tableBecameAvailable: false,
       promotedOrderId: null,
@@ -499,7 +589,11 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
   };
 }
 
-export function orderDetail(order: OrderRow, tableCurrentActiveOrder?: Record<string, unknown> | null) {
+export function orderDetail(
+  order: OrderRow,
+  tableCurrentActiveOrder?: Record<string, unknown> | null,
+  tableHeldPaidOrder?: { orderId: number; orderCode: string; totalAmount: number; paidAt: string } | null,
+) {
   const takeawayLabelFormat = order.orderType === 'TAKEAWAY'
     ? (normalizeTakeawayLabelFormat(order.takeawayLabelFormat) ?? 'NUMBER')
     : null;
@@ -527,7 +621,9 @@ export function orderDetail(order: OrderRow, tableCurrentActiveOrder?: Record<st
     ...(order.handedOverAt !== undefined
       ? { handedOverAt: order.handedOverAt ? order.handedOverAt.toISOString() : null }
       : {}),
+    ...(order.tableHoldStatus ? { tableHoldStatus: order.tableHoldStatus } : {}),
     ...(tableCurrentActiveOrder !== undefined ? { tableCurrentActiveOrder } : {}),
+    ...(tableHeldPaidOrder !== undefined ? { tableHeldPaidOrder } : {}),
     status: order.status,
     paymentMethod: order.paymentMethod ?? null,
     cashAmount: (order.cashAmount ?? new Prisma.Decimal(0)).toNumber(),
@@ -596,6 +692,7 @@ export interface ResolveOrderItemsOptions {
   enforceQrNoteGuard?: QrNoteGuardSettings;
   orderLevelNote?: string;
   productNameMap?: Map<number, string>;
+  clientSubmissionId?: string;
 }
 
 function toQrNoteGuardProduct(product: PricingProduct): QrNoteGuardProductLike {
@@ -1064,6 +1161,7 @@ export async function appendOrderItems(
       modifiersSnapshot: item.modifiersSnapshot,
       itemNote: item.itemNote,
       ...(item.isTakeaway ? { isTakeaway: true } : {}),
+      ...(options?.clientSubmissionId ? { clientSubmissionId: options.clientSubmissionId } : {}),
       batchNo,
       itemSource: 'QR_CODE',
       kitchenStatus: 'NEW',

@@ -61,9 +61,20 @@ export interface TableGridPanelProps {
   canHandoverTakeaways?: boolean;
   isHandoverAllPending?: boolean;
   onHandoverAllTakeaways?: () => void;
+  canReleaseTableHold?: boolean;
+  isReleasingTableHold?: boolean;
+  onReleaseTableHold?: (orderId: number) => void;
 }
 
 const PICKUP_OVERDUE_MINUTES = 20;
+const TABLE_HOLD_WARNING_MINUTES = 45;
+
+function resolveElapsedMinutes(isoDate: string | null | undefined, nowMs: number): number {
+  if (!isoDate) return 0;
+  const parsed = Date.parse(isoDate);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.floor((nowMs - parsed) / 60_000));
+}
 
 function resolvePickupWaitMinutes(order: PosOrderSummary, nowMs: number): number {
   const refIso = order.paidAt ?? order.createdAt;
@@ -94,6 +105,9 @@ export function TableGridPanel({
   canHandoverTakeaways = false,
   isHandoverAllPending = false,
   onHandoverAllTakeaways,
+  canReleaseTableHold = false,
+  isReleasingTableHold = false,
+  onReleaseTableHold,
 }: TableGridPanelProps) {
   const user = useAuthStore((s) => s.user);
   const canCreateOrder = Boolean(user?.isSuperAdmin || user?.permissions.pos.create);
@@ -109,7 +123,12 @@ export function TableGridPanel({
   const hasAnyActiveOrder = React.useMemo(
     () =>
       counterSettlingOrders.length > 0 ||
-      tables.some((table) => table.status !== 'AVAILABLE' || Boolean(table.queuedOrder)) ||
+      tables.some(
+        (table) =>
+          table.status !== 'AVAILABLE' ||
+          Boolean(table.queuedOrder) ||
+          Boolean(table.heldPaidOrder),
+      ) ||
       takeaways.length > 0,
     [counterSettlingOrders.length, tables, takeaways],
   );
@@ -310,11 +329,20 @@ export function TableGridPanel({
 
         <div className="grid grid-cols-[repeat(auto-fill,minmax(98px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2">
           {tableAlertStates.map(({ table, alert }) => {
+            const heldPaidOrder = table.heldPaidOrder ?? null;
+            const isHeldOnlyTable = Boolean(
+              heldPaidOrder && !table.activeOrder && table.status === 'OCCUPIED',
+            );
+            const heldMinutes = isHeldOnlyTable
+              ? resolveElapsedMinutes(heldPaidOrder?.paidAt, effectiveNowMs)
+              : 0;
+            const isHoldWarning = isHeldOnlyTable && heldMinutes >= TABLE_HOLD_WARNING_MINUTES;
             const isSelectedOrder =
               (table.activeOrderId !== null && table.activeOrderId === selectedOrderId) ||
               (table.queuedOrder !== null &&
                 table.queuedOrder !== undefined &&
-                table.queuedOrder.orderId === selectedOrderId);
+                table.queuedOrder.orderId === selectedOrderId) ||
+              (heldPaidOrder !== null && heldPaidOrder.orderId === selectedOrderId);
             const hasQueuedGuest = Boolean(table.queuedOrder);
             const isDraftSelected =
               draftTarget?.orderType === 'DINE_IN' && draftTarget.tableId === table.id;
@@ -330,39 +358,44 @@ export function TableGridPanel({
                 addonBatch !== undefined &&
                 addonBatch >= 2,
             );
-            const isOverdue = alert.isOverdue;
-            const elapsed =
-              table.status !== 'AVAILABLE' && table.activeOrder?.createdAt
-                ? formatElapsedSince(table.activeOrder.createdAt, effectiveNowMs)
-                : '';
+            const isOverdue = !isHeldOnlyTable && alert.isOverdue;
+            const elapsedSource = isHeldOnlyTable
+              ? heldPaidOrder?.paidAt
+              : table.status !== 'AVAILABLE'
+                ? table.activeOrder?.createdAt
+                : undefined;
+            const elapsed = elapsedSource ? formatElapsedSince(elapsedSource, effectiveNowMs) : '';
 
-            return (
-              <button
-                key={table.id}
-                type="button"
-                data-testid={`table-card-${table.id}`}
-                data-overdue={isOverdue ? 'true' : undefined}
-                onClick={() => onSelectTable(table)}
-                className={cn(
-                  'relative flex min-h-[54px] sm:min-h-[58px] flex-col justify-between overflow-hidden rounded-xl border-2 p-2 text-left transition-all active:scale-[0.98]',
-                  table.status === 'AVAILABLE' &&
-                    'border-emerald-600/70 bg-emerald-50/90 text-emerald-950 hover:bg-emerald-100/90 dark:border-emerald-500/70 dark:bg-emerald-950/45 dark:text-emerald-100 dark:hover:bg-emerald-900/50',
-                  table.status === 'PENDING' &&
-                    !isOverdue &&
-                    'animate-pulse border-amber-500 bg-amber-100/90 text-amber-950 hover:bg-amber-200/90 dark:border-amber-400 dark:bg-amber-950/65 dark:text-amber-100',
-                  table.status === 'PENDING' &&
-                    isOverdue &&
-                    'animate-pulse border-red-600 bg-red-600 text-white hover:bg-red-700 ring-4 ring-red-400/75 shadow-sm dark:border-red-400 dark:bg-red-700',
-                  table.status === 'OCCUPIED' &&
-                    !isOverdue &&
-                    'border-rose-600 bg-rose-600 text-white hover:bg-rose-700 shadow-xs',
-                  table.status === 'OCCUPIED' && hasAddon && !isOverdue && 'animate-pulse',
-                  table.status === 'OCCUPIED' &&
-                    isOverdue &&
-                    'animate-pulse border-red-200 bg-red-700 text-white hover:bg-red-800 ring-4 ring-red-500/80 shadow-md',
-                  (isSelectedOrder || isDraftSelected) && 'ring-4 ring-primary/50',
-                )}
-              >
+            const cardClassName = cn(
+              'relative flex min-h-[54px] sm:min-h-[58px] flex-col justify-between overflow-hidden rounded-xl border-2 p-2 text-left transition-all active:scale-[0.98]',
+              table.status === 'AVAILABLE' &&
+                'border-emerald-600/70 bg-emerald-50/90 text-emerald-950 hover:bg-emerald-100/90 dark:border-emerald-500/70 dark:bg-emerald-950/45 dark:text-emerald-100 dark:hover:bg-emerald-900/50',
+              isHeldOnlyTable &&
+                !isHoldWarning &&
+                'border-teal-600 bg-teal-50/95 text-teal-950 hover:bg-teal-100/95 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-100',
+              isHeldOnlyTable &&
+                isHoldWarning &&
+                'border-amber-600 bg-amber-100 text-amber-950 ring-2 ring-amber-500/60 hover:bg-amber-200/90 dark:border-amber-500 dark:bg-amber-950/65 dark:text-amber-100',
+              table.status === 'PENDING' &&
+                !isOverdue &&
+                'animate-pulse border-amber-500 bg-amber-100/90 text-amber-950 hover:bg-amber-200/90 dark:border-amber-400 dark:bg-amber-950/65 dark:text-amber-100',
+              table.status === 'PENDING' &&
+                isOverdue &&
+                'animate-pulse border-red-600 bg-red-600 text-white hover:bg-red-700 ring-4 ring-red-400/75 shadow-sm dark:border-red-400 dark:bg-red-700',
+              table.status === 'OCCUPIED' &&
+                !isHeldOnlyTable &&
+                !isOverdue &&
+                'border-rose-600 bg-rose-600 text-white hover:bg-rose-700 shadow-xs',
+              table.status === 'OCCUPIED' && !isHeldOnlyTable && hasAddon && !isOverdue && 'animate-pulse',
+              table.status === 'OCCUPIED' &&
+                !isHeldOnlyTable &&
+                isOverdue &&
+                'animate-pulse border-red-200 bg-red-700 text-white hover:bg-red-800 ring-4 ring-red-500/80 shadow-md',
+              (isSelectedOrder || isDraftSelected) && 'ring-4 ring-primary/50',
+            );
+
+            const cardBody = (
+              <>
                 <div className="flex w-full items-start justify-between gap-1 min-w-0">
                   <span className="min-w-0 text-xs sm:text-sm font-bold leading-tight [overflow-wrap:anywhere]">
                     {table.name}
@@ -374,6 +407,10 @@ export function TableGridPanel({
                         isOverdue ? 'animate-bounce text-white' : 'text-amber-600 dark:text-amber-300',
                       )}
                     />
+                  ) : isHoldWarning ? (
+                    <AlertTriangle className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                  ) : isHeldOnlyTable ? (
+                    <Clock3 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-teal-700 dark:text-teal-300" />
                   ) : table.status === 'OCCUPIED' && (hasAddon || isOverdue) ? (
                     <BellRing
                       data-testid={`table-addon-bell-${table.id}`}
@@ -382,16 +419,39 @@ export function TableGridPanel({
                   ) : null}
                 </div>
 
-                  {hasQueuedGuest ? (
+                {isHeldOnlyTable && heldPaidOrder ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
                     <Badge
-                      data-testid={`table-queued-badge-${table.id}`}
-                      className="mt-1 animate-pulse border border-amber-300 bg-amber-600 text-[9px] sm:text-[10px] font-extrabold text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                      data-testid={`table-held-badge-${table.id}`}
+                      className={cn(
+                        'text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap',
+                        isHoldWarning ? 'bg-amber-700' : 'bg-teal-700',
+                      )}
                     >
-                      Khách mới (+1)
+                      {isHoldWarning ? `Giữ bàn ${heldMinutes}p` : 'Đã TT · Khách còn ngồi'}
                     </Badge>
-                  ) : null}
+                  </div>
+                ) : null}
 
-                  {isOverdue ? (
+                {table.activeOrder && heldPaidOrder ? (
+                  <Badge
+                    data-testid={`table-linked-held-badge-${table.id}`}
+                    className="mt-1 border border-teal-200/70 bg-teal-700 text-[9px] sm:text-[10px] font-bold text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                  >
+                    Đã TT trước {heldPaidOrder.totalAmount.toLocaleString('vi-VN')} đ
+                  </Badge>
+                ) : null}
+
+                {hasQueuedGuest ? (
+                  <Badge
+                    data-testid={`table-queued-badge-${table.id}`}
+                    className="mt-1 animate-pulse border border-amber-300 bg-amber-600 text-[9px] sm:text-[10px] font-extrabold text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                  >
+                    Khách mới (+1)
+                  </Badge>
+                ) : null}
+
+                {isOverdue ? (
                   <Badge
                     data-testid={`table-overdue-badge-${table.id}`}
                     className="mt-1 border border-white/60 bg-red-950/90 text-[9px] sm:text-[10px] font-extrabold text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
@@ -412,7 +472,11 @@ export function TableGridPanel({
                   ) : (
                     <div className="flex w-full flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5">
                       <span className="font-bold tabular-nums whitespace-nowrap">
-                        {(table.activeOrder?.totalAmount ?? 0).toLocaleString('vi-VN')} đ
+                        {(isHeldOnlyTable
+                          ? heldPaidOrder?.totalAmount ?? 0
+                          : table.activeOrder?.totalAmount ?? 0
+                        ).toLocaleString('vi-VN')}{' '}
+                        đ
                       </span>
                       {elapsed ? (
                         <span
@@ -426,6 +490,57 @@ export function TableGridPanel({
                     </div>
                   )}
                 </div>
+
+                {isHeldOnlyTable && heldPaidOrder && canReleaseTableHold && onReleaseTableHold ? (
+                  <button
+                    type="button"
+                    data-testid={`btn-release-table-hold-card-${table.id}`}
+                    disabled={isReleasingTableHold}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReleaseTableHold(heldPaidOrder.orderId);
+                    }}
+                    className="mt-1.5 w-full rounded-md border border-teal-700/40 bg-background/90 px-2 py-1 text-[10px] sm:text-[11px] font-bold text-teal-900 hover:bg-teal-600 hover:text-white dark:text-teal-100 transition-colors"
+                  >
+                    Khách đã rời bàn
+                  </button>
+                ) : null}
+              </>
+            );
+
+            if (isHeldOnlyTable) {
+              return (
+                <div
+                  key={table.id}
+                  role="button"
+                  tabIndex={0}
+                  data-testid={`table-card-${table.id}`}
+                  data-hold-state="HOLDING"
+                  data-hold-warning={isHoldWarning ? 'true' : undefined}
+                  onClick={() => onSelectTable(table)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectTable(table);
+                    }
+                  }}
+                  className={cn(cardClassName, 'cursor-pointer')}
+                >
+                  {cardBody}
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={table.id}
+                type="button"
+                data-testid={`table-card-${table.id}`}
+                data-overdue={isOverdue ? 'true' : undefined}
+                onClick={() => onSelectTable(table)}
+                className={cardClassName}
+              >
+                {cardBody}
               </button>
             );
           })}

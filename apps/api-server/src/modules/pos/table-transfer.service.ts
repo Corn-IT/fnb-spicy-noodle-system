@@ -25,7 +25,12 @@ import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
 import { extractDiscountSnapshot, recomputeOrderTotals } from './order-totals.helper';
 import { allocateTakeawayNumber } from './takeaway-sequence.helper';
 import { releaseDraftsForOccupiedTable } from './helpers/pos-drafts.helper';
-import { RetryWithLockedOrders, findQueuedOrderForTable } from './helpers/pos-shared.helper';
+import {
+  RetryWithLockedOrders,
+  findHeldPaidOrderForTable,
+  findQueuedOrderForTable,
+  releaseHeldPaidOrderInTx,
+} from './helpers/pos-shared.helper';
 import { mergeTableQrGrants, signTableGuestSessionToken } from '../../common/security/table-qr-session.util';
 
 const activeStatuses = ['PENDING', 'SERVING'];
@@ -122,6 +127,10 @@ export class TableTransferService {
         parsed.action !== 'SWAP' && sourceSnapshot.tableId !== null
           ? await findQueuedOrderForTable(tx, sourceSnapshot.tableId, orderId)
           : null;
+      const sourceHeldSnapshot =
+        sourceSnapshot.tableId !== null
+          ? await findHeldPaidOrderForTable(tx, sourceSnapshot.tableId, orderId)
+          : null;
 
       const relatedOrderIds = [...new Set([
         orderId,
@@ -129,6 +138,7 @@ export class TableTransferService {
           ? []
           : [targetSnapshot.activeOrderId]),
         ...(sourceQueuedSnapshot ? [sourceQueuedSnapshot.id] : []),
+        ...(sourceHeldSnapshot ? [sourceHeldSnapshot.id] : []),
         ...extraLockOrderIds,
       ])];
       await this.lockOrders(tx, relatedOrderIds);
@@ -178,6 +188,13 @@ export class TableTransferService {
 
       const promoteSourceTableQueuedOrRelease = async (reason: 'MOVED' | 'MERGED') => {
         if (!sourceTable || isSourceDetached) return undefined;
+        const heldToRelease = await findHeldPaidOrderForTable(tx, sourceTable.id, source.id);
+        if (heldToRelease) {
+          if (!lockedSet.has(heldToRelease.id)) {
+            throw new RetryWithLockedOrders([heldToRelease.id]);
+          }
+          await releaseHeldPaidOrderInTx(tx, heldToRelease.id, _userId ?? null, new Date());
+        }
         const queuedNext = await findQueuedOrderForTable(tx, sourceTable.id, source.id);
         if (queuedNext) {
           if (!lockedSet.has(queuedNext.id)) {
@@ -487,6 +504,20 @@ export class TableTransferService {
         });
         if (!targetOrder || targetOrder.status !== 'SERVING' || targetOrder.tableId !== targetTable.id) {
           throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn ở bàn đích không còn mở');
+        }
+        const swapHeldSource = await findHeldPaidOrderForTable(tx, sourceTable.id, source.id);
+        const swapHeldTarget = await findHeldPaidOrderForTable(tx, targetTable.id, targetOrder.id);
+        const missingSwapHeld = [swapHeldSource?.id, swapHeldTarget?.id].filter(
+          (id): id is number => typeof id === 'number' && !lockedSet.has(id),
+        );
+        if (missingSwapHeld.length > 0) {
+          throw new RetryWithLockedOrders(missingSwapHeld);
+        }
+        if (swapHeldSource) {
+          await releaseHeldPaidOrderInTx(tx, swapHeldSource.id, _userId ?? null, new Date());
+        }
+        if (swapHeldTarget) {
+          await releaseHeldPaidOrderInTx(tx, swapHeldTarget.id, _userId ?? null, new Date());
         }
         targetOrderCodeForAudit = targetOrder.orderCode;
         targetTotalBeforeAudit = toMoneyNumber((targetOrder as { totalAmount?: unknown }).totalAmount);

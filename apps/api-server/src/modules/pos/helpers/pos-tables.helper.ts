@@ -10,11 +10,13 @@ import {
   QrTokenSchema,
   ReleaseTableForCheckoutRequestSchema,
   ReleaseTableForCheckoutResponseSchema,
+  ReleaseTableHoldResponseSchema,
   RestoreDetachedOrderRequestSchema,
   RestoreDetachedOrderResponseSchema,
   RotateTableQrResponseSchema,
   RotateTakeawayQrResponseSchema,
   ShortenLegacyQrTokensResponseSchema,
+  UndoTableHoldResponseSchema,
   UpdateDiningTableSchema,
   requiresQrTokenUpgrade,
   maskQrTokenForAudit,
@@ -45,12 +47,14 @@ import { releaseDraftsForOccupiedTable } from './pos-drafts.helper';
 import {
   RetryWithLockedOrders,
   ensureQueuedOrderLockedForLeave,
+  findHeldPaidOrderForTable,
   findQueuedOrderForTable,
   lockOrders,
   lockTables,
   orderSummary,
   parseRequest,
   posConflict,
+  releaseHeldPaidOrderInTx,
   releaseOrPromoteTable,
   startOfCurrentVietnamBusinessDay,
   type OrderRow,
@@ -108,6 +112,11 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
             takeawayPickupStatus: 'WAITING_PICKUP',
             paidAt: { gte: businessDayStart },
           },
+          {
+            orderType: 'DINE_IN',
+            status: 'PAID',
+            tableHoldStatus: 'HOLDING',
+          },
         ],
       },
       orderBy: [{ createdAt: 'asc' }, { takeawayNumber: 'asc' }, { id: 'asc' }],
@@ -122,6 +131,10 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
   const rawOrders = Array.isArray(supplementalOrders) ? supplementalOrders : [];
   const takeaways = rawOrders.filter((order) => order.orderType === 'TAKEAWAY');
   const queuedByTableId = new Map<number, OrderRow>();
+  const heldPaidByTableId = new Map<
+    number,
+    { orderId: number; orderCode: string; totalAmount: number; paidAt: string }
+  >();
   for (const order of rawOrders) {
     if (
       order.orderType === 'DINE_IN' &&
@@ -130,6 +143,20 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
       !queuedByTableId.has(order.tableId)
     ) {
       queuedByTableId.set(order.tableId, order as unknown as OrderRow);
+    }
+    if (
+      order.orderType === 'DINE_IN' &&
+      order.status === 'PAID' &&
+      (order as { tableHoldStatus?: string }).tableHoldStatus === 'HOLDING' &&
+      typeof order.tableId === 'number' &&
+      !heldPaidByTableId.has(order.tableId)
+    ) {
+      heldPaidByTableId.set(order.tableId, {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        totalAmount: toMoneyNumber(order.totalAmount),
+        paidAt: ((order as { paidAt?: Date | null }).paidAt ?? order.createdAt ?? new Date(0)).toISOString(),
+      });
     }
   }
   const detachedOrders = rawOrders
@@ -147,6 +174,7 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
         ? (rawQrToken as string)
         : undefined;
       const queuedRow = queuedByTableId.get(table.id);
+      const heldPaidOrder = heldPaidByTableId.get(table.id) ?? null;
       return {
         id: table.id,
         name: table.name,
@@ -155,6 +183,7 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
         activeOrderId: table.activeOrderId,
         activeOrder: table.activeOrder ? orderSummary(table.activeOrder as unknown as OrderRow, table.name, includePushAlertState) : null,
         ...(queuedRow ? { queuedOrder: orderSummary(queuedRow, table.name, includePushAlertState) } : {}),
+        ...(heldPaidOrder ? { heldPaidOrder } : {}),
       };
     }),
     takeaways: takeaways.map((order) => orderSummary(order as unknown as OrderRow, null, includePushAlertState)),
@@ -623,6 +652,20 @@ export async function approveQrOrderHelper(
               data: { tableSeatState: 'DETACHED', tableReleasedAt: releasedAt },
             });
             detachedOrder = { id: prevActive.id, orderCode: prevActive.orderCode };
+          } else if (isQueuedOrder) {
+            const heldOrder = await findHeldPaidOrderForTable(tx, current.tableId, id);
+            if (heldOrder) {
+              if (!lockedSet.has(heldOrder.id)) {
+                throw new RetryWithLockedOrders([heldOrder.id]);
+              }
+              if (parsed.releaseHeldTable !== true) {
+                throw posConflict(
+                  ErrorCodes.POS_TABLE_HELD_CONFIRM_RELEASE,
+                  'Bàn đang giữ cho khách đã thanh toán trước đó. Vui lòng xác nhận giải phóng bàn trước khi duyệt đơn mới.',
+                );
+              }
+              await releaseHeldPaidOrderInTx(tx, heldOrder.id, cashierId, new Date());
+            }
           }
         }
 
@@ -671,26 +714,34 @@ export async function approveQrOrderHelper(
         },
       });
       if (current.tableId !== null && !isQueuedOrder) {
-        const queuedNext = await findQueuedOrderForTable(tx, current.tableId, id);
-        if (queuedNext) {
-          await tx.order.update({
-            where: { id: queuedNext.id },
-            data: { tableSeatState: 'SEATED', tableReleasedAt: null },
-          });
+        const remainingHold = await findHeldPaidOrderForTable(tx, current.tableId, id);
+        if (remainingHold) {
           await tx.diningTable.update({
             where: { id: current.tableId },
-            data: {
-              status: queuedNext.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
-              activeOrderId: queuedNext.id,
-            },
+            data: { status: 'OCCUPIED', activeOrderId: null },
           });
-          promotedOrder = { id: queuedNext.id, status: queuedNext.status };
         } else {
-          await tx.diningTable.update({
-            where: { id: current.tableId },
-            data: { status: 'AVAILABLE', activeOrderId: null },
-          });
-          tableBecameAvailable = true;
+          const queuedNext = await findQueuedOrderForTable(tx, current.tableId, id);
+          if (queuedNext) {
+            await tx.order.update({
+              where: { id: queuedNext.id },
+              data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+            });
+            await tx.diningTable.update({
+              where: { id: current.tableId },
+              data: {
+                status: queuedNext.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
+                activeOrderId: queuedNext.id,
+              },
+            });
+            promotedOrder = { id: queuedNext.id, status: queuedNext.status };
+          } else {
+            await tx.diningTable.update({
+              where: { id: current.tableId },
+              data: { status: 'AVAILABLE', activeOrderId: null },
+            });
+            tableBecameAvailable = true;
+          }
         }
       }
       const tableLabel = current.table?.name ?? (current.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(current.takeawayNumber, current.takeawayLabelFormat) : null);
@@ -1621,5 +1672,284 @@ export async function handoverAllTakeawaysHelper(
   return HandoverAllTakeawaysResponseSchema.parse({
     count: result.orderIds.length,
     orderIds: result.orderIds,
+  });
+}
+
+const TABLE_HOLD_UNDO_WINDOW_MS = 8_000;
+
+export async function releaseTableHoldHelper(
+  deps: PosRuntimeDeps,
+  orderId: number,
+  actorId: number,
+  attempt = 0,
+  extraLockOrderIds: number[] = [],
+) {
+  let result: {
+    orderId: number;
+    orderCode: string;
+    tableId: number;
+    tableLabel: string;
+    releasedAt: Date;
+    promotedOrderId: number | null;
+    promotedOrderStatus: string | null;
+    tableBecameAvailable: boolean;
+  };
+  try {
+    result = await deps.prisma.$transaction(async (tx) => {
+      const lockIds = [...new Set([orderId, ...extraLockOrderIds])];
+      await lockOrders(tx, lockIds);
+      const lockedSet = new Set(lockIds);
+
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { table: { select: { id: true, name: true, status: true, activeOrderId: true } } },
+      });
+      if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+      if (
+        order.orderType !== 'DINE_IN' ||
+        order.status !== 'PAID' ||
+        order.tableHoldStatus !== 'HOLDING' ||
+        order.tableId === null
+      ) {
+        throw posConflict(
+          ErrorCodes.POS_ORDER_NOT_ACTIVE,
+          'Đơn hàng không ở trạng thái đang giữ bàn sau thanh toán',
+        );
+      }
+
+      const queuedOrder = await findQueuedOrderForTable(tx, order.tableId, order.id);
+      if (queuedOrder && !lockedSet.has(queuedOrder.id)) {
+        throw new RetryWithLockedOrders([queuedOrder.id]);
+      }
+
+      await lockTables(tx, [order.tableId]);
+      const table = await tx.diningTable.findUnique({
+        where: { id: order.tableId },
+        select: { id: true, name: true, status: true, activeOrderId: true },
+      });
+      if (!table) throw new NotFoundException({ message: 'Không tìm thấy bàn' });
+
+      const releasedAt = new Date();
+      await releaseHeldPaidOrderInTx(tx, order.id, actorId, releasedAt);
+
+      let promotedOrderId: number | null = null;
+      let promotedOrderStatus: string | null = null;
+      let tableBecameAvailable = false;
+
+      if (table.activeOrderId === null) {
+        if (queuedOrder) {
+          await tx.order.update({
+            where: { id: queuedOrder.id },
+            data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+          });
+          const nextStatus = queuedOrder.status === 'PENDING' ? 'PENDING' : 'OCCUPIED';
+          await tx.diningTable.update({
+            where: { id: table.id },
+            data: { status: nextStatus, activeOrderId: queuedOrder.id },
+          });
+          promotedOrderId = queuedOrder.id;
+          promotedOrderStatus = queuedOrder.status;
+        } else {
+          await tx.diningTable.update({
+            where: { id: table.id },
+            data: { status: 'AVAILABLE', activeOrderId: null },
+          });
+          tableBecameAvailable = true;
+        }
+      }
+
+      return {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        tableId: table.id,
+        tableLabel: table.name,
+        releasedAt,
+        promotedOrderId,
+        promotedOrderStatus,
+        tableBecameAvailable,
+      };
+    });
+  } catch (error) {
+    if (error instanceof RetryWithLockedOrders && attempt < 15) {
+      return releaseTableHoldHelper(deps, orderId, actorId, attempt + 1, [
+        ...new Set([...extraLockOrderIds, ...error.extraLockOrderIds]),
+      ]);
+    }
+    throw error;
+  }
+
+  deps.gateway.emitOrderStatusUpdated(result.orderId, {
+    orderId: result.orderId,
+    status: 'PAID',
+    tableHoldStatus: 'RELEASED',
+  });
+  deps.gateway.emitTableAvailabilityChanged?.({
+    tableId: result.tableId,
+    reason: result.promotedOrderId ? 'QUEUED_PROMOTED' : 'HOLD_RELEASED',
+    availableForNewGuest: result.tableBecameAvailable,
+    timestamp: result.releasedAt.toISOString(),
+  });
+  deps.gateway.emitTableGridSync({
+    action: 'TABLE_HOLD_RELEASED',
+    orderId: result.orderId,
+    tableId: result.tableId,
+    ...(result.promotedOrderId ? { promotedOrderId: result.promotedOrderId } : {}),
+  });
+
+  await deps.auditLogService?.record({
+    module: 'POS',
+    action: 'Giải phóng bàn giữ sau thanh toán',
+    detail: `${result.tableLabel} (${result.orderCode})`,
+    message: `xác nhận khách đã rời ${result.tableLabel} (${result.orderCode})`,
+    actor: actorId,
+    metadata: buildAuditMetadata({
+      operationType: 'STATE_CHANGE',
+      subject: `${result.tableLabel} · ${result.orderCode}`,
+      changes: [
+        {
+          field: 'Trạng thái giữ bàn',
+          from: 'Đã thanh toán · Khách còn ngồi',
+          to: result.tableBecameAvailable ? 'Bàn trống' : 'Đã trả giữ bàn',
+          group: 'Trạng thái',
+          kind: 'status',
+        },
+      ],
+      extra: {
+        orderId: result.orderId,
+        orderCode: result.orderCode,
+        tableId: result.tableId,
+      },
+    }),
+  });
+
+  return ReleaseTableHoldResponseSchema.parse({
+    orderId: result.orderId,
+    orderCode: result.orderCode,
+    tableId: result.tableId,
+    tableLabel: result.tableLabel,
+    tableHoldStatus: 'RELEASED',
+    promotedOrderId: result.promotedOrderId,
+    tableBecameAvailable: result.tableBecameAvailable,
+  });
+}
+
+export async function undoTableHoldHelper(
+  deps: PosRuntimeDeps,
+  orderId: number,
+  actorId: number,
+) {
+  const result = await deps.prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [orderId]);
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { table: { select: { id: true, name: true } } },
+    });
+    if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
+    if (
+      order.orderType !== 'DINE_IN' ||
+      order.status !== 'PAID' ||
+      order.tableHoldStatus !== 'RELEASED' ||
+      !order.tableHoldReleasedAt ||
+      order.tableId === null
+    ) {
+      throw posConflict(
+        ErrorCodes.POS_TABLE_HOLD_UNDO_EXPIRED,
+        'Không thể hoàn tác giải phóng bàn cho đơn này.',
+      );
+    }
+
+    const elapsedMs = Date.now() - order.tableHoldReleasedAt.getTime();
+    if (elapsedMs > TABLE_HOLD_UNDO_WINDOW_MS) {
+      throw posConflict(
+        ErrorCodes.POS_TABLE_HOLD_UNDO_EXPIRED,
+        'Đã quá 8 giây kể từ lúc giải phóng bàn.',
+      );
+    }
+
+    await lockTables(tx, [order.tableId]);
+    const table = await tx.diningTable.findUnique({
+      where: { id: order.tableId },
+      select: { id: true, name: true, status: true, activeOrderId: true },
+    });
+    const conflictingHold = await findHeldPaidOrderForTable(tx, order.tableId, order.id);
+    const queuedOrder = await findQueuedOrderForTable(tx, order.tableId);
+    if (!table || table.status !== 'AVAILABLE' || table.activeOrderId !== null || conflictingHold || queuedOrder) {
+      throw posConflict(
+        ErrorCodes.POS_TABLE_HOLD_UNDO_EXPIRED,
+        'Bàn đã có khách mới nên không thể hoàn tác giữ bàn.',
+      );
+    }
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        tableHoldStatus: 'HOLDING',
+        tableHoldReleasedAt: null,
+        tableHoldReleasedBy: null,
+      },
+    });
+    await tx.diningTable.update({
+      where: { id: table.id },
+      data: { status: 'OCCUPIED', activeOrderId: null },
+    });
+
+    return {
+      orderId: order.id,
+      orderCode: order.orderCode,
+      tableId: table.id,
+      tableLabel: table.name,
+      undoneAt: new Date(),
+    };
+  });
+
+  deps.gateway.emitOrderStatusUpdated(result.orderId, {
+    orderId: result.orderId,
+    status: 'PAID',
+    tableHoldStatus: 'HOLDING',
+  });
+  deps.gateway.emitTableAvailabilityChanged?.({
+    tableId: result.tableId,
+    reason: 'HELD_AFTER_PAID',
+    availableForNewGuest: false,
+    timestamp: result.undoneAt.toISOString(),
+  });
+  deps.gateway.emitTableGridSync({
+    action: 'TABLE_HOLD_UNDONE',
+    orderId: result.orderId,
+    tableId: result.tableId,
+  });
+
+  await deps.auditLogService?.record({
+    module: 'POS',
+    action: 'Hoàn tác giải phóng bàn giữ',
+    detail: `${result.tableLabel} (${result.orderCode})`,
+    message: `hoàn tác giải phóng ${result.tableLabel} về trạng thái giữ bàn (${result.orderCode})`,
+    actor: actorId,
+    metadata: buildAuditMetadata({
+      operationType: 'STATE_CHANGE',
+      subject: `${result.tableLabel} · ${result.orderCode}`,
+      changes: [
+        {
+          field: 'Trạng thái giữ bàn',
+          from: 'Bàn trống',
+          to: 'Đã thanh toán · Khách còn ngồi',
+          group: 'Trạng thái',
+          kind: 'status',
+        },
+      ],
+      extra: {
+        orderId: result.orderId,
+        orderCode: result.orderCode,
+        tableId: result.tableId,
+      },
+    }),
+  });
+
+  return UndoTableHoldResponseSchema.parse({
+    orderId: result.orderId,
+    orderCode: result.orderCode,
+    tableId: result.tableId,
+    tableLabel: result.tableLabel,
+    tableHoldStatus: 'HOLDING',
   });
 }

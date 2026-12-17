@@ -40,7 +40,12 @@ import {
 } from '../../common/utils/takeaway-format.util';
 import { PaymentQrService } from '../payment-qr/payment-qr.service';
 import { PosSocketGateway } from '../../gateways/pos-socket.gateway';
-import { lockOrders, RetryWithLockedOrders } from './helpers/pos-shared.helper';
+import {
+  RetryWithLockedOrders,
+  findQueuedOrderForTable,
+  lockOrders,
+  lockTables,
+} from './helpers/pos-shared.helper';
 import { extractDiscountSnapshot } from './order-totals.helper';
 
 function readPendingPaymentEdit(orderId: number, raw: unknown): PendingPaymentEdit | null {
@@ -374,6 +379,12 @@ export class InvoicesService {
       order: { id: number; orderCode: string; status: string; voidReason: string | null };
       syncedSettlementIds: number[];
       tableLabel: string | null;
+      tableId: number | null;
+      releasedHoldTableEvent: {
+        tableId: number;
+        promotedOrderId: number | null;
+        tableBecameAvailable: boolean;
+      } | null;
       paymentMethod: string | null;
       totalAmount: number | null;
       cashAmount: number | null;
@@ -406,6 +417,8 @@ export class InvoicesService {
             id: true,
             orderCode: true,
             orderType: true,
+            tableId: true,
+            tableHoldStatus: true,
             takeawayNumber: true,
             takeawayLabelFormat: true,
             status: true,
@@ -428,6 +441,8 @@ export class InvoicesService {
           id: number;
           orderCode?: string;
           orderType?: string;
+          tableId?: number | null;
+          tableHoldStatus?: string | null;
           takeawayNumber?: number | null;
           takeawayLabelFormat?: string | null;
           status: string;
@@ -453,6 +468,21 @@ export class InvoicesService {
         if (!existing) throw new NotFoundException({ message: 'Không tìm thấy hoá đơn' });
         if (existing.status !== 'PAID') {
           throw new ConflictException({ code: 'POS_ORDER_NOT_ACTIVE', message: 'Chỉ có thể huỷ hoá đơn đã thanh toán' });
+        }
+
+        const isVoidingHeldOrder =
+          existing.tableHoldStatus === 'HOLDING' &&
+          typeof existing.tableId === 'number';
+        const heldTableId = isVoidingHeldOrder
+          ? existing.tableId!
+          : null;
+        let queuedForReleasedHold: { id: number; status: string } | null = null;
+        if (heldTableId !== null) {
+          const queued = await findQueuedOrderForTable(tx, heldTableId, existing.id);
+          if (queued && !lockedSet.has(queued.id)) {
+            throw new RetryWithLockedOrders([queued.id]);
+          }
+          queuedForReleasedHold = queued;
         }
 
         const hasDiscountedAmount =
@@ -533,16 +563,67 @@ export class InvoicesService {
                   handedOverBy: null,
                 }
               : {}),
+            ...(isVoidingHeldOrder
+              ? {
+                  tableHoldStatus: 'NONE',
+                  tableHoldReleasedAt: null,
+                  tableHoldReleasedBy: null,
+                }
+              : {}),
             ...(isSystemAccountRequest() ? { voidedBySystem: true } : {}),
           },
           select: { id: true, orderCode: true, status: true, voidReason: true },
         });
+        let releasedHoldTableEvent: {
+          tableId: number;
+          promotedOrderId: number | null;
+          tableBecameAvailable: boolean;
+        } | null = null;
+        if (heldTableId !== null) {
+          await lockTables(tx, [heldTableId]);
+          const tableSnap = await tx.diningTable.findUnique({
+            where: { id: heldTableId },
+            select: { id: true, activeOrderId: true },
+          });
+          if (tableSnap && tableSnap.activeOrderId === null) {
+            if (queuedForReleasedHold) {
+              await tx.order.update({
+                where: { id: queuedForReleasedHold.id },
+                data: { tableSeatState: 'SEATED', tableReleasedAt: null },
+              });
+              await tx.diningTable.update({
+                where: { id: heldTableId },
+                data: {
+                  status: queuedForReleasedHold.status === 'PENDING' ? 'PENDING' : 'OCCUPIED',
+                  activeOrderId: queuedForReleasedHold.id,
+                },
+              });
+              releasedHoldTableEvent = {
+                tableId: heldTableId,
+                promotedOrderId: queuedForReleasedHold.id,
+                tableBecameAvailable: false,
+              };
+            } else {
+              await tx.diningTable.update({
+                where: { id: heldTableId },
+                data: { status: 'AVAILABLE', activeOrderId: null },
+              });
+              releasedHoldTableEvent = {
+                tableId: heldTableId,
+                promotedOrderId: null,
+                tableBecameAvailable: true,
+              };
+            }
+          }
+        }
         const syncedSettlementIds = await recalculateSettledCashflowsForTimestamp(tx, existing.paidAt);
         const tableLabel = existing.table?.name ?? (existing.orderType === 'TAKEAWAY' ? formatOrderTakeawayLabel(existing.takeawayNumber, existing.takeawayLabelFormat) : null);
         return {
           order: voided,
           syncedSettlementIds,
           tableLabel,
+          tableId: (existing as { tableId?: number | null }).tableId ?? null,
+          releasedHoldTableEvent,
           paymentMethod: existing.paymentMethod ?? null,
           totalAmount: existing.totalAmount !== undefined && existing.totalAmount !== null ? toMoneyNumber(existing.totalAmount) : null,
           cashAmount: existing.cashAmount !== undefined && existing.cashAmount !== null ? toMoneyNumber(existing.cashAmount) : null,
@@ -632,7 +713,19 @@ export class InvoicesService {
     });
 
     this.posSocketGateway?.emitInvoicesUpdated?.({ reason: 'void', orderId: result.order.id });
-    this.posSocketGateway?.emitTableGridSync?.({ orderId: result.order.id, status: 'VOIDED' });
+    if (result.releasedHoldTableEvent) {
+      this.posSocketGateway?.emitTableAvailabilityChanged?.({
+        tableId: result.releasedHoldTableEvent.tableId,
+        reason: result.releasedHoldTableEvent.promotedOrderId ? 'QUEUED_PROMOTED' : 'HOLD_RELEASED',
+        availableForNewGuest: result.releasedHoldTableEvent.tableBecameAvailable,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    this.posSocketGateway?.emitTableGridSync?.({
+      orderId: result.order.id,
+      ...(result.tableId !== null ? { tableId: result.tableId } : {}),
+      status: 'VOIDED',
+    });
     this.posSocketGateway?.emitCashflowUpdated?.({ reason: 'invoice_voided', orderId: result.order.id });
     this.posSocketGateway?.emitPaymentQrUpdated?.({ reason: 'invoice_voided', orderId: result.order.id });
     this.posSocketGateway?.emitDashboardUpdated?.({ reason: 'invoice_voided' });

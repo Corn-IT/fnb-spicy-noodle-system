@@ -74,6 +74,7 @@ export function SplitOrderItemsDialog({
   );
   const [cashInput, setCashInput] = React.useState('');
   const [transferInput, setTransferInput] = React.useState('');
+  const [holdTableAfterPayment, setHoldTableAfterPayment] = React.useState(false);
 
   const activeItems = React.useMemo(
     () => (order?.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED'),
@@ -86,6 +87,7 @@ export function SplitOrderItemsDialog({
       setPaymentMethod(PaymentMethod.CASH);
       setCashInput('');
       setTransferInput('');
+      setHoldTableAfterPayment(false);
     }
   }, [open, order]);
 
@@ -193,6 +195,13 @@ export function SplitOrderItemsDialog({
       : (order.discountSnapshot?.name ?? 'Giảm giá');
   const hasSelection = selectedItems.length > 0 && splitTotal >= 0;
 
+  const canHoldTable =
+    mode === 'CHECKOUT' &&
+    order.orderType === 'DINE_IN' &&
+    order.tableSeatState === 'SEATED' &&
+    isFullSelection;
+  const effectiveHoldTableAfterPayment = canHoldTable && holdTableAfterPayment;
+
   const parsedCash = Number(cashInput) || 0;
   const parsedTransfer = Number(transferInput) || 0;
   const hasCustomTransfer = transferInput !== '';
@@ -224,7 +233,7 @@ export function SplitOrderItemsDialog({
       quantity: item.quantity,
     }));
 
-    const payload: SplitCheckoutOrderRequest =
+    const baseSplitPayload =
       paymentMethod === PaymentMethod.CASH
         ? {
             items: itemsPayload,
@@ -248,6 +257,11 @@ export function SplitOrderItemsDialog({
               transferAmount: parsedTransfer,
               printReceipt,
             };
+
+    const payload: SplitCheckoutOrderRequest =
+      effectiveHoldTableAfterPayment
+        ? { ...baseSplitPayload, holdTableAfterPayment: true }
+        : baseSplitPayload;
 
     if (splitDiscountAmount > 0) {
       onConfirmSplitCheckout(payload, selectedItems, splitTotal, {
@@ -495,6 +509,53 @@ export function SplitOrderItemsDialog({
                         parsedCash + parsedTransfer,
                       )})`}
                 </p>
+              </div>
+            ) : null}
+
+            {canHoldTable ? (
+              <div
+                data-testid="split-dinein-hold-mode"
+                className="space-y-2 rounded-xl border border-teal-500/40 bg-teal-50/60 p-3 dark:bg-teal-950/25"
+              >
+                <p className="text-xs font-bold text-foreground">
+                  Trạng thái bàn sau khi thanh toán hết món
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-testid="split-dinein-leave-btn"
+                    aria-pressed={!holdTableAfterPayment}
+                    onClick={() => setHoldTableAfterPayment(false)}
+                    className={cn(
+                      'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition select-none touch-ui:min-h-12',
+                      !holdTableAfterPayment
+                        ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">Khách đã rời bàn</span>
+                    <span className={cn('text-[11px] leading-snug', !holdTableAfterPayment ? 'text-primary-foreground/85' : 'text-muted-foreground')}>
+                      Thanh toán xong và giải phóng bàn
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="split-dinein-hold-btn"
+                    aria-pressed={holdTableAfterPayment}
+                    onClick={() => setHoldTableAfterPayment(true)}
+                    className={cn(
+                      'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition select-none touch-ui:min-h-12',
+                      holdTableAfterPayment
+                        ? 'border-teal-700 bg-teal-700 text-white shadow-xs'
+                        : 'border-border bg-card text-foreground hover:bg-muted',
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">Còn khách ngồi lại — giữ bàn</span>
+                    <span className={cn('text-[11px] leading-snug', holdTableAfterPayment ? 'text-teal-100' : 'text-muted-foreground')}>
+                      Thu tiền trước và giữ bàn phục vụ tiếp
+                    </span>
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>

@@ -265,5 +265,29 @@ describe('diffStoreSettings', () => {
     expect(changes.some((c) => c.field === 'Tên cửa hàng' && c.from === 'Quán cũ' && c.to === 'Quán mới')).toBe(true);
     expect(changes.some((c) => c.field === 'Bật Trợ lý AI Lona')).toBe(false);
     expect(changes.some((c) => c.field === 'Kiểu hiển thị thực đơn QR' && c.to === 'unknown-layout')).toBe(true);
+
+    const windowChanges = diffStoreSettings(
+      { ...DEFAULT_STORE_SETTINGS, qr: { ...DEFAULT_STORE_SETTINGS.qr, groupJoinWindowMinutes: 15 } },
+      { ...DEFAULT_STORE_SETTINGS, qr: { ...DEFAULT_STORE_SETTINGS.qr, groupJoinWindowMinutes: 0 } },
+    );
+    expect(windowChanges).toContainEqual(
+      expect.objectContaining({
+        group: 'Đặt món QR',
+        field: 'Khung thời gian tự gộp nhóm QR (phút)',
+        from: '15 phút',
+        to: 'Tắt (0 phút)',
+      }),
+    );
+
+    const legacyWindowChanges = diffStoreSettings(
+      { ...DEFAULT_STORE_SETTINGS, qr: { ...DEFAULT_STORE_SETTINGS.qr, groupJoinWindowMinutes: undefined } },
+      { ...DEFAULT_STORE_SETTINGS, qr: { ...DEFAULT_STORE_SETTINGS.qr, groupJoinWindowMinutes: 20 } },
+    );
+    expect(legacyWindowChanges).toContainEqual(
+      expect.objectContaining({
+        from: '15 phút',
+        to: '20 phút',
+      }),
+    );
   });
 });
