@@ -519,20 +519,74 @@ export const ReprintKitchenRequestSchema = z.object({
 }).strict();
 export type ReprintKitchenRequest = z.infer<typeof ReprintKitchenRequestSchema>;
 
+export const SplitCheckoutItemSelectionSchema = z.object({
+  orderItemId: IdSchema,
+  quantity: z.number().int().positive(),
+}).strict();
+export type SplitCheckoutItemSelection = z.infer<typeof SplitCheckoutItemSelectionSchema>;
+
 export const TableActionRequestSchema = z.object({
   action: TableActionTypeSchema,
   targetTableId: IdSchema.nullable().optional(),
   reason: z.string().trim().min(1).max(500),
-}).strict().refine((input) => {
+  items: z.array(SplitCheckoutItemSelectionSchema).optional(),
+}).strict().superRefine((input, ctx) => {
   if (input.action === 'TO_TAKEAWAY') {
-    return input.targetTableId === null || input.targetTableId === undefined;
+    if (input.targetTableId !== null && input.targetTableId !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Thao tác chuyển/gộp/hoán đổi/tách bàn cần targetTableId; chuyển sang mang về không được gắn bàn',
+        path: ['targetTableId'],
+      });
+    }
+  } else if (typeof input.targetTableId !== 'number' || input.targetTableId <= 0) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Thao tác chuyển/gộp/hoán đổi/tách bàn cần targetTableId; chuyển sang mang về không được gắn bàn',
+      path: ['targetTableId'],
+    });
   }
-  return typeof input.targetTableId === 'number' && input.targetTableId > 0;
-}, {
-  message: 'Thao tác chuyển/gộp/hoán đổi bàn cần targetTableId; chuyển sang mang về không được gắn bàn',
-  path: ['targetTableId'],
+
+  if (input.action === 'SPLIT_TO_TABLE') {
+    if (!input.items || input.items.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Vui lòng chọn ít nhất một món để tách sang bàn khác',
+        path: ['items'],
+      });
+      return;
+    }
+    const seen = new Set<number>();
+    for (const item of input.items) {
+      if (seen.has(item.orderItemId)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Danh sách món tách không được trùng orderItemId',
+          path: ['items'],
+        });
+        return;
+      }
+      seen.add(item.orderItemId);
+    }
+    return;
+  }
+
+  if (input.items !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Chỉ thao tác SPLIT_TO_TABLE mới được truyền danh sách items',
+      path: ['items'],
+    });
+  }
 });
 export type TableActionRequest = z.infer<typeof TableActionRequestSchema>;
+
+export const TableActionMovedItemSchema = z.object({
+  name: z.string().min(1),
+  quantity: z.number().int().positive(),
+  modifiers: z.array(z.string().min(1)).optional(),
+}).strict();
+export type TableActionMovedItem = z.infer<typeof TableActionMovedItemSchema>;
 
 export const TableActionResponseSchema = z.object({
   action: TableActionTypeSchema,
@@ -546,7 +600,13 @@ export const TableActionResponseSchema = z.object({
     fromLabel: z.string().min(1),
     toLabel: z.string().min(1),
     affectedStations: z.array(KitchenStationSchema),
+    movedItems: z.array(TableActionMovedItemSchema).optional(),
   }).strict().optional(),
+  createdOrderId: IdSchema.optional(),
+  createdOrderCode: z.string().min(1).optional(),
+  sourceRemainingTotalAmount: MoneyAmountSchema.optional(),
+  createdOrderTotalAmount: MoneyAmountSchema.optional(),
+  provisionalInvalidated: z.boolean().optional(),
 }).strict();
 export type TableActionResponse = z.infer<typeof TableActionResponseSchema>;
 
@@ -706,12 +766,6 @@ export const UpdateDiningTableSchema = z.object({
   name: z.string().trim().min(1, 'Tên bàn không được để trống').max(32),
 }).strict();
 export type UpdateDiningTableInput = z.infer<typeof UpdateDiningTableSchema>;
-
-export const SplitCheckoutItemSelectionSchema = z.object({
-  orderItemId: IdSchema,
-  quantity: z.number().int().positive(),
-}).strict();
-export type SplitCheckoutItemSelection = z.infer<typeof SplitCheckoutItemSelectionSchema>;
 
 export const SplitProvisionalBillRequestSchema = z.object({
   items: z.array(SplitCheckoutItemSelectionSchema).min(1, 'Phải chọn ít nhất một món để in tạm tính tách đơn'),

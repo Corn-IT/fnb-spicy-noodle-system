@@ -2,6 +2,7 @@ import {
   PRINT_TEMPLATE_DEFAULTS,
   type KitchenStation,
   type PublicStoreSettingsResponse,
+  type TableActionMovedItem,
 } from '@fnb/shared';
 
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -17,6 +18,7 @@ export interface TableTransferNoticeSlipProps {
   fromLabel: string;
   toLabel: string;
   affectedStations: KitchenStation[];
+  movedItems?: TableActionMovedItem[];
   printedAt?: string;
   cashierName?: string | null;
   storeSettings?: PublicStoreSettingsResponse;
@@ -27,6 +29,7 @@ export function TableTransferNoticeSlip({
   fromLabel,
   toLabel,
   affectedStations,
+  movedItems,
   printedAt,
   cashierName,
   storeSettings,
@@ -106,6 +109,28 @@ export function TableTransferNoticeSlip({
         <div data-print-kind="text" data-print-bold className="font-bold">
           Trạm ảnh hưởng: {stationLabels}
         </div>
+        {movedItems && movedItems.length > 0 ? (
+          <div
+            data-testid="table-transfer-moved-items"
+            className="mt-1 border-t border-dashed border-black pt-1"
+          >
+            <div data-print-kind="text" data-print-bold className="font-bold uppercase">
+              Món đã tách sang {normalizedTo}:
+            </div>
+            {movedItems.map((item, idx) => (
+              <div key={`${item.name}-${idx}`} data-print-kind="text" data-print-scale="0.9" style={{ fontSize: '0.9em' }}>
+                <div>
+                  - {item.quantity}x {item.name}
+                </div>
+                {item.modifiers && item.modifiers.length > 0 ? (
+                  <div className="pl-3" style={{ fontSize: '0.88em' }}>
+                    ({item.modifiers.join(', ')})
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div

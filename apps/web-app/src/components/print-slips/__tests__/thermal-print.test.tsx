@@ -730,8 +730,9 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       );
 
       expect(screen.getByText('QUÁN MÌ CAY SEOUL')).toBeInTheDocument();
-      expect(screen.getByText('123 Lê Lợi, Hà Nội')).toBeInTheDocument();
-      expect(screen.getByText('ĐT: 0909123456')).toBeInTheDocument();
+      expect(screen.getByTestId('official-receipt-contact')).toHaveTextContent(
+        '123 Lê Lợi, Hà Nội | ĐT: 0909123456',
+      );
       expect(screen.getByText(/Dòng 1 cảm ơn/)).toBeInTheDocument();
       expect(screen.getByText(/Dòng 2 hẹn gặp lại/)).toBeInTheDocument();
       expect(screen.queryByTestId('official-receipt-logo')).not.toBeInTheDocument();
@@ -779,7 +780,9 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       const provisionalLogo = screen.getByTestId('provisional-receipt-logo') as HTMLImageElement;
       expect(provisionalLogo.src).toContain('/api/v1/public/store-assets/logo?v=');
       expect(screen.getByText('QUÁN MÌ CAY SEOUL')).toBeInTheDocument();
-      expect(screen.getByText('123 Lê Lợi, Hà Nội')).toBeInTheDocument();
+      expect(screen.getByTestId('provisional-receipt-contact')).toHaveTextContent(
+        '123 Lê Lợi, Hà Nội | ĐT: 0909123456',
+      );
     });
   });
 
@@ -893,6 +896,7 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
               phone: false,
               orderCode: false,
               cashier: false,
+              paymentMethod: true,
               paymentBreakdown: false,
               itemModifiers: true,
               itemNotes: false,
@@ -1134,8 +1138,11 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(screen.getByTestId('provisional-discount-line')).toHaveTextContent('GIẢM GIÁ (GIAM10)');
       expect(screen.getByTestId('provisional-discount-line')).toHaveTextContent('-20.000 đ');
       expect(screen.getByTestId('provisional-total-amount')).toHaveTextContent('180.000 đ');
-      expect(screen.getByTestId('provisional-vietqr-slip')).toHaveTextContent('Giờ vào: 03:05:12 17/11/2026');
-      expect(screen.getByTestId('provisional-vietqr-slip')).toHaveTextContent('Giờ ra: 08:00:30 17/11/2026');
+      expect(screen.getByTestId('provisional-receipt-inout')).toHaveTextContent(
+        'In: 03:05:12 - Out: 08:00:30 - 17/11/2026',
+      );
+      expect(screen.getByTestId('provisional-vietqr-slip').textContent).not.toContain('Giờ vào');
+      expect(screen.getByTestId('provisional-vietqr-slip').textContent).not.toContain('Giờ ra');
       unmount();
 
       render(
@@ -1200,8 +1207,11 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       );
 
       const slip = screen.getByTestId('official-receipt-slip');
-      expect(slip).toHaveTextContent('Giờ vào: 03:05:12 17/11/2026');
-      expect(slip).toHaveTextContent('Giờ ra: 08:00:30 17/11/2026');
+      expect(screen.getByTestId('official-receipt-inout')).toHaveTextContent(
+        'In: 03:05:12 - Out: 08:00:30 - 17/11/2026',
+      );
+      expect(slip.textContent).not.toContain('Giờ vào');
+      expect(slip.textContent).not.toContain('Giờ ra');
       expect(slip.textContent).not.toContain('2026-11-16T23:58:55.562Z');
       expect(screen.getByTestId('official-receipt-payment-method')).toHaveTextContent(
         'HỖN HỢP TIỀN MẶT + QR (SPLIT)',
@@ -1210,6 +1220,167 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
         'flex-wrap',
         'gap-x-2',
       );
+    });
+
+    it('Story 28: toggles paymentMethod independently from paymentBreakdown, splits cross-day In/Out in +07:00, and merges ĐC | ĐT cleanly without duplicate ĐC:', () => {
+      const base = {
+        ...structuredClone(DEFAULT_STORE_SETTINGS),
+        updatedAt: null,
+        assets: { logo: null, favicon: null, qrLogo: null },
+      };
+      const hiddenPmSettings = {
+        ...base,
+        receipt: {
+          ...base.receipt,
+          address: 'ĐC: Lạng Giang - Bắc Ninh',
+          phone: '0355859392',
+        },
+        printTemplates: {
+          ...base.printTemplates,
+          official: {
+            ...base.printTemplates.official,
+            blocks: {
+              ...base.printTemplates.official.blocks,
+              address: true,
+              phone: true,
+              paymentMethod: false,
+              paymentBreakdown: true,
+            },
+          },
+          provisional: {
+            ...base.printTemplates.provisional,
+            blocks: {
+              ...base.printTemplates.provisional.blocks,
+              address: true,
+              phone: true,
+            },
+          },
+        },
+      };
+
+      // Cross-day UTC boundary: 2026-12-19T16:59:59Z = 23:59:59 19/12/2026 +07 vs 17:00:01Z = 00:00:01 20/12/2026 +07
+      const { unmount } = render(
+        <ThermalPrintProvider>
+          <OfficialReceiptSlip
+            storeSettings={hiddenPmSettings}
+            orderCode="HD-20261220-0028"
+            tableLabel="Bàn 05"
+            cashierName="Lan"
+            openedAt="2026-12-19T16:59:59.000Z"
+            printedAt="2026-12-19T17:00:01.000Z"
+            paymentMethod="SPLIT"
+            cashAmount={50000}
+            transferAmount={89000}
+            totalAmount={139000}
+            items={[{ name: 'Mì Cay', quantity: 1, unitPrice: 139000, lineTotal: 139000, modifiers: [], note: null }]}
+          />
+        </ThermalPrintProvider>,
+      );
+
+      // paymentMethod hidden independently while paymentBreakdown stays visible
+      expect(screen.queryByTestId('official-receipt-payment-method')).toBeNull();
+      expect(screen.getByTestId('official-receipt-slip')).toHaveTextContent('50.000 đ');
+      expect(screen.getByTestId('official-receipt-slip')).toHaveTextContent('89.000 đ');
+
+      // Contact line merged without duplicate "ĐC:"
+      const contact = screen.getByTestId('official-receipt-contact');
+      expect(contact).toHaveTextContent('ĐC: Lạng Giang - Bắc Ninh | ĐT: 0355859392');
+      expect(contact.textContent).not.toContain('ĐC: ĐC:');
+
+      // Cross-day In strictly above Out
+      const inOutChildren = Array.from(screen.getByTestId('official-receipt-inout').children).map(
+        (el) => el.textContent,
+      );
+      expect(inOutChildren).toEqual([
+        'In: 23:59:59 19/12/2026',
+        'Out: 00:00:01 20/12/2026',
+      ]);
+      unmount();
+
+      // Contact edge cases: address-only (no trailing |), phone-only (no leading |), both off (null)
+      const addrOnly = {
+        ...hiddenPmSettings,
+        receipt: { ...hiddenPmSettings.receipt, phone: '' },
+      };
+      const { unmount: unmount2 } = render(
+        <ThermalPrintProvider>
+          <OfficialReceiptSlip
+            storeSettings={addrOnly}
+            orderCode="HD-1"
+            tableLabel="Bàn 1"
+            openedAt="invalid-date"
+            printedAt="2026-12-20T05:00:00.000Z"
+            paymentMethod="CASH"
+            cashAmount={10000}
+            transferAmount={0}
+            totalAmount={10000}
+            items={[]}
+          />
+        </ThermalPrintProvider>,
+      );
+      expect(screen.getByTestId('official-receipt-contact')).toHaveTextContent(
+        'ĐC: Lạng Giang - Bắc Ninh',
+      );
+      expect(screen.getByTestId('official-receipt-contact').textContent).not.toContain('|');
+      expect(screen.getByTestId('official-receipt-inout')).toHaveTextContent('In: invalid-date');
+      unmount2();
+
+      const phoneOnly = {
+        ...hiddenPmSettings,
+        printTemplates: {
+          ...hiddenPmSettings.printTemplates,
+          official: {
+            ...hiddenPmSettings.printTemplates.official,
+            blocks: { ...hiddenPmSettings.printTemplates.official.blocks, address: false, phone: true },
+          },
+        },
+      };
+      const { unmount: unmount3 } = render(
+        <ThermalPrintProvider>
+          <OfficialReceiptSlip
+            storeSettings={phoneOnly}
+            orderCode="HD-2"
+            tableLabel="Bàn 2"
+            openedAt="2026-12-20T04:00:00.000Z"
+            printedAt="2026-12-20T05:00:00.000Z"
+            paymentMethod="CASH"
+            cashAmount={10000}
+            transferAmount={0}
+            totalAmount={10000}
+            items={[]}
+          />
+        </ThermalPrintProvider>,
+      );
+      expect(screen.getByTestId('official-receipt-contact').textContent).toBe('ĐT: 0355859392');
+      unmount3();
+
+      const bothOff = {
+        ...hiddenPmSettings,
+        printTemplates: {
+          ...hiddenPmSettings.printTemplates,
+          official: {
+            ...hiddenPmSettings.printTemplates.official,
+            blocks: { ...hiddenPmSettings.printTemplates.official.blocks, address: false, phone: false },
+          },
+        },
+      };
+      render(
+        <ThermalPrintProvider>
+          <OfficialReceiptSlip
+            storeSettings={bothOff}
+            orderCode="HD-3"
+            tableLabel="Bàn 3"
+            openedAt="2026-12-20T04:00:00.000Z"
+            printedAt="2026-12-20T05:00:00.000Z"
+            paymentMethod="CASH"
+            cashAmount={10000}
+            transferAmount={0}
+            totalAmount={10000}
+            items={[]}
+          />
+        </ThermalPrintProvider>,
+      );
+      expect(screen.queryByTestId('official-receipt-contact')).toBeNull();
     });
 
     it('renders customized TableQrSlip copy for Takeaway, toggles link text, handles logo load failure, and signals ready-to-print', () => {

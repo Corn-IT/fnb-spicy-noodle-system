@@ -67,7 +67,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 Các mốc hoạt động, xác thực MFA của phiên và các trường thiết lập TOTP/mã dự phòng nằm trên `users`. [Tên và kiểu từng cột](../../docs/data/entity-relationships.mmd)
 
 ### 2.4. `dining_tables`
-- `id`, `name` (UNIQUE, chỉ bàn vật lý `Bàn 01`..`Bàn N`, **FORBIDDEN** tạo bàn `"Mang về"`), `qr_token` (UNIQUE), `qr_revision` (mặc định 1), `status` (`AVAILABLE | PENDING | OCCUPIED`), `active_order_id` (Nullable FK → `orders(id)` `ON DELETE SET NULL`).
+- `id`, `name` (UNIQUE, chỉ bàn vật lý `Bàn 01`..`Bàn N`, **FORBIDDEN** tạo bàn `"Mang về"`), `qr_token` (UNIQUE), `qr_revision` (mặc định 1), `status` (`AVAILABLE | PENDING | OCCUPIED`), `active_order_id` (Nullable FK → `orders(id)` `ON DELETE SET NULL`). Thao tác `MOVE`/`SWAP` bàn giữ (`PAID + HOLDING`) và `SPLIT_TO_TABLE` không thêm migration mới — tái sử dụng ràng buộc `chk_order_type_target`, `idx_one_seated_order_per_table`, và thứ tự khoá `orders ASC → dining_tables ASC` (Invariant 5).
 
 ### 2.5. `products`, `combo_items`, `modifier_groups`, `modifiers`
 - `products`: `id`, `name`, `subtitle` (`VARCHAR(255)`), `category_id` (FK → `master_data` `ON DELETE SET NULL`), `price` (`DECIMAL(12,2)`), `station` (`BEP_NAU | BEP_CHIEN | PHA_CHE | COMBO | BEP_*`), `is_available`, `is_hidden` (`BOOLEAN NOT NULL DEFAULT FALSE`, kèm `chk_products_hidden_unavailable`: `NOT (is_hidden AND is_available)`), `image_url`, `sort_order` (đánh số liên tục `1..N` cho toàn thực đơn đang hoạt động; `-9999` cho món lưu trữ lịch sử), `created_at`. Index `(is_hidden, sort_order, id)`.

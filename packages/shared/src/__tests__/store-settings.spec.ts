@@ -98,6 +98,43 @@ describe('@fnb/shared store-settings contracts', () => {
         takeawayLabelFormat: 'CUSTOM',
       }).success,
     ).toBe(false);
+
+    // Story 28: official.blocks.paymentMethod defaults to true, backfills legacy payloads, rejects non-boolean
+    expect(contracts.DEFAULT_STORE_SETTINGS.printTemplates.official.blocks.paymentMethod).toBe(true);
+    const legacyOfficialBlocks = {
+      ...contracts.DEFAULT_STORE_SETTINGS.printTemplates.official.blocks,
+    } as Record<string, unknown>;
+    delete legacyOfficialBlocks.paymentMethod;
+    const mergedLegacy = contracts.mergeStoreSettingsWithDefaults({
+      ...contracts.DEFAULT_STORE_SETTINGS,
+      printTemplates: {
+        ...contracts.DEFAULT_STORE_SETTINGS.printTemplates,
+        official: {
+          ...contracts.DEFAULT_STORE_SETTINGS.printTemplates.official,
+          blocks: legacyOfficialBlocks,
+        },
+      },
+    }) as { printTemplates: { official: { blocks: { paymentMethod: boolean } } } };
+    expect(mergedLegacy.printTemplates.official.blocks.paymentMethod).toBe(true);
+    expect(
+      contracts.StoreSettingsSchema.safeParse({
+        ...contracts.DEFAULT_STORE_SETTINGS,
+        printTemplates: {
+          ...contracts.DEFAULT_STORE_SETTINGS.printTemplates,
+          official: {
+            ...contracts.DEFAULT_STORE_SETTINGS.printTemplates.official,
+            blocks: {
+              ...contracts.DEFAULT_STORE_SETTINGS.printTemplates.official.blocks,
+              paymentMethod: 'yes',
+            },
+          },
+        },
+      }).success,
+    ).toBe(false);
+    expect(contracts.MESSAGE_CATALOG_BY_KEY.has('pos.tableHold.releaseSuccess')).toBe(true);
+    expect(contracts.MESSAGE_CATALOG_BY_KEY.has('pos.tableHold.releaseError')).toBe(true);
+    expect(contracts.MESSAGE_CATALOG_BY_KEY.has('pos.tableHold.undoSuccess')).toBe(true);
+    expect(contracts.MESSAGE_CATALOG_BY_KEY.has('pos.tableHold.undoError')).toBe(true);
   });
 
   it('validates StoreAssetKindSchema and blocks SVG mime in UploadStoreAssetSchema', () => {

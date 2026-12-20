@@ -233,8 +233,6 @@ describe('Story 25 — Dine-in Pay-and-Hold UI components', () => {
           onStartUntargetedDraft={vi.fn()}
           onResumeDraft={vi.fn()}
           onDeleteDraft={vi.fn()}
-          canReleaseTableHold
-          onReleaseTableHold={onRelease}
         />
         <TouchTableBoard
           tab="tables"
@@ -266,8 +264,9 @@ describe('Story 25 — Dine-in Pay-and-Hold UI components', () => {
     expect(screen.getByTestId('table-held-badge-6').textContent).toContain('Giữ bàn 50p');
     expect(screen.getByTestId('table-linked-held-badge-7').textContent).toContain('120.000 đ');
 
-    fireEvent.click(screen.getByTestId('btn-release-table-hold-card-5'));
-    expect(onRelease).toHaveBeenCalledWith(501);
+    // Story 26 P1: desktop card no longer shows inline release button
+    expect(screen.queryByTestId('btn-release-table-hold-card-5')).toBeNull();
+    void onRelease;
 
     expect(screen.getByTestId('touch-table-card-5').getAttribute('data-tone')).toBe('held');
     expect(screen.getByTestId('touch-table-card-6').getAttribute('data-tone')).toBe('heldWarning');

@@ -79,7 +79,7 @@
 ---
 
 ### INVARIANT 5: KHOÁ DÒNG CHO TABLE ACTIONS & ORDER MUTATIONS (CONCURRENCY CONTROL)
-- **Đặc tả:** Mọi thao tác `MOVE` / `MERGE` / `SWAP` / `TO_TAKEAWAY`, `split-kitchen`, `checkout`, `split-checkout` **BẮT BUỘC** bọc trong `prisma.$transaction()` dùng `SELECT ... FOR UPDATE`.
+- **Đặc tả:** Mọi thao tác `MOVE` / `MERGE` / `SWAP` / `TO_TAKEAWAY` / `SPLIT_TO_TABLE`, `split-kitchen`, `checkout`, `split-checkout` **BẮT BUỘC** bọc trong `prisma.$transaction()` dùng `SELECT ... FOR UPDATE`. Bàn giữ (`PAID + HOLDING`) cho phép `MOVE`/`SWAP` (kèm đơn liên kết nếu có, giữ nguyên `paidAt`); cấm `MERGE`/`TO_TAKEAWAY`/`SPLIT_TO_TABLE` (`409 POS_TABLE_HOLD_ACTION_NOT_ALLOWED`). `SPLIT_TO_TABLE` yêu cầu đơn `DINE_IN SEATED` đang mở, `>= 2` phần món active, không giảm giá (`409 POS_DISCOUNT_MUST_BE_REMOVED_BEFORE_SPLIT_TABLE`), bàn đích `AVAILABLE` không có `HOLDING`/`QUEUED`, và chặn tách 100% (`422 VALIDATION_FAILED`).
 - **Thứ tự khoá chống AB-BA Deadlock:** **ALWAYS** khoá bảng `orders` (`ORDER BY id ASC FOR UPDATE`) trước, sau đó mới khoá bảng `dining_tables` (`ORDER BY id ASC FOR UPDATE`).
 - **CẤM** gọi API bên ngoài (VietQR, Web Push HTTP, LAN printer TCP) trong lúc đang giữ khoá DB.
 

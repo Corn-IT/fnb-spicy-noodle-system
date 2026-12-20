@@ -86,7 +86,7 @@ describe('@fnb/shared contracts', () => {
       'DISCOUNT_NOT_FOUND', 'DISCOUNT_INACTIVE', 'DISCOUNT_EXPIRED', 'DISCOUNT_NOT_STARTED', 'DISCOUNT_OUT_OF_TIME_WINDOW', 'DISCOUNT_USAGE_EXHAUSTED', 'DISCOUNT_NOT_APPLICABLE', 'DISCOUNT_LOCKED_FIELDS', 'POS_DISCOUNT_BLOCKS_SPLIT', 'POS_DISCOUNT_LOCKED_AFTER_SPLIT', 'POS_SPLIT_REQUIRES_MULTIPLE_ITEMS',
       'POS_DRAFT_CONCURRENT_MODIFICATION', 'POS_DRAFT_ALREADY_SUBMITTED', 'POS_ITEM_ALREADY_PRINTED',
       'POS_ORDER_DETACHED_FOR_CHECKOUT', 'POS_TABLE_QUEUED_ORDER_EXISTS',
-      'POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE', 'POS_TABLE_HELD_CONFIRM_RELEASE', 'POS_TABLE_HOLD_UNDO_EXPIRED', 'QR_TABLE_OCCUPIED_MODE_REQUIRED', 'QR_SUBMISSION_CONFLICT',
+      'POS_TABLE_ACTIVE_ORDER_CONFIRM_RELEASE', 'POS_TABLE_HELD_CONFIRM_RELEASE', 'POS_TABLE_HOLD_UNDO_EXPIRED', 'POS_TABLE_HOLD_ACTION_NOT_ALLOWED', 'POS_DISCOUNT_MUST_BE_REMOVED_BEFORE_SPLIT_TABLE', 'QR_TABLE_OCCUPIED_MODE_REQUIRED', 'QR_SUBMISSION_CONFLICT',
       'AI_ASSISTANT_DISABLED',
     ]);
     expect(contracts.ErrorCodes.AUTH_TOKEN_EXPIRED).toBe('AUTH_TOKEN_EXPIRED');
@@ -1032,6 +1032,73 @@ describe('@fnb/shared contracts', () => {
           toLabel: 'Mang về #05',
           affectedStations: ['BEP_NAU'],
         },
+      }).success,
+    ).toBe(true);
+    expect(contracts.TableActionTypeSchema.safeParse('SPLIT_TO_TABLE').success).toBe(true);
+    expect(
+      contracts.TableActionRequestSchema.safeParse({
+        action: 'SPLIT_TO_TABLE',
+        targetTableId: 2,
+        reason: 'Khách tách sang bàn 02',
+        items: [{ orderItemId: 10, quantity: 1 }],
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.TableActionRequestSchema.safeParse({
+        action: 'SPLIT_TO_TABLE',
+        targetTableId: 2,
+        reason: 'Thiếu danh sách món',
+        items: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TableActionRequestSchema.safeParse({
+        action: 'SPLIT_TO_TABLE',
+        targetTableId: 2,
+        reason: 'Không truyền items',
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TableActionRequestSchema.safeParse({
+        action: 'SPLIT_TO_TABLE',
+        targetTableId: 2,
+        reason: 'Trùng mã món',
+        items: [{ orderItemId: 10, quantity: 1 }, { orderItemId: 10, quantity: 2 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TableActionRequestSchema.safeParse({
+        action: 'MOVE',
+        targetTableId: 2,
+        reason: 'Không được truyền items khi MOVE',
+        items: [{ orderItemId: 10, quantity: 1 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TableActionRequestSchema.safeParse({
+        action: 'MOVE',
+        targetTableId: 0,
+        reason: 'Sai bàn đích',
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.TableActionResponseSchema.safeParse({
+        action: 'SPLIT_TO_TABLE',
+        sourceTableId: 1,
+        targetTableId: 2,
+        requireKitchenNoticePrint: true,
+        kitchenTransferSlip: {
+          orderCode: 'HD-20261220-0002',
+          fromLabel: 'Bàn 01',
+          toLabel: 'Bàn 02',
+          affectedStations: ['BEP_NAU'],
+          movedItems: [{ name: 'Mì Cay Hải Sản', quantity: 1, modifiers: ['Cấp 2'] }],
+        },
+        createdOrderId: 99,
+        createdOrderCode: 'HD-20261220-0002',
+        sourceRemainingTotalAmount: 55000,
+        createdOrderTotalAmount: 65000,
+        provisionalInvalidated: true,
       }).success,
     ).toBe(true);
     expect(

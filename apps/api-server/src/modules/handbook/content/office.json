@@ -3936,7 +3936,7 @@
       {
         "title": "Phiếu in, Menu & Tiêu đề trang, Thông báo",
         "paragraphs": [
-          "Phiếu in có các mẫu tạm tính, thanh toán, tách bếp, hủy món và đổi bàn. Chọn mẫu, chỉnh tiêu đề, cỡ chữ hoặc các khối cần hiện, sau đó xem trước. Khi cần xác minh giấy thật, in thử bằng máy tương ứng.",
+          "Phiếu in có các mẫu tạm tính, thanh toán, tách bếp, hủy món và đổi bàn. Chọn mẫu, chỉnh tiêu đề, cỡ chữ hoặc các khối cần hiện (kể cả công tắc Phương thức thanh toán độc lập trên Hoá đơn thanh toán), sau đó xem trước. Địa chỉ và số điện thoại được gộp trên một dòng ngăn cách bởi dấu |; thời gian hiển thị In/Out cùng ngày gọn một dòng và tách hai dòng In trên Out khi qua ngày.",
           "Menu & Tiêu đề trang dùng để đổi nhãn và thứ tự. Kiểm cả sidebar và các màn liên quan sau lưu. Thông báo dùng để chỉnh nội dung và các tùy chọn giọng nói hoặc nhắc đơn theo cấu hình. Khi thay biến trong mẫu tin, dùng kiểm tra hợp lệ trước khi lưu.",
           "Trong Thông tin quán, Bật Trợ lý AI Lona trên Web POS điều khiển cả nút mở Lona và phím Ctrl+J. Khi chỉnh AI Local hoặc AI Gemini, thử lại bằng tài khoản nhân viên có quyền phù hợp. Nếu một máy vẫn hiện màu hay nhãn cũ, kiểm cài đặt cá nhân và tải lại màn hình trước khi sửa cấu hình quán lần nữa."
         ],

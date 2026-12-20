@@ -1,0 +1,34 @@
+id,story,layer,priority,title,expected
+S26-U01,26,UF,P0,Desktop TableGridPanel held card cleanup,No btn-release-table-hold-card-* button; badge & 45m warning retained
+S26-U02,26,UF/E2E,P0,Release held table from invoice panel,Vietnamese toast with 8s undo; table returns AVAILABLE
+S26-U03,26,US/UF,P0,Static scan of notify/notifyErr keys in use-pos-billing-actions.ts,100% keys exist in MESSAGE_CATALOG_BY_KEY (caught checkoutHeldSuccess)
+S26-H01,26,UB/E2E/SR,P0,MOVE standalone held order to empty table,paidAt preserved; target OCCUPIED activeOrderId=null; source AVAILABLE or QUEUED promoted
+S26-H02,26,UB/E2E/SR,P0,SWAP standalone held table with SERVING table,Orders swapped cleanly; activeOrderId matches
+S26-H03,26,UB/E2E/SR,P0,MOVE/SWAP held table carrying linked SEATED order,Both moved in 1 tx (orders ASC -> tables ASC); QR redirected
+S26-H04,26,UF/E2E,P1,TableActionDialog from held panel (Desktop & Touch),Only MOVE & SWAP shown; HOLDING/QUEUED excluded
+S26-N01,26,UB/SR,P0,MERGE/TO_TAKEAWAY/SPLIT_TO_TABLE on held order,409 POS_TABLE_HOLD_ACTION_NOT_ALLOWED
+S26-N02,26,UB,P0,SWAP into HOLDING or QUEUED table,409 POS_TABLE_NOT_AVAILABLE / POS_TABLE_QUEUED_ORDER_EXISTS
+S26-N03,26,UB,P0,Table actions on PAID+RELEASED / PAID+NONE / VOIDED,409 POS_ORDER_NOT_ACTIVE
+S26-D01,26,UB/SR,P0,Cashflow unchanged after held MOVE/SWAP,expectedCash and cashSales identical before/after
+S27-H01,27,UB/E2E/SR,P0,SPLIT_TO_TABLE partial qty into empty table,New DINE_IN SEATED order created; Decimal(12,2) totals sum equals original
+S27-H02,27,UB/E2E,P0,SPLIT_TO_TABLE with PRINTED items,requireKitchenNoticePrint=true with movedItems only for PRINTED items
+S27-H03,27,UB,P0,SPLIT_TO_TABLE with NEW items only,requireKitchenNoticePrint=false; items stay NEW on new order
+S27-H04,27,UB/SR,P1,SPLIT_TO_TABLE after provisional bill printed,provisionalPrintedAt reset to null; provisionalInvalidated=true
+S27-H06,27,UF/E2E,P1,Desktop & Touch POS SPLIT_TO_TABLE UI,Opens via Đổi / Gộp / Tách bàn; live split/remaining totals; updates grid
+S27-B01,27,US/UB/UF,P0,Reject splitting 100% units,422 VALIDATION_FAILED backend; disabled with warning on UI
+S27-B02,27,US/UB,P0,Reject order with only 1 active unit,409 POS_SPLIT_REQUIRES_MULTIPLE_ITEMS
+S27-B03,27,UB,P1,Qty overflow or foreign orderItemId,422 VALIDATION_FAILED transaction rolled back
+S27-N01,27,UB/UF,P0,Active discount blocks SPLIT_TO_TABLE,409 POS_DISCOUNT_MUST_BE_REMOVED_BEFORE_SPLIT_TABLE; warning banner
+S27-N02,27,UB,P0,Target table HOLDING/OCCUPIED/QUEUED,409 POS_TABLE_NOT_AVAILABLE
+S27-N03,27,UB,P0,TAKEAWAY/DETACHED/QUEUED/PAID/VOIDED order,409 POS_ORDER_NOT_ACTIVE
+S27-S01,27,UB,P0,RBAC on SPLIT_TO_TABLE endpoint,401 unauth / 403 missing pos:tableAction / 201 authorized
+S27-C01,27,SR,P0,Concurrent SPLIT_TO_TABLE into same empty table,201 vs 409; 0 deadlocks; constraints satisfied
+S28-H01,28,US/UF/E2E/SR,P0,official.blocks.paymentMethod toggle independent from paymentBreakdown,Default true; hides method label while keeping split breakdown
+S28-H02,28,UF/E2E,P0,Same-day In/Out formatting on both slips,In: HH:mm:ss - Out: HH:mm:ss - DD/MM/YYYY (no Giờ vào/Giờ ra)
+S28-H03,28,UF,P0,Cross-day In/Out formatting on both slips,2 lines In strictly above Out in +07:00
+S28-H04,28,UF/E2E,P0,Merged contact line ĐC | ĐT on both slips,Single line separated by | without duplicate ĐC:
+S28-B01,28,UF,P0,UTC vs +07:00 day boundary,16:59:59Z vs 17:00:01Z formatted as cross-day
+S28-B02,28,UF,P0,Contact line address-only/phone-only/both-off,No dangling | separator; null when both off
+S28-B03,28,US,P0,Legacy store_settings without paymentMethod,mergeStoreSettingsWithDefaults backfills true
+S28-N01,28,US/UF,P1,Invalid paymentMethod type or invalid timestamp,422 Zod rejection; safe fallback in formatReceiptInOutLines
+S28-U01,28,RM,P0,ESC/POS raster 576 dots (80mm) & 384 dots (58mm) + responsive matrix,Clean raster widthDots; 0 blocking layout violations

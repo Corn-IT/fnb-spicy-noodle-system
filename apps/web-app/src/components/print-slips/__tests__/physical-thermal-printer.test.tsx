@@ -1482,5 +1482,53 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
         expect(destructive?.description).toContain('WinSpool StartDocPrinter failed');
       });
     });
+
+    it('S28-U01: renders Story 28 merged contact & In/Out lines into monochrome ESC/POS raster at 576 dots (80mm) and 384 dots (58mm)', async () => {
+      const drawnTexts: string[] = [];
+      const mockCtx = {
+        fillStyle: '#FFFFFF',
+        strokeStyle: '#000000',
+        lineWidth: 1,
+        font: '18px monospace',
+        textAlign: 'left' as CanvasTextAlign,
+        textBaseline: 'top' as CanvasTextBaseline,
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        stroke: vi.fn(),
+        setLineDash: vi.fn(),
+        drawImage: vi.fn(),
+        measureText: (txt: string) => ({ width: txt.length * 8 }),
+        fillText: vi.fn((txt: string) => {
+          drawnTexts.push(txt);
+        }),
+        getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4).fill(255),
+          width: w,
+          height: h,
+        })),
+      } as unknown as CanvasRenderingContext2D;
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx as never);
+
+      const ticketDiv = document.createElement('div');
+      ticketDiv.className = 'ticket-page';
+      ticketDiv.innerHTML = `
+        <div data-print-kind="text" data-print-scale="0.85" data-print-align="center">ĐC: Lạng Giang - Bắc Ninh | ĐT: 0355859392</div>
+        <div data-print-kind="text" data-print-scale="0.85">In: 11:00:00 - Out: 12:30:00 - 15/11/2026</div>
+      `;
+
+      const raster80 = await renderTicketPageToMonochrome(ticketDiv, 576, 165, 576, 0);
+      expect(raster80.widthDots).toBe(576);
+      expect(drawnTexts.join(' ')).toContain('ĐC: Lạng Giang - Bắc Ninh');
+      expect(drawnTexts.join(' ')).toContain('In: 11:00:00');
+
+      drawnTexts.length = 0;
+      const raster58 = await renderTicketPageToMonochrome(ticketDiv, 384, 165, 384, 0);
+      expect(raster58.widthDots).toBe(384);
+      expect(drawnTexts.join(' ')).toContain('0355859392');
+      expect(drawnTexts.join(' ')).toContain('15/11/2026');
+    });
   });
 });
