@@ -12,6 +12,8 @@ import type {
 import {
   TakeawayLabelFormat,
   classifyFastPathCommand,
+  extractScheduleTimeSegments,
+  formatScheduleSegmentsText,
   formatTakeawayLabel,
   matchSemanticIntent,
   stripVietnamese,
@@ -1378,11 +1380,20 @@ export class LocalAiEngineService {
               dayOfWeek, timeSlot, details: employees.map((employee) => employee.shortName).join(', '),
             }))
         : (await this.schedulesService.getOwnScheduleWeek(weekStart, principal))
-            .map(({ dayOfWeek, timeSlot, mode, startTime, endTime }) => ({
-              dayOfWeek, timeSlot,
-              details: `Ca làm việc của ${persona.userCall}` +
-                (mode === 'CUSTOM_HOURS' && startTime && endTime ? ` (${startTime}–${endTime})` : ''),
-            }));
+            .map(({ dayOfWeek, timeSlot, mode, startTime, endTime, segments }) => {
+              const rangeText = formatScheduleSegmentsText(
+                extractScheduleTimeSegments({ startTime, endTime, segments }),
+                ', ',
+                '–',
+              );
+              return {
+                dayOfWeek,
+                timeSlot,
+                details:
+                  `Ca làm việc của ${persona.userCall}` +
+                  (mode === 'CUSTOM_HOURS' && rangeText ? ` (${rangeText})` : ''),
+              };
+            });
       let cells = schedule.filter((cell) => isWeekScope || cell.dayOfWeek === monOffset);
       if (/\b(?:ca toi|toi nay|ca dem)\b/.test(sem.normText)) {
         const evening = cells.filter((c) => /(?:17|18|19|20|21|22|toi|dem)/i.test(c.timeSlot));

@@ -1,6 +1,6 @@
 import { defaultUserPermissions } from '@fnb/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -62,6 +62,7 @@ vi.mock('../api/schedules.api', () => ({
 describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    refetchMock.mockReset();
     refetchMock.mockImplementation(async () => ({ data: scheduleDataMock.current }));
     useAuthStore.getState().setAuth({
       accessToken: 'token',
@@ -309,5 +310,120 @@ describe('SchedulesMatrixPage & ScheduleCellMultiselect', () => {
       queryStateMock.isError = false;
       queryStateMock.error = null;
     }
+  });
+
+  it('supports up to 4 non-overlapping segments on Part-time only, validates overlaps/0-min, exports all ranges, and tracks dirty state', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <SchedulesMatrixPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // Fix line 327: ensure popover renders for Full-time Monday (triggers[0])
+    const triggers = screen.getAllByTestId('schedule-cell-trigger');
+    // Row 0 (Full-time) Monday trigger -> CUSTOM_HOURS has NO "+ Thêm khung giờ"
+    fireEvent.click(triggers[0]!);
+    await waitFor(() => expect(screen.getByTestId('schedule-mode-custom-1')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('schedule-mode-custom-1'));
+    expect(screen.queryByTestId('schedule-add-segment-1')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Row 1 (Part-time) Monday trigger (triggers[7])
+    fireEvent.click(triggers[7]!);
+    fireEvent.click(screen.getByTestId('schedule-option-1'));
+    fireEvent.change(screen.getByTestId('schedule-start-time-1-hour'), { target: { value: '09' } });
+    fireEvent.change(screen.getByTestId('schedule-end-time-1-hour'), { target: { value: '12' } });
+    expect(screen.getByTestId('schedule-total-hours-1')).toHaveTextContent('Tổng: 3 giờ');
+
+    // Add 2nd segment (defaults to 15:00 -> 18:00)
+    fireEvent.click(screen.getByTestId('schedule-add-segment-1'));
+    expect(screen.getByTestId('schedule-start-time-1-1-hour')).toHaveValue('15');
+    expect(screen.getByTestId('schedule-end-time-1-1-hour')).toHaveValue('18');
+    expect(screen.getByTestId('schedule-total-hours-1')).toHaveTextContent('Tổng: 6 giờ');
+
+    // Trigger overlap error -> inline alert + banner + save disabled
+    fireEvent.change(screen.getByTestId('schedule-start-time-1-1-hour'), { target: { value: '11' } });
+    expect(screen.getByTestId('schedule-segment-error-1')).toHaveTextContent('không được chồng lấn');
+    expect(screen.getByTestId('schedule-validation-banner')).toBeInTheDocument();
+    expect(screen.getByTestId('save-schedule-btn')).toBeDisabled();
+
+    // Fix overlap, add 3rd & 4th segments -> add button hides at max 4
+    fireEvent.change(screen.getByTestId('schedule-start-time-1-1-hour'), { target: { value: '15' } });
+    fireEvent.click(screen.getByTestId('schedule-add-segment-1'));
+    fireEvent.click(screen.getByTestId('schedule-add-segment-1'));
+    expect(screen.queryByTestId('schedule-add-segment-1')).toBeNull();
+
+    // Remove back to 2 segments -> button reappears
+    fireEvent.click(screen.getByTestId('schedule-remove-segment-1-3'));
+    fireEvent.click(screen.getByTestId('schedule-remove-segment-1-2'));
+    expect(screen.getByTestId('schedule-add-segment-1')).toBeInTheDocument();
+    expect(screen.getByTestId('schedule-total-hours-1')).toHaveTextContent('Tổng: 6 giờ');
+    expect(screen.getByTestId('save-schedule-btn')).toBeEnabled();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(within(triggers[7]!).getByTestId('schedule-tag-1')).toHaveTextContent(
+      '(09:00-12:00, 15:00-18:00)',
+    );
+
+    // Export Excel includes both ranges
+    const exportSpy = vi.spyOn(excelExport, 'exportToExcel').mockImplementation(() => {});
+    fireEvent.click(screen.getByTestId('export-schedules-excel-btn'));
+    expect(exportSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rows: expect.arrayContaining([
+          expect.objectContaining({
+            timeSlot: 'Part-time',
+            day_0: expect.stringContaining('(09:00-12:00, 15:00-18:00)'),
+          }),
+        ]),
+      }),
+    );
+
+    // Save sends canonical segments array
+    fireEvent.click(screen.getByTestId('save-schedule-btn'));
+    await waitFor(() => expect(bulkSaveMock).toHaveBeenCalled());
+    const savedCells = bulkSaveMock.mock.calls[0]![0].cells;
+    expect(savedCells).toContainEqual(
+      expect.objectContaining({
+        dayOfWeek: 0,
+        timeSlot: 'Part-time',
+        employeeIds: [1],
+        attendances: [
+          {
+            employeeId: 1,
+            mode: 'CUSTOM_HOURS',
+            startTime: '09:00',
+            endTime: '12:00',
+            segments: [
+              { startTime: '09:00', endTime: '12:00' },
+              { startTime: '15:00', endTime: '18:00' },
+            ],
+          },
+        ],
+      }),
+    );
+
+    // Reverse-order entry (15:00-18:00 first, 09:00-12:00 second) renders sorted on chip and normalizes after save
+    fireEvent.click(triggers[8]!);
+    fireEvent.click(screen.getByTestId('schedule-option-3'));
+    fireEvent.change(screen.getByTestId('schedule-start-time-3-hour'), { target: { value: '15' } });
+    fireEvent.change(screen.getByTestId('schedule-end-time-3-hour'), { target: { value: '18' } });
+    fireEvent.click(screen.getByTestId('schedule-add-segment-3'));
+    fireEvent.change(screen.getByTestId('schedule-start-time-3-1-hour'), { target: { value: '09' } });
+    fireEvent.change(screen.getByTestId('schedule-end-time-3-1-hour'), { target: { value: '12' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(within(triggers[8]!).getByTestId('schedule-tag-3')).toHaveTextContent(
+      '(09:00-12:00, 15:00-18:00)',
+    );
+    fireEvent.click(screen.getByTestId('save-schedule-btn'));
+    await waitFor(() => expect(bulkSaveMock).toHaveBeenCalledTimes(2));
+    fireEvent.click(triggers[8]!);
+    expect(screen.getByTestId('schedule-start-time-3-hour')).toHaveValue('09');
+    expect(screen.getByTestId('schedule-end-time-3-hour')).toHaveValue('12');
+    expect(screen.getByTestId('schedule-start-time-3-1-hour')).toHaveValue('15');
+    expect(screen.getByTestId('schedule-end-time-3-1-hour')).toHaveValue('18');
   });
 });

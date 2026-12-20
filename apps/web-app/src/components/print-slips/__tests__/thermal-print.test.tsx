@@ -1139,8 +1139,11 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(screen.getByTestId('provisional-discount-line')).toHaveTextContent('-20.000 đ');
       expect(screen.getByTestId('provisional-total-amount')).toHaveTextContent('180.000 đ');
       expect(screen.getByTestId('provisional-receipt-inout')).toHaveTextContent(
-        'In: 03:05:12 - Out: 08:00:30 - 17/11/2026',
+        'Vào: 03:05:12 - Ra: 08:00:30 - 17/11/2026',
       );
+      const provInOutLine = screen.getByTestId('provisional-receipt-inout').firstElementChild as HTMLElement;
+      expect(provInOutLine).toHaveAttribute('data-print-scale', '0.9');
+      expect(provInOutLine.style.fontSize).toBe('');
       expect(screen.getByTestId('provisional-vietqr-slip').textContent).not.toContain('Giờ vào');
       expect(screen.getByTestId('provisional-vietqr-slip').textContent).not.toContain('Giờ ra');
       unmount();
@@ -1208,8 +1211,11 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
 
       const slip = screen.getByTestId('official-receipt-slip');
       expect(screen.getByTestId('official-receipt-inout')).toHaveTextContent(
-        'In: 03:05:12 - Out: 08:00:30 - 17/11/2026',
+        'Vào: 03:05:12 - Ra: 08:00:30 - 17/11/2026',
       );
+      const officialInOutLine = screen.getByTestId('official-receipt-inout').firstElementChild as HTMLElement;
+      expect(officialInOutLine).toHaveAttribute('data-print-scale', '0.9');
+      expect(officialInOutLine.style.fontSize).toBe('');
       expect(slip.textContent).not.toContain('Giờ vào');
       expect(slip.textContent).not.toContain('Giờ ra');
       expect(slip.textContent).not.toContain('2026-11-16T23:58:55.562Z');
@@ -1287,13 +1293,13 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
       expect(contact).toHaveTextContent('ĐC: Lạng Giang - Bắc Ninh | ĐT: 0355859392');
       expect(contact.textContent).not.toContain('ĐC: ĐC:');
 
-      // Cross-day In strictly above Out
+      // Cross-day Vào strictly above Ra
       const inOutChildren = Array.from(screen.getByTestId('official-receipt-inout').children).map(
         (el) => el.textContent,
       );
       expect(inOutChildren).toEqual([
-        'In: 23:59:59 19/12/2026',
-        'Out: 00:00:01 20/12/2026',
+        'Vào: 23:59:59 19/12/2026',
+        'Ra: 00:00:01 20/12/2026',
       ]);
       unmount();
 
@@ -1322,7 +1328,7 @@ describe('Story 10 — 80mm Thermal Print System, 5 Standard Slips & Dynamic Vie
         'ĐC: Lạng Giang - Bắc Ninh',
       );
       expect(screen.getByTestId('official-receipt-contact').textContent).not.toContain('|');
-      expect(screen.getByTestId('official-receipt-inout')).toHaveTextContent('In: invalid-date');
+      expect(screen.getByTestId('official-receipt-inout')).toHaveTextContent('Vào: invalid-date');
       unmount2();
 
       const phoneOnly = {

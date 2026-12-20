@@ -278,7 +278,7 @@ test.describe('Stories 26, 27 & 28 — Full E2E (Happy, Negative, Edge, Multi-Co
     const slip = page.getByTestId('official-receipt-slip');
     await expect(slip.getByTestId('official-receipt-contact')).toContainText('| ĐT:');
     await expect(slip.getByTestId('official-receipt-contact')).not.toContainText('ĐC: ĐC:');
-    await expect(slip.getByTestId('official-receipt-inout')).toContainText('In: 11:00:00 - Out: 12:30:00 - 15/11/2026');
+    await expect(slip.getByTestId('official-receipt-inout')).toContainText('Vào: 11:00:00 - Ra: 12:30:00 - 15/11/2026');
     await expect(slip.getByTestId('official-receipt-payment-method')).toBeVisible();
 
     // Toggle paymentMethod OFF -> method line hidden while split breakdown stays visible
@@ -304,14 +304,14 @@ test.describe('Stories 26, 27 & 28 — Full E2E (Happy, Negative, Edge, Multi-Co
     await phoneToggle.click();
     await expect(slip.getByTestId('official-receipt-contact')).toHaveCount(0);
 
-    // Cross-day reprint on /pos -> 2 lines, In strictly above Out (+07:00)
+    // Cross-day reprint on /pos -> 2 lines, Vào strictly above Ra (+07:00)
     await page.goto('/pos', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('table-card-10').click();
     await page.getByTestId('btn-reprint-official-receipt').click();
     const reprintedLines = page.locator('#thermal-print-container [data-testid="official-receipt-inout"] > div');
     await expect(reprintedLines).toHaveCount(2);
-    await expect(reprintedLines.nth(0)).toContainText('In: 23:59:59 19/12/2026');
-    await expect(reprintedLines.nth(1)).toContainText(/Out: 00:05:\d{2} 20\/12\/2026/);
+    await expect(reprintedLines.nth(0)).toContainText('Vào: 23:59:59 19/12/2026');
+    await expect(reprintedLines.nth(1)).toContainText(/Ra: 00:05:\d{2} 20\/12\/2026/);
   });
 
   test('S26 & S27 Touch POS: held table renders touch-table-action-held and active order supports SPLIT_TO_TABLE on /pos/touch', async ({

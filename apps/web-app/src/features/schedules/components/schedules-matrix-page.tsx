@@ -1,5 +1,13 @@
-import { type ScheduleAttendanceEntry } from '@fnb/shared';
-import { CalendarDays, ChevronLeft, ChevronRight, Copy, FileSpreadsheet, Save, Table2 } from 'lucide-react';
+import {
+  MAX_PART_TIME_SEGMENTS,
+  extractScheduleTimeSegments,
+  formatScheduleSegmentsText,
+  isFullTimeScheduleSlot,
+  sortScheduleTimeSegments,
+  validateScheduleTimeSegments,
+  type ScheduleAttendanceEntry,
+} from '@fnb/shared';
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Copy, FileSpreadsheet, Save, Table2 } from 'lucide-react';
 import * as React from 'react';
 
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
@@ -75,9 +83,47 @@ function serializeCell(cell: DraftCellValue | undefined): string {
   const ids = [...cell.employeeIds].sort((a, b) => a - b).join(',');
   const attStr = [...(cell.attendances ?? [])]
     .sort((a, b) => a.employeeId - b.employeeId)
-    .map((a) => `${a.employeeId}:${a.mode ?? ''}:${a.startTime ?? ''}-${a.endTime ?? ''}`)
+    .map((a) => {
+      const segs = sortScheduleTimeSegments(extractScheduleTimeSegments(a));
+      return `${a.employeeId}:${a.mode ?? ''}:${formatScheduleSegmentsText(segs, ',', '-')}`;
+    })
     .join('|');
   return `${ids}#${attStr}`;
+}
+
+function normalizeAttendancesForSave(
+  timeSlot: string,
+  attendances: readonly ScheduleAttendanceEntry[] | undefined,
+): ScheduleAttendanceEntry[] {
+  if (!attendances || attendances.length === 0) return [];
+  const allowMultiple = !isFullTimeScheduleSlot(timeSlot);
+  return attendances.map((att) => {
+    if (att.mode === 'FULL_SHIFT') {
+      return { employeeId: att.employeeId, mode: 'FULL_SHIFT' };
+    }
+    const sorted = sortScheduleTimeSegments(extractScheduleTimeSegments(att));
+    if (sorted.length > 1 && allowMultiple) {
+      return {
+        employeeId: att.employeeId,
+        mode: 'CUSTOM_HOURS',
+        startTime: sorted[0]!.startTime,
+        endTime: sorted[0]!.endTime,
+        segments: sorted,
+      };
+    }
+    if (sorted.length === 1) {
+      return {
+        employeeId: att.employeeId,
+        ...(att.mode ? { mode: att.mode } : {}),
+        startTime: sorted[0]!.startTime,
+        endTime: sorted[0]!.endTime,
+      };
+    }
+    return {
+      employeeId: att.employeeId,
+      ...(att.mode ? { mode: att.mode } : {}),
+    };
+  });
 }
 
 function buildCellKey(dayOfWeek: number, timeSlot: string): string {
@@ -162,6 +208,33 @@ export function SchedulesMatrixPage() {
     return false;
   }, [initialCells, draftCells]);
 
+  const invalidScheduleIssues = React.useMemo(() => {
+    const empById = new Map(employees.map((e) => [e.id, e]));
+    const issues: string[] = [];
+    for (let day = 0; day <= 6; day++) {
+      for (const slot of timeSlots) {
+        const draft = draftCells[buildCellKey(day, slot)];
+        if (!draft) continue;
+        const allowMultiple = !isFullTimeScheduleSlot(slot);
+        for (const empId of draft.employeeIds) {
+          const att = draft.attendances.find((a) => a.employeeId === empId);
+          if (!att || att.mode === 'FULL_SHIFT') continue;
+          const segs = extractScheduleTimeSegments(att);
+          if (segs.length === 0) continue;
+          const res = validateScheduleTimeSegments(segs, {
+            allowMultiple,
+            maxSegments: MAX_PART_TIME_SEGMENTS,
+          });
+          if (!res.valid) {
+            const empName = empById.get(empId)?.shortName ?? `#${empId}`;
+            issues.push(`${DAY_LABELS[day]} (${slot}) · ${empName}: ${res.message}`);
+          }
+        }
+      }
+    }
+    return issues;
+  }, [draftCells, employees, timeSlots]);
+
   const blocker = useUnsavedChangesGuard(isDirty);
 
   const updateCell = (
@@ -180,29 +253,41 @@ export function SchedulesMatrixPage() {
   };
 
   const handleSave = async () => {
-    if (scheduleQuery.isPlaceholderData) return;
+    if (scheduleQuery.isPlaceholderData || invalidScheduleIssues.length > 0) return;
     const cells = (data?.cells ?? [])
       .filter((cell) => !timeSlots.some((slot) => slot === cell.timeSlot))
-      .map(({ dayOfWeek, timeSlot, employeeIds, attendances }) => ({
-        dayOfWeek, timeSlot, employeeIds, ...(attendances?.length ? { attendances } : {}),
-      }));
+      .map(({ dayOfWeek, timeSlot, employeeIds, attendances }) => {
+        const normalized = normalizeAttendancesForSave(timeSlot, attendances);
+        return { dayOfWeek, timeSlot, employeeIds, ...(normalized.length ? { attendances: normalized } : {}) };
+      });
     for (let day = 0; day <= 6; day++) {
       for (const slot of timeSlots) {
         const key = buildCellKey(day, slot);
         const draft = draftCells[key];
+        const normalized = normalizeAttendancesForSave(slot, draft?.attendances);
         cells.push({
           dayOfWeek: day,
           timeSlot: slot,
           employeeIds: draft?.employeeIds ?? [],
-          ...(draft?.attendances && draft.attendances.length > 0
-            ? { attendances: draft.attendances }
-            : {}),
+          ...(normalized.length > 0 ? { attendances: normalized } : {}),
         });
       }
     }
 
     try {
       await bulkSave.mutateAsync({ weekStartDate, cells });
+      setDraftCells((prev) => {
+        const next: CellMap = {};
+        for (const [key, value] of Object.entries(prev)) {
+          const colonIdx = key.indexOf(':');
+          const slot = colonIdx >= 0 ? key.slice(colonIdx + 1) : '';
+          next[key] = {
+            employeeIds: [...value.employeeIds],
+            attendances: normalizeAttendancesForSave(slot, value.attendances),
+          };
+        }
+        return next;
+      });
       notify('schedules.saveSuccess', { variant: 'success' });
     } catch {
       notify('schedules.saveError', { variant: 'destructive' });
@@ -239,13 +324,15 @@ export function SchedulesMatrixPage() {
         const names = (cell?.employeeIds ?? []).map((empId) => {
           const emp = employeeById.get(empId);
           const att = cell?.attendances?.find((a) => a.employeeId === empId);
+          const segs = sortScheduleTimeSegments(extractScheduleTimeSegments(att));
           const isFullShift =
             att?.mode === 'FULL_SHIFT' ||
-            (isFullSlot && att?.mode !== 'CUSTOM_HOURS' && !att?.startTime && !att?.endTime);
+            (isFullSlot && att?.mode !== 'CUSTOM_HOURS' && segs.length === 0);
+          const segText = formatScheduleSegmentsText(segs, ', ', '-');
           const timeSuffix = isFullShift
             ? ' (Full ca)'
-            : att?.startTime || att?.endTime
-              ? ` (${att?.startTime || '--:--'}-${att?.endTime || '--:--'})`
+            : segText
+              ? ` (${segText})`
               : '';
           return `${emp?.fullName ?? `NV#${empId}`}${timeSuffix}`;
         });
@@ -331,7 +418,7 @@ export function SchedulesMatrixPage() {
                 className="font-bold shadow-xs active:scale-[0.98]"
                 data-testid="save-schedule-btn"
                 onClick={handleSave}
-                disabled={bulkSave.isPending || scheduleQuery.isPlaceholderData || !isDirty}
+                disabled={bulkSave.isPending || scheduleQuery.isPlaceholderData || !isDirty || invalidScheduleIssues.length > 0}
               >
                 <Save className="h-4 w-4 shrink-0" />
                 <span>Lưu thay đổi</span>
@@ -397,6 +484,26 @@ export function SchedulesMatrixPage() {
           </Button>
         ) : null}
       </div>
+
+      {invalidScheduleIssues.length > 0 ? (
+        <div
+          role="alert"
+          data-testid="schedule-validation-banner"
+          className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              Có khung giờ làm việc chưa hợp lệ — vui lòng sửa trước khi lưu:
+            </div>
+            <ul className="list-disc pl-4">
+              {invalidScheduleIssues.map((msg) => (
+                <li key={msg}>{msg}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
 
       {isLoading ? (
         <ScheduleMatrixSkeleton />
