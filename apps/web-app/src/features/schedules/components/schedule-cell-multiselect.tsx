@@ -1,5 +1,16 @@
-import { type ScheduleAttendanceEntry } from '@fnb/shared';
-import { Clock } from 'lucide-react';
+import {
+  MAX_PART_TIME_SEGMENTS,
+  extractScheduleTimeSegments,
+  formatScheduleHoursVi,
+  formatScheduleSegmentsText,
+  isFullTimeScheduleSlot,
+  sortScheduleTimeSegments,
+  suggestNextScheduleSegment,
+  validateScheduleTimeSegments,
+  type ScheduleAttendanceEntry,
+  type ScheduleTimeSegment,
+} from '@fnb/shared';
+import { Clock, Plus, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -139,7 +150,7 @@ export function ScheduleCellMultiselect({
   onChange,
   disabled = false,
 }: ScheduleCellMultiselectProps) {
-  const isFullTimeRow = timeSlot.toLowerCase().includes('full');
+  const isFullTimeRow = isFullTimeScheduleSlot(timeSlot);
 
   const employeeOrderIndex = new Map(employees.map((e, idx) => [e.id, idx]));
   const selectedEmployees = selectedIds
@@ -158,7 +169,52 @@ export function ScheduleCellMultiselect({
     if (!isFullTimeRow) return false;
     if (att?.mode === 'FULL_SHIFT') return true;
     if (att?.mode === 'CUSTOM_HOURS') return false;
-    return !(att?.startTime || att?.endTime);
+    return extractScheduleTimeSegments(att).length === 0;
+  };
+
+  const getEditableSegments = (att: ScheduleAttendanceEntry | undefined): ScheduleTimeSegment[] => {
+    const extracted = extractScheduleTimeSegments(att);
+    if (extracted.length > 0) {
+      return extracted.map((seg) => ({
+        startTime: seg.startTime || '08:00',
+        endTime: seg.endTime || (isFullTimeRow ? '20:00' : '17:00'),
+      }));
+    }
+    return [{ startTime: '08:00', endTime: isFullTimeRow ? '20:00' : '17:00' }];
+  };
+
+  const buildEntryFromSegments = (
+    empId: number,
+    segments: ScheduleTimeSegment[],
+    preserveMode?: ScheduleAttendanceEntry['mode'],
+  ): ScheduleAttendanceEntry => {
+    const normalized = segments.map((seg) => ({
+      startTime: seg.startTime,
+      endTime: seg.endTime,
+    }));
+    const first = normalized[0]!;
+    if (normalized.length > 1) {
+      return {
+        employeeId: empId,
+        mode: 'CUSTOM_HOURS',
+        startTime: first.startTime,
+        endTime: first.endTime,
+        segments: normalized,
+      };
+    }
+    return {
+      employeeId: empId,
+      mode: preserveMode === 'FULL_SHIFT' ? 'CUSTOM_HOURS' : preserveMode,
+      startTime: first.startTime,
+      endTime: first.endTime,
+    };
+  };
+
+  const replaceEmployeeAttendance = (empId: number, updated: ScheduleAttendanceEntry) => {
+    const nextAttendances = selectedIds.map((id) =>
+      id === empId ? updated : (getAttendanceForEmployee(id) ?? { employeeId: id }),
+    );
+    onChange(selectedIds, nextAttendances);
   };
 
   const toggleEmployee = (empId: number) => {
@@ -192,30 +248,42 @@ export function ScheduleCellMultiselect({
             startTime: existing.startTime || '08:00',
             endTime: existing.endTime || '20:00',
           };
-    const nextAttendances = selectedIds.map((id) =>
-      id === empId ? updated : (getAttendanceForEmployee(id) ?? { employeeId: id }),
-    );
-    onChange(selectedIds, nextAttendances);
+    replaceEmployeeAttendance(empId, updated);
   };
 
-  const updateEmployeeTime = (
+  const updateEmployeeSegmentTime = (
     empId: number,
+    segmentIdx: number,
     field: 'startTime' | 'endTime',
     value: string,
   ) => {
     if (disabled) return;
     const existing = getAttendanceForEmployee(empId) ?? { employeeId: empId };
-    const updated: ScheduleAttendanceEntry = {
-      ...existing,
-      ...(existing.mode
-        ? { mode: existing.mode === 'FULL_SHIFT' ? ('CUSTOM_HOURS' as const) : existing.mode }
-        : {}),
-      [field]: value,
-    };
-    const nextAttendances = selectedIds.map((id) =>
-      id === empId ? updated : (getAttendanceForEmployee(id) ?? { employeeId: id }),
+    const nextSegments = getEditableSegments(existing).map((seg, idx) =>
+      idx === segmentIdx ? { ...seg, [field]: value } : seg,
     );
-    onChange(selectedIds, nextAttendances);
+    replaceEmployeeAttendance(empId, buildEntryFromSegments(empId, nextSegments, existing.mode));
+  };
+
+  const addEmployeeSegment = (empId: number) => {
+    if (disabled || isFullTimeRow) return;
+    const existing = getAttendanceForEmployee(empId) ?? { employeeId: empId };
+    const currentSegments = getEditableSegments(existing);
+    if (currentSegments.length >= MAX_PART_TIME_SEGMENTS) return;
+    const suggested = suggestNextScheduleSegment(currentSegments);
+    replaceEmployeeAttendance(
+      empId,
+      buildEntryFromSegments(empId, [...currentSegments, suggested], 'CUSTOM_HOURS'),
+    );
+  };
+
+  const removeEmployeeSegment = (empId: number, segmentIdx: number) => {
+    if (disabled || isFullTimeRow) return;
+    const existing = getAttendanceForEmployee(empId) ?? { employeeId: empId };
+    const currentSegments = getEditableSegments(existing);
+    if (currentSegments.length <= 1) return;
+    const nextSegments = currentSegments.filter((_, idx) => idx !== segmentIdx);
+    replaceEmployeeAttendance(empId, buildEntryFromSegments(empId, nextSegments, 'CUSTOM_HOURS'));
   };
 
   return (
@@ -236,11 +304,15 @@ export function ScheduleCellMultiselect({
             selectedEmployees.map((emp) => {
               const att = getAttendanceForEmployee(emp.id);
               const fullShift = isFullShiftMode(att);
-              const hasTime = Boolean(att?.startTime || att?.endTime);
+              const segText = formatScheduleSegmentsText(
+                sortScheduleTimeSegments(extractScheduleTimeSegments(att)),
+                ', ',
+                '-',
+              );
               const timeText = fullShift
                 ? ' (Full ca)'
-                : hasTime
-                  ? ` (${att?.startTime || '--:--'}-${att?.endTime || '--:--'})`
+                : segText
+                  ? ` (${segText})`
                   : '';
 
               return (
@@ -265,7 +337,7 @@ export function ScheduleCellMultiselect({
       <PopoverContent
         data-schedule-employee-picker
         data-testid="schedule-employee-picker"
-        className="flex w-80 max-w-[calc(100vw-1rem)] flex-col p-2.5"
+        className="flex w-[22rem] max-w-[calc(100vw-1rem)] flex-col p-2.5"
         align="start"
         collisionPadding={8}
       >
@@ -349,26 +421,115 @@ export function ScheduleCellMultiselect({
                     ) : null}
 
                     {!isFullTimeRow || !isFullShiftMode(att) ? (
-                      <div className="flex flex-wrap items-center gap-1.5 pl-0">
-                        <span className="shrink-0 text-muted-foreground">Giờ làm:</span>
-                        <Time24Select
-                          testId={`schedule-start-time-${emp.id}`}
-                          ariaLabel={`Giờ bắt đầu của ${emp.fullName}`}
-                          value={att?.startTime}
-                          fallback="08:00"
-                          onChange={(nextVal) => updateEmployeeTime(emp.id, 'startTime', nextVal)}
-                          disabled={disabled}
-                        />
-                        <span className="text-muted-foreground">→</span>
-                        <Time24Select
-                          testId={`schedule-end-time-${emp.id}`}
-                          ariaLabel={`Giờ kết thúc của ${emp.fullName}`}
-                          value={att?.endTime}
-                          fallback={isFullTimeRow ? '20:00' : '17:00'}
-                          onChange={(nextVal) => updateEmployeeTime(emp.id, 'endTime', nextVal)}
-                          disabled={disabled}
-                        />
-                      </div>
+                      (() => {
+                        const editableSegments = getEditableSegments(att);
+                        const validation = validateScheduleTimeSegments(editableSegments, {
+                          allowMultiple: !isFullTimeRow,
+                          maxSegments: MAX_PART_TIME_SEGMENTS,
+                        });
+
+                        return (
+                          <div className="space-y-1.5">
+                            {editableSegments.map((seg, idx) => {
+                              const startTestId =
+                                idx === 0
+                                  ? `schedule-start-time-${emp.id}`
+                                  : `schedule-start-time-${emp.id}-${idx}`;
+                              const endTestId =
+                                idx === 0
+                                  ? `schedule-end-time-${emp.id}`
+                                  : `schedule-end-time-${emp.id}-${idx}`;
+                              return (
+                                <div
+                                  key={`${emp.id}-seg-${idx}`}
+                                  data-testid={`schedule-segment-row-${emp.id}-${idx}`}
+                                  className="flex flex-wrap items-center gap-1.5 pl-0"
+                                >
+                                  <span className="shrink-0 text-muted-foreground">
+                                    {editableSegments.length > 1 ? `Khung ${idx + 1}:` : 'Giờ làm:'}
+                                  </span>
+                                  <Time24Select
+                                    testId={startTestId}
+                                    ariaLabel={
+                                      editableSegments.length > 1
+                                        ? `Giờ bắt đầu khung ${idx + 1} của ${emp.fullName}`
+                                        : `Giờ bắt đầu của ${emp.fullName}`
+                                    }
+                                    value={seg.startTime}
+                                    fallback="08:00"
+                                    onChange={(nextVal) =>
+                                      updateEmployeeSegmentTime(emp.id, idx, 'startTime', nextVal)
+                                    }
+                                    disabled={disabled}
+                                  />
+                                  <span className="text-muted-foreground">→</span>
+                                  <Time24Select
+                                    testId={endTestId}
+                                    ariaLabel={
+                                      editableSegments.length > 1
+                                        ? `Giờ kết thúc khung ${idx + 1} của ${emp.fullName}`
+                                        : `Giờ kết thúc của ${emp.fullName}`
+                                    }
+                                    value={seg.endTime}
+                                    fallback={isFullTimeRow ? '20:00' : '17:00'}
+                                    onChange={(nextVal) =>
+                                      updateEmployeeSegmentTime(emp.id, idx, 'endTime', nextVal)
+                                    }
+                                    disabled={disabled}
+                                  />
+                                  {!isFullTimeRow && editableSegments.length > 1 && !disabled ? (
+                                    <button
+                                      type="button"
+                                      data-testid={`schedule-remove-segment-${emp.id}-${idx}`}
+                                      aria-label={`Xoá khung giờ ${idx + 1} của ${emp.fullName}`}
+                                      onClick={() => removeEmployeeSegment(emp.id, idx)}
+                                      className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded border border-transparent text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+
+                            {!validation.valid ? (
+                              <div
+                                role="alert"
+                                data-testid={`schedule-segment-error-${emp.id}`}
+                                className="rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] font-medium text-destructive"
+                              >
+                                {validation.message}
+                              </div>
+                            ) : null}
+
+                            {!isFullTimeRow ? (
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                                {validation.valid ? (
+                                  <span
+                                    data-testid={`schedule-total-hours-${emp.id}`}
+                                    className="inline-flex items-center rounded bg-background px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-foreground border"
+                                  >
+                                    Tổng: {formatScheduleHoursVi(validation.totalMinutes)}
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+                                {!disabled && editableSegments.length < MAX_PART_TIME_SEGMENTS ? (
+                                  <button
+                                    type="button"
+                                    data-testid={`schedule-add-segment-${emp.id}`}
+                                    onClick={() => addEmployeeSegment(emp.id)}
+                                    className="inline-flex min-h-8 items-center gap-1 rounded border border-dashed border-primary/50 bg-background px-2 py-1 text-[11px] font-semibold text-accent-text transition-colors hover:bg-primary/5"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    <span>Thêm khung giờ</span>
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })()
                     ) : null}
                   </div>
                 ) : null}

@@ -24,11 +24,15 @@ S27-N03,27,UB,P0,TAKEAWAY/DETACHED/QUEUED/PAID/VOIDED order,409 POS_ORDER_NOT_AC
 S27-S01,27,UB,P0,RBAC on SPLIT_TO_TABLE endpoint,401 unauth / 403 missing pos:tableAction / 201 authorized
 S27-C01,27,SR,P0,Concurrent SPLIT_TO_TABLE into same empty table,201 vs 409; 0 deadlocks; constraints satisfied
 S28-H01,28,US/UF/E2E/SR,P0,official.blocks.paymentMethod toggle independent from paymentBreakdown,Default true; hides method label while keeping split breakdown
-S28-H02,28,UF/E2E,P0,Same-day In/Out formatting on both slips,In: HH:mm:ss - Out: HH:mm:ss - DD/MM/YYYY (no Giờ vào/Giờ ra)
-S28-H03,28,UF,P0,Cross-day In/Out formatting on both slips,2 lines In strictly above Out in +07:00
+S28-H02,28,UF/E2E,P0,Same-day Vào/Ra formatting on both slips,Vào: HH:mm:ss - Ra: HH:mm:ss - DD/MM/YYYY at data-print-scale=0.9 (no Giờ vào/Giờ ra)
+S28-H03,28,UF,P0,Cross-day Vào/Ra formatting on both slips,2 lines Vào strictly above Ra in +07:00 at data-print-scale=0.9
 S28-H04,28,UF/E2E,P0,Merged contact line ĐC | ĐT on both slips,Single line separated by | without duplicate ĐC:
 S28-B01,28,UF,P0,UTC vs +07:00 day boundary,16:59:59Z vs 17:00:01Z formatted as cross-day
 S28-B02,28,UF,P0,Contact line address-only/phone-only/both-off,No dangling | separator; null when both off
 S28-B03,28,US,P0,Legacy store_settings without paymentMethod,mergeStoreSettingsWithDefaults backfills true
 S28-N01,28,US/UF,P1,Invalid paymentMethod type or invalid timestamp,422 Zod rejection; safe fallback in formatReceiptInOutLines
 S28-U01,28,RM,P0,ESC/POS raster 576 dots (80mm) & 384 dots (58mm) + responsive matrix,Clean raster widthDots; 0 blocking layout violations
+S29-H01,29,US/UB/UF/E2E/SR,P0,Part-time multi-segment (up to 4) auto-sort & payroll exact minutes,09:00-12:00 + 15:00-18:00 saves sorted; payroll=6h; 3x20m=1h exact
+S29-H02,29,UB/SR,P0,copyPreviousWeek / getOwnScheduleWeek / AuditLog / Excel preserve segments,All downstream channels keep every time segment
+S29-N01,29,US/UB/UF/E2E/SR,P0,Full-time >1 segment / >4 segments / overlap / 0-min / FULL_SHIFT+segments,422 VALIDATION_FAILED backend & inline alert disables Save on UI
+S29-S01,29,UB/SR,P0,RBAC schedules.update required when modifying segments,403 RBAC_PERMISSION_DENIED for viewer/create-only actor

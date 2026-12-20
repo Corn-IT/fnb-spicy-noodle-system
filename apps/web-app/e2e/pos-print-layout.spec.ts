@@ -37,7 +37,8 @@ for (const viewport of [
     ] as const) {
       await page.getByTestId(`print-template-tab-${tab}`).click();
       const slip = page.getByTestId(slipId);
-      await expect(slip.getByTestId(inoutId)).toContainText('In: 11:00:00 - Out: 12:30:00 - 15/11/2026');
+      await expect(slip.getByTestId(inoutId)).toContainText('Vào: 11:00:00 - Ra: 12:30:00 - 15/11/2026');
+      await expect(slip.getByTestId(inoutId).locator('> div').first()).toHaveAttribute('data-print-scale', '0.9');
       await expect(slip).not.toContainText('Giờ vào');
       await expect(slip).not.toContainText('Giờ ra');
       await expect(slip).not.toContainText('Ngày:');

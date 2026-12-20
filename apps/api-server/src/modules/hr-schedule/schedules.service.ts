@@ -6,12 +6,18 @@ import {
   CopyPreviousWeekRequestSchema,
   ErrorCodes,
   ScheduleWeekQuerySchema,
+  extractScheduleTimeSegments,
+  formatScheduleSegmentsText,
+  isFullTimeScheduleSlot,
+  normalizeTime24,
+  sortScheduleTimeSegments,
   type AuditChangeEntry,
   type AuthPrincipal,
   type BulkSaveScheduleRequest,
   type CopyPreviousWeekRequest,
   type ScheduleAttendanceEntry,
   type ScheduleCell,
+  type ScheduleTimeSegment,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { addChange, buildAuditMetadata } from '../../common/audit/audit-change.util';
@@ -94,8 +100,8 @@ export class SchedulesService {
     return cells.flatMap(({ dayOfWeek, timeSlot, employeeIds }) => {
       const attendance = this.readAttendances(employeeIds).find(({ employeeId }) => employeeId === employee.id);
       if (!attendance) return [];
-      const { mode, startTime, endTime } = attendance;
-      return [{ dayOfWeek, timeSlot, mode, startTime, endTime }];
+      const { mode, startTime, endTime, segments } = attendance;
+      return [{ dayOfWeek, timeSlot, mode, startTime, endTime, ...(segments ? { segments } : {}) }];
     });
   }
 
@@ -126,15 +132,31 @@ export class SchedulesService {
     });
 
     if (this.auditLogService) {
-      const parseEntries = (rawIds: unknown, attendances?: Array<{ employeeId: number; mode?: string; startTime?: string; endTime?: string }>) => {
+      const formatAttendanceRange = (entry: {
+        mode?: string;
+        startTime?: string;
+        endTime?: string;
+        segments?: ScheduleTimeSegment[];
+      }): string => {
+        if (entry.mode === 'FULL_SHIFT') return 'Full ca';
+        const sorted = sortScheduleTimeSegments(extractScheduleTimeSegments(entry));
+        return formatScheduleSegmentsText(sorted, ', ', '-');
+      };
+
+      const parseEntries = (
+        rawIds: unknown,
+        attendances?: Array<{
+          employeeId: number;
+          mode?: string;
+          startTime?: string;
+          endTime?: string;
+          segments?: ScheduleTimeSegment[];
+        }>,
+      ) => {
         const labelById = new Map<number, string>();
         for (const entry of attendances ?? []) {
-          if (entry.mode === 'FULL_SHIFT') {
-            labelById.set(entry.employeeId, 'Full ca');
-          } else {
-            const range = [entry.startTime?.trim(), entry.endTime?.trim()].filter(Boolean).join('-');
-            if (range) labelById.set(entry.employeeId, range);
-          }
+          const text = formatAttendanceRange(entry);
+          if (text) labelById.set(entry.employeeId, text);
         }
         const map = new Map<number, string>();
         if (Array.isArray(rawIds)) {
@@ -142,13 +164,15 @@ export class SchedulesService {
             if (typeof item === 'number') {
               map.set(item, labelById.get(item) ?? '');
             } else if (item && typeof item === 'object' && typeof (item as { employeeId?: unknown }).employeeId === 'number') {
-              const obj = item as { employeeId: number; mode?: string; startTime?: string; endTime?: string };
-              if (obj.mode === 'FULL_SHIFT') {
-                map.set(obj.employeeId, 'Full ca');
-              } else {
-                const range = [obj.startTime?.trim(), obj.endTime?.trim()].filter(Boolean).join('-');
-                map.set(obj.employeeId, range || labelById.get(obj.employeeId) || '');
-              }
+              const obj = item as {
+                employeeId: number;
+                mode?: string;
+                startTime?: string;
+                endTime?: string;
+                segments?: ScheduleTimeSegment[];
+              };
+              const text = formatAttendanceRange(obj);
+              map.set(obj.employeeId, text || labelById.get(obj.employeeId) || '');
             }
           }
         }
@@ -405,7 +429,9 @@ export class SchedulesService {
     const prepared = cells.map((cell) => {
       const hasRichAttendance =
         Array.isArray(cell.attendances) &&
-        cell.attendances.some((att) => Boolean(att.mode || att.startTime?.trim() || att.endTime?.trim()));
+        cell.attendances.some((att) =>
+          Boolean(att.mode || att.startTime?.trim() || att.endTime?.trim() || att.segments?.length),
+        );
 
       const employeeIds: Prisma.JsonArray = hasRichAttendance
         ? cell.employeeIds.map((empId) => {
@@ -416,11 +442,31 @@ export class SchedulesService {
                 mode: 'FULL_SHIFT',
               };
             }
+            const sortedSegments = sortScheduleTimeSegments(extractScheduleTimeSegments(matched));
+            if (sortedSegments.length > 1) {
+              return {
+                employeeId: empId,
+                mode: 'CUSTOM_HOURS',
+                startTime: sortedSegments[0]!.startTime,
+                endTime: sortedSegments[0]!.endTime,
+                segments: sortedSegments.map((seg) => ({
+                  startTime: seg.startTime,
+                  endTime: seg.endTime,
+                })),
+              };
+            }
+            if (sortedSegments.length === 1) {
+              const single = sortedSegments[0]!;
+              return {
+                employeeId: empId,
+                ...(matched?.mode ? { mode: matched.mode } : {}),
+                ...(single.startTime ? { startTime: single.startTime } : {}),
+                ...(single.endTime ? { endTime: single.endTime } : {}),
+              };
+            }
             return {
               employeeId: empId,
               ...(matched?.mode ? { mode: matched.mode } : {}),
-              ...(matched?.startTime ? { startTime: matched.startTime } : {}),
-              ...(matched?.endTime ? { endTime: matched.endTime } : {}),
             };
           })
         : cell.employeeIds;
@@ -458,18 +504,27 @@ export class SchedulesService {
 
   private scheduleAssignments(cells: ScheduleAssignmentsCell[]): ScheduleAssignments {
     return new Map(cells.flatMap((cell) => {
-      const isFullTime = cell.timeSlot.toLowerCase().includes('full');
+      const isFullTime = isFullTimeScheduleSlot(cell.timeSlot);
       return this.readAttendances(cell.employeeIds).map((entry) => {
+        const sortedSegments = sortScheduleTimeSegments(extractScheduleTimeSegments(entry));
         const isFullShift = entry.mode === 'FULL_SHIFT' ||
-          (isFullTime && !entry.mode && !entry.startTime && !entry.endTime);
+          (isFullTime && !entry.mode && sortedSegments.length === 0);
         const attendance: ScheduleAttendanceEntry = isFullShift
           ? { employeeId: entry.employeeId, mode: 'FULL_SHIFT' }
-          : {
-              employeeId: entry.employeeId,
-              mode: entry.mode ?? (entry.startTime || entry.endTime ? 'CUSTOM_HOURS' : undefined),
-              startTime: entry.startTime?.replace(/^(\d:[0-5]\d)$/, '0$1'),
-              endTime: entry.endTime?.replace(/^(\d:[0-5]\d)$/, '0$1'),
-            };
+          : sortedSegments.length > 1
+            ? {
+                employeeId: entry.employeeId,
+                mode: 'CUSTOM_HOURS',
+                startTime: sortedSegments[0]!.startTime,
+                endTime: sortedSegments[0]!.endTime,
+                segments: sortedSegments,
+              }
+            : {
+                employeeId: entry.employeeId,
+                mode: entry.mode ?? (sortedSegments.length > 0 ? 'CUSTOM_HOURS' : undefined),
+                startTime: sortedSegments[0]?.startTime || undefined,
+                endTime: sortedSegments[0]?.endTime || undefined,
+              };
         return [JSON.stringify([cell.dayOfWeek, cell.timeSlot, entry.employeeId]), attendance] as const;
       });
     }));
@@ -547,16 +602,51 @@ export class SchedulesService {
         'employeeId' in entry &&
         typeof (entry as { employeeId: unknown }).employeeId === 'number'
       ) {
-        const raw = entry as { employeeId: number; mode?: unknown; startTime?: unknown; endTime?: unknown };
+        const raw = entry as {
+          employeeId: number;
+          mode?: unknown;
+          startTime?: unknown;
+          endTime?: unknown;
+          segments?: unknown;
+        };
         if (Number.isSafeInteger(raw.employeeId) && raw.employeeId > 0 && !seen.has(raw.employeeId)) {
           seen.add(raw.employeeId);
           const mode = raw.mode === 'FULL_SHIFT' || raw.mode === 'CUSTOM_HOURS' ? raw.mode : undefined;
-          result.push({
-            employeeId: raw.employeeId,
-            ...(mode ? { mode } : {}),
-            ...(typeof raw.startTime === 'string' && raw.startTime.trim() ? { startTime: raw.startTime.trim() } : {}),
-            ...(typeof raw.endTime === 'string' && raw.endTime.trim() ? { endTime: raw.endTime.trim() } : {}),
-          });
+          const rawSegments: ScheduleTimeSegment[] = Array.isArray(raw.segments)
+            ? raw.segments.flatMap((seg) => {
+                if (!seg || typeof seg !== 'object') return [];
+                const s = seg as { startTime?: unknown; endTime?: unknown };
+                const startNorm = typeof s.startTime === 'string' ? normalizeTime24(s.startTime) : undefined;
+                const endNorm = typeof s.endTime === 'string' ? normalizeTime24(s.endTime) : undefined;
+                return startNorm && endNorm ? [{ startTime: startNorm, endTime: endNorm }] : [];
+              })
+            : [];
+          const sortedSegments = sortScheduleTimeSegments(rawSegments);
+          if (sortedSegments.length > 1) {
+            result.push({
+              employeeId: raw.employeeId,
+              mode: mode ?? 'CUSTOM_HOURS',
+              startTime: sortedSegments[0]!.startTime,
+              endTime: sortedSegments[0]!.endTime,
+              segments: sortedSegments,
+            });
+          } else if (sortedSegments.length === 1) {
+            result.push({
+              employeeId: raw.employeeId,
+              ...(mode ? { mode } : {}),
+              startTime: sortedSegments[0]!.startTime,
+              endTime: sortedSegments[0]!.endTime,
+            });
+          } else {
+            const startRaw = typeof raw.startTime === 'string' && raw.startTime.trim() ? raw.startTime.trim() : undefined;
+            const endRaw = typeof raw.endTime === 'string' && raw.endTime.trim() ? raw.endTime.trim() : undefined;
+            result.push({
+              employeeId: raw.employeeId,
+              ...(mode ? { mode } : {}),
+              ...(startRaw ? { startTime: normalizeTime24(startRaw) ?? startRaw } : {}),
+              ...(endRaw ? { endTime: normalizeTime24(endRaw) ?? endRaw } : {}),
+            });
+          }
         }
       }
     }

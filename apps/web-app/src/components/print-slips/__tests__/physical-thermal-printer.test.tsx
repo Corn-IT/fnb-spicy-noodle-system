@@ -1516,13 +1516,13 @@ describe('Physical Thermal Printer Engine (iMin D3-505 + iPOS.vn iTP6 80mm ESC/P
       ticketDiv.className = 'ticket-page';
       ticketDiv.innerHTML = `
         <div data-print-kind="text" data-print-scale="0.85" data-print-align="center">ĐC: Lạng Giang - Bắc Ninh | ĐT: 0355859392</div>
-        <div data-print-kind="text" data-print-scale="0.85">In: 11:00:00 - Out: 12:30:00 - 15/11/2026</div>
+        <div data-print-kind="text" data-print-scale="0.9">Vào: 11:00:00 - Ra: 12:30:00 - 15/11/2026</div>
       `;
 
       const raster80 = await renderTicketPageToMonochrome(ticketDiv, 576, 165, 576, 0);
       expect(raster80.widthDots).toBe(576);
       expect(drawnTexts.join(' ')).toContain('ĐC: Lạng Giang - Bắc Ninh');
-      expect(drawnTexts.join(' ')).toContain('In: 11:00:00');
+      expect(drawnTexts.join(' ')).toContain('Vào: 11:00:00');
 
       drawnTexts.length = 0;
       const raster58 = await renderTicketPageToMonochrome(ticketDiv, 384, 165, 384, 0);

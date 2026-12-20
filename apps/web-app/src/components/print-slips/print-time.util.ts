@@ -34,8 +34,8 @@ export interface ReceiptInOutFormatResult {
 
 /**
  * Formats check-in / check-out lines for thermal slips in Asia/Ho_Chi_Minh (+07:00):
- * - Same DD/MM/YYYY: 1 line `In: HH:mm:ss - Out: HH:mm:ss - DD/MM/YYYY`
- * - Different DD/MM/YYYY: 2 lines with `In` strictly above `Out`
+ * - Same DD/MM/YYYY: 1 line `Vào: HH:mm:ss - Ra: HH:mm:ss - DD/MM/YYYY`
+ * - Different DD/MM/YYYY: 2 lines with `Vào` strictly above `Ra`
  */
 export function formatReceiptInOutLines(inIso: string, outIso: string): ReceiptInOutFormatResult {
   const inParts = parseVietnamParts(inIso);
@@ -43,15 +43,15 @@ export function formatReceiptInOutLines(inIso: string, outIso: string): ReceiptI
 
   if (inParts && outParts && inParts.date === outParts.date) {
     return {
-      lines: [`In: ${inParts.time} - Out: ${outParts.time} - ${inParts.date}`],
+      lines: [`Vào: ${inParts.time} - Ra: ${outParts.time} - ${inParts.date}`],
       isSameDay: true,
     };
   }
 
   return {
     lines: [
-      `In: ${inParts ? `${inParts.time} ${inParts.date}` : inIso}`,
-      `Out: ${outParts ? `${outParts.time} ${outParts.date}` : outIso}`,
+      `Vào: ${inParts ? `${inParts.time} ${inParts.date}` : inIso}`,
+      `Ra: ${outParts ? `${outParts.time} ${outParts.date}` : outIso}`,
     ],
     isSameDay: false,
   };

@@ -1255,5 +1255,208 @@ describe('EmployeesService and SchedulesService', () => {
       }),
     );
   });
+
+  it('persists sorted multi-segment Part-time attendances, logs diff, copies to next week, returns in own schedule, and enforces RBAC + validation', async () => {
+    const { prisma, tx } = createHarness();
+    const audit = { record: vi.fn().mockResolvedValue(undefined) };
+    const gateway = { emitScheduleUpdated: vi.fn() };
+    const service = new SchedulesService(prisma as never, audit as never, gateway as never);
+
+    tx.workSchedule.findMany.mockResolvedValue([]);
+    tx.employee.findMany.mockResolvedValue([{ id: 7, isDeleted: false, shortName: 'An', fullName: 'Nguyễn An' }]);
+
+    const cells = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+      dayOfWeek,
+      timeSlot: 'Part-time',
+      employeeIds: dayOfWeek === 0 ? [7] : [],
+      ...(dayOfWeek === 0
+        ? {
+            attendances: [
+              {
+                employeeId: 7,
+                mode: 'CUSTOM_HOURS' as const,
+                startTime: '15:00',
+                endTime: '18:00',
+                segments: [
+                  { startTime: '15:00', endTime: '18:00' },
+                  { startTime: '09:00', endTime: '12:00' },
+                ],
+              },
+            ],
+          }
+        : {}),
+    }));
+
+    await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-02', cells }, scheduleAdmin)).resolves.toMatchObject({
+      savedCells: 7,
+    });
+
+    // Persisted sorted ascending with canonical startTime/endTime from first segment
+    expect(tx.workSchedule.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          weekStartDate_dayOfWeek_timeSlot: {
+            weekStartDate: new Date('2026-11-02T00:00:00.000Z'),
+            dayOfWeek: 0,
+            timeSlot: 'Part-time',
+          },
+        },
+        create: expect.objectContaining({
+          employeeIds: [
+            {
+              employeeId: 7,
+              mode: 'CUSTOM_HOURS',
+              startTime: '09:00',
+              endTime: '12:00',
+              segments: [
+                { startTime: '09:00', endTime: '12:00' },
+                { startTime: '15:00', endTime: '18:00' },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'SCHEDULES',
+        action: 'Lưu lịch tuần',
+        metadata: expect.objectContaining({
+          changes: expect.arrayContaining([
+            expect.objectContaining({
+              field: 'Thứ 2 (Part-time)',
+              to: expect.stringContaining('(09:00-12:00, 15:00-18:00)'),
+            }),
+          ]),
+        }),
+      }),
+    );
+
+    // Rejects modifying segments without schedules.update permission
+    tx.workSchedule.findMany.mockResolvedValue([
+      {
+        id: 1,
+        dayOfWeek: 0,
+        timeSlot: 'Part-time',
+        employeeIds: [
+          {
+            employeeId: 7,
+            mode: 'CUSTOM_HOURS',
+            startTime: '09:00',
+            endTime: '12:00',
+          },
+        ],
+      },
+    ]);
+    const createOnlyActor = {
+      id: 9,
+      isSuperAdmin: false,
+      permissions: { ...defaultUserPermissions, schedules: { ...defaultUserPermissions.schedules, create: true } },
+    };
+    await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-02', cells }, createOnlyActor))
+      .rejects.toMatchObject({ response: { code: ErrorCodes.RBAC_PERMISSION_DENIED } });
+
+    // copyPreviousWeek preserves segments
+    tx.workSchedule.upsert.mockClear();
+    tx.workSchedule.findMany
+      .mockResolvedValueOnce([
+        {
+          dayOfWeek: 0,
+          timeSlot: 'Part-time',
+          employeeIds: [
+            {
+              employeeId: 7,
+              mode: 'CUSTOM_HOURS',
+              startTime: '09:00',
+              endTime: '12:00',
+              segments: [
+                { startTime: '09:00', endTime: '12:00' },
+                { startTime: '15:00', endTime: '18:00' },
+              ],
+            },
+          ],
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    tx.employee.findMany.mockResolvedValue([{ id: 7 }]);
+    await service.copyPreviousWeek(
+      { sourceWeekStartDate: '2026-11-02', targetWeekStartDate: '2026-11-09' },
+      scheduleAdmin,
+    );
+    expect(tx.workSchedule.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          employeeIds: [
+            expect.objectContaining({
+              employeeId: 7,
+              segments: [
+                { startTime: '09:00', endTime: '12:00' },
+                { startTime: '15:00', endTime: '18:00' },
+              ],
+            }),
+          ],
+        }),
+      }),
+    );
+
+    // getOwnScheduleWeek includes segments
+    prisma.employee.findUnique.mockResolvedValue({ id: 7 });
+    prisma.workSchedule.findMany.mockResolvedValue([
+      {
+        id: 1,
+        dayOfWeek: 0,
+        timeSlot: 'Part-time',
+        employeeIds: [
+          {
+            employeeId: 7,
+            mode: 'CUSTOM_HOURS',
+            startTime: '09:00',
+            endTime: '12:00',
+            segments: [
+              { startTime: '09:00', endTime: '12:00' },
+              { startTime: '15:00', endTime: '18:00' },
+            ],
+          },
+        ],
+      },
+    ]);
+    await expect(service.getOwnScheduleWeek('2026-11-02', { id: 100, employeeId: 7 })).resolves.toEqual([
+      {
+        dayOfWeek: 0,
+        timeSlot: 'Part-time',
+        mode: 'CUSTOM_HOURS',
+        startTime: '09:00',
+        endTime: '12:00',
+        segments: [
+          { startTime: '09:00', endTime: '12:00' },
+          { startTime: '15:00', endTime: '18:00' },
+        ],
+      },
+    ]);
+
+    // Rejects invalid Full-time multi-segment and overlapping Part-time segments with 422
+    const ftMultiCells = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+      dayOfWeek,
+      timeSlot: 'Full-time',
+      employeeIds: dayOfWeek === 0 ? [7] : [],
+      ...(dayOfWeek === 0
+        ? {
+            attendances: [
+              {
+                employeeId: 7,
+                mode: 'CUSTOM_HOURS' as const,
+                segments: [
+                  { startTime: '09:00', endTime: '12:00' },
+                  { startTime: '15:00', endTime: '18:00' },
+                ],
+              },
+            ],
+          }
+        : {}),
+    }));
+    await expect(service.bulkSaveSchedule({ weekStartDate: '2026-11-02', cells: ftMultiCells }, scheduleAdmin))
+      .rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
 });
 
