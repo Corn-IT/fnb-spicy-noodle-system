@@ -583,4 +583,44 @@ describe('POS and invoice HTTP routes', () => {
       cashierRecord.permissions = previous;
     }
   });
+
+  it('enforces RBAC on SPLIT_TO_TABLE table-action (401 unauth, 403 missing pos:tableAction, 201 with pos:tableAction)', async () => {
+    const previous = cashierRecord.permissions;
+    const payload = JSON.stringify({
+      action: 'SPLIT_TO_TABLE',
+      targetTableId: 3,
+      reason: 'Tách món sang bàn trống',
+      items: [{ orderItemId: 101, quantity: 1 }],
+    });
+    try {
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: payload,
+      })).status).toBe(401);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, update: true, tableAction: false } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: payload,
+      })).status).toBe(403);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, tableAction: true } });
+      posService.tableAction.mockResolvedValueOnce({ action: 'SPLIT_TO_TABLE' } as never);
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: payload,
+      })).status).toBe(201);
+      expect(posService.tableAction).toHaveBeenCalledWith(43, {
+        action: 'SPLIT_TO_TABLE',
+        targetTableId: 3,
+        reason: 'Tách món sang bàn trống',
+        items: [{ orderItemId: 101, quantity: 1 }],
+      }, 2);
+    } finally {
+      cashierRecord.permissions = previous;
+    }
+  });
 });

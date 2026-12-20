@@ -468,6 +468,12 @@ export function getSystemErrorImpactHint(input: {
   if (code === 'POS_TABLE_HOLD_UNDO_EXPIRED') {
     return 'Yêu cầu hoàn tác giải phóng bàn đã quá 8 giây hoặc bàn đã nhận khách mới — giữ nguyên trạng thái hiện tại.';
   }
+  if (code === 'POS_TABLE_HOLD_ACTION_NOT_ALLOWED') {
+    return 'Bàn đang giữ chỗ sau thanh toán chỉ hỗ trợ Chuyển bàn trống (MOVE) hoặc Hoán đổi với bàn đang phục vụ (SWAP), không hỗ trợ Gộp/Chuyển mang về/Tách bàn.';
+  }
+  if (code === 'POS_DISCOUNT_MUST_BE_REMOVED_BEFORE_SPLIT_TABLE') {
+    return 'Đơn đang áp dụng giảm giá — thu ngân cần gỡ giảm giá trước khi tách món sang bàn độc lập khác.';
+  }
   if (code === 'QR_NOTE_CONTAINS_PAID_MODIFIER') {
     return tableLabel
       ? `Khách tại ${tableLabel} nhập yêu cầu topping tính phí vào ô ghi chú miễn phí — khách cần tick mục Tuỳ chọn món.`

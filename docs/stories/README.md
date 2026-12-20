@@ -20,7 +20,7 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [11 · Hoá đơn, nhập kho và kết ca trên giao diện](story-11-frontend-invoices-inventory-and-cashflow.md)
 - [12 · Quản trị nhân sự, MDM, RBAC và đóng gói triển khai](story-12-frontend-hr-excel-schedule-mdm-and-rbac.md)
 
-## 13–25 · Thanh toán, cấu hình cửa hàng, POS cảm ứng và giữ bàn / gộp nhóm QR
+## 13–28 · Thanh toán, cấu hình cửa hàng, POS cảm ứng, giữ bàn & cải tiến vận hành
 
 - [13 · Xoay vòng mã QR thanh toán](story-13-payment-qr-rotation.md)
 - [14 · Cấu hình và nhận diện cửa hàng](story-14-dynamic-store-settings-and-branding.md)
@@ -35,3 +35,6 @@ Mỗi story ghi phạm vi và tiêu chí nghiệm thu tại thời điểm xây 
 - [23 · Gọi thêm Mang về (QR + POS), Hàng đợi Chờ giao & Sắp xếp Hoá đơn](story-23-mixed-takeaway-addon-pickup-queue-and-invoice-sorting.md)
 - [24 · Khung thời gian tự gộp đơn nhóm QR & Idempotency `clientSubmissionId`](story-24-qr-group-join-window-and-idempotency.md)
 - [25 · Thanh toán trước & Giữ bàn Tại bàn (`table_hold_status`)](story-25-dine-in-pay-and-hold-table.md)
+- [26 · Gọn thẻ bàn giữ, sửa toast raw-key & chuyển / hoán đổi bàn giữ](story-26-held-table-transfer-and-card-cleanup.md)
+- [27 · Tách đơn độc lập sang bàn khác (`SPLIT_TO_TABLE`)](story-27-split-order-to-independent-table.md)
+- [28 · Cải tiến Phiếu in Nhiệt (`paymentMethod` toggle, `In/Out`, `ĐC | ĐT`)](story-28-receipt-print-slip-formatting-and-payment-method-toggle.md)

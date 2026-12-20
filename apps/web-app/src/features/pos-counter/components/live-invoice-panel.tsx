@@ -1387,6 +1387,20 @@ export function LiveInvoicePanel({
               </Button>
             ) : null}
 
+            {canTableAction && onOpenTableAction ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="btn-table-action-held"
+                onClick={onOpenTableAction}
+                className="w-full h-9 px-2.5 text-xs font-semibold gap-1.5"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+                <span>Đổi bàn</span>
+              </Button>
+            ) : null}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {canSplitKitchen && hasPrintedItems ? (
                 <Button
@@ -1434,7 +1448,7 @@ export function LiveInvoicePanel({
                 >
                   <ArrowLeftRight className="h-4 w-4 shrink-0" />
                   <span className="sm:hidden">{order.orderType === 'TAKEAWAY' ? 'Gán bàn' : 'Đổi bàn'}</span>
-                  <span className="hidden sm:inline">{order.orderType === 'TAKEAWAY' ? 'Gán bàn' : 'Đổi / Gộp bàn'}</span>
+                  <span className="hidden sm:inline">{order.orderType === 'TAKEAWAY' ? 'Chuyển vào bàn / Gộp bàn' : 'Đổi / Gộp / Tách bàn'}</span>
                 </Button>
               ) : null}
 

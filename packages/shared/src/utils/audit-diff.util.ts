@@ -102,6 +102,7 @@ const BLOCK_LABELS: Record<string, string> = {
   itemNotes: 'Hiện ghi chú món',
   discountLine: 'Hiện dòng giảm giá',
   bankInfo: 'Hiện thông tin ngân hàng',
+  paymentMethod: 'Hiện phương thức thanh toán',
   paymentBreakdown: 'Hiện chi tiết Tiền mặt / CK',
   stationLogo: 'Hiện biểu tượng trạm bếp',
   time: 'Hiện thời gian',

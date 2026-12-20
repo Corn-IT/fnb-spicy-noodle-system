@@ -979,6 +979,7 @@ export class PosService {
         MERGE: { title: 'Gộp bàn', verb: 'gộp bàn' },
         SWAP: { title: 'Đổi bàn', verb: 'đổi chỗ 2 bàn' },
         TO_TAKEAWAY: { title: 'Chuyển sang Mang về', verb: 'chuyển đơn sang Mang về' },
+        SPLIT_TO_TABLE: { title: 'Tách đơn sang bàn', verb: 'tách món sang bàn mới' },
       };
       const label = tableActionLabels[input.action];
       const slip = res.kitchenTransferSlip;
@@ -1038,6 +1039,38 @@ export class PosService {
             group: 'Gộp bàn & Đơn',
           });
         }
+      } else if (input.action === 'SPLIT_TO_TABLE') {
+        addChange(changes, 'Bàn nguồn', fromLabel, `${fromLabel} (còn ${formatAuditMoney(res.sourceRemainingTotalAmount ?? 0)})`, {
+          group: 'Tách đơn sang bàn mới',
+          kind: 'status',
+        });
+        addChange(changes, 'Bàn đích', 'Bàn trống', `${toLabel} (${res.createdOrderCode ?? 'Đơn mới'})`, {
+          group: 'Tách đơn sang bàn mới',
+          kind: 'status',
+        });
+        if (transferSnap?.movedItemsSummary && transferSnap.movedItemsSummary.length > 0) {
+          addCreateField(
+            changes,
+            'Danh sách món đã tách',
+            transferSnap.movedItemsSummary.join('\n'),
+            { group: 'Tách đơn sang bàn mới', kind: 'list', collapsible: transferSnap.movedItemsSummary.length > 3 },
+          );
+        }
+        if (res.createdOrderTotalAmount !== undefined) {
+          addChange(
+            changes,
+            `Tổng tiền đơn mới (${res.createdOrderCode ?? ''})`.trim(),
+            formatAuditMoney(0),
+            formatAuditMoney(res.createdOrderTotalAmount),
+            { group: 'Tách đơn sang bàn mới', kind: 'money' },
+          );
+        }
+        if (res.provisionalInvalidated) {
+          addChange(changes, 'Phiếu tạm tính đơn gốc', 'Đã in', 'Đã huỷ hiệu lực — cần in lại', {
+            group: 'Tách đơn sang bàn mới',
+            kind: 'status',
+          });
+        }
       } else {
         addChange(changes, 'Vị trí phục vụ', fromLabel, toLabel, {
           group: 'Chuyển đổi vị trí',
@@ -1083,6 +1116,9 @@ export class PosService {
             fromLabel,
             toLabel,
             ...(orderCode ? { orderCode } : {}),
+            ...(res.createdOrderCode ? { createdOrderCode: res.createdOrderCode } : {}),
+            ...(transferSnap?.isHeldTransfer ? { isHeldTransfer: true } : {}),
+            ...(transferSnap?.linkedOrderCode ? { linkedOrderCode: transferSnap.linkedOrderCode } : {}),
             ...(slip ? { affectedStations: slip.affectedStations } : { targetTableId: input.targetTableId ?? null }),
           },
         }),

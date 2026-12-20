@@ -5,7 +5,7 @@ import {
   type PublicStoreSettingsResponse,
 } from '@fnb/shared';
 import { buildStoreAssetUrl, useStoreSettings } from '@/hooks/use-store-settings';
-import { formatPrintTime } from './print-time.util';
+import { formatReceiptContactLine, formatReceiptInOutLines } from './print-time.util';
 import {
   consolidateReceiptPrintItems,
   getThermalSlipRootStyle,
@@ -73,6 +73,16 @@ export function OfficialReceiptSlip({
     activeSettings.receipt.showLogo && tpl.blocks.logo
       ? buildStoreAssetUrl(StoreAssetKind.LOGO, activeSettings.assets.logo)
       : null;
+  const contactLine = formatReceiptContactLine({
+    address: activeSettings.receipt.address,
+    phone: activeSettings.receipt.phone,
+    showAddress: tpl.blocks.address,
+    showPhone: tpl.blocks.phone,
+  });
+  const inOut = formatReceiptInOutLines(
+    openedAt || paidAt || new Date().toISOString(),
+    printedAt || new Date().toISOString(),
+  );
   const resolvedTitle = tpl.title.trim() || PRINT_TEMPLATE_DEFAULTS.official.title;
   const resolvedFooterNote =
     tpl.footerNote.trim() ||
@@ -105,24 +115,15 @@ export function OfficialReceiptSlip({
         >
           {resolvedPrintName}
         </div>
-        {tpl.blocks.address && activeSettings.receipt.address ? (
+        {contactLine ? (
           <div
+            data-testid="official-receipt-contact"
             data-print-kind="text"
             data-print-scale="0.85"
             data-print-align="center"
             style={{ fontSize: '0.85em' }}
           >
-            {activeSettings.receipt.address}
-          </div>
-        ) : null}
-        {tpl.blocks.phone && activeSettings.receipt.phone ? (
-          <div
-            data-print-kind="text"
-            data-print-scale="0.85"
-            data-print-align="center"
-            style={{ fontSize: '0.85em' }}
-          >
-            ĐT: {activeSettings.receipt.phone}
+            {contactLine}
           </div>
         ) : null}
         <div
@@ -143,14 +144,26 @@ export function OfficialReceiptSlip({
           <span>Bàn: {tableLabel.toUpperCase()}</span>
         </div>
         {tpl.blocks.cashier ? <div data-print-kind="text" data-print-scale="0.9">Thu ngân: {cashierName || 'Thu ngân'}</div> : null}
-        <div data-print-kind="text" data-print-scale="0.9">Giờ ra: {formatPrintTime(printedAt || new Date().toISOString())}</div>
-        <div data-print-kind="text" data-print-scale="0.9">Giờ vào: {formatPrintTime(openedAt || paidAt || new Date().toISOString())}</div>
-        <div data-print-kind="pair" data-print-scale="0.9" data-print-bold className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
-          <span>Phương thức thanh toán:</span>
-          <span className="text-right" data-testid="official-receipt-payment-method">
-            {PAYMENT_METHOD_LABELS[paymentMethod]}
-          </span>
+        <div data-testid="official-receipt-inout" className="space-y-0.5">
+          {inOut.lines.map((line, idx) => (
+            <div
+              key={`${idx}-${line}`}
+              data-print-kind="text"
+              data-print-scale={inOut.isSameDay ? '0.85' : '0.9'}
+              style={inOut.isSameDay ? { fontSize: '0.85em' } : undefined}
+            >
+              {line}
+            </div>
+          ))}
         </div>
+        {tpl.blocks.paymentMethod ? (
+          <div data-print-kind="pair" data-print-scale="0.9" data-print-bold className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
+            <span>Phương thức thanh toán:</span>
+            <span className="text-right" data-testid="official-receipt-payment-method">
+              {PAYMENT_METHOD_LABELS[paymentMethod]}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* Bordered 3-column Items Table: Tên món | SL | T.Tiền */}

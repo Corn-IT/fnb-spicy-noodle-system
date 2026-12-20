@@ -110,16 +110,20 @@ test.describe('Story 25 — Dine-in Pay-and-Hold Table Flow (Desktop & Touch POS
         'Đã TT trước',
       );
 
-      // 3. 1-tap release on Table 11 + Undo within 8s
+      // 3. Story 26 P1: Card no longer has inline release button; click card -> panel -> "Khách đã rời bàn" + Undo within 8s
       await expect(cashierPage.getByTestId('table-held-badge-11')).toBeVisible();
-      await cashierPage.getByTestId('btn-release-table-hold-card-11').click();
+      await expect(cashierPage.getByTestId('btn-release-table-hold-card-11')).toHaveCount(0);
+      await cashierPage.getByTestId('table-card-11').click();
+      await cashierPage.getByTestId('btn-release-table-hold').click();
       await expect(cashierPage.getByTestId('table-held-badge-11')).toHaveCount(0);
+      await expect(cashierPage.getByText('Đã giải phóng Bàn 11')).toBeVisible();
 
       await cashierPage.getByRole('button', { name: 'Hoàn tác' }).click();
       await expect(cashierPage.getByTestId('table-held-badge-11')).toBeVisible();
 
       // 4. Negative undo after >8s via direct API returns 409 POS_TABLE_HOLD_UNDO_EXPIRED
-      await cashierPage.getByTestId('btn-release-table-hold-card-11').click();
+      await cashierPage.getByTestId('table-card-11').click();
+      await cashierPage.getByTestId('btn-release-table-hold').click();
       await expect(cashierPage.getByTestId('table-held-badge-11')).toHaveCount(0);
       controller.advanceMinutes(0.2); // +12s (>8s)
       const expiredUndo = await cashierPage.evaluate(async (oid) => {

@@ -57,6 +57,7 @@ export const PRINT_TEMPLATE_TABS: readonly TemplateEditorMeta[] = [
       { key: 'phone', label: 'Số điện thoại / Hotline' },
       { key: 'orderCode', label: 'Số hoá đơn (Số HĐ)' },
       { key: 'cashier', label: 'Tên thu ngân' },
+      { key: 'paymentMethod', label: 'Phương thức thanh toán' },
       { key: 'paymentBreakdown', label: 'Chi tiết Tiền mặt & Chuyển khoản QR' },
       { key: 'itemModifiers', label: 'Tuỳ chọn / Topping có giá dưới mỗi món' },
     ],

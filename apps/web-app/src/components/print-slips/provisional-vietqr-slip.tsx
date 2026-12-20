@@ -15,7 +15,7 @@ import {
 } from './print-template.util';
 import { generateVietQrDataUrl } from './vietqr-emv.util';
 import { buildVietQrTransferMemo } from './vietqr-url.util';
-import { formatPrintTime } from './print-time.util';
+import { formatReceiptContactLine, formatReceiptInOutLines } from './print-time.util';
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   SERVING: 'Đang phục vụ',
@@ -48,6 +48,16 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
     activeSettings.receipt.showLogo && tpl.blocks.logo
       ? buildStoreAssetUrl(StoreAssetKind.LOGO, activeSettings.assets.logo)
       : null;
+  const contactLine = formatReceiptContactLine({
+    address: activeSettings.receipt.address,
+    phone: activeSettings.receipt.phone,
+    showAddress: tpl.blocks.address,
+    showPhone: tpl.blocks.phone,
+  });
+  const inOut = formatReceiptInOutLines(
+    bill.openedAt || bill.createdAt || new Date().toISOString(),
+    bill.printedAt || new Date().toISOString(),
+  );
   const resolvedTitle = tpl.title.trim() || PRINT_TEMPLATE_DEFAULTS.provisional.title;
   const resolvedFooterNote = tpl.footerNote.trim() || activeSettings.receipt.footerNote.trim();
   const transferAmount = bill.vietQrAmount ?? bill.totalAmount;
@@ -185,24 +195,15 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
         >
           {resolvedPrintName}
         </div>
-        {tpl.blocks.address && activeSettings.receipt.address ? (
+        {contactLine ? (
           <div
+            data-testid="provisional-receipt-contact"
             data-print-kind="text"
             data-print-scale="0.85"
             data-print-align="center"
             style={{ fontSize: '0.85em' }}
           >
-            {activeSettings.receipt.address}
-          </div>
-        ) : null}
-        {tpl.blocks.phone && activeSettings.receipt.phone ? (
-          <div
-            data-print-kind="text"
-            data-print-scale="0.85"
-            data-print-align="center"
-            style={{ fontSize: '0.85em' }}
-          >
-            ĐT: {activeSettings.receipt.phone}
+            {contactLine}
           </div>
         ) : null}
         <div
@@ -232,8 +233,18 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
             Thu ngân: {bill.cashierName || 'Thu ngân'}
           </div>
         ) : null}
-        <div data-print-kind="text" data-print-scale="0.9">Giờ ra: {formatPrintTime(bill.printedAt || new Date().toISOString())}</div>
-        <div data-print-kind="text" data-print-scale="0.9">Giờ vào: {formatPrintTime(bill.openedAt || bill.createdAt || new Date().toISOString())}</div>
+        <div data-testid="provisional-receipt-inout" className="space-y-0.5">
+          {inOut.lines.map((line, idx) => (
+            <div
+              key={`${idx}-${line}`}
+              data-print-kind="text"
+              data-print-scale={inOut.isSameDay ? '0.85' : '0.9'}
+              style={inOut.isSameDay ? { fontSize: '0.85em' } : undefined}
+            >
+              {line}
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Bordered 3-column Items Table: Tên món | SL | T.Tiền */}

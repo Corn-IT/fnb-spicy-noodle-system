@@ -804,11 +804,11 @@ describe('Story 25 — Dine-in Pay-and-Hold Table ("Thanh toán giữ bàn")', (
     });
   });
 
-  it('S25-U13 (Negative & Table Transfer): rejects moving/merging into an empty held table and releases source HOLDING when moving a linked order away', async () => {
+  it('S25-U13 (Negative & Table Transfer): rejects moving/merging into an empty held table and carries source HOLDING when moving a linked order away (Story 26)', async () => {
     const h = createHoldHarness();
     const linkedOrder = makeSeatedDineInOrder({ id: 702, tableId: 5 });
 
-    // MOVE from empty held table Bàn 06 onto held Bàn 06 rejected because target is OCCUPIED/held
+    // MOVE from Bàn 05 onto held Bàn 06 rejected because target is OCCUPIED/held
     const tbl5Move = { id: 5, name: 'Bàn 05', status: 'OCCUPIED', activeOrderId: 702, qrToken: TABLE_5_QR, qrRevision: 1 };
     const tbl6Held = { id: 6, name: 'Bàn 06', status: 'OCCUPIED', activeOrderId: null, qrToken: TABLE_6_QR, qrRevision: 1 };
     const tbl6Avail = { id: 6, name: 'Bàn 06', status: 'AVAILABLE', activeOrderId: null, qrToken: TABLE_6_QR, qrRevision: 1 };
@@ -824,13 +824,13 @@ describe('Story 25 — Dine-in Pay-and-Hold Table ("Thanh toán giữ bàn")', (
       h.service.tableAction(702, { action: TableActionType.MOVE, targetTableId: 6, reason: 'Khách đổi bàn' }, 2),
     ).rejects.toBeInstanceOf(ConflictException);
 
-    // MOVE linkedOrder (702) from held Bàn 05 -> empty AVAILABLE Bàn 06 auto-releases held Bàn 05 order (501)
+    // MOVE linkedOrder (702) from held Bàn 05 -> empty AVAILABLE Bàn 06 carries held order (501) along to Bàn 06 (Story 26)
     h.tx.diningTable.findUnique.mockImplementation(async (args?: { where?: { id?: number } }) =>
       args?.where?.id === 5 ? tbl5Move : tbl6Avail,
     );
     h.tx.diningTable.findMany.mockResolvedValue([tbl5Move, tbl6Avail]);
     h.tx.order.findFirst.mockImplementation(async (args?: { where?: Record<string, unknown> }) => {
-      if (args?.where?.tableHoldStatus === 'HOLDING') {
+      if (args?.where?.tableHoldStatus === 'HOLDING' && args?.where?.tableId === 5) {
         return {
           id: 501,
           orderCode: 'HD-20261219-0501',
@@ -846,6 +846,12 @@ describe('Story 25 — Dine-in Pay-and-Hold Table ("Thanh toán giữ bàn")', (
 
     await h.service.tableAction(702, { action: TableActionType.MOVE, targetTableId: 6, reason: 'Khách đổi bàn' }, 2);
     expect(h.tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 501 },
+        data: expect.objectContaining({ tableId: 6 }),
+      }),
+    );
+    expect(h.tx.order.update).not.toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 501 },
         data: expect.objectContaining({ tableHoldStatus: 'RELEASED' }),
