@@ -7,12 +7,15 @@ import {
   PayrollSummaryResponseSchema,
   UpdateEmployeePayrollSchema,
   UpdatePayrollConfigSchema,
+  computeAttendanceTotalMinutes,
+  computeSegmentDurationMinutes,
   type AuditChangeEntry,
   type AuthPrincipal,
   type PayrollConfig,
   type PayrollQuery,
   type PayrollRow,
   type PayrollShiftType,
+  type ScheduleTimeSegment,
   type UpdateEmployeePayrollInput,
   type UpdatePayrollConfigInput,
 } from '@fnb/shared';
@@ -57,28 +60,15 @@ interface PeriodPayrollOverride {
 
 interface AggregatedAttendance {
   fullShiftDays: number;
-  customHours: number;
+  customMinutes: number;
   fullTimeSlots: number;
   partTimeSlots: number;
 }
 
-function parseTimeMinutes(value: string | undefined): number | null {
-  if (!value) return null;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-  const h = Number(match[1]);
-  const m = Number(match[2]);
-  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
-  return h * 60 + m;
-}
-
 export function computeAttendanceDurationHours(startTime?: string, endTime?: string): number {
-  const start = parseTimeMinutes(startTime);
-  const end = parseTimeMinutes(endTime);
-  if (start === null || end === null) return 0;
-  let diff = end - start;
-  if (diff < 0) diff += 24 * 60;
-  return Math.round((diff / 60) * 100) / 100;
+  const minutes = computeSegmentDurationMinutes(startTime, endTime);
+  if (minutes === 0) return 0;
+  return Math.round((minutes / 60) * 100) / 100;
 }
 
 function addDaysIso(dateStr: string, days: number): string {
@@ -188,7 +178,7 @@ export class PayrollService {
     const ensureAgg = (empId: number): AggregatedAttendance => {
       let agg = attendanceByEmpId.get(empId);
       if (!agg) {
-        agg = { fullShiftDays: 0, customHours: 0, fullTimeSlots: 0, partTimeSlots: 0 };
+        agg = { fullShiftDays: 0, customMinutes: 0, fullTimeSlots: 0, partTimeSlots: 0 };
         attendanceByEmpId.set(empId, agg);
       }
       return agg;
@@ -208,16 +198,33 @@ export class PayrollService {
         let mode: 'FULL_SHIFT' | 'CUSTOM_HOURS' | undefined;
         let startTime: string | undefined;
         let endTime: string | undefined;
+        let segments: ScheduleTimeSegment[] | undefined;
 
         if (typeof entry === 'number' && Number.isSafeInteger(entry) && entry > 0) {
           empId = entry;
         } else if (entry && typeof entry === 'object' && 'employeeId' in entry) {
-          const obj = entry as { employeeId?: unknown; mode?: unknown; startTime?: unknown; endTime?: unknown };
+          const obj = entry as {
+            employeeId?: unknown;
+            mode?: unknown;
+            startTime?: unknown;
+            endTime?: unknown;
+            segments?: unknown;
+          };
           if (typeof obj.employeeId === 'number' && Number.isSafeInteger(obj.employeeId) && obj.employeeId > 0) {
             empId = obj.employeeId;
             if (obj.mode === 'FULL_SHIFT' || obj.mode === 'CUSTOM_HOURS') mode = obj.mode;
             if (typeof obj.startTime === 'string') startTime = obj.startTime;
             if (typeof obj.endTime === 'string') endTime = obj.endTime;
+            if (Array.isArray(obj.segments)) {
+              const parsedSegments = obj.segments.flatMap((seg) => {
+                if (!seg || typeof seg !== 'object') return [];
+                const s = seg as { startTime?: unknown; endTime?: unknown };
+                return typeof s.startTime === 'string' && typeof s.endTime === 'string'
+                  ? [{ startTime: s.startTime, endTime: s.endTime }]
+                  : [];
+              });
+              if (parsedSegments.length > 0) segments = parsedSegments;
+            }
           }
         }
 
@@ -227,18 +234,16 @@ export class PayrollService {
         if (isPartTimeSlot) agg.partTimeSlots += 1;
 
         if (isFullTimeSlot) {
-          if (mode === 'FULL_SHIFT' || (!mode && !startTime && !endTime)) {
+          if (mode === 'FULL_SHIFT' || (!mode && !startTime && !endTime && !segments?.length)) {
             agg.fullShiftDays += 1;
           } else {
-            const hrs = computeAttendanceDurationHours(startTime, endTime);
-            agg.customHours = Math.round((agg.customHours + hrs) * 100) / 100;
+            agg.customMinutes += computeAttendanceTotalMinutes({ startTime, endTime, segments });
           }
         } else {
           if (mode === 'FULL_SHIFT') {
             agg.fullShiftDays += 1;
           } else {
-            const hrs = computeAttendanceDurationHours(startTime, endTime);
-            agg.customHours = Math.round((agg.customHours + hrs) * 100) / 100;
+            agg.customMinutes += computeAttendanceTotalMinutes({ startTime, endTime, segments });
           }
         }
       }
@@ -278,10 +283,11 @@ export class PayrollService {
 
       const agg = attendanceByEmpId.get(emp.id) ?? {
         fullShiftDays: 0,
-        customHours: 0,
+        customMinutes: 0,
         fullTimeSlots: 0,
         partTimeSlots: 0,
       };
+      const scheduleCustomHours = Math.round((agg.customMinutes / 60) * 100) / 100;
       const profile = empProfileMap.get(emp.id);
       const override = periodOverrideMap.get(emp.id);
 
@@ -308,7 +314,7 @@ export class PayrollService {
       const customHours =
         override?.overrideCustomHours !== undefined && override?.overrideCustomHours !== null
           ? override.overrideCustomHours
-          : agg.customHours;
+          : scheduleCustomHours;
       const bonusOrAdjustment = override?.bonusOrAdjustment ?? 0;
 
       const hasManualOverride = Boolean(
@@ -341,7 +347,7 @@ export class PayrollService {
         specialtyName: emp.specialty?.name ?? null,
         shiftType,
         scheduleFullShiftDays: agg.fullShiftDays,
-        scheduleCustomHours: agg.customHours,
+        scheduleCustomHours,
         fullShiftDays,
         customHours,
         hasManualOverride,

@@ -34,6 +34,7 @@ export * from './utils/modifier-quantity.util';
 export * from './utils/modifier-substitution.util';
 export * from './utils/order-split.util';
 export * from './utils/qr-note-guard.util';
+export * from './utils/schedule-attendance.util';
 export * from './utils/takeaway-label.util';
 export * from './schemas/store-settings.schema';
 export * from './schemas/dashboard.schema';

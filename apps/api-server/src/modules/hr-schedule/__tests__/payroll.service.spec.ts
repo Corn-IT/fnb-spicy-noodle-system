@@ -393,4 +393,114 @@ describe('PayrollService', () => {
       }),
     );
   });
+
+  it('aggregates multi-segment Part-time shifts using exact integer minutes (no rounding drift) including overnight and override precedence', async () => {
+    const prisma = {
+      employee: {
+        findMany: vi.fn().mockImplementation(async (args?: { where?: { isDeleted?: boolean; id?: { in: number[] } } }) => {
+          const deletedEmp = { id: 30, fullName: 'Đã Nghỉ Part', shortName: 'Đ.Part', isDeleted: true, position: null, specialty: null };
+          if (args?.where?.id?.in) return [deletedEmp].filter((e) => args.where!.id!.in.includes(e.id));
+          return [
+            { id: 10, fullName: 'Nguyễn An', shortName: 'An', isDeleted: false, position: null, specialty: null },
+            { id: 20, fullName: 'Trần Bình', shortName: 'Bình', isDeleted: false, position: null, specialty: null },
+          ];
+        }),
+      },
+      workSchedule: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            weekStartDate: new Date('2026-11-02T00:00:00.000Z'),
+            dayOfWeek: 0, // 09:00-12:00 + 15:00-18:00 = 6h
+            timeSlot: 'Part-time',
+            employeeIds: [
+              {
+                employeeId: 10,
+                mode: 'CUSTOM_HOURS',
+                startTime: '09:00',
+                endTime: '12:00',
+                segments: [
+                  { startTime: '09:00', endTime: '12:00' },
+                  { startTime: '15:00', endTime: '18:00' },
+                ],
+              },
+              {
+                employeeId: 20,
+                mode: 'CUSTOM_HOURS',
+                startTime: '09:00',
+                endTime: '09:20',
+                segments: [
+                  { startTime: '09:00', endTime: '09:20' },
+                  { startTime: '10:00', endTime: '10:20' },
+                  { startTime: '11:00', endTime: '11:20' },
+                ],
+              },
+              {
+                employeeId: 30,
+                mode: 'CUSTOM_HOURS',
+                startTime: '09:00',
+                endTime: '12:00',
+                segments: [
+                  { startTime: '09:00', endTime: '12:00' }, // 3h
+                  { startTime: '21:00', endTime: '01:00' }, // 4h overnight -> 7h total
+                ],
+              },
+            ],
+          },
+          {
+            weekStartDate: new Date('2026-11-02T00:00:00.000Z'),
+            dayOfWeek: 1, // + 2.5h = 8.5h total for employee 10
+            timeSlot: 'Part-time',
+            employeeIds: [
+              {
+                employeeId: 10,
+                mode: 'CUSTOM_HOURS',
+                startTime: '17:00',
+                endTime: '19:30',
+              },
+            ],
+          },
+        ]),
+      },
+      masterData: {
+        findUnique: vi.fn().mockResolvedValue({
+          metadata: {
+            defaultBaseSalary: 7000000,
+            standardFullTimeDays: 28,
+            standardHoursPerDay: 12,
+            defaultPartTimeHourlyRate: 30000,
+          },
+        }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            normalizedName: 'payroll_period_2026-11-01_2026-11-30_emp_20',
+            metadata: { overrideCustomHours: 2.5, bonusOrAdjustment: 0, note: 'Chốt giờ tay' },
+          },
+        ]),
+      },
+    };
+
+    const service = new PayrollService(prisma as never);
+    const res = await service.getPayrollSummary({ fromDate: '2026-11-01', toDate: '2026-11-30' });
+
+    expect(res.items.find((r) => r.employeeId === 10)).toMatchObject({
+      shiftType: 'PART_TIME',
+      scheduleCustomHours: 8.5,
+      customHours: 8.5,
+      totalSalary: 255000,
+    });
+    expect(res.items.find((r) => r.employeeId === 20)).toMatchObject({
+      shiftType: 'PART_TIME',
+      scheduleCustomHours: 1, // 20m + 20m + 20m = 60m exact (not 0.99h!)
+      customHours: 2.5, // manual override wins
+      totalSalary: 75000,
+    });
+    expect(res.items.find((r) => r.employeeId === 30)).toMatchObject({
+      isDeleted: true,
+      shiftType: 'PART_TIME',
+      scheduleCustomHours: 7,
+      totalSalary: 210000,
+    });
+    expect(res.summary.totalCustomHours).toBe(18);
+    expect(res.summary.totalSalary).toBe(540000);
+  });
 });

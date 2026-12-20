@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  MAX_PART_TIME_SEGMENTS,
+  TIME_24H_REGEX,
+  extractScheduleTimeSegments,
+  isFullTimeScheduleSlot,
+  validateScheduleTimeSegments,
+} from '../utils/schedule-attendance.util';
 import { IdSchema, IsoDateSchema, PaginationFields } from './common.schema';
 import { AvatarUrlSchema } from './profile.schema';
 import { CreateUserSchema } from './rbac.schema';
@@ -82,11 +89,18 @@ export type EmployeeExportResponse = { page: number; limit: number; total: numbe
 export const ScheduleAttendanceModeSchema = z.enum(['FULL_SHIFT', 'CUSTOM_HOURS']);
 export type ScheduleAttendanceMode = z.infer<typeof ScheduleAttendanceModeSchema>;
 
+export const ScheduleTimeSegmentSchema = z.object({
+  startTime: z.string().trim().regex(TIME_24H_REGEX, 'Giờ bắt đầu phải đúng định dạng HH:mm'),
+  endTime: z.string().trim().regex(TIME_24H_REGEX, 'Giờ kết thúc phải đúng định dạng HH:mm'),
+}).strict();
+export type ScheduleTimeSegment = z.infer<typeof ScheduleTimeSegmentSchema>;
+
 export const ScheduleAttendanceEntrySchema = z.object({
   employeeId: IdSchema,
   mode: ScheduleAttendanceModeSchema.optional(),
   startTime: z.string().trim().max(16).optional(),
   endTime: z.string().trim().max(16).optional(),
+  segments: z.array(ScheduleTimeSegmentSchema).min(1).max(MAX_PART_TIME_SEGMENTS).optional(),
 }).strict();
 export type ScheduleAttendanceEntry = z.infer<typeof ScheduleAttendanceEntrySchema>;
 
@@ -95,9 +109,42 @@ export const ScheduleCellSchema = z.object({
   timeSlot: z.string().trim().min(1).max(100),
   employeeIds: z.array(IdSchema).max(100),
   attendances: z.array(ScheduleAttendanceEntrySchema).max(100).optional(),
-}).strict().refine((cell) => new Set(cell.employeeIds).size === cell.employeeIds.length, {
-  message: 'Không được gán trùng một nhân viên trong cùng ô lịch',
-  path: ['employeeIds'],
+}).strict().superRefine((cell, ctx) => {
+  if (new Set(cell.employeeIds).size !== cell.employeeIds.length) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Không được gán trùng một nhân viên trong cùng ô lịch',
+      path: ['employeeIds'],
+    });
+  }
+
+  const allowMultiple = !isFullTimeScheduleSlot(cell.timeSlot);
+  for (let idx = 0; idx < (cell.attendances?.length ?? 0); idx++) {
+    const att = cell.attendances![idx]!;
+    if (att.mode === 'FULL_SHIFT' && att.segments && att.segments.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Chế độ Full ca không thể kèm nhiều khung giờ',
+        path: ['attendances', idx, 'segments'],
+      });
+      continue;
+    }
+
+    const segments = extractScheduleTimeSegments(att);
+    if (segments.length === 0) continue;
+
+    const validation = validateScheduleTimeSegments(segments, {
+      allowMultiple,
+      maxSegments: MAX_PART_TIME_SEGMENTS,
+    });
+    if (!validation.valid) {
+      ctx.addIssue({
+        code: 'custom',
+        message: validation.message,
+        path: ['attendances', idx, 'segments'],
+      });
+    }
+  }
 });
 export type ScheduleCell = z.infer<typeof ScheduleCellSchema>;
 

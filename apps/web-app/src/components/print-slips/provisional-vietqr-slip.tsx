@@ -238,8 +238,7 @@ export function ProvisionalVietQrSlip({ bill, onReadyToPrint, storeSettings }: P
             <div
               key={`${idx}-${line}`}
               data-print-kind="text"
-              data-print-scale={inOut.isSameDay ? '0.85' : '0.9'}
-              style={inOut.isSameDay ? { fontSize: '0.85em' } : undefined}
+              data-print-scale="0.9"
             >
               {line}
             </div>
