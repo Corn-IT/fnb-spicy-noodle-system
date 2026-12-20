@@ -1,0 +1,6 @@
+spec,project,scenario,status
+e2e/stories-26-27-28-flow.spec.ts,chromium-desktop,S26 clean card + held MOVE + held SWAP filter (excl HOLDING/QUEUED) + held+linked MOVE together + S27 negative/edge UI (1-unit disabled/discount warning/100% guard) + 500 error recovery + movedItems PRINTED-only slip + provisionalInvalidated toast + QR auto-join on split target + S28 independent paymentMethod toggle + all 4 ĐC | ĐT states + cross-day In above Out reprint + Touch POS parity,PASS (7/7)
+e2e/dine-in-table-hold-flow.spec.ts,chromium-desktop,Updated Story 25 panel release + Vietnamese toast + 8s undo + expired 409,PASS (2/2)
+e2e/pos-print-layout.spec.ts,chromium-desktop & webkit-mobile,320/820/1366px thermal previews with In/Out & ĐC | ĐT,PASS (6/6)
+e2e/qr-group-join-and-table-hold-responsive-matrix.spec.ts,chromium-desktop & webkit-mobile,38 viewports x Light/Dark x 4 display scales incl. /settings?tab=receipt & SPLIT_TO_TABLE,PASS (4/4)
+e2e/stories-26-27-28-smoke-real.spec.ts,chromium-desktop (@real),Isolated fnb_pos_e2e_audit: Story 26 (held MOVE/SWAP/linked+held atomic MOVE/MERGE+TO_TAKEAWAY+SPLIT_TO_TABLE 409/HOLDING+QUEUED SWAP 409/RELEASED 409/cashflow unchanged/MOVE vs release race) + Stories 27-28 (1-unit 409/discount 409+remove/100% 422/RBAC 401+403+IDOR 422/concurrent split race [201 409]/QR auto-join after split/settings 422/AuditLog diff),PASS (2/2)
