@@ -301,7 +301,7 @@ function LiveOrderCart({
       ? [
           {
             key: 'table-action',
-            label: order.orderType === 'TAKEAWAY' ? 'Gán bàn' : 'Đổi / Gộp / Hoán đổi bàn',
+            label: order.orderType === 'TAKEAWAY' ? 'Gán bàn' : 'Đổi / Gộp / Tách bàn',
             icon: ArrowLeftRight,
             disabled: tableActionDisabled,
             onSelect: () => dialogs.setTableActionOpen(true),
@@ -818,6 +818,19 @@ function LiveOrderCart({
               </Button>
             ) : null}
 
+            {canTableAction ? (
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="touch-table-action-held"
+                onClick={() => dialogs.setTableActionOpen(true)}
+                className="h-12 w-full text-sm font-bold gap-2"
+              >
+                <ArrowLeftRight className="h-4 w-4 shrink-0" />
+                <span>Đổi bàn</span>
+              </Button>
+            ) : null}
+
             <div className="grid grid-cols-2 gap-2">
               {canSplitKitchen && hasPrintedItems ? (
                 <Button
@@ -911,7 +924,7 @@ function LiveOrderCart({
                 >
                   <ArrowLeftRight className="h-5 w-5" />
                   <span className="max-w-full">
-                    {order.orderType === 'TAKEAWAY' ? 'Gán bàn' : <>Đổi/<wbr />Gộp bàn</>}
+                    {order.orderType === 'TAKEAWAY' ? 'Gán bàn' : <>Đổi/Gộp/<wbr />Tách bàn</>}
                   </span>
                 </Button>
                 <Button

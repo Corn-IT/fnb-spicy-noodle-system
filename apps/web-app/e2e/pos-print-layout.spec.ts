@@ -31,18 +31,18 @@ for (const viewport of [
       await page.getByTestId('receipt-live-preview').screenshot({ path: testInfo.outputPath('kitchen-preview-320.png') });
     }
 
-    for (const [tab, slipId] of [
-      ['official', 'official-receipt-slip'],
-      ['provisional', 'provisional-vietqr-slip'],
+    for (const [tab, slipId, contactId, inoutId] of [
+      ['official', 'official-receipt-slip', 'official-receipt-contact', 'official-receipt-inout'],
+      ['provisional', 'provisional-vietqr-slip', 'provisional-receipt-contact', 'provisional-receipt-inout'],
     ] as const) {
       await page.getByTestId(`print-template-tab-${tab}`).click();
       const slip = page.getByTestId(slipId);
-      await expect(slip).toContainText('Giờ vào: 11:00:00 15/11/2026');
-      await expect(slip).toContainText('Giờ ra: 12:30:00 15/11/2026');
+      await expect(slip.getByTestId(inoutId)).toContainText('In: 11:00:00 - Out: 12:30:00 - 15/11/2026');
+      await expect(slip).not.toContainText('Giờ vào');
+      await expect(slip).not.toContainText('Giờ ra');
       await expect(slip).not.toContainText('Ngày:');
-      const exitBox = await slip.getByText('Giờ ra: 12:30:00 15/11/2026').boundingBox();
-      const entryBox = await slip.getByText('Giờ vào: 11:00:00 15/11/2026').boundingBox();
-      expect(exitBox && entryBox && entryBox.y > exitBox.y).toBe(true);
+      await expect(slip.getByTestId(contactId)).toContainText('| ĐT:');
+      await expect(slip.getByTestId(contactId)).not.toContainText('ĐC: ĐC:');
       if (testInfo.project.name === 'chromium-desktop' && viewport.width === 320) {
         await page.getByTestId('receipt-live-preview').screenshot({ path: testInfo.outputPath(`${tab}-preview-320.png`) });
       }

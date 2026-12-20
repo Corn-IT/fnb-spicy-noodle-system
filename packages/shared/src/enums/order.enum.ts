@@ -79,6 +79,7 @@ export const TableActionType = {
   MERGE: 'MERGE',
   SWAP: 'SWAP',
   TO_TAKEAWAY: 'TO_TAKEAWAY',
+  SPLIT_TO_TABLE: 'SPLIT_TO_TABLE',
 } as const;
 export type TableActionType = (typeof TableActionType)[keyof typeof TableActionType];
 export const TableActionTypeSchema = z.enum([
@@ -86,6 +87,7 @@ export const TableActionTypeSchema = z.enum([
   TableActionType.MERGE,
   TableActionType.SWAP,
   TableActionType.TO_TAKEAWAY,
+  TableActionType.SPLIT_TO_TABLE,
 ]);
 
 export const TakeawayLabelFormat = {

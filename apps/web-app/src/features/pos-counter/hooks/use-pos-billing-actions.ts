@@ -501,7 +501,7 @@ export function usePosBillingActions({
           vars: { orderCode: orderSnapshot?.orderCode ?? `#${response.orderId}` },
         });
       } else if (response.tableHoldStatus === 'HOLDING') {
-        notify('pos.tableHold.checkoutHeldSuccess', {
+        notify('pos.tableHold.checkoutHeld', {
           variant: 'success',
           vars: {
             tableLabel: orderSnapshot ? resolvePosTableLabel(orderSnapshot) : 'Bàn',
@@ -626,7 +626,7 @@ export function usePosBillingActions({
         unmarkClosingLocally(selectedOrderId);
       }
       if (response.tableHoldStatus === 'HOLDING') {
-        notify('pos.tableHold.checkoutHeldSuccess', {
+        notify('pos.tableHold.checkoutHeld', {
           variant: 'success',
           vars: {
             tableLabel: resolvePosTableLabel(orderSnapshot),
@@ -677,6 +677,34 @@ export function usePosBillingActions({
       setTableActionOpen(false);
       if (result.action === TableActionType.MERGE && mergedTargetOrderId) {
         setSelectedOrderId(mergedTargetOrderId);
+      }
+      if (result.action === TableActionType.SPLIT_TO_TABLE) {
+        const targetName =
+          gridData?.tables.find((t) => t.id === result.targetTableId)?.name ?? 'bàn mới';
+        const provisionalSuffix = result.provisionalInvalidated
+          ? ' Phiếu tạm tính đơn gốc đã huỷ hiệu lực — vui lòng in lại.'
+          : '';
+        notify(
+          result.requireKitchenNoticePrint
+            ? 'pos.tableAction.successPrinted'
+            : 'pos.tableAction.successSynced',
+          {
+            variant: result.provisionalInvalidated ? 'warning' : 'success',
+            duration: 7000,
+            vars: {
+              actionText: `tách sang ${targetName} (${result.createdOrderCode ?? 'đơn mới'})${provisionalSuffix}`,
+            },
+            ...(result.createdOrderId
+              ? {
+                  action: {
+                    label: `Xem ${targetName}`,
+                    onClick: () => setSelectedOrderId(result.createdOrderId!),
+                  },
+                }
+              : {}),
+          },
+        );
+        return;
       }
       const actionText =
         result.action === 'MOVE'

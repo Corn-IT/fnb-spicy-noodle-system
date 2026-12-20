@@ -61,9 +61,6 @@ export interface TableGridPanelProps {
   canHandoverTakeaways?: boolean;
   isHandoverAllPending?: boolean;
   onHandoverAllTakeaways?: () => void;
-  canReleaseTableHold?: boolean;
-  isReleasingTableHold?: boolean;
-  onReleaseTableHold?: (orderId: number) => void;
 }
 
 const PICKUP_OVERDUE_MINUTES = 20;
@@ -105,9 +102,6 @@ export function TableGridPanel({
   canHandoverTakeaways = false,
   isHandoverAllPending = false,
   onHandoverAllTakeaways,
-  canReleaseTableHold = false,
-  isReleasingTableHold = false,
-  onReleaseTableHold,
 }: TableGridPanelProps) {
   const user = useAuthStore((s) => s.user);
   const canCreateOrder = Boolean(user?.isSuperAdmin || user?.permissions.pos.create);
@@ -490,21 +484,6 @@ export function TableGridPanel({
                     </div>
                   )}
                 </div>
-
-                {isHeldOnlyTable && heldPaidOrder && canReleaseTableHold && onReleaseTableHold ? (
-                  <button
-                    type="button"
-                    data-testid={`btn-release-table-hold-card-${table.id}`}
-                    disabled={isReleasingTableHold}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onReleaseTableHold(heldPaidOrder.orderId);
-                    }}
-                    className="mt-1.5 w-full rounded-md border border-teal-700/40 bg-background/90 px-2 py-1 text-[10px] sm:text-[11px] font-bold text-teal-900 hover:bg-teal-600 hover:text-white dark:text-teal-100 transition-colors"
-                  >
-                    Khách đã rời bàn
-                  </button>
-                ) : null}
               </>
             );
 

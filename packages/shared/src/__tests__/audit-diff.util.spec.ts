@@ -289,5 +289,30 @@ describe('diffStoreSettings', () => {
         to: '20 phút',
       }),
     );
+
+    const pmChanges = diffStoreSettings(
+      DEFAULT_STORE_SETTINGS,
+      {
+        ...DEFAULT_STORE_SETTINGS,
+        printTemplates: {
+          ...DEFAULT_STORE_SETTINGS.printTemplates,
+          official: {
+            ...DEFAULT_STORE_SETTINGS.printTemplates.official,
+            blocks: {
+              ...DEFAULT_STORE_SETTINGS.printTemplates.official.blocks,
+              paymentMethod: false,
+            },
+          },
+        },
+      },
+    );
+    expect(pmChanges).toContainEqual(
+      expect.objectContaining({
+        group: 'Mẫu phiếu in 80mm',
+        field: 'Hoá đơn thanh toán · Hiện phương thức thanh toán',
+        from: 'Bật',
+        to: 'Tắt',
+      }),
+    );
   });
 });

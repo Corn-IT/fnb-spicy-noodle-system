@@ -260,9 +260,6 @@ export function PosUnifiedPage() {
               canHandoverTakeaways={canUpdateOrder || canCheckout}
               isHandoverAllPending={pending.isHandoverAllPending}
               onHandoverAllTakeaways={() => void actions.handoverAllTakeaways()}
-              canReleaseTableHold={canTableAction || canCheckout}
-              isReleasingTableHold={pending.isReleasingTableHold}
-              onReleaseTableHold={(orderId) => void actions.releaseTableHold(orderId)}
             />
           </TabsContent>
 

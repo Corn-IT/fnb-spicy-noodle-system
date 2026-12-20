@@ -220,7 +220,7 @@ test.describe('Stories 24 & 25 — Full 38-Viewport Responsive Matrix & 4 Displa
       failures,
     );
 
-    // 4 Display Scales on representative viewports for /settings & /pos
+    // 4 Display Scales on representative viewports for /settings?tab=qr, /settings?tab=receipt & SPLIT_TO_TABLE dialog
     await setUiTheme(page, 'light');
     for (const scale of DISPLAY_SCALE_LEVELS) {
       await setDisplayScale(page, scale);
@@ -236,8 +236,46 @@ test.describe('Stories 24 & 25 — Full 38-Viewport Responsive Matrix & 4 Displa
             `S24 Settings [scale=${scale} ${vp.width}x${vp.height}]: ${v.rule} ${v.selector} ${v.detail}`,
           );
         }
+
+        await page.goto('/settings?tab=receipt', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByTestId('official-receipt-slip')).toBeVisible();
+        const receiptViolations = filterBlockingViolations(
+          await auditPageLayout16(page, { checkTouchTargets: false }),
+        );
+        for (const v of receiptViolations) {
+          failures.push(
+            `S28 Receipt Settings [scale=${scale} ${vp.width}x${vp.height}]: ${v.rule} ${v.selector} ${v.detail}`,
+          );
+        }
       }
     }
+
+    // Story 27: SPLIT_TO_TABLE dialog layout check across representative viewports in Light + Dark
+    const splitCtrl = createStory24And25MockController({
+      initialNowMs: Date.UTC(2026, 11, 20, 4, 0, 0),
+    });
+    splitCtrl.seedTableOrder({
+      tableId: 10,
+      status: 'SERVING',
+      kitchenStatus: 'PRINTED',
+      productId: 1,
+      quantity: 2,
+    });
+    await page.clock.setFixedTime(splitCtrl.getNowMs());
+    await splitCtrl.attachToPage(page);
+    await setDisplayScale(page, 100);
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('table-card-10').click();
+    await page.getByTestId('btn-table-action').click();
+    await page.getByTestId('table-action-type-SPLIT_TO_TABLE').click();
+    await expect(page.getByTestId('split-table-section')).toBeVisible();
+    await auditViewports(
+      page,
+      'S27 SPLIT_TO_TABLE Dialog',
+      DISPLAY_SCALE_REPRESENTATIVE_VIEWPORTS,
+      ['light', 'dark'],
+      failures,
+    );
 
     expect(failures).toEqual([]);
   });

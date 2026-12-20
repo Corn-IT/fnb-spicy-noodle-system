@@ -32,11 +32,13 @@ export function createStory24And25MockController(options?: {
   const base = createTableTurnoverMockController();
   let nowMs = options?.initialNowMs ?? Date.UTC(2026, 11, 17, 12, 0, 0);
   let groupJoinWindowMinutes = options?.groupJoinWindowMinutes ?? 15;
+  let storeSettingsState = structuredClone(DEFAULT_STORE_SETTINGS);
   let storeSettingsUpdatedAt: string | null = new Date(nowMs).toISOString();
   const submissions = new Map<string, SubmissionRecord>();
   const holdStatusByOrderId = new Map<number, TableHoldStatus>();
   const holdReleasedAtByOrderId = new Map<number, string | null>();
   let simulateNextPostDropAfterWrite = false;
+  let nextTableActionFailure: { status: number; message: string } | null = null;
   let nextMockOrderSeq = 9200;
 
   const getNowIso = () => new Date(nowMs).toISOString();
@@ -102,6 +104,9 @@ export function createStory24And25MockController(options?: {
     dropNextQrResponseAfterWrite() {
       simulateNextPostDropAfterWrite = true;
     },
+    failNextTableAction(status = 500, message = 'Lỗi mạng tạm thời') {
+      nextTableActionFailure = { status, message };
+    },
     getHeldOrderForTable,
     getTableHoldStatus: (orderId: number): TableHoldStatus =>
       holdStatusByOrderId.get(orderId) ?? 'NONE',
@@ -155,12 +160,12 @@ export function createStory24And25MockController(options?: {
           }
         };
 
-        // Public store settings & admin store settings sync groupJoinWindowMinutes
+        // Public store settings & admin store settings sync groupJoinWindowMinutes & printTemplates
         if (pathname.endsWith('/store-settings/public') && method === 'GET') {
           return json({
-            ...DEFAULT_STORE_SETTINGS,
+            ...storeSettingsState,
             qr: {
-              ...DEFAULT_STORE_SETTINGS.qr,
+              ...storeSettingsState.qr,
               groupJoinWindowMinutes,
             },
             updatedAt: storeSettingsUpdatedAt,
@@ -171,9 +176,9 @@ export function createStory24And25MockController(options?: {
 
         if (pathname.endsWith('/store-settings') && method === 'GET') {
           return json({
-            ...DEFAULT_STORE_SETTINGS,
+            ...storeSettingsState,
             qr: {
-              ...DEFAULT_STORE_SETTINGS.qr,
+              ...storeSettingsState.qr,
               groupJoinWindowMinutes,
             },
             updatedAt: storeSettingsUpdatedAt,
@@ -188,11 +193,23 @@ export function createStory24And25MockController(options?: {
           if (typeof qrBody?.groupJoinWindowMinutes === 'number') {
             groupJoinWindowMinutes = qrBody.groupJoinWindowMinutes;
           }
+          if (body.printTemplates && typeof body.printTemplates === 'object') {
+            storeSettingsState = {
+              ...storeSettingsState,
+              printTemplates: structuredClone(body.printTemplates as typeof storeSettingsState.printTemplates),
+            };
+          }
+          if (body.receipt && typeof body.receipt === 'object') {
+            storeSettingsState = {
+              ...storeSettingsState,
+              receipt: structuredClone(body.receipt as typeof storeSettingsState.receipt),
+            };
+          }
           storeSettingsUpdatedAt = getNowIso();
           return json({
-            ...DEFAULT_STORE_SETTINGS,
+            ...storeSettingsState,
             qr: {
-              ...DEFAULT_STORE_SETTINGS.qr,
+              ...storeSettingsState.qr,
               groupJoinWindowMinutes,
             },
             updatedAt: storeSettingsUpdatedAt,
@@ -981,6 +998,221 @@ export function createStory24And25MockController(options?: {
               tableLabel: table?.name ?? `Bàn ${order.tableId}`,
               tableHoldStatus: 'HOLDING',
             });
+          }
+
+          if (action === 'table-action' && method === 'POST') {
+            if (nextTableActionFailure) {
+              const fail = nextTableActionFailure;
+              nextTableActionFailure = null;
+              return json({ statusCode: fail.status, message: fail.message }, fail.status);
+            }
+            const body = parseBody();
+            const act = String(body.action ?? '');
+            const targetTableId = typeof body.targetTableId === 'number' ? body.targetTableId : null;
+            const isHeld = order.status === 'PAID' && holdStatusByOrderId.get(order.orderId) === 'HOLDING';
+
+            if (isHeld) {
+              if (act !== 'MOVE' && act !== 'SWAP') {
+                return json(
+                  {
+                    statusCode: 409,
+                    error: 'Conflict',
+                    code: ErrorCodes.POS_TABLE_HOLD_ACTION_NOT_ALLOWED,
+                    message: 'Bàn giữ chỉ hỗ trợ MOVE và SWAP.',
+                  },
+                  409,
+                );
+              }
+              const srcTable = base.tables.find((t) => t.id === order.tableId);
+              const dstTable = base.tables.find((t) => t.id === targetTableId);
+              if (!srcTable || !dstTable) {
+                return json({ statusCode: 404, message: 'Không tìm thấy bàn' }, 404);
+              }
+              const linkedOrder = base.getSeatedOrderForTable(srcTable.id);
+              if (act === 'MOVE') {
+                if (
+                  getHeldOrderForTable(dstTable.id) ||
+                  base.getSeatedOrderForTable(dstTable.id) ||
+                  base.getQueuedOrderForTable(dstTable.id)
+                ) {
+                  return json({ statusCode: 409, code: ErrorCodes.POS_TABLE_NOT_AVAILABLE, message: 'Bàn đích không trống' }, 409);
+                }
+                order.tableId = dstTable.id;
+                order.tableLabel = dstTable.name;
+                if (linkedOrder) {
+                  linkedOrder.tableId = dstTable.id;
+                  linkedOrder.tableLabel = dstTable.name;
+                }
+                return json({
+                  action: 'MOVE',
+                  sourceTableId: srcTable.id,
+                  targetTableId: dstTable.id,
+                  requireKitchenNoticePrint: false,
+                });
+              }
+              const dstOrder = base.getSeatedOrderForTable(dstTable.id);
+              if (!dstOrder || getHeldOrderForTable(dstTable.id) || base.getQueuedOrderForTable(dstTable.id)) {
+                return json({ statusCode: 409, code: ErrorCodes.POS_TABLE_NOT_AVAILABLE, message: 'Bàn đích không phù hợp để hoán đổi' }, 409);
+              }
+              order.tableId = dstTable.id;
+              order.tableLabel = dstTable.name;
+              dstOrder.tableId = srcTable.id;
+              dstOrder.tableLabel = srcTable.name;
+              if (linkedOrder) {
+                linkedOrder.tableId = dstTable.id;
+                linkedOrder.tableLabel = dstTable.name;
+              }
+              return json({
+                action: 'SWAP',
+                sourceTableId: srcTable.id,
+                targetTableId: dstTable.id,
+                requireKitchenNoticePrint: true,
+                kitchenTransferSlip: {
+                  orderCode: linkedOrder?.orderCode ?? dstOrder.orderCode,
+                  fromLabel: srcTable.name,
+                  toLabel: dstTable.name,
+                  affectedStations: ['BEP_NAU'],
+                },
+              });
+            }
+
+            if (!isHeld && (act === 'MOVE' || act === 'SWAP') && order.orderType === 'DINE_IN' && order.tableId) {
+              const srcTable = base.tables.find((t) => t.id === order.tableId);
+              const dstTable = base.tables.find((t) => t.id === targetTableId);
+              const linkedHeld = srcTable ? getHeldOrderForTable(srcTable.id) : null;
+              if (srcTable && dstTable && linkedHeld) {
+                if (act === 'MOVE') {
+                  if (getHeldOrderForTable(dstTable.id) || base.getSeatedOrderForTable(dstTable.id) || base.getQueuedOrderForTable(dstTable.id)) {
+                    return json({ statusCode: 409, code: ErrorCodes.POS_TABLE_NOT_AVAILABLE, message: 'Bàn đích không trống' }, 409);
+                  }
+                  order.tableId = dstTable.id;
+                  order.tableLabel = dstTable.name;
+                  linkedHeld.tableId = dstTable.id;
+                  linkedHeld.tableLabel = dstTable.name;
+                  return json({
+                    action: 'MOVE',
+                    sourceTableId: srcTable.id,
+                    targetTableId: dstTable.id,
+                    requireKitchenNoticePrint: false,
+                  });
+                }
+                const dstOrder = base.getSeatedOrderForTable(dstTable.id);
+                if (!dstOrder || getHeldOrderForTable(dstTable.id) || base.getQueuedOrderForTable(dstTable.id)) {
+                  return json({ statusCode: 409, code: ErrorCodes.POS_TABLE_NOT_AVAILABLE, message: 'Bàn đích không phù hợp để hoán đổi' }, 409);
+                }
+                order.tableId = dstTable.id;
+                order.tableLabel = dstTable.name;
+                dstOrder.tableId = srcTable.id;
+                dstOrder.tableLabel = srcTable.name;
+                linkedHeld.tableId = dstTable.id;
+                linkedHeld.tableLabel = dstTable.name;
+                return json({
+                  action: 'SWAP',
+                  sourceTableId: srcTable.id,
+                  targetTableId: dstTable.id,
+                  requireKitchenNoticePrint: true,
+                  kitchenTransferSlip: {
+                    orderCode: order.orderCode,
+                    fromLabel: srcTable.name,
+                    toLabel: dstTable.name,
+                    affectedStations: ['BEP_NAU'],
+                  },
+                });
+              }
+            }
+
+            if (act === 'SPLIT_TO_TABLE') {
+              const srcTable = base.tables.find((t) => t.id === order.tableId);
+              const dstTable = base.tables.find((t) => t.id === targetTableId);
+              if (!srcTable || !dstTable) {
+                return json({ statusCode: 404, message: 'Không tìm thấy bàn' }, 404);
+              }
+              if (order.discountId || order.discountSnapshot || Number(order.discountAmount ?? 0) > 0) {
+                return json(
+                  {
+                    statusCode: 409,
+                    code: ErrorCodes.POS_DISCOUNT_MUST_BE_REMOVED_BEFORE_SPLIT_TABLE,
+                    message: 'Vui lòng gỡ giảm giá trước khi tách sang bàn khác.',
+                  },
+                  409,
+                );
+              }
+              const reqItems = Array.isArray(body.items)
+                ? (body.items as Array<{ orderItemId: number; quantity: number }>)
+                : [];
+              const newOrderId = ++nextMockOrderSeq;
+              const newOrderCode = `HD-SPLIT-${newOrderId}`;
+              const movedItems: MockOrderRecord['items'] = [];
+              const movedPrinted: Array<{ name: string; quantity: number; modifiers?: string[] }> = [];
+
+              for (const sel of reqItems) {
+                const idx = order.items.findIndex((it) => it.id === sel.orderItemId);
+                if (idx < 0) continue;
+                const it = order.items[idx]!;
+                const qty = Math.min(it.quantity, sel.quantity);
+                const clone = { ...it, id: ++nextMockOrderSeq, quantity: qty, lineTotal: it.unitPrice * qty };
+                movedItems.push(clone);
+                if (it.kitchenStatus === 'PRINTED') {
+                  movedPrinted.push({
+                    name: it.name,
+                    quantity: qty,
+                    ...(it.modifiers.length > 0 ? { modifiers: it.modifiers } : {}),
+                  });
+                }
+                if (qty >= it.quantity) {
+                  order.items.splice(idx, 1);
+                } else {
+                  it.quantity -= qty;
+                  it.lineTotal = it.unitPrice * it.quantity;
+                }
+              }
+
+              const srcTotal = order.items.reduce((s, it) => s + it.lineTotal, 0);
+              const newTotal = movedItems.reduce((s, it) => s + it.lineTotal, 0);
+              order.subtotalAmount = srcTotal;
+              order.totalAmount = srcTotal;
+              const provisionalInvalidated = Boolean(order.provisionalPrintedAt);
+              order.provisionalPrintedAt = null;
+
+              base.orders.set(newOrderId, {
+                ...structuredClone(order),
+                orderId: newOrderId,
+                orderCode: newOrderCode,
+                tableId: dstTable.id,
+                tableLabel: dstTable.name,
+                createdAt: getNowIso(),
+                subtotalAmount: newTotal,
+                discountAmount: 0,
+                totalAmount: newTotal,
+                provisionalPrintedAt: null,
+                items: movedItems,
+              });
+
+              return json({
+                action: 'SPLIT_TO_TABLE',
+                sourceTableId: srcTable.id,
+                targetTableId: dstTable.id,
+                requireKitchenNoticePrint: movedPrinted.length > 0,
+                ...(movedPrinted.length > 0
+                  ? {
+                      kitchenTransferSlip: {
+                        orderCode: newOrderCode,
+                        fromLabel: srcTable.name,
+                        toLabel: dstTable.name,
+                        affectedStations: ['BEP_NAU'],
+                        movedItems: movedPrinted,
+                      },
+                    }
+                  : {}),
+                createdOrderId: newOrderId,
+                createdOrderCode: newOrderCode,
+                sourceRemainingTotalAmount: srcTotal,
+                createdOrderTotalAmount: newTotal,
+                provisionalInvalidated,
+              });
+            }
+
+            return route.fallback();
           }
 
           if ((action === 'approve' || action === 'split-kitchen') && method === 'POST') {

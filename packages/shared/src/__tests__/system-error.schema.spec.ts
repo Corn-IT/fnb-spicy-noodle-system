@@ -267,6 +267,8 @@ describe('system-error.schema', () => {
     expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX', errorCode: 'POS_TABLE_HELD_CONFIRM_RELEASE', qrTableName: 'Bàn 07' })).toContain('Bàn 07');
     expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX', errorCode: 'POS_TABLE_HELD_CONFIRM_RELEASE' })).toContain('giữ chỗ');
     expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX', errorCode: 'POS_TABLE_HOLD_UNDO_EXPIRED' })).toContain('8 giây');
+    expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX', errorCode: 'POS_TABLE_HOLD_ACTION_NOT_ALLOWED' })).toContain('MOVE');
+    expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX', errorCode: 'POS_DISCOUNT_MUST_BE_REMOVED_BEFORE_SPLIT_TABLE' })).toContain('giảm giá');
     expect(getSystemErrorImpactHint({ category: 'QR_GUEST', errorCode: 'QR_NOTE_CONTAINS_PAID_MODIFIER', qrTableName: 'Bàn 08' })).toContain('Bàn 08');
     expect(getSystemErrorImpactHint({ category: 'QR_GUEST' })).toContain('token QR');
     expect(getSystemErrorImpactHint({ category: 'HARDWARE_PRINT' })).toContain('Phiếu in');
