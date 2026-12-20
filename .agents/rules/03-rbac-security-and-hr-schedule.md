@@ -102,9 +102,10 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 ### 5.2. Bảng công Tuần (`/schedules`)
 - API: `GET /api/v1/schedules?weekStartDate=...`, `PUT /api/v1/schedules/bulk-save`, `POST /api/v1/schedules/copy-previous-week`.
 - Mỗi ô hỗ trợ 2 chế độ chấm công: **`FULL_SHIFT`** (đủ ca) và **`CUSTOM_HOURS`** (`startTime`–`endTime`).
+- **Nhiều khung giờ lệch trên `Part-time` (Story 29):** Chỉ áp dụng cho ô `Part-time` (không bật trên `Full-time`). Mỗi nhân viên được phép khai báo **tối đa 4 khung giờ** (`segments?: { startTime, endTime }[]`, dùng chung `@fnb/shared` `validateScheduleTimeSegments`): chặn chặt `422` khi chồng lấn, khung 0 phút (`startTime === endTime`), vượt 4 khung hoặc tổng > 24h; tự sắp xếp tăng dần theo giờ bắt đầu khi lưu (vẫn giữ tương thích ngược JSONB 1 khung không có `segments`); hỗ trợ **khung cuối cùng qua nửa đêm** (ví dụ `09:00–12:00, 21:00–01:00`) miễn không chồng sang khung đầu ngày. `copyPreviousWeek`, `getOwnScheduleWeek`, xuất Excel và AuditLog đều bảo toàn đầy đủ danh sách khung giờ.
 - **Unsaved Changes Guard:** Bắt buộc cài đủ 2 lớp (`beforeunload` + React Router blocker + cảnh báo chuyển tuần khi chưa lưu).
 - **Edge case `EC-HR-02`:** Nhân viên đã `is_deleted = true` vẫn hiển thị xám mờ kèm `(Đã nghỉ)` trên bảng công & bảng lương, không gây crash.
 
 ### 5.3. Bảng tính Lương (`/payroll`)
 - API: `GET /api/v1/payroll?fromDate=&toDate=`, `PUT /api/v1/payroll/config` (`payroll:config`), `PUT /api/v1/payroll/employees/:employeeId` (`payroll:update`).
-- Tự tổng hợp `scheduleFullShiftDays` và `scheduleCustomHours` từ `work_schedules`; hỗ trợ `FULL_TIME` (mặc định `7.000.000đ / 28 công / 12h`) và `PART_TIME` (mặc định `25.000đ/giờ`), ghi đè công/giờ, lương riêng và thưởng/phạt (`bonusOrAdjustment`).
+- Tự tổng hợp `scheduleFullShiftDays` và `scheduleCustomHours` từ `work_schedules` (cộng dồn **tổng số phút nguyên** qua toàn bộ `segments` trong kỳ rồi mới chia `60` làm tròn 2 chữ số để không lệch số lẻ `0.01h`); hỗ trợ `FULL_TIME` (mặc định `7.000.000đ / 28 công / 12h`) và `PART_TIME` (mặc định `25.000đ/giờ`), ghi đè công/giờ, lương riêng và thưởng/phạt (`bonusOrAdjustment`).

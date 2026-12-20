@@ -2694,7 +2694,7 @@
       {
         "title": "Thêm phân ca",
         "paragraphs": [
-          "Đủ ca ghi một lượt ca theo cách tính được cấu hình. Giờ lẻ ghi thời gian thực tế bằng Giờ và Phút. Rà đúng nhân viên, ô ngày và ca trước khi lưu."
+          "Đủ ca ghi một lượt ca theo cách tính được cấu hình. Giờ lẻ ghi thời gian thực tế bằng Giờ và Phút. Riêng hàng Ca Part-time hỗ trợ tối đa 4 khung giờ lệch không chồng lấn trong cùng một ngày (ví dụ 09:00–12:00 và 15:00–18:00), tự sắp xếp khi lưu và cộng tổng số phút chính xác sang Bảng tính lương. Rà đúng nhân viên, ô ngày và ca trước khi lưu."
         ],
         "access": [
           "schedules.view",
