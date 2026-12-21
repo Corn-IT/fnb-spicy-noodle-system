@@ -3295,7 +3295,7 @@
       {
         "title": "Thêm mục danh mục",
         "paragraphs": [
-          "Tên hiển thị là nhãn người dùng nhìn thấy. Tên không dấu dùng để so trùng theo danh mục. Hai cách viết khác dấu có thể cùng một tên chuẩn. Khi hệ thống báo trùng, tìm mục hiện hữu và xem trạng thái trước khi cố thêm.",
+          "Tên không dấu tự cập nhật theo Tên hiển thị và chỉ dùng để xem. Ví dụ, Mì Cay thành mi cay. Khi kiểm tra trùng trong cùng danh mục, hệ thống phân biệt y với i. Nếu báo trùng, tìm mục cũ và kiểm tra trạng thái Ngưng dùng trước khi thêm.",
           "Danh mục Thực đơn có thể có Khu vực Bếp mặc định, Thứ tự hiển thị và thiết lập hiển thị POS/QR. Nguyên liệu có ĐVT mặc định và Đơn giá gần nhất. Những giá trị này hỗ trợ điền nhanh ở màn nghiệp vụ."
         ],
         "access": [
@@ -3304,7 +3304,7 @@
         ],
         "steps": [
           "Chọn thẻ và bấm Thêm danh mục.",
-          "Kiểm Tên hiển thị, Tên không dấu và thông tin phụ theo loại.",
+          "Nhập Tên hiển thị và kiểm tra Tên không dấu tự tạo. Tên có thể chứa ký hiệu như ° hoặc dấu gạch ngang –. Điền thông tin phụ theo loại.",
           "Lưu rồi thử tìm tên trong thẻ hoặc bộ chọn nghiệp vụ liên quan."
         ],
         "images": [
@@ -3344,9 +3344,9 @@
       {
         "title": "Sửa tên hoặc thông tin danh mục",
         "paragraphs": [
-          "Tên hiển thị là nhãn người dùng nhìn thấy. Tên không dấu dùng để so trùng theo danh mục. Hai cách viết khác dấu có thể cùng một tên chuẩn. Khi hệ thống báo trùng, tìm mục hiện hữu và xem trạng thái trước khi cố thêm.",
+          "Tên không dấu tự cập nhật theo Tên hiển thị và chỉ dùng để xem. Ví dụ, Mì Cay thành mi cay. Khi kiểm tra trùng trong cùng danh mục, hệ thống phân biệt y với i. Nếu báo trùng, tìm mục cũ và kiểm tra trạng thái Ngưng dùng trước khi thêm.",
           "Danh mục Thực đơn có thể có Khu vực Bếp mặc định, Thứ tự hiển thị và thiết lập hiển thị POS/QR. Nguyên liệu có ĐVT mặc định và Đơn giá gần nhất. Những giá trị này hỗ trợ điền nhanh ở màn nghiệp vụ.",
-          "Mở Chỉnh sửa danh mục ở đúng dòng. Kiểm tên và dữ liệu phụ rồi lưu lại."
+          "Mở Chỉnh sửa danh mục ở đúng dòng. Muốn thay đổi Tên không dấu, sửa Tên hiển thị rồi kiểm tra kết quả trước khi lưu."
         ],
         "access": [
           "mdm.view",

@@ -346,7 +346,7 @@
       {
         "title": "Thanh toán đơn đang mở",
         "paragraphs": [
-          "Ở cột đơn bên phải, bấm Thanh toán rồi chọn Tất cả để thu toàn đơn hoặc Tách đơn (Chọn từng món) để thu riêng một phần. Với đơn Tại bàn đang ngồi, thu ngân có thể chọn mặc định Khách đã rời bàn (giải phóng bàn) hoặc Còn khách ngồi lại — giữ bàn (vẫn chốt PAID và ghi nhận kết ca ngay, giữ bàn màu xanh ngọc Đã TT · Khách còn ngồi để khách/người nhà tiếp tục gọi thêm thành hoá đơn liên kết mới, kèm cảnh báo hổ phách từ 45 phút). Thẻ bàn giữ trên POS thường được giữ gọn; mở bàn để bấm Khách đã rời bàn (kèm Hoàn tác 8 giây) hoặc Đổi bàn (chuyển sang bàn trống / hoán đổi với bàn đang phục vụ). Riêng đơn Mang về hỗ trợ mặc định Giữ đơn chờ giao khách (vẫn ghi nhận doanh thu và kết ca ngay, giữ thẻ xanh ngọc Đã TT · Chờ giao với cảnh báo quá hạn từ 20 phút, cho tách nốt món chưa in và bấm 1 chạm Xác nhận đã giao khách hoặc Đã giao tất cả). Cả hai luồng đều có tuỳ chọn Tự tách & in phiếu bếp ngay khi thanh toán nếu còn món mới.",
+          "Ở cột đơn bên phải, bấm Thanh toán rồi chọn Tất cả để thu toàn đơn hoặc Tách đơn (Chọn từng món) để thu riêng một phần. Với đơn Tại bàn đang ngồi, thu ngân có thể chọn mặc định Khách đã rời bàn (nếu có đơn chờ, hệ thống đưa đơn đó lên bàn) hoặc Còn khách ngồi lại — giữ bàn (vẫn chốt PAID và ghi nhận kết ca ngay, giữ bàn màu xanh ngọc Đã TT · Khách còn ngồi để khách/người nhà tiếp tục gọi thêm thành hoá đơn liên kết mới, kèm cảnh báo hổ phách từ 45 phút). Thẻ bàn giữ trên POS thường được giữ gọn; mở bàn để bấm Khách đã rời bàn (kèm Hoàn tác 8 giây) hoặc Đổi bàn (chuyển sang bàn trống / hoán đổi với bàn đang phục vụ). Riêng đơn Mang về hỗ trợ mặc định Giữ đơn chờ giao khách (vẫn ghi nhận doanh thu và kết ca ngay, giữ thẻ xanh ngọc Đã TT · Chờ giao với cảnh báo quá hạn từ 20 phút, cho tách nốt món chưa in và bấm 1 chạm Xác nhận đã giao khách hoặc Đã giao tất cả). Cả hai luồng đều có tuỳ chọn Tự tách & in phiếu bếp ngay khi thanh toán nếu còn món mới.",
           "Kiểm tra số tiền và phương thức thực nhận trước khi xác nhận. Đơn đang áp dụng ưu đãi khi thanh toán tách món sẽ tự động phân bổ giảm giá theo phần món được chọn."
         ],
         "images": [
@@ -399,8 +399,8 @@
       {
         "title": "Đổi, gộp hoặc gán bàn",
         "paragraphs": [
-          "Ở cột đơn bên phải, bấm Đổi / Gộp / Tách bàn cho đơn tại bàn đang mở (có thêm tab Tách sang bàn khác để tách món sang bàn trống khi đơn chưa áp giảm giá và có từ 2 phần món trở lên), hoặc bấm Gán bàn cho đơn Mang về đang mở.",
-          "Chọn đúng kiểu chuyển theo tình trạng của bàn nguồn và bàn đích, rồi đối chiếu món và tổng tiền sau khi xác nhận."
+          "Ở cột đơn bên phải, bấm Đổi / Gộp / Tách bàn cho đơn tại bàn đang mở (có thêm tab Tách sang bàn khác để tách món sang bàn trống khi đơn chưa áp giảm giá và có từ 2 phần món trở lên), hoặc bấm Gán bàn cho đơn Mang về đang mở. Đơn Mang về chưa có bàn nguồn nên không thể hoán đổi. Chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn.",
+          "Khi tách sang bàn khác, chọn số phần cần chuyển và để lại ít nhất một phần ở bàn cũ. Sau khi xác nhận, kiểm tra món và tổng tiền trên cả hai bàn. Món đã gửi bếp vẫn được đánh dấu đã gửi. Hai bàn thanh toán riêng."
         ],
         "images": [
           {
@@ -2635,8 +2635,9 @@
         "title": "Chọn loại thao tác",
         "paragraphs": [
           "Cần quyền Thao tác bàn và một đơn đang mở. Chọn đơn nguồn ở cột trái rồi bấm Đổi / Gộp / Tách bàn (hoặc Gán bàn với đơn Mang về) ở cột đơn bên phải.",
-          "Chuyển bàn trống chuyển đơn sang bàn đích đang trống. Gộp vào bàn khác đưa các món vào đơn đích đang ăn (tính lại tổng và gỡ giảm giá đơn nguồn). Hoán đổi 2 bàn đổi hai đơn đang mở. Chuyển sang Mang về giải phóng bàn nguồn và cấp số Mang về. Với đơn Mang về, chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn (tự bỏ nhãn gói mang về cho món đã chuyển vào bàn).",
-          "Các ví dụ bên dưới minh hoạ từng loại thao tác. Kiểm tra giấy và phản hồi máy in tại trạm nếu đơn có món đã in."
+          "Chuyển bàn trống chuyển đơn sang bàn đích đang trống. Gộp vào bàn khác đưa các món vào đơn đích đang ăn (tính lại tổng và gỡ giảm giá đơn nguồn). Hoán đổi 2 bàn đổi hai đơn đang mở. Chuyển sang Mang về giải phóng bàn nguồn và cấp số Mang về. Đơn Mang về không thể hoán đổi bàn. Chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn (tự bỏ nhãn gói mang về cho món đã chuyển vào bàn).",
+          "Tách sang bàn khác tạo đơn độc lập cho một phần món. Mở đơn tại bàn có ít nhất hai phần món, gỡ giảm giá nếu có, chọn bàn trống và số lượng cần chuyển. Giữ lại ít nhất một phần ở bàn cũ. Kiểm tra hai đơn sau khi xác nhận. Món đã gửi bếp vẫn giữ trạng thái đã gửi.",
+          "Kiểm tra giấy và phản hồi máy in tại trạm nếu đơn có món đã in."
         ],
         "steps": [
           "Chọn thao tác, chọn bàn đích nếu được yêu cầu và điền lý do phù hợp. Kiểm tra tên bàn nguồn, bàn đích và cảnh báo gộp trước khi xác nhận.",
@@ -2774,6 +2775,7 @@
       {
         "title": "Hoán đổi hai bàn có khách",
         "paragraphs": [
+          "Khi chuyển hoặc hoán đổi bàn có hóa đơn đã thanh toán giữ bàn và đơn gọi thêm liên kết, cả hai cùng sang bàn mới. Hóa đơn vẫn giữ bàn và giữ nguyên giờ thanh toán.",
           "Ví dụ dùng dữ liệu thử trên POS máy tính."
         ],
         "steps": [
