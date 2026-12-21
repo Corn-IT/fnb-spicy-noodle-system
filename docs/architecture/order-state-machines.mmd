@@ -3,7 +3,8 @@
 %% PROJECT: Hệ thống POS & Quản trị Vận hành Quán Mì Cay (fnb-spicy-noodle-system)
 %% PHASE: Phase 2 Baseline + Post-Implementation Sync
 %% AUTHOR: Principal System Architect & QA Auditor
-%% LAST UPDATED: 2026-11-28 (Synced with pos.service, table-transfer, qr-auto-cancel, invoices)
+%% Đối chiếu bổ sung luồng bàn và thanh toán ngày 2026-12-21
+%% Mốc gốc 2026-11-28 (Synced with pos.service, table-transfer, qr-auto-cancel, invoices)
 %% ============================================================================
 %% ĐỐI CHIẾU CHÉO CÁC QUY TẮC BẤT BIẾN (HARD INVARIANTS):
 %% 1. Điểm khởi tạo Order:
@@ -16,9 +17,9 @@
 %%    - "In tạm tính (Kèm VietQR động xoay vòng)" & "Tạm tính tách bill" giữ nguyên SERVING.
 %%    - Chỉ "Thanh toán -> Xác nhận (2 bước)" mới chuyển SERVING -> PAID.
 %% 4. Hard Invariant 5 (Concurrency & Table Actions — EC-POS-03 cập nhật):
-%%    - Hỗ trợ 4 hành động: MOVE, MERGE, SWAP, TO_TAKEAWAY trong $transaction FOR UPDATE.
+%%    - Hỗ trợ MOVE, MERGE, SWAP, TO_TAKEAWAY, SPLIT_TO_TABLE trong $transaction FOR UPDATE.
 %%    - Hỗ trợ chuyển đổi 2 chiều TAKEAWAY <-> DINE_IN (MOVE/MERGE từ TAKEAWAY vào bàn,
-%%      hoặc TO_TAKEAWAY từ bàn ra Mang về). CHỈ CẤM SWAP đối với đơn TAKEAWAY (409).
+%%      hoặc TO_TAKEAWAY từ bàn ra Mang về). Đơn TAKEAWAY không hỗ trợ SWAP hoặc SPLIT_TO_TABLE.
 %% ============================================================================
 
 stateDiagram-v2
@@ -39,12 +40,15 @@ stateDiagram-v2
             ActiveSession --> ActiveSession : In lại bếp (reprint-kitchen)\n-> In lại phiếu đã gửi
             ActiveSession --> ActiveSession : 3. Áp/Gỡ Mã giảm giá hoặc Giảm tay (pos:manualDiscount)\n-> Tính lại subtotal_amount - discount_amount = total_amount
             ActiveSession --> ActiveSession : 4. Bấm [In tạm tính] / [Tạm tính tách đơn] (provisional-bill)\n-> Xoay vòng payment_accounts theo hạn mức + VietQR Napas247\n-> GIỮ NGUYÊN status=SERVING (Invariant 4)
-            ActiveSession --> ActiveSession : 5. MOVE / SWAP / TO_TAKEAWAY (table-action)\n-> Khoá dòng FOR UPDATE (orders -> dining_tables)\n-> Đổi table_id hoặc chuyển sang TAKEAWAY, emit session_redirected
+            ActiveSession --> ActiveSession : Tách một phần sang bàn trống (SPLIT_TO_TABLE) giữ trạng thái bếp\n5. MOVE / SWAP / TO_TAKEAWAY (table-action)\n-> Khoá dòng FOR UPDATE (orders -> dining_tables)\n-> Đổi table_id hoặc chuyển sang TAKEAWAY, emit session_redirected
             ActiveSession --> ActiveSession : 6. Tách thanh toán một phần (split-checkout)\n-> Tạo hoá đơn con PAID cho các món tách; đơn gốc giữ SERVING
         }
         state "MERGED (Đã gộp vào bàn đích)" as ORD_MERGED
         state "PAID (Đã thu tiền & Đóng đơn)" as ORD_PAID {
             [*] --> PaidSettled
+            PaidSettled --> TableHolding : DINE_IN SEATED + holdTableAfterPayment=true\nHOLDING, bàn OCCUPIED, không đôn hàng chờ
+            TableHolding --> TableReleased : Khách rời bàn, đơn liên kết thanh toán xong hoặc qua ngày +07:00
+            TableReleased --> TableHolding : table-hold/undo nếu còn đủ điều kiện
             PaidSettled --> PaymentEditPending : Nhân viên gửi yêu cầu sửa PTTT\n(PATCH /invoices/:id/payment-method)
             PaymentEditPending --> PaidSettled : Quản lý duyệt / từ chối (invoices:approve)\n(POST /invoices/:id/payment-method/review)
             PaidSettled --> TakeawayWaitingPickup : Đơn TAKEAWAY chọn holdForTakeawayPickup=true\n(takeaway_pickup_status=WAITING_PICKUP; vẫn tách nốt món NEW giữ status=PAID)
@@ -58,7 +62,7 @@ stateDiagram-v2
 
         ORD_SERVING --> ORD_MERGED : Gộp bàn (MERGE vào bàn đích đang OCCUPIED)\n-> Hỗ trợ cả DINE_IN -> DINE_IN và TAKEAWAY -> DINE_IN (reset is_takeaway=false)\n-> Chuyển toàn bộ order_items sang đơn đích, ghi merged_into_order_id
 
-        ORD_SERVING --> ORD_PAID : Thu ngân bấm [Thanh toán] -> Xác nhận 2 bước (checkout)\n-> Chọn CASH / TRANSFER / SPLIT (ràng buộc chk_order_payment_amounts)\n-> Ghi paid_at=NOW(), gắn payment_account_id nếu TRANSFER/SPLIT\n-> Giải phóng bàn về AVAILABLE, emit order:status_updated (Invariant 4)
+        ORD_SERVING --> ORD_PAID : Thu ngân bấm [Thanh toán] -> Xác nhận 2 bước (checkout)\n-> Chọn CASH / TRANSFER / SPLIT (ràng buộc chk_order_payment_amounts)\n-> Ghi paid_at=NOW(), gắn payment_account_id nếu TRANSFER/SPLIT\n-> Giữ bàn, đôn đơn chờ hoặc trả bàn trống tùy trường hợp, emit order:status_updated (Invariant 4)
 
         ORD_SERVING --> ORD_VOIDED : Huỷ đơn đang mở (POST /pos/orders/:id/cancel)\n(Bắt buộc nhập void_reason, giải phóng bàn về AVAILABLE)
 
@@ -112,9 +116,9 @@ stateDiagram-v2
 
         TBL_PENDING --> TBL_AVAILABLE : Thu ngân từ chối/huỷ đơn QR hoặc QrAutoCancelService tự huỷ\n-> Reset active_order_id = NULL
 
-        TBL_OCCUPIED --> TBL_OCCUPIED : 1. Khách gọi thêm món (QR Add-on) / Tách bếp / Tạm tính / Tách thanh toán\n2. Hoán đổi 2 bàn đang ăn (SWAP: đổi chéo active_order_id)\n3. Nhận gộp bàn (MERGE từ DINE_IN hoặc TAKEAWAY)
+        TBL_OCCUPIED --> TBL_OCCUPIED : Giữ bàn sau thanh toán hoặc đôn đơn chờ khi trả bàn\n1. Khách gọi thêm món (QR Add-on) / Tách bếp / Tạm tính / Tách thanh toán\n2. Hoán đổi 2 bàn đang ăn (SWAP: đổi chéo active_order_id)\n3. Nhận gộp bàn (MERGE từ DINE_IN hoặc TAKEAWAY)
 
-        TBL_OCCUPIED --> TBL_AVAILABLE : 1. Chốt Thanh toán thành công (Order -> PAID khi table_seat_state=SEATED)\n2. Giải phóng bàn sang khu Chờ thu (release-table / provisional {releaseTable:true})\n3. Chuyển bàn sang bàn trống (MOVE source) hoặc sang Mang về (TO_TAKEAWAY)\n4. Gộp toàn bộ đơn sang bàn khác (MERGE source) hoặc Huỷ đơn (VOIDED)\n-> Reset active_order_id = NULL (hoặc đôn đơn QUEUED -> SEATED)
+        TBL_OCCUPIED --> TBL_AVAILABLE : 1. Chốt đơn SEATED không giữ bàn và không có đơn chờ, hoặc giải phóng bàn giữ không có đơn chờ\n2. Giải phóng bàn sang khu Chờ thu (release-table / provisional {releaseTable:true})\n3. Chuyển bàn sang bàn trống (MOVE source) hoặc sang Mang về (TO_TAKEAWAY)\n4. Gộp toàn bộ đơn sang bàn khác (MERGE source) hoặc Huỷ đơn (VOIDED)\n-> Reset active_order_id = NULL nếu không có đơn chờ
     }
 
     %% ========================================================================
@@ -135,7 +139,7 @@ stateDiagram-v2
         SEAT_DETACHED --> SEAT_SEATED : 1. [Đưa lại vào bàn] (restore-table vào bàn cũ/bàn trống)\n2. [Chuyển bàn MOVE] vào bàn trống (xoá table_released_at)
         SEAT_DETACHED --> SEAT_NONE : [TO_TAKEAWAY] -> Chuyển đơn chờ thu sang Mang về (xoá table_released_at)
         SEAT_NONE --> SEAT_SEATED : [MOVE] -> Gán đơn Mang về vào bàn trống
-        SEAT_QUEUED --> SEAT_SEATED : 1. Đơn SEATED giải phóng/PAID/VOIDED -> Tự đôn lên bàn\n2. Thu ngân bấm [Duyệt/Tách bếp] (releaseCurrentTableOrder=true)
+        SEAT_QUEUED --> SEAT_SEATED : 1. Bàn được giải phóng và không còn HOLDING -> Tự đôn lên bàn\n2. Thu ngân bấm [Duyệt/Tách bếp] (releaseCurrentTableOrder=true)
         SEAT_QUEUED --> [*] : Thu ngân bấm [Gộp vào đơn bàn] (merge-into-table -> MERGED)\nhoặc bị huỷ (VOIDED / auto-cancel)
     }
 

@@ -1,5 +1,7 @@
 # Story 03: Xây dựng `IamModule` (JWT Auth, RBAC 401/403, Profile) & `MdmModule` (Master Data Chuẩn hoá Chuỗi)
 
+> **Chú thích lịch sử ngày 21/12/2026.** Quản trị Master Data tạo trùng trả `409 MDM_NAME_TAKEN`. Kho và nhân sự có thể tái sử dụng mục đã có. Form và API dùng chung `MdmNameSchema`. Xem [quy tắc định danh hiện hành](../bmad/02-RBAC-And-MDM-Matrix.md).
+
 > Story lưu yêu cầu IAM ở giai đoạn đầu. Mật khẩu mới dùng scrypt, phiên có hạn tuyệt đối và hạn không hoạt động, tài khoản tự quản lý MFA trong Hồ sơ. Tra hợp đồng hiện hành khi triển khai hoặc hướng dẫn nhân viên. [Ma trận quyền và xác thực](../bmad/02-RBAC-And-MDM-Matrix.md)
 
 > **Story ID:** `STORY-03`  

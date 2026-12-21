@@ -731,7 +731,7 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
       expect(screen.queryByTestId('toggle-mdm-status-1')).not.toBeInTheDocument();
     });
 
-    it('should render Thông tin phụ header, allow clicking status toggle, and edit name + normalizedName + metadata', async () => {
+    it('should render Thông tin phụ header, allow clicking status toggle, and derive the key while editing name and metadata', async () => {
       useAuthStore.getState().setAuth({
         accessToken: 'admin-token',
         user: superAdminUser,
@@ -769,14 +769,13 @@ describe('Story 12 — HR (Module 5), Schedule (Module 6), Master Data (Module 7
       expect(dialog).toBeInTheDocument();
 
       fireEvent.change(screen.getByTestId('mdm-name-input'), { target: { value: 'Thu Ngân Ca Chính' } });
-      fireEvent.change(screen.getByTestId('mdm-normalized-name-input'), { target: { value: 'thu-ngan-ca-chinh' } });
+      expect(screen.getByTestId('mdm-normalized-name-input')).toHaveValue('thu ngan ca chinh');
       fireEvent.change(screen.getByTestId('mdm-description-input'), { target: { value: 'Quầy POS 01' } });
       fireEvent.click(screen.getByTestId('submit-mdm-btn'));
 
       await waitFor(() => {
         expect(putSpy).toHaveBeenCalledWith('/api/v1/mdm/1', {
           name: 'Thu Ngân Ca Chính',
-          normalizedName: 'thu-ngan-ca-chinh',
           metadata: { description: 'Quầy POS 01' },
         });
       });

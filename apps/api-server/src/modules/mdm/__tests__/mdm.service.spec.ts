@@ -19,6 +19,21 @@ describe('MdmService', () => {
     expect(masterData.delete).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('rejects duplicate admin creation without reactivation or metadata changes (visible=%s)', async (visible) => {
+    const masterData = {
+      findFirst: vi.fn().mockResolvedValue(visible ? { id: 4, isActive: true } : null),
+      create: vi.fn().mockRejectedValue(new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002', clientVersion: 'unit-test',
+      })),
+      update: vi.fn(),
+    };
+    const service = new MdmService({ masterData } as never);
+    await expect(service.findOrCreate(MdmCategory.UNIT, ' Ly ', {}, undefined, undefined, 'reject'))
+      .rejects.toMatchObject({ status: 409, response: { code: 'MDM_NAME_TAKEN' } });
+    expect(masterData.findFirst).toHaveBeenCalledWith({ where: { category: 'UNIT', normalizedName: 'ly', isActive: true } });
+    expect(masterData.update).not.toHaveBeenCalled();
+  });
+
   it('should prevent Master Data writes from creating or editing the internal cashflow budget record', async () => {
     const service = new MdmService({
       masterData: {
@@ -59,6 +74,7 @@ describe('MdmService', () => {
     )).resolves.toEqual(record);
 
     expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    expect(tx.$queryRaw.mock.calls[0]).toContain('ba chi bo my');
     expect(tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain('ON CONFLICT (category, normalized_name)');
     expect(tx.$queryRaw.mock.calls[0]?.[0].raw.join('')).toContain('metadata = master_data.metadata || EXCLUDED.metadata');
   });
@@ -404,7 +420,7 @@ describe('MdmService', () => {
     expect(prismaFull.masterData.delete).toHaveBeenCalledWith({ where: { id: 6, category: MdmCategory.SUPPLIER } });
   });
 
-  it('should allow updating normalizedName manually and reject duplicate or invalid normalizedName', async () => {
+  it('recomputes the identity key on rename and preserves y', async () => {
     const prisma = {
       masterData: {
         findUnique: vi.fn().mockResolvedValue({
@@ -420,7 +436,7 @@ describe('MdmService', () => {
           id: 10,
           category: 'POSITION',
           name: 'Thu Ngân Quầy',
-          normalizedName: 'thu-ngan-ca',
+          normalizedName: 'quan ly',
           metadata: { description: 'Quầy chính' },
           isActive: true,
         }),
@@ -428,11 +444,11 @@ describe('MdmService', () => {
     };
     const service = new MdmService(prisma as never);
 
-    await service.update(10, { normalizedName: 'Thu-Ngân-Ca', metadata: { description: 'Quầy chính' } });
+    await service.update(10, { name: 'Quản Lý', metadata: { description: 'Quầy chính' } });
 
     expect(prisma.masterData.update).toHaveBeenCalledWith({
       where: { id: 10, category: MdmCategory.POSITION },
-      data: { normalizedName: 'thu-ngan-ca', metadata: { description: 'Quầy chính' } },
+      data: { name: 'Quản Lý', normalizedName: 'quan ly', metadata: { description: 'Quầy chính' } },
     });
   });
 
@@ -669,10 +685,10 @@ describe('MdmService', () => {
     const service = new MdmService(prisma as never, undefined, { record } as never);
 
     await expect(
-      service.update(50, { normalizedName: '   ' }),
+      service.update(50, { name: '   ' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service.update(50, { normalizedName: 'tôm sú 😂' }),
+      service.update(50, { name: '__INTERNAL_reserved' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       service.update(50, { metadata: { sortOrder: -1 } }),

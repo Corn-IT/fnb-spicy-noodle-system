@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { stripStrictForResponse } from './response-compat.util';
 import { MdmCategorySchema } from '../enums/mdm-cashflow.enum';
+import { isUsableMdmKey, normalizeMdmName } from '../utils/normalize-mdm-name';
 import { IdSchema, IsoDateTimeSchema, PaginationFields } from './common.schema';
 
 const MetadataSchema = z.record(z.string(), z.unknown()).default({});
@@ -36,27 +37,31 @@ export const MdmListResponseSchema = stripStrictForResponse(z.object({
 }));
 export type MdmListResponse = z.infer<typeof MdmListResponseSchema>;
 
+export const MdmNameSchema = z.string().trim()
+  .min(1, 'Vui lòng nhập tên hiển thị.')
+  .max(120, 'Tên hiển thị không được vượt quá 120 ký tự.')
+  .refine((name) => isUsableMdmKey(normalizeMdmName(name)), {
+    message: 'Tên danh mục này được hệ thống sử dụng hoặc không hợp lệ.',
+  });
+
 export const UpsertMdmSchema = z.object({
   category: MdmCategorySchema,
-  name: z.string().trim().min(1).max(120),
-  normalizedName: z.string().trim().min(1).max(120).optional(),
+  name: MdmNameSchema,
   metadata: MetadataSchema,
 }).strict();
 export type UpsertMdmInput = z.infer<typeof UpsertMdmSchema>;
 
 export const UpdateMdmSchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(),
-  normalizedName: z.string().trim().min(1).max(120).optional(),
+  name: MdmNameSchema.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   isActive: z.boolean().optional(),
 }).strict().refine(
   (input) =>
     input.name !== undefined ||
-    input.normalizedName !== undefined ||
     input.metadata !== undefined ||
     input.isActive !== undefined,
   {
-    message: 'Phải cung cấp tên, tên không dấu, thông tin phụ hoặc trạng thái cần cập nhật',
+    message: 'Phải cung cấp tên, thông tin phụ hoặc trạng thái cần cập nhật',
   },
 );
 export type UpdateMdmInput = z.infer<typeof UpdateMdmSchema>;

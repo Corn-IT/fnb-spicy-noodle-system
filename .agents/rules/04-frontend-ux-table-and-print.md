@@ -5,7 +5,7 @@ description: Frontend React UX, POS core layout, Base Table (TanStack Table v8),
 
 # Quy tắc 04 — Giao diện POS, bảng dữ liệu và in nhiệt
 
-> Áp dụng cho: Mọi Agent chỉnh sửa `apps/web-app/`. Đồng bộ với Stories 08–21 (`StoreSettings`, `PrintTemplates`, `MessageCatalog`, `Discounts`, `Physical Thermal Printer`, `POS Touch Shell & Hub`).
+> Áp dụng cho: Mọi Agent chỉnh sửa `apps/web-app/`. Phạm vi giao diện (`StoreSettings`, `PrintTemplates`, `MessageCatalog`, `Discounts`, `Physical Thermal Printer`, `POS Touch Shell & Hub`).
 
 ---
 
@@ -30,6 +30,7 @@ Khi bấm Đăng xuất, thực hiện **ĐÚNG** thứ tự:
 - Xây dựng trên **TanStack Table v8** với `columnResizeMode: 'onChange'`, dùng **CSS Variables + `requestAnimationFrame`** (60fps, debounce `500ms` lưu vào `localStorage` & `PATCH /api/v1/profile/ui-prefs`).
 - Hỗ trợ 2D touch pan mượt trên thiết bị di động/tablet và nâng cấp biến thể `touch-ui:` khi chạy trong Touch Shell.
 - Hỗ trợ tìm kiếm tiếng Việt không dấu (chuẩn hoá đồng bộ với backend `f_search_norm`), bộ lọc kép tách bạch, phân trang server-side và xuất Excel (`src/lib/excel-export.ts`).
+- **Master Data** hiển thị Tên không dấu chỉ đọc, tự tính từ Tên hiển thị. Dùng `MdmNameSchema` từ shared như API, cho phép ký hiệu Unicode. Không áp bộ lọc ASCII riêng hoặc dùng hàm tìm kiếm để sinh khóa. Không gửi `normalizedName` khi tạo hoặc cập nhật.
 - **Lưu ý quy tắc phân biệt tìm kiếm ở `/inventory`:** Thanh tìm kiếm trên BaseTable dùng để **lọc lịch sử**; Combobox trong Drawer bên phải dùng để **tìm/tạo mới Nguyên liệu & Nhà cung cấp** qua `GET /api/v1/mdm/lookup`.
 - **Master Data (`/master-data`):** Quản trị 7 danh mục chuẩn hoá (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`).
 - **Phân quyền (`/rbac`):** Tách riêng **Drawer Thông tin tài khoản** (`PUT /api/v1/users/:id`) và **Drawer Phân quyền** (`PUT /api/v1/users/:id/permissions`); hàng Super Admin luôn readonly/disabled.

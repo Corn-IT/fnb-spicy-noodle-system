@@ -8,7 +8,7 @@ Hệ thống **Point of Sale (POS) & Quản trị Vận hành khép kín** đư�
 
 **Tài liệu cho người phát triển và vận hành**
 
-- [Kiến trúc, công nghệ và điểm vào của 16 phân hệ](docs/architecture/system-overview.md)
+- [Kiến trúc, công nghệ và điểm vào của 18 phân hệ](docs/architecture/system-overview.md)
 - [API HTTP theo controller, schema và quyền](docs/api/http-api.md)
 - [Các skill của dự án](docs/development/agent-skills.md)
 - [Git, chuẩn bị VPS và cập nhật sau khi pull](docs/operations/git-and-vps-deployment.md)
@@ -103,7 +103,7 @@ Sao chép file cấu hình mẫu `.env.example` sang `.env` cho cả Backend và
 
 ### Bước 3: Build gói dùng chung, chạy Migration và nạp dữ liệu mẫu (Seed)
 
-Từ thư mục gốc, build hợp đồng dùng chung rồi chạy `db:setup`. Khi kiểm thử trên PostgreSQL 16.16 trống tại `b7a63a5`, sau hai lần chạy có 28 migration, 34 bản ghi master data, 0 tài khoản và 0 bàn. Seed demo tiếp theo tạo 4 tài khoản, 30 bàn và 164 sản phẩm. Lệnh này sinh Prisma Client, áp dụng các migration còn thiếu và nạp cấu hình cơ sở. Với DB trống, chỉ bước demo tuỳ chọn bên dưới mới nạp bàn, món và tài khoản mẫu.
+Từ thư mục gốc, build hợp đồng dùng chung rồi chạy `db:setup`. Xem [danh mục 39 migration](docs/data/database-migrations.md) để kiểm tra thứ tự nâng cấp. Lệnh này sinh Prisma Client, áp dụng các migration còn thiếu và nạp cấu hình cơ sở. Với DB trống, chỉ bước demo tuỳ chọn bên dưới mới nạp bàn, món và tài khoản mẫu.
 
 ```bash
 pnpm --filter @fnb/shared build

@@ -182,11 +182,37 @@ test.describe('@real Stories 26, 27 & 28 Comprehensive Full-Stack Smoke (Isolate
       expect(moveBothRes.ok()).toBeTruthy();
 
       const gridAfterMove = (await (await admin.request.get('/api/v1/pos/tables', { headers })).json()) as {
-        tables: Array<{ id: number; status: string; activeOrderId: number | null; heldPaidOrder?: { orderId: number } | null }>;
+        tables: Array<{ id: number; status: string; activeOrderId: number | null; heldPaidOrder?: { orderId: number; paidAt: string } | null }>;
       };
       expect(gridAfterMove.tables.find((t) => t.id === tableA.id)?.status).toBe('AVAILABLE');
       expect(gridAfterMove.tables.find((t) => t.id === tableB.id)?.heldPaidOrder?.orderId).toBe(heldA.orderId);
       expect(gridAfterMove.tables.find((t) => t.id === tableB.id)?.activeOrderId).toBe(linkedOrder.orderId);
+
+      // Start the SWAP from the linked order rather than the paid invoice.
+      const heldBeforeSwap = gridAfterMove.tables.find((t) => t.id === tableB.id)?.heldPaidOrder;
+      expect(heldBeforeSwap?.paidAt).toBeTruthy();
+      const approve = await admin.request.post(`/api/v1/pos/orders/${linkedOrder.orderId}/approve`, {
+        headers, data: { approved: true },
+      });
+      expect(approve.ok()).toBeTruthy();
+      const other = await admin.request.post('/api/v1/pos/orders', {
+        headers,
+        data: { orderType: 'DINE_IN', tableId: tableA.id, items: [{ productId: simpleProd!.id, quantity: 1, modifiers: [] }] },
+      });
+      expect(other.status()).toBe(201);
+      const otherId = ((await other.json()) as { orderId: number }).orderId;
+      createdOrderIds.push(otherId);
+      const swapLinked = await admin.request.post(`/api/v1/pos/orders/${linkedOrder.orderId}/table-action`, {
+        headers, data: { action: 'SWAP', targetTableId: tableA.id, reason: 'Đổi bàn từ đơn gọi thêm' },
+      });
+      expect(swapLinked.ok(), await swapLinked.text()).toBeTruthy();
+      const afterSwap = (await (await admin.request.get('/api/v1/pos/tables', { headers })).json()) as typeof gridAfterMove;
+      expect(afterSwap.tables.find((t) => t.id === tableA.id)).toMatchObject({
+        activeOrderId: linkedOrder.orderId, heldPaidOrder: heldBeforeSwap,
+      });
+      const previousTable = afterSwap.tables.find((t) => t.id === tableB.id);
+      expect(previousTable?.activeOrderId).toBe(otherId);
+      expect(previousTable?.heldPaidOrder).toBeFalsy();
 
       // S26-D01: Cashflow unchanged after held MOVE
       const cfAfter = (await (await admin.request.get('/api/v1/cashflow/current', { headers })).json()) as {

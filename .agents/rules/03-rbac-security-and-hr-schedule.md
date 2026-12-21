@@ -51,6 +51,8 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 | 14 | `settings` | `view`, `update` |
 
 ### Decorators & `RbacGuard` (`apps/api-server/src/common/decorators/permissions.decorator.ts`)
+- `/system-errors` và API quản trị sự cố yêu cầu Super Admin. Không suy quyền đọc nhật ký từ quyền gửi báo lỗi.
+- `/handbook` yêu cầu đăng nhập. Lọc theo quyền từng mục và kiểm tra lại khi tải ảnh trực tiếp. Không cấp quyền thao tác nghiệp vụ chỉ vì người dùng xem được hướng dẫn.
 - 3 Decorators chuẩn: `@RequirePermission(module, action)`, `@RequireAnyPermission(...reqs)`, `@SuperAdminOnly()`.
 - **Cô lập phòng WebSocket theo RBAC (`PosSocketGateway` — chuẩn Pentest `F-01`):** `staffBusinessRooms()` chỉ join staff vào đúng các phòng trong 12 `STAFF_BUSINESS_ROOMS` (`pos`, `dashboard`, `invoices`, `cashflow`, `inventory`, `discounts`, `paymentQr`, `employees`, `schedules`, `payroll`, `mdm`, `rbac`) tương ứng với quyền `:view === true` (hoặc tất cả nếu `isSuperAdmin`). Khi Admin đổi quyền (`account:permissions_updated`), gateway gọi `socketsLeave`/`socketsJoin` động; khi thu hồi/hết phiên (`session:revoked`), gateway tước toàn bộ 12 phòng + `user_account_{id}` rồi ngắt kết nối.
 - Luồng kiểm tra:

@@ -611,6 +611,17 @@ test.describe('@real QR table transfer full-stack E2E (Postgres + Socket.io + PO
       await expect(racePage).toHaveURL(new RegExp(`/q/${takeawayToken}$`), { timeout: 10_000 });
       await expect(racePage.getByTestId('qr-table-header')).toContainText('Mang về');
 
+      // t6 now serves order7 and t7 is free. Neither target permits a takeaway SWAP.
+      for (const target of [t6, t7]) {
+        const denied = await adminCtx.request.post(`/api/v1/pos/orders/${order5.orderId}/table-action`, {
+          headers: authHeaders,
+          data: { action: 'SWAP', targetTableId: target.id, reason: 'E2E invalid takeaway swap' },
+        });
+        expect(denied.status()).toBe(409);
+        expect(await denied.json()).toMatchObject({ code: ErrorCodes.POS_TAKEAWAY_CANNOT_SWAP });
+      }
+      await expect(racePage).toHaveURL(new RegExp(`/q/${takeawayToken}$`));
+
       // Now MOVE that Takeaway order back onto t5 -> redirects back to /q/t5 and clears takeaway localStorage!
       const moveBackRes = await adminCtx.request.post(`/api/v1/pos/orders/${order5.orderId}/table-action`, {
         headers: authHeaders,

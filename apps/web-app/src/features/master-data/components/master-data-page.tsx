@@ -1,6 +1,6 @@
 import { type ColumnDef } from '@tanstack/react-table';
-import { type MdmCategory, type MdmItem } from '@fnb/shared';
-import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { MdmNameSchema, normalizeMdmName, type MdmCategory, type MdmItem } from '@fnb/shared';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import * as React from 'react';
 
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
@@ -23,7 +23,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { parseStationOptions, useKitchenStationsLookup } from '@/lib/menu-sync';
 import { useAuthStore } from '@/stores/auth.store';
-import { normalizeVietnameseText } from '@/utils/search';
 
 import {
   useCreateMdmMutation,
@@ -48,10 +47,6 @@ const STATION_LABELS: Record<string, string> = {
   PHA_CHE: 'Pha chế',
   COMBO: 'Combo',
 };
-
-function sanitizeNormalizedInput(raw: string): string {
-  return normalizeVietnameseText(raw).replace(/\s+/g, ' ');
-}
 
 function renderMetadataSummary(
   category: MdmCategory,
@@ -175,8 +170,6 @@ export function MasterDataPage() {
   const [upsertOpen, setUpsertOpen] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<MdmItem | null>(null);
   const [formName, setFormName] = React.useState('');
-  const [formNormalizedName, setFormNormalizedName] = React.useState('');
-  const [isNormalizedSynced, setIsNormalizedSynced] = React.useState(true);
   const [formStation, setFormStation] = React.useState<string>('BEP_NAU');
   const [formSortOrder, setFormSortOrder] = React.useState<string>('0');
   const [formIsHidden, setFormIsHidden] = React.useState<boolean>(false);
@@ -223,8 +216,6 @@ export function MasterDataPage() {
   const handleOpenCreate = () => {
     setEditingItem(null);
     setFormName('');
-    setFormNormalizedName('');
-    setIsNormalizedSynced(true);
     setFormStation('BEP_NAU');
     setFormSortOrder(activeTab === 'MENU_CATEGORY' ? '0' : '');
     setFormIsHidden(false);
@@ -238,8 +229,6 @@ export function MasterDataPage() {
   const handleOpenEdit = (item: MdmItem) => {
     setEditingItem(item);
     setFormName(item.name);
-    setFormNormalizedName(item.normalizedName);
-    setIsNormalizedSynced(false);
     const meta = item.metadata ?? {};
     setFormStation(typeof meta.defaultStation === 'string' ? meta.defaultStation : 'BEP_NAU');
     setFormSortOrder(
@@ -261,13 +250,6 @@ export function MasterDataPage() {
     );
     setFormError(null);
     setUpsertOpen(true);
-  };
-
-  const handleNameChange = (nextName: string) => {
-    setFormName(nextName);
-    if (isNormalizedSynced) {
-      setFormNormalizedName(sanitizeNormalizedInput(nextName));
-    }
   };
 
   const handleToggleStatus = React.useCallback(
@@ -299,22 +281,13 @@ export function MasterDataPage() {
 
   const handleSubmitUpsert = async () => {
     setFormError(null);
-    const trimmedName = formName.trim();
-    if (!trimmedName) {
-      setFormError('Vui lòng nhập tên hiển thị.');
-      notify('mdm.missingName', { variant: 'destructive' });
+    const parsedName = MdmNameSchema.safeParse(formName);
+    if (!parsedName.success) {
+      setFormError(parsedName.error.issues[0].message);
+      if (!formName.trim()) notify('mdm.missingName', { variant: 'destructive' });
       return;
     }
-
-    const cleanNormalized = sanitizeNormalizedInput(formNormalizedName || trimmedName);
-    if (!cleanNormalized) {
-      setFormError('Tên không dấu không được để trống.');
-      return;
-    }
-    if (/[^\x20-\x7E]/.test(cleanNormalized) || cleanNormalized.startsWith('__internal_')) {
-      setFormError('Tên không dấu chỉ được dùng ký tự ASCII không dấu hợp lệ.');
-      return;
-    }
+    const trimmedName = parsedName.data;
 
     const baseMeta: Record<string, unknown> = { ...(editingItem?.metadata ?? {}) };
     if (formDescription.trim()) {
@@ -368,7 +341,6 @@ export function MasterDataPage() {
       if (editingItem) {
         await updateMutation.mutateAsync({
           name: trimmedName,
-          normalizedName: cleanNormalized,
           metadata: baseMeta,
         });
         notify('mdm.updateSuccess', { variant: 'success' });
@@ -376,7 +348,6 @@ export function MasterDataPage() {
         await createMutation.mutateAsync({
           category: activeTab,
           name: trimmedName,
-          normalizedName: cleanNormalized,
           metadata: baseMeta,
         });
         notify('mdm.createSuccess', { variant: 'success' });
@@ -613,7 +584,7 @@ export function MasterDataPage() {
             <DialogTitle>{editingItem ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}</DialogTitle>
             <DialogDescription>
               {editingItem
-                ? `Chỉnh sửa tên hiển thị, tên không dấu và thông tin phụ của: ${editingItem.name}`
+                ? `Chỉnh sửa tên hiển thị và thông tin phụ của: ${editingItem.name}`
                 : `Thêm mới vào danh mục ${TAB_CATEGORIES.find((t) => t.value === activeTab)?.label}`}
             </DialogDescription>
           </DialogHeader>
@@ -626,40 +597,26 @@ export function MasterDataPage() {
                 id="mdm-name-input"
                 data-testid="mdm-name-input"
                 value={formName}
-                onChange={(e) => handleNameChange(e.target.value)}
+                onChange={(e) => setFormName(e.target.value)}
                 placeholder="Nhập tên danh mục (VD: Mì cay, Bánh mì chảo)..."
               />
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="mdm-normalized-name-input" className="text-xs font-semibold text-muted-foreground">
-                  Tên không dấu *
-                </label>
-                <button
-                  type="button"
-                  data-testid="mdm-sync-normalized-btn"
-                  onClick={() => {
-                    setFormNormalizedName(sanitizeNormalizedInput(formName));
-                    setIsNormalizedSynced(true);
-                  }}
-                  className="inline-flex min-h-10 2xl:min-h-0 px-2 2xl:px-0 items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  <span>Đồng bộ từ tên</span>
-                </button>
-              </div>
+              <label htmlFor="mdm-normalized-name-input" className="text-xs font-semibold text-muted-foreground">
+                Tên không dấu
+              </label>
               <Input
                 id="mdm-normalized-name-input"
                 data-testid="mdm-normalized-name-input"
-                value={formNormalizedName}
-                onChange={(e) => {
-                  setIsNormalizedSynced(false);
-                  setFormNormalizedName(e.target.value);
-                }}
-                placeholder="VD: mi cay kim chi han quoc"
-                className="font-mono text-xs"
+                value={normalizeMdmName(formName)}
+                readOnly
+                aria-describedby="mdm-normalized-hint"
+                className="bg-muted font-mono text-xs"
               />
+              <p id="mdm-normalized-hint" className="text-xs text-muted-foreground">
+                Tự tạo từ tên hiển thị để kiểm tra trùng trong danh mục.
+              </p>
             </div>
 
             {activeTab === 'MENU_CATEGORY' ? (

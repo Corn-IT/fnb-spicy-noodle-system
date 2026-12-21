@@ -582,6 +582,12 @@ export class TableTransferService {
       if (!activeStatuses.includes(source.status)) {
         throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn hàng không còn mở để chuyển bàn');
       }
+      if (parsed.action === 'SWAP' && source.orderType === 'TAKEAWAY') {
+        throw this.conflict(
+          ErrorCodes.POS_TAKEAWAY_CANNOT_SWAP,
+          'Đơn mang về không thể hoán đổi bàn. Vui lòng chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn.',
+        );
+      }
       const sourceSeatState = (source as { tableSeatState?: string }).tableSeatState;
       if (sourceSeatState === 'QUEUED') {
         throw this.conflict(
