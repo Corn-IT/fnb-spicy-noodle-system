@@ -76,3 +76,7 @@ Bộ Playwright bao phủ đường dẫn QR bàn và mang về, trình duyệt 
 Ca thanh công cụ kiểm toàn bộ chiều cao nút thêm món, giỏ nổi, gửi đơn QR và khả năng hiển thị nút `"In lại toàn bộ phiếu bếp"` trong `LiveInvoicePanel` khi đơn có từ 2 món trở lên. Khi kiểm trên thiết bị thật có thanh công cụ dưới (như Brave Android, Safari iOS), mở URL từ tab mới với thanh dưới bật, kiểm tra lại sau khi thu gọn thanh hoặc xoay máy.
 
 Đo khoảng cách từ viền ngăn kéo đến đáy `VisualViewport` so với vị trí đáy `position: fixed; bottom: 0` thực tế (`fixedBottom`). Khi `VisualViewport` báo phần che thực sự (`fixedBottom > visibleBottom`), viền dưới sheet tự căn theo `visibleBottom`; khi trình duyệt đã tự co viewport phía trên thanh công cụ (`fixedBottom === visibleBottom`), không cộng thêm khoảng đệm dự phòng theo User-Agent để tránh đẩy sheet lên quá cao.
+
+## Hồi quy quyền Handbook trong image API
+
+Sau khi build runner ở máy thử nghiệm, chạy `bash scripts/handbook/test-runtime.sh <tag-api-local>`. [Bài kiểm tra Docker](../../scripts/handbook/test-runtime.sh) xác nhận image gốc đọc được catalog, sau đó tạo lần lượt ba image tạm có `pos.json`, `office.json` hoặc ảnh tối chỉ cho root đọc. Mỗi lần phải báo `EACCES` đúng tệp và không tạo container Compose. Dùng project cô lập, không chạy trên VPS phục vụ quán. [Quy trình phát hành](../operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản)

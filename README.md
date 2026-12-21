@@ -194,10 +194,10 @@ Khi triển khai lên máy chủ VPS Production:
 
    Tài khoản hiện có giữ trạng thái MFA khi chạy migration. Tài khoản mới do POS tạo bắt đầu với MFA tắt. Người dùng tự bật trong **Hồ sơ → Bảo mật**. Bản này xác định MFA theo cấu hình của từng tài khoản và bỏ biến `FNB_TEMP_PASSWORD_ONLY_USER_IDS`.
 
-5. Khởi động API và Caddy. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
+5. Khi PostgreSQL đã healthy, dùng [bước kiểm tra Handbook trong image](docs/operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi khởi động API và Caddy. Nếu kiểm tra lỗi, dừng phát hành. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
 
    ```bash
-   docker compose up -d api-server caddy
+   bash scripts/start-web-api.sh
    ```
 
 6. Kiểm tra trạng thái hoạt động qua domain HTTPS đã cấu hình:
