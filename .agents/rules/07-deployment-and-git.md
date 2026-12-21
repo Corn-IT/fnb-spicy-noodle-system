@@ -83,6 +83,8 @@ Theo [quy trình solo developer](../../docs/operations/git-and-vps-deployment.md
 
 Sau triển khai ghi revision đang chạy, health qua HTTPS và kết quả smoke. Chốt mở bán theo [checklist thực địa](../../docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 
+**Khôi phục hệ thống.** Dùng [runbook DR](../../docs/operations/disaster-recovery.md). Khi diễn tập, kiểm tra context, mount, mạng và khóa riêng trước khi đọc backup. Chọn đúng bản theo mốc dữ liệu, tách Day-0 khỏi luồng hằng đêm. Dừng nếu không bảo đảm cách ly. Giữ nguyên nguồn, không dùng DB đã có giao dịch thử cho production. Chuyển lưu lượng thật cần duyệt riêng và phương án quay lui.
+
 ## 5. MUST / NEVER Commit
 
 - **MUST commit:** `docker-compose.yml`, `Dockerfile.caddy`, `Dockerfile.postgres`, `apps/api-server/Dockerfile`, `Caddyfile`, `.env.example`, `.env.production.example`, `prisma/schema.prisma`, `prisma/migrations/`, `pnpm-lock.yaml`, BMAD project skills/module records and `skills-lock.json`.

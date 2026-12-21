@@ -12,6 +12,7 @@ Chọn tài liệu theo công việc. Các hướng dẫn kỹ thuật đối ch
 | Cài máy phát triển, build, chạy test | [Quickstart](../README.md) · [Kiểm thử theo bộ runner](development/testing.md) |
 | Làm việc bằng agent | [AGENTS.md](../AGENTS.md) · [8 quy tắc theo chủ đề](../AGENTS.md#quy-tac-du-an) · [Skill trong Git và manifest công cụ](development/agent-skills.md) |
 | Tích hợp và phát hành | [Git cho solo developer, CI và triển khai VPS](operations/git-and-vps-deployment.md) · [Cấu hình](operations/runtime-configuration.md) · [Bot, timer và backup](operations/monitoring-and-backups.md) |
+| Khôi phục và diễn tập | [Disaster Recovery Runbook](operations/disaster-recovery.md) · [Mẫu biên bản](operations/disaster-recovery.md#bien-ban) · [Kết quả 21/12/2026](qa/disaster-recovery-2026-12-21.md) |
 | Từ một file Git tìm tài liệu phụ trách | [Danh mục từng file tại commit gốc](qa/source-audit-2026-12/tracked-files.tsv) |
 | Tìm yêu cầu và tiêu chí nghiệm thu của một story | [Mục lục 29 stories](stories/README.md) |
 | Tra kết quả kiểm thử, bằng chứng hoặc mục còn chờ xác minh | [Mục lục QA](qa/README.md) · [Biên bản đối soát source](qa/source-audit-2026-12/README.md) |

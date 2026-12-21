@@ -95,6 +95,8 @@ Khi host bật giám sát, chuẩn bị Python 3, `procps` (lệnh `free`), `cor
 
 ## Sau khi pull một bản mới
 
+Nếu cần phục hồi dữ liệu, theo [Disaster Recovery Runbook](disaster-recovery.md). Dùng DB riêng để xác minh trước khi chuyển phiên bản. Không chuyển lưu lượng thật vào lab.
+
 1. Ghi lại commit, container/image đang chạy, cấu hình Compose dùng khi khởi động và bản backup có thể phục hồi. Dùng `git status --short --branch`, `git rev-parse HEAD` và các lệnh inspect bên dưới. Duy trì đúng checkout và project Compose để dùng đúng volume dữ liệu.
 2. Lấy bản đã duyệt. Khi theo nhánh phát hành dùng `git pull --ff-only` và đối chiếu `git rev-parse HEAD` với SHA dự kiến. Xem `git diff --name-status <sha-cu> <sha-moi>` cho migration, Dockerfile, Compose, mẫu env, script TLS, quyền DB, monitoring, web và API. Bổ sung biến mới từ mẫu vào tệp thực tế, giữ giá trị hiện hành của khoá/DSN. Nếu thay TLS, chuẩn bị bộ mới riêng và chuyển đồng bộ các bên dùng CA.
 3. Dựng hoặc nạp các image tương ứng với phần thay đổi. Với bản vá gói hệ điều hành trong image, dùng build `--pull --no-cache` theo rule triển khai. Nếu bản phát hành có hồ sơ API, kiểm `SHA256SUMS`, nạp `api-image.tar` và dùng overlay `compose.api-release.yml` của gói khi khởi động API với `--no-build --pull never`. Web mới cần dựng và thay container Caddy. [Quy trình release](../../README.md#hồ-sơ-truy-vết-và-rollback-của-api)

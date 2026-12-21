@@ -100,6 +100,8 @@ Ngoài các test TypeScript, CI kiểm cú pháp từng script shell và chạy 
 - Kiểm cả nút và viền dưới của ngăn kéo, giỏ nổi. Khi có số đo `VisualViewport` bị che thực sự so với đáy cố định, viền phải theo số đo; khi trình duyệt không báo bị che, giữ sheet sát đáy với khoảng đệm an toàn chuẩn (`env(safe-area-inset-bottom)`), không cộng thêm khoảng đệm dự phòng cứng theo User-Agent.
 - Ghi bằng chứng từ API cô lập, giả lập hệ điều hành và thiết bị tại quán theo môi trường đã dùng. Thử màn hình khóa, QR giấy, ứng dụng Zalo, máy in và két theo checklist triển khai. [Cách chạy](../../docs/development/testing.md) · [Ma trận nghiệm thu](../../docs/qa/responsive-acceptance-2026-12/README.md).
 
+**Diễn tập phục hồi định kỳ.** Theo [lịch và tiêu chí DR](../../docs/operations/disaster-recovery.md#lich), kiểm tra SHA-256, gzip, dữ liệu từng bảng, sequence, migration và ràng buộc trước smoke test. Dùng Playwright CLI với Web và API thật trong lab. Ghi thời gian chuẩn bị, lúc health đạt, kết quả nghiệp vụ và thời gian xử lý lỗi. Báo riêng các hạng mục chưa thử và xác nhận dọn lab. Không coi CI xanh là kết quả restore.
+
 ## 5. Pre-Completion Checklist
 
 **TRƯỚC KHI** báo cáo hoàn thành bất kỳ thay đổi code nào, Agent **MUST** chạy:

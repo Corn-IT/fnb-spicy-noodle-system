@@ -28,10 +28,12 @@ Trên VPS, stack web/API/PostgreSQL chạy theo Compose gốc. Giám sát host d
    docker compose -f docker-compose.yml -f scripts/monitoring/compose.business.yml run --rm --no-deps -T biz-daily scripts/monitoring/daily-biz-report.py --mode daily --stdout
    ```
 
-## Phân biệt hai bản sao lưu
+## Phân biệt các nguồn sao lưu
 
 - **Backup R2.** Job tạo dump PostgreSQL nén, kiểm gzip, tính SHA-256, tải lên R2 rồi tải lại để đối chiếu nội dung. Môi trường chạy cần PostgreSQL client, AWS CLI, gzip, sha256sum, CA và thông tin truy cập R2. Tìm object theo key trả về từ job. Compose gốc khai báo năm service và không cài lịch gọi script backup R2. [Script R2](../../scripts/backup.sh) · [Compose gốc](../../docker-compose.yml)
-- **Backup tự động hằng đêm (Local + Cloudflare R2).** Unit `fnb-nightly-backup.timer` chạy `00:15` giờ Việt Nam (`Persistent=false`), gọi `nightly-backup.py` để tạo dump nguyên tử trong `backups/daily/`, kiểm `gzip -t` + SHA-256, xoay vòng 14 ngày trên VPS (không chạm bản Day-0 và `/backup` thủ công), đẩy lên prefix `daily/` trên Cloudflare R2 (tự xóa sau 30 ngày bằng Object Lifecycle Rule, cấu hình ở `/etc/fnb-backup-r2.env`), rồi báo kết quả qua Telegram. [Script sao lưu đêm](../../scripts/monitoring/nightly-backup.py)
+- **Backup tự động hằng đêm (Local + Cloudflare R2).** Unit `fnb-nightly-backup.timer` chạy `00:15` giờ Việt Nam (`Persistent=false`), gọi `nightly-backup.py` để tạo dump nguyên tử trong `backups/daily/`, kiểm `gzip -t` + SHA-256, xoay vòng 14 ngày trên VPS (không chạm bản Day-0 và `/backup` thủ công), đẩy lên prefix `daily/` trên Cloudflare R2 (thông tin kết nối trong `/etc/fnb-backup-r2.env`, quy tắc hết hạn 30 ngày cấu hình trên R2), rồi báo kết quả qua Telegram. [Script sao lưu đêm](../../scripts/monitoring/nightly-backup.py)
 - **Lệnh backup thủ công của bot hạ tầng.** Handler tạo file `backup_manual_*.sql.gz` trong thư mục `backups/` của checkout. Kiểm nơi lưu theo loại job khi tìm bản phục hồi. [Handler của bot](../../scripts/monitoring/telegram-command-bot.py)
 
-Khi diễn tập khôi phục, dùng bản sao trên DB riêng, kiểm gzip/checksum trước, khôi phục dữ liệu rồi đối chiếu migration và vài tổng đã biết qua ứng dụng. Giữ bằng chứng phục hồi theo thời điểm bản dump. Checksum xác nhận tính toàn vẹn của đối tượng tải về, còn khả năng dùng lại dữ liệu được kiểm ở bước restore.
+Bản mốc Day-0 đã được sao chép sang `milestones/day0/`. Ngày 21/12/2026, bản này không có header hết hạn trong khi bản gốc ở `daily/` có. Khi rà soát, kiểm tra lại lifecycle và checksum của cả hai nếu còn, không mặc định bản mốc được giữ vĩnh viễn.
+
+Theo [Disaster Recovery Runbook](disaster-recovery.md), kiểm tra bản đêm hằng ngày và diễn tập phục hồi hằng tháng. Nếu thiếu object R2, đối chiếu log và bản local, báo lỗi sao lưu ngoài máy, ghi tuổi bản tốt cuối cùng. Không chạy bù hay thay lịch trong lúc kiểm tra chỉ đọc.
