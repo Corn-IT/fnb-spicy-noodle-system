@@ -90,7 +90,7 @@ Khi host bật giám sát, chuẩn bị Python 3, `procps` (lệnh `free`), `cor
    ```
 
 7. Khi DB chưa có người dùng, chạy bootstrap Super Admin trong terminal riêng, với `FNB_MFA_ENCRYPTION_KEY` của chính API đích. Nhập mật khẩu và xác nhận mã TOTP theo prompt. Giữ khoá này trong kho bí mật để các lần nâng cấp đọc được MFA đã lưu. [Lệnh bootstrap](../../README.md#6-triển-khai-production-với-docker-compose) · [Chương trình bootstrap](../../apps/api-server/prisma/bootstrap-superadmin.ts)
-8. Ghi ID mục tiêu của Web và API. Khi PostgreSQL đã healthy, chạy `bash scripts/start-web-api.sh` để kiểm tra image rồi khởi động Web và API. [Đối chiếu ID Web và API](#đối-chiếu-image-đang-phục-vụ-với-git). Dùng `docker compose ps` và `curl -fsS "https://$DOMAIN/api/v1/health"` (đặt biến shell `DOMAIN` thành tên miền thật). Kiểm API trả `status=ok` và `database=connected`, tải trang đăng nhập qua HTTPS. Thiết lập tài khoản, bàn, thực đơn và người nhận VietQR của quán.
+8. Ghi ID mục tiêu của Web và API. Khi PostgreSQL đã healthy, dùng [lệnh chuyển bản với ID đã duyệt](#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) để kiểm tra image rồi khởi động Web và API. [Đối chiếu ID Web và API](#đối-chiếu-image-đang-phục-vụ-với-git). Dùng `docker compose ps` và `curl -fsS "https://$DOMAIN/api/v1/health"` (đặt biến shell `DOMAIN` thành tên miền thật). Kiểm API trả `status=ok` và `database=connected`, tải trang đăng nhập qua HTTPS. Thiết lập tài khoản, bàn, thực đơn và người nhận VietQR của quán.
 9. Nếu dùng giám sát và bot, cấu hình `/etc/fnb-monitor.env`, `/etc/fnb-biz-bot.env` và đường dẫn checkout. Đọc các thay đổi về role đọc, unit, timer và thư mục state trước khi chạy installer bằng quyền quản trị. Sau khi cài, kiểm `systemctl list-timers 'fnb-*'` và trạng thái unit tương ứng. Kiểm backup R2 bằng tải lại đối tượng, checksum và diễn tập restore trong DB tách biệt. [Installer](../../scripts/monitoring/install-vps-monitoring.sh) · [Mẫu env bot](../../scripts/monitoring/fnb-biz-bot.env.example) · [Cập nhật bảo mật Ubuntu](../../scripts/ubuntu-security/README.md)
 
 ## Sau khi pull một bản mới
@@ -100,21 +100,25 @@ Nếu cần phục hồi dữ liệu, theo [Disaster Recovery Runbook](disaster-
 1. Ghi lại commit, container/image đang chạy, cấu hình Compose dùng khi khởi động và bản backup có thể phục hồi. Dùng `git status --short --branch`, `git rev-parse HEAD` và các lệnh inspect bên dưới. Duy trì đúng checkout và project Compose để dùng đúng volume dữ liệu.
 2. Lấy bản đã duyệt. Khi theo nhánh phát hành dùng `git pull --ff-only` và đối chiếu `git rev-parse HEAD` với SHA dự kiến. Xem `git diff --name-status <sha-cu> <sha-moi>` cho migration, Dockerfile, Compose, mẫu env, script TLS, quyền DB, monitoring, web và API. Bổ sung biến mới từ mẫu vào tệp thực tế, giữ giá trị hiện hành của khoá/DSN. Nếu thay TLS, chuẩn bị bộ mới riêng và chuyển đồng bộ các bên dùng CA.
 3. Dựng hoặc nạp các image tương ứng với phần thay đổi. Với bản vá gói hệ điều hành trong image, dùng build `--pull --no-cache` theo rule triển khai. Nếu bản phát hành có hồ sơ API, kiểm `SHA256SUMS`, nạp `api-image.tar` và dùng overlay `compose.api-release.yml` của gói khi khởi động API với `--no-build --pull never`. Web mới cần dựng và thay container Caddy. [Quy trình release](../../README.md#hồ-sơ-truy-vết-và-rollback-của-api)
-4. [Kiểm tra quyền đọc Handbook trong image](#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi thay container hoặc thay đổi DB. Nếu diff có thay đổi schema hoặc migration, áp dụng bằng image maintenance khớp revision và cấp lại quyền runtime. Bổ sung seed cơ sở khi bản phát hành thay đổi dữ liệu mặc định. Ghi ID mục tiêu của cả hai image trước khi cập nhật thành phần đã đổi trong cửa sổ triển khai. [Đối chiếu ID Web và API](#đối-chiếu-image-đang-phục-vụ-với-git), sau đó kiểm health, web, đăng nhập và tính năng thay đổi. Khi script giám sát hoặc unit thay đổi, đối chiếu cấu hình thực đang chạy trước khi áp dụng installer.
+4. [Kiểm tra quyền đọc Handbook trong image](#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi thay container hoặc thay đổi DB. Nếu diff có thay đổi schema hoặc migration, áp dụng bằng image maintenance khớp revision và cấp lại quyền runtime. Bổ sung seed cơ sở khi bản phát hành thay đổi dữ liệu mặc định. Truyền cặp ID đã duyệt khi chạy script trong cửa sổ triển khai. [Đối chiếu ID Web và API](#đối-chiếu-image-đang-phục-vụ-với-git), sau đó kiểm health, web, đăng nhập và tính năng thay đổi. Khi script giám sát hoặc unit thay đổi, đối chiếu cấu hình thực đang chạy trước khi áp dụng installer.
 5. Để quay lui, dùng gói phát hành trước đã xác minh, kiểm tương thích với schema hiện tại. Nếu migration làm bản cũ không tương thích, lập phương án phục hồi DB từ bản sao đã diễn tập và tính tới giao dịch phát sinh sau backup.
 
 Sau khi đồng bộ hai nhánh và đưa bản lên VPS, kiểm lại HTTPS, trang đăng nhập, service worker, manifest và route công khai. Ghi bản đang chạy để dùng cho [ca thực địa trước mở bán](../qa/responsive-acceptance-2026-12/README.md).
 
 ## Đối chiếu image đang phục vụ với Git
 
-Áp dụng cho lần cài đầu, cập nhật và rollback. Đây là bước nghiệm thu do người triển khai chạy riêng. `start-web-api.sh` kiểm tra image API trước khi khởi động và chờ Compose sẵn sàng. Lệnh đó chưa đối chiếu ID của hai container sau khi chuyển bản.
+Áp dụng cho lần cài đầu, cập nhật và rollback. [Script chuyển phiên bản](../../scripts/start-web-api.sh) đọc cấu hình Compose hiệu lực của `api-server` và `caddy`, dùng `image` khai báo hoặc tên build mặc định `<project>-<service>`. Script lưu cả hai ID local trước khi kiểm tra Handbook và kiểm lại hai tham chiếu trước khi chạy `up`. Dùng cùng context, thư mục dự án, tên project và overlay trong suốt lượt triển khai. Không build hoặc retag đồng thời.
 
 **Trước khi chuyển bản**, ghi SHA nguồn đã duyệt, Docker context, project Compose, các file overlay và ID đầy đủ của từng image mục tiêu vào biên bản. Ghi riêng hai ID đang chạy để quay lui. Nếu chỉ thay một dịch vụ, mục tiêu của dịch vụ giữ nguyên là ID đang phục vụ đã xác minh. Khi rollback, dùng cặp ID của bản quay lui.
 
 - Với Web (`caddy`) và API (`api-server`) build tại chỗ, lấy ID từ kết quả build hoặc `docker image inspect --format '{{.Id}}' "$REF"` trên đúng Docker daemon với từng tham chiếu đã xác minh. Ghi nguồn build cho từng ID. Không dùng tag `latest` hoặc tra lại tag sau khi chuyển để đặt kỳ vọng.
 - Với [gói API](../../scripts/build-api-release.sh), kiểm checksum và đối chiếu `localImageId`, `sourceRevision` trong `api-release.json` với image đã nạp và SHA đã duyệt. Kiểm nhãn bằng `docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$API_ID"`. Nếu không có nhãn và không có hồ sơ gắn ID với SHA, ghi **chưa xác minh phiên bản**. Không suy ra revision từ checkout hay tag.
 
-**Sau khi chuyển bản**, trước khi xác nhận thành công, đặt `WEB_ID` và `API_ID` bằng hai giá trị `sha256:` đủ 64 ký tự hex đã ghi trước đó. Chạy khối Bash chỉ đọc sau trong cùng thư mục, context và môi trường Compose. Dùng đúng tham số khi khởi động, kể cả `-p` và toàn bộ `-f` theo thứ tự nếu có.
+**Khi triển khai**, đặt `API_ID` và `WEB_ID` bằng hai ID đã duyệt (`sha256:` và 64 ký tự hex). Truyền chúng vào [lệnh khởi động](#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) qua `FNB_EXPECTED_API_ID` và `FNB_EXPECTED_WEB_ID`. Nếu chỉ truyền một biến, biến rỗng hoặc ID lệch, script dừng trước `up`. Để tương thích với lệnh cũ, nếu bỏ cả hai biến, script lấy hai ID ban đầu của Compose làm mốc. Cách này không phát hiện được tag đã trỏ sai từ trước.
+
+**Sau khi `up --wait` thành công**, script tự lấy mọi container của từng dịch vụ bằng `ps --all --quiet`, kể cả container đã dừng. Mỗi dịch vụ phải có đúng một container `running` với `.Image` bằng ID đã lưu trước khi chuyển bản. Script kiểm tra cả hai dịch vụ dù một bên lỗi. Nếu truy vấn thất bại hoặc kết quả không đạt, script trả mã khác 0. Cả lỗi `up` và lỗi đối chiếu đều có thể xảy ra sau khi container đã được thay. Không có rollback tự động.
+
+**Kiểm tra lại chỉ đọc** khi cần điều tra hoặc khi triển khai thủ công ngoài script. Dùng hai ID đã lưu trước đó, không chạy lại script khởi động để kiểm tra. Dùng đúng `-p` và các `-f` như lúc triển khai.
 
 ```bash
 (
@@ -167,10 +171,10 @@ Sau khi sao lưu, chuẩn bị sẵn cả hai image, xác nhận PostgreSQL heal
 
 ```bash
 # Image dựng bằng Compose
-bash scripts/start-web-api.sh
+FNB_EXPECTED_API_ID="${API_ID:?}" FNB_EXPECTED_WEB_ID="${WEB_ID:?}" bash scripts/start-web-api.sh
 
 # Hoặc dùng image API đã nạp từ gói release
-bash scripts/start-web-api.sh -f docker-compose.yml -f /path/to/compose.api-release.yml
+FNB_EXPECTED_API_ID="${API_ID:?}" FNB_EXPECTED_WEB_ID="${WEB_ID:?}" bash scripts/start-web-api.sh -f docker-compose.yml -f /path/to/compose.api-release.yml
 ```
 
-[Script chuyển phiên bản](../../scripts/start-web-api.sh) dùng cấu hình Compose để tìm image, kiểm tra lại bằng ID và dừng nếu tag đổi trong lúc kiểm tra. Không build hoặc retag đồng thời. Lệnh chỉ khởi động API và Caddy với `--no-deps --no-build --pull never --wait`, không chạy migration. Sau khi lệnh thành công, đối chiếu hai ID như trên rồi kiểm HTTPS, health DB, đăng nhập và luồng nghiệp vụ. Nếu khởi động thất bại, dùng lại bộ image đã giữ cho rollback.
+Script khởi động API và Caddy với `--no-deps --no-build --pull never --wait`, không chạy migration. Lưu hai dòng kết quả đối chiếu rồi kiểm HTTPS, health DB, đăng nhập và luồng nghiệp vụ. Khi có lỗi, giữ log và thực hiện quy trình xử lý sai lệch ở trên.

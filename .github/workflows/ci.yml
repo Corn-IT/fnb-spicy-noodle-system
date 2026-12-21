@@ -96,6 +96,9 @@ jobs:
       - name: Run Python monitoring unit tests
         run: python3 -m unittest discover -s scripts/monitoring/tests -v
 
+      - name: Test Web and API image ID verification
+        run: bash scripts/handbook/test-deployment.sh
+
       - name: Build API runner for Handbook checks
         run: docker build --platform linux/amd64 --target runner -f apps/api-server/Dockerfile -t "fnb-api:ci-$GITHUB_SHA" .
 

@@ -195,13 +195,13 @@ Khi triển khai lên máy chủ VPS Production:
 
    Tài khoản hiện có giữ trạng thái MFA khi chạy migration. Tài khoản mới do POS tạo bắt đầu với MFA tắt. Người dùng tự bật trong **Hồ sơ → Bảo mật**. Bản này xác định MFA theo cấu hình của từng tài khoản và bỏ biến `FNB_TEMP_PASSWORD_ONLY_USER_IDS`.
 
-5. Ghi ID image mục tiêu của Web và API. Khi PostgreSQL đã healthy, dùng [bước kiểm tra Handbook trong image](docs/operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi khởi động API và Caddy. Nếu kiểm tra lỗi, dừng phát hành. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
+5. Đặt `WEB_ID` và `API_ID` bằng ID đầy đủ của hai image đã duyệt trên máy triển khai. Khi PostgreSQL đã healthy, dùng [bước kiểm tra Handbook trong image](docs/operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi khởi động API và Caddy. Nếu kiểm tra lỗi, dừng phát hành. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
 
    ```bash
-   bash scripts/start-web-api.sh
+   FNB_EXPECTED_API_ID="${API_ID:?}" FNB_EXPECTED_WEB_ID="${WEB_ID:?}" bash scripts/start-web-api.sh
    ```
 
-6. [Đối chiếu ID image Web và API](docs/operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git) với cặp ID đã ghi trước khi khởi động. Kiểm tra HTTPS bằng tên miền đã cấu hình.
+6. Kiểm tra kết quả [đối chiếu ID image Web và API tự động](docs/operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git) với cặp ID đã ghi trước khi khởi động. Nếu script lỗi, dừng nghiệm thu và kiểm tra trạng thái cả hai dịch vụ. Nếu đạt, kiểm tra HTTPS bằng tên miền đã cấu hình.
    ```bash
    curl -f https://pos.yourdomain.vn/api/v1/health
    ```
