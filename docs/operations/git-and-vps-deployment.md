@@ -118,38 +118,7 @@ Sau khi đồng bộ hai nhánh và đưa bản lên VPS, kiểm lại HTTPS, tr
 
 **Sau khi `up --wait` thành công**, script tự lấy mọi container của từng dịch vụ bằng `ps --all --quiet`, kể cả container đã dừng. Mỗi dịch vụ phải có đúng một container `running` với `.Image` bằng ID đã lưu trước khi chuyển bản. Script kiểm tra cả hai dịch vụ dù một bên lỗi. Nếu truy vấn thất bại hoặc kết quả không đạt, script trả mã khác 0. Cả lỗi `up` và lỗi đối chiếu đều có thể xảy ra sau khi container đã được thay. Không có rollback tự động.
 
-**Kiểm tra lại chỉ đọc** khi cần điều tra hoặc khi triển khai thủ công ngoài script. Dùng hai ID đã lưu trước đó, không chạy lại script khởi động để kiểm tra. Dùng đúng `-p` và các `-f` như lúc triển khai.
-
-```bash
-(
-  set -u
-  compose=(docker compose)
-  # Ví dụ nếu đã triển khai bằng overlay API, thay dòng trên bằng
-  # compose=(docker compose -f docker-compose.yml -f /path/to/compose.api-release.yml)
-  failed=0
-  for service in caddy api-server; do
-    expected=${WEB_ID:-}
-    if [[ $service == api-server ]]; then expected=${API_ID:-}; fi
-    printf '%s expected=%s\n' "$service" "$expected"
-    if ! cid=$("${compose[@]}" ps --all --quiet "$service") ||
-       [[ ! $cid =~ ^[0-9a-f]{12,64}$ ]]; then
-      echo "$service cần đúng một container trong stack POS" >&2
-      failed=1
-      continue
-    fi
-    if ! row=$(docker container inspect --format '{{.State.Status}} {{.Image}}' "$cid"); then
-      failed=1
-      continue
-    fi
-    printf 'container=%s state/image=%s\n' "$cid" "$row"
-    if [[ ! $expected =~ ^sha256:[0-9a-f]{64}$ || $row != "running $expected" ]]; then
-      echo "$service chưa đạt" >&2
-      failed=1
-    fi
-  done
-  exit "$failed"
-)
-```
+**Kiểm tra lại chỉ đọc** bằng [runtime_status.py](monitoring-and-backups.md#kiểm-tra-chỉ-đọc-web-api-và-container) với hai ID đã duyệt và project của máy cần kiểm tra. Không chạy lại script chuyển phiên bản để lấy trạng thái.
 
 Ghi thời điểm, container ID, trạng thái, ID dự kiến và thực tế của cả hai dịch vụ. So `.Image` với ID image local, không so với `.Config.Image`, ID container hay digest manifest của registry. Chỉ nghiệm thu khi lệnh trả 0, nguồn đã xác minh, HTTPS Web trả 200, `/api/v1/health` trả 200 với `status=ok` và `database=connected`, đăng nhập và smoke test đạt.
 

@@ -206,6 +206,8 @@ Khi triển khai lên máy chủ VPS Production:
    curl -f https://pos.yourdomain.vn/api/v1/health
    ```
 
+Khi chỉ cần [xem image ID và health trên máy đang chạy](docs/operations/monitoring-and-backups.md#kiểm-tra-chỉ-đọc-web-api-và-container), dùng `scripts/monitoring/runtime_status.py` độc lập với các bước khởi động.
+
 ### Hồ sơ truy vết và rollback của API
 
 Chạy công cụ từ repo đã chốt commit trên máy có Docker Buildx, Python 3 và Syft. Công cụ lấy source bằng `git archive` của commit chỉ định. Có thể chọn kiến trúc với `FNB_RELEASE_PLATFORM`, mặc định `linux/amd64`.

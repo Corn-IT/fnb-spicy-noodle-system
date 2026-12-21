@@ -83,6 +83,8 @@ Theo [quy trình solo developer](../../docs/operations/git-and-vps-deployment.md
 
 **MUST** ghi ID image mục tiêu của `caddy` và `api-server` trước khi chuyển bản. Khi deploy hoặc rollback, truyền đủ `FNB_EXPECTED_API_ID` và `FNB_EXPECTED_WEB_ID` cho `start-web-api.sh`. Sau `up --wait`, script tự [đối chiếu cả hai ID](../../docs/operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git) với `.Image` của container đang chạy trong đúng project và overlay. Nếu script lỗi, kiểm tra cả hai dịch vụ, không tự chạy lại hoặc rollback. Ghi ID dự kiến, ID thực tế, revision, health qua HTTPS và kết quả smoke. Nếu thiếu bằng chứng nguồn, thiếu hoặc thừa container, sai trạng thái hoặc lệch ID, dừng nghiệm thu và báo chủ dự án kể cả khi health xanh. Chốt mở bán theo [checklist thực địa](../../docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 
+Khi chỉ xem trạng thái, dùng [script kiểm tra độc lập](../../docs/operations/monitoring-and-backups.md#kiểm-tra-chỉ-đọc-web-api-và-container) trên đúng host và Docker project. Không chạy lệnh chuyển bản hoặc health probe có ghi trạng thái. Dùng cặp ID từ biên bản đã xác minh. Không kết luận khớp phiên bản khi thiếu ID. Không tự khắc phục nếu phát hiện sai lệch.
+
 **Khôi phục hệ thống.** Dùng [runbook DR](../../docs/operations/disaster-recovery.md). Khi diễn tập, kiểm tra context, mount, mạng và khóa riêng trước khi đọc backup. Chọn đúng bản theo mốc dữ liệu, tách Day-0 khỏi luồng hằng đêm. Dừng nếu không bảo đảm cách ly. Giữ nguyên nguồn, không dùng DB đã có giao dịch thử cho production. Chuyển lưu lượng thật cần duyệt riêng và phương án quay lui.
 
 ## 5. MUST / NEVER Commit
