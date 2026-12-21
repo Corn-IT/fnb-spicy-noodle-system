@@ -2,6 +2,32 @@
 
 Trên VPS, stack web/API/PostgreSQL chạy theo Compose gốc. Giám sát host do systemd điều phối. Bot nghiệp vụ và các job báo cáo có thêm một file Compose, dùng chung image Python với danh tính riêng cho từng công việc. [Installer systemd](../../scripts/monitoring/install-vps-monitoring.sh) · [Compose nghiệp vụ](../../scripts/monitoring/compose.business.yml)
 
+## Kiểm tra chỉ đọc Web, API và container
+
+Chạy [runtime_status.py](../../scripts/monitoring/runtime_status.py) ngay trên host cần kiểm tra, với Python 3.9+, curl và Docker CLI trỏ tới daemon local. Xác nhận `docker context show`, `DOCKER_HOST`, nhãn project và tên miền đúng môi trường. Không dùng daemon từ xa vì loopback là máy chạy script. Không cần nạp `.env`, chạy Compose hoặc khởi động lại dịch vụ.
+
+Từ thư mục dự án, đặt `DOMAIN` là hostname TLS, `PROJECT` là giá trị nhãn `com.docker.compose.project`. Dùng hai ID đầy đủ `sha256:` kèm 64 ký tự hex đã ghi riêng cho API và Web trong biên bản phát hành. Hai dịch vụ có thể dùng revision khác nhau. Không lấy ID đang chạy hoặc tag `latest` làm chuẩn.
+
+```bash
+FNB_EXPECTED_API_ID="${API_ID:?}" FNB_EXPECTED_WEB_ID="${WEB_ID:?}" \
+  python3 scripts/monitoring/runtime_status.py --project "${PROJECT:?}" \
+  --domain "${DOMAIN:?}" --require clamav --require biz-bot
+```
+
+Khi chưa có ID chuẩn, chỉ thu thập trạng thái bằng lệnh sau. Với VPS có đủ năm dịch vụ, giữ cả hai `--require` để phát hiện bot hoặc ClamAV bị thiếu.
+
+```bash
+env -u FNB_EXPECTED_API_ID -u FNB_EXPECTED_WEB_ID \
+  python3 scripts/monitoring/runtime_status.py --project "${PROJECT:?}" \
+  --domain "${DOMAIN:?}" --require clamav --require biz-bot
+```
+
+- Kiểm tra mỗi dịch vụ có đúng một container `running`, kể cả khi Docker còn lưu container đã dừng. API, PostgreSQL và ClamAV phải `healthy`. Caddy và bot có thể không khai báo healthcheck. Nếu có thì phải đạt. Chỉ bỏ `--require` tương ứng khi môi trường không dùng dịch vụ đó. Nếu vẫn có container thì script vẫn kiểm tra. Không tính job bảo trì hoặc báo cáo chạy một lần.
+- Đọc `.Image`, trạng thái, health và số lần restart. Restart là số đếm của container hiện tại, không tự làm kiểm tra thất bại. So sánh với lần kiểm tra trước để điều tra tăng bất thường.
+- Gọi GET `/` và `/api/v1/health` qua DNS rồi qua `127.0.0.1`, giữ hostname TLS. Mặc định cổng 443, đổi bằng `--port`. Mỗi yêu cầu tối đa 10 giây, không dùng proxy, không theo redirect, xác minh chứng chỉ. Cả bốn phải trả 200, hai phản hồi API phải có `status=ok` và `database=connected`. Kiểm tra này không thay thế đăng nhập và smoke test.
+- Mã `0` khi khớp cả hai ID và mọi kiểm tra đạt. Mã `1` khi có lỗi vận hành hoặc lệch ID, kể cả lúc thiếu chuẩn đối chiếu. Mã `2` khi thiếu cả hai ID nhưng các phép đo khác đạt (`UNVERIFIED`), hoặc đầu vào không hợp lệ. Chỉ truyền một ID hoặc truyền sai định dạng sẽ dừng trước khi truy vấn.
+- Script chỉ dùng `docker ps`, `docker container inspect` và GET HTTPS. Không ghi trạng thái monitoring hoặc gửi Telegram. Khi có lỗi, ghi nhận thời điểm UTC, ID và kết quả, báo chủ dự án, không tự chạy script deploy để sửa.
+
 ## Tra tiến trình và lịch chạy
 
 | Unit hoặc service | Lịch trong installer | Công việc |
