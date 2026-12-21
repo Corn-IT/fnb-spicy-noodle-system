@@ -71,7 +71,7 @@ apps/web-app/src/
 ├── router.tsx                         # React Router, lazy routes (Desktop & /pos/touch/*)
 ├── providers/                         # app-provider, query-provider, socket-provider, store-settings-provider, theme-provider
 ├── config/                            # env & static config
-├── lib/                               # api-client, socket-client, route-prefetch, web-push-client, qr-voice-announcer, pos-device-mode, excel-export
+├── lib/                               # api-client, socket-client, route-prefetch, app-version-sync, error-telemetry, error-breadcrumbs, web-push-client, qr-voice-announcer, pos-device-mode, excel-export
 ├── stores/                            # auth.store.ts, ui-preferences.store.ts (Zustand)
 ├── components/
 │   ├── ui/                            # Shadcn/UI
@@ -82,7 +82,7 @@ apps/web-app/src/
 │   └── layout/                        # AppShell, Sidebar, TopNavbar, PageHeader, RbacRouteGuard
 ├── hooks/                             # Shared hooks (use-store-settings, use-screen-wake-lock, use-qr-voice-toggle...)
 ├── utils/                             # currency, search, store-theme, qr-export, permission-catalog...
-└── features/                          # 17 feature modules (§2.3)
+└── features/                          # 18 feature modules (§2.3)
 ```
 
 ### 2.2. Feature Module Structure
@@ -103,7 +103,7 @@ Mỗi `src/features/<feature>/` **MUST** có:
 - Shadcn/UI components **MUST** ở `src/components/ui/`. **NEVER** trong feature folder.
 - **MUST** dùng path alias `@/` → `src/`.
 
-### 2.3. 17 Feature Modules Thực tế
+### 2.3. 18 Feature Modules Thực tế
 
 | # | Folder | Routes | Chức năng chính |
 |:-:|:---|:---|:---|
@@ -124,6 +124,7 @@ Mỗi `src/features/<feature>/` **MUST** có:
 | 15 | `store-settings/` | `/settings`, `/pos/touch/settings`, `/pos/printer`, `/pos/touch/printer` | Cài đặt cửa hàng động: thương hiệu, logo/favicon, màu sắc, 5 mẫu phiếu in 80mm, message catalog, thẻ QR, `displayScale`, phần cứng in & QR Security |
 | 16 | `profile/` | `/login`, `/profile`, `/pos/touch/profile` | Đăng nhập (Single-Session conflict), hồ sơ cá nhân JOIN 1-1, đổi mật khẩu, avatar, reset cài đặt cá nhân |
 | 17 | `handbook/` | `/handbook/:articleId?` | Cẩm nang vận hành, tìm kiếm, bài theo quyền và ảnh theo khổ màn hình |
+| 18 | `system-errors/` | `/system-errors` | Nhật ký sự cố production (chỉ Super Admin): giải thích tiếng Việt dễ hiểu, lọc phân loại, xử lý hàng loạt, đối chiếu ngữ cảnh & stack trace |
 
 ### 2.4. State Management & Routing
 
@@ -142,12 +143,12 @@ Mỗi `src/features/<feature>/` **MUST** có:
 ```
 apps/api-server/
 ├── prisma/
-│   ├── schema.prisma                  # Single schema file (22 models)
+│   ├── schema.prisma                  # Single schema file (24 models)
 │   ├── seed.ts & seed-data.ts & seed-discounts.ts
-│   └── migrations/                    # 28 SQL migrations
+│   └── migrations/                    # 39 SQL migrations
 └── src/
     ├── main.ts                        # Bootstrap + Socket.io adapter + GlobalExceptionFilter
-    ├── app.module.ts                  # Root — imports 18 project modules + ConfigModule + RateLimitGuard
+    ├── app.module.ts                  # Root — imports 20 project modules + ConfigModule + RateLimitGuard
     ├── config/env.config.ts           # Zod env validation (FNB_* fallback standard)
     ├── common/
     │   ├── audit/                     # AuditLogModule (13 modules)
@@ -163,14 +164,14 @@ apps/api-server/
     │   └── utils/                     # normalized-string, search-normalize, short-name, display-order, image-binary, qr-token
     ├── gateways/                      # RealtimeModule & pos-socket.gateway.ts (namespace /pos)
     ├── health/                        # HealthModule (GET /api/v1/health)
-    └── modules/                       # 12 domain modules (§3.2)
+    └── modules/                       # 14 domain modules (§3.2)
 ```
 
-### 3.2. NestJS Modules (19 module nội bộ được nhập trong `app.module.ts`)
+### 3.2. NestJS Modules (20 module nội bộ được nhập trong `app.module.ts`)
 
 - **6 Infrastructure Modules:** `PrismaModule`, `AuditLogModule`, `RealtimeModule`, `HealthModule`, `MonitoringModule`, `InternalBizModule`.
-- **13 Domain Modules (`src/modules/*`):**
-  `iam`, `mdm`, `menu`, `payment-qr`, `discounts`, `pos` (gồm POS orders, Invoices, KitchenSplit, TableTransfer, QrAutoCancel, ThermalLanPrint, WebPush), `inventory`, `cashflow`, `hr-schedule` (gồm Employees, Schedules, Payroll), `store-settings`, `dashboard`, `ai-assistant`, `handbook`.
+- **14 Domain Modules (`src/modules/*`):**
+  `iam`, `mdm`, `menu`, `payment-qr`, `discounts`, `pos` (gồm POS orders, Invoices, KitchenSplit, TableTransfer, QrAutoCancel, ThermalLanPrint, WebPush), `inventory`, `cashflow`, `hr-schedule` (gồm Employees, Schedules, Payroll), `store-settings`, `dashboard`, `ai-assistant`, `handbook`, `system-errors`.
 - **FORBIDDEN** đăng ký controller/service nghiệp vụ trực tiếp ở `AppModule`.
 - Cross-module dependency chỉ đi qua `imports: [OtherModule]` rõ ràng, Prisma `$transaction` hoặc `PosSocketGateway`.
 
@@ -194,7 +195,7 @@ apps/api-server/
 
 ### 3.5. Prisma & Seed Data
 
-- Single `prisma/schema.prisma` (22 models). **FORBIDDEN** multi-file schema.
+- Single `prisma/schema.prisma` (24 models). **FORBIDDEN** multi-file schema.
 - `PrismaService extends PrismaClient implements OnModuleInit` — injectable. **FORBIDDEN** import `PrismaClient` trực tiếp trong service nghiệp vụ.
 - Seed cơ sở bổ sung cấu hình hệ thống cùng trạm bếp, chức vụ, chuyên môn và đơn vị còn thiếu. Bàn, món, tài khoản nhân viên và dữ liệu ví dụ thuộc chế độ demo biệt lập. Bootstrap Super Admin cho quán mới qua terminal bảo trì. [Quy trình triển khai](../../README.md#6-triển-khai-production-với-docker-compose)
 
@@ -208,7 +209,7 @@ apps/api-server/
 packages/shared/src/
 ├── index.ts                           # Barrel re-export
 ├── enums/                             # as const + Zod schemas (order, station, mdm-cashflow, discount)
-├── schemas/                           # Zod 4 schemas (api-error, audit-log, cashflow, common, dashboard, discount, hr-schedule, inventory, mdm, menu, order, payment-qr, profile, rbac, store-settings, web-push)
+├── schemas/                           # Zod 4 schemas (api-error, audit-log, cashflow, common, dashboard, discount, hr-schedule, inventory, mdm, menu, order, payment-qr, profile, rbac, response-compat.util, store-settings, system-error, web-push)
 ├── constants/                         # error-codes, http-error-catalog, message-catalog, qr-voice-config, socket-events, system-metadata, vietqr-banks
 └── utils/                             # discount-calculator
 ```
@@ -221,6 +222,9 @@ packages/shared/src/
 ### 4.3. Zod Schema & Dependency Rules
 
 - ALL DTOs **MUST** là Zod schemas trong `packages/shared/src/schemas/` dùng chung giữa FE ↔ BE; types suy diễn bằng `z.infer`.
+- **Forward-Compatibility bắt buộc khi triển khai không gián đoạn:**
+  - Mọi **Request / Write / Query / Action input** schema **MUST** giữ `.strict()` (trả HTTP `422` khi nhận trường lạ).
+  - Mọi **Response / Read / Socket payload** schema được parse ở frontend **MUST** bọc bằng `stripStrictForResponse()` (`packages/shared/src/schemas/response-compat.util.ts`) để tab cũ đang mở không bị crash `unrecognized_keys` khi backend bổ sung trường mới sau deploy.
 - `packages/shared` là leaf package (**ZERO deps on `apps/*`**, chỉ phụ thuộc `zod` và devDeps TypeScript/Vitest).
 
 ---
@@ -235,8 +239,9 @@ packages/shared/src/
 
 ## 6. Violation Checklist
 
-- [ ] Không import trực tiếp giữa 16 thư mục `features/*`?
+- [ ] Không import trực tiếp giữa 18 thư mục `features/*`?
 - [ ] Types/enums/schemas đều ở `@fnb/shared`, không duplicate?
+- [ ] Response/Read schemas đã bọc `stripStrictForResponse()` trong khi Request/Write/Query schemas vẫn giữ `.strict()`?
 - [ ] `as const` + Zod schema, không dùng TypeScript `enum`?
 - [ ] `packages/shared` không depend on `apps/*`?
 - [ ] API URL `/api/v1/` + kebab-case?

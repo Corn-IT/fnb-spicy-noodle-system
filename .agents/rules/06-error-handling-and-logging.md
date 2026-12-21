@@ -30,7 +30,7 @@ export const ApiErrorResponseSchema = z.object({
 
 ## 2. Error Codes Catalog (`packages/shared/src/constants/error-codes.ts`)
 
-Hợp đồng chung khai báo 71 mã. Tra trạng thái HTTP tại handler hoặc bộ lọc lỗi của từng API.
+Hợp đồng chung khai báo 73 mã. Tra trạng thái HTTP tại handler hoặc bộ lọc lỗi của từng API.
 
 - **AUTH** — `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_INVALID`, `AUTH_CREDENTIALS_INVALID`, `AUTH_MFA_REQUIRED`, `AUTH_MFA_INVALID`, `AUTH_MFA_SETUP_REQUIRED`, `AUTH_SESSION_REPLACED`, `AUTH_ORIGIN_NOT_ALLOWED`, `AUTH_SESSION_REVOKED`, `AUTH_SESSION_CONFLICT_ONLINE`, `AUTH_SESSION_COOKIE_MISMATCH`.
 - **RBAC** — `RBAC_PERMISSION_DENIED`, `RBAC_SUPER_ADMIN_REQUIRED`.
@@ -74,3 +74,24 @@ Món tạm hết trả `422 VALIDATION_FAILED` nếu được gửi từ POS ho�
 ## 6. Health Check
 
 - `GET /api/v1/health` (public) trả `{ status: 'ok', timestamp, database: 'connected' | 'disconnected', uptime }`, dùng cho Docker `HEALTHCHECK`.
+
+## 7. Nhật ký Sự cố Production, Lọc Nhiễu & Cảnh báo Telegram (`SystemErrorsModule`)
+
+- **Lưu trữ & phân quyền:**
+  - Hai bảng Prisma `error_issues` và `error_events` (tự dọn sau 30 ngày, tối đa 30 event mẫu mỗi issue) ghi nhận 4 nguồn: `API`, `WEB_STAFF`, `WEB_QR`, `PROCESS`.
+  - API quản trị `/api/v1/system-errors` (gồm lọc `category` và `PATCH /api/v1/system-errors/bulk-status` cập nhật 1–100 UUID mỗi lượt) **MUST** gắn `@UseGuards(JwtAuthGuard, RbacGuard)` và `@SuperAdminOnly()` (`401` khi chưa đăng nhập, `403` khi không phải Super Admin).
+  - API telemetry `/api/v1/telemetry/client-errors` kiểm origin/rate-limit chống spam; `/api/v1/telemetry/error-notes` yêu cầu `JwtAuthGuard`.
+- **Giảm nhiễu client nhưng giữ nguyên độ nhạy thao tác ghi:**
+  - Trong `apps/web-app/src/lib/api-client.ts`, bỏ qua báo `408`/lỗi mạng ở endpoint nền (`GET /api/v1/public/store-settings`, `GET /api/v1/store-messages`, `GET /api/v1/profile`, `POST /api/v1/auth/session/activity`).
+  - Áp dụng **wake-up grace 5 giây** sau sự kiện `visibilitychange` (`hidden -> visible`) chỉ cho `GET`/`HEAD` (tránh bão lỗi khi iOS Safari mở khóa màn hình); **mọi thao tác GHI (`POST`/`PUT`/`PATCH`/`DELETE` trừ `session/activity`) MUST báo lỗi ngay lập tức**.
+  - Các `GET`/`HEAD` quá hạn hoặc rớt mạng được gộp chống lặp 30 giây và chuẩn hóa ID số thành `/:id`.
+- **Đồng bộ phiên bản sau deploy & phục hồi VPN:**
+  - `apps/web-app/src/lib/app-version-sync.ts` so sánh hash `/assets/(?:index|main)-*.js` qua `/index.html` (`cache: no-store`). Khi phát hiện bản mới, `AppShell` hiện banner in-flow **không tự tắt** (`app-update-available-banner`) nhắc người dùng chỉ cập nhật khi không thao tác dở.
+  - Khi gặp `vite:preloadError`, chunk foreground lỗi, module động trả `undefined` (`route-prefetch.ts`), hoặc lệch schema menu/đơn QR (`qr-order.api.ts`), client tự reload đúng 1 lần trong cooldown 30 giây (kèm timer tự nhả an toàn `AUTO_RELOAD_RESET_MS = 8_000` để tránh kẹt trạng thái ở WebView hạn chế). Trong lúc `isAutoReloadPending() === true`, `reportClientError()` chặn bắn telemetry giả.
+  - `AppShell` tự xóa trạng thái banner vàng mất mạng giả khi dùng VPN ngay khi `api-client` nhận phản hồi HTTP thật (`status < 502` qua `notifyServerReachable()`) hoặc khi Socket.io kết nối lại thành công.
+- **Gộp fingerprint & ngưỡng cảnh báo Telegram:**
+  - `ErrorTrackingService` bỏ qua `404` ẩn danh từ `curl/*` và gộp fingerprint thông minh cho `NETWORK_ERROR` (tách `write` vs `read`), `POS_SOCKET_DISCONNECTED`, và `AUTH_SESSION_REVOKED` (tách `refresh` vs `protected-api`).
+  - `TelegramAlertService` **bắn ngay (0 độ trễ)** cho `5xx`/`FATAL`/`SYSTEM`/`QR_GUEST`/`HARDWARE_PRINT`/`MEDIA_UPLOAD`/`AI_ASSISTANT`/`AUTH_CREDENTIALS_INVALID`/`AUTH_MFA_INVALID`/`AUTH_TOKEN_INVALID`/`AUTH_SESSION_COOKIE_MISMATCH` và `NETWORK_ERROR` trên thao tác ghi.
+  - Nhóm nhiễu (`AUTH_SESSION_REVOKED` tại `/api/v1/auth/refresh`, `WEB_STAFF` `NETWORK_ERROR` đọc dữ liệu, `WEB_STAFF` `POS_SOCKET_DISCONNECTED`) vẫn ghi đủ vào DB `/system-errors` nhưng chỉ bắn Telegram khi vượt ngưỡng **≥ 5 lượt HOẶC ≥ 2 thiết bị/tài khoản trong 10 phút** (cấu trúc sliding window giới hạn 500 khóa).
+- **Chẩn đoán tiếng Việt dùng chung:**
+  - Hàm `explainSystemErrorPlainVi()` trong `packages/shared/src/schemas/system-error.schema.ts` dịch lỗi kỹ thuật (kể cả JSON Zod `unrecognized_keys` bị cắt cụt) thành tiêu đề dễ hiểu và 3 mức ưu tiên (`FIX_CODE` / `ASSIST_USER` / `NOISE_NETWORK`) dùng chung trên `/system-errors` và Telegram.
