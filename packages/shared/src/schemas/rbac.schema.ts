@@ -409,7 +409,7 @@ export const AuthUserSchema = AuthPrincipalSchema.extend({
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
-export const ProfileResponseSchema = z.object({
+export const ProfileResponseSchema = stripStrictForResponse(z.object({
   id: IdSchema,
   username: z.string().min(1),
   isSuperAdmin: z.boolean(),
@@ -418,25 +418,25 @@ export const ProfileResponseSchema = z.object({
   employee: EmployeeProfileSchema,
   session: ProfileSessionInfoSchema.optional(),
   mfa: ProfileMfaStatusSchema.optional(),
-});
+}));
 export type ProfileResponse = z.infer<typeof ProfileResponseSchema>;
 
-export const AuthResponseSchema = z.object({
+export const AuthResponseSchema = stripStrictForResponse(z.object({
   accessToken: z.string().min(1),
   user: AuthUserSchema,
   recoveryExpiresAt: IsoDateTimeSchema.optional(),
-});
+}));
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 
-export const MfaChangeResponseSchema = AuthResponseSchema.extend({
+export const MfaChangeResponseSchema = stripStrictForResponse(AuthResponseSchema.extend({
   mfa: ProfileMfaStatusSchema,
   recoveryCodes: z.array(RecoveryCodeSchema).optional(),
-});
+}));
 export type MfaChangeResponse = z.infer<typeof MfaChangeResponseSchema>;
 
-export const ChangePasswordResponseSchema = AuthResponseSchema.extend({
+export const ChangePasswordResponseSchema = stripStrictForResponse(AuthResponseSchema.extend({
   message: z.string().min(1),
-});
+}));
 export type ChangePasswordResponse = z.infer<typeof ChangePasswordResponseSchema>;
 
 export const RefreshRequestSchema = z.object({
@@ -501,12 +501,12 @@ export const UserAdminRecordSchema = AuthUserSchema.extend({
 });
 export type UserAdminRecord = z.infer<typeof UserAdminRecordSchema>;
 
-export const UserListResponseSchema = z.object({
+export const UserListResponseSchema = stripStrictForResponse(z.object({
   page: z.number().int().positive(),
   limit: z.number().int().positive().max(100),
   total: z.number().int().nonnegative(),
   items: z.array(UserAdminRecordSchema),
-});
+}));
 export type UserListResponse = z.infer<typeof UserListResponseSchema>;
 
 export const SessionHistoryEventTypeSchema = z.enum([
@@ -542,7 +542,7 @@ export const UserSessionHistoryItemSchema = z.object({
 });
 export type UserSessionHistoryItem = z.infer<typeof UserSessionHistoryItemSchema>;
 
-export const UserSessionHistoryResponseSchema = z.object({
+export const UserSessionHistoryResponseSchema = stripStrictForResponse(z.object({
   user: z.object({
     id: IdSchema,
     username: z.string().min(1),
@@ -552,5 +552,5 @@ export const UserSessionHistoryResponseSchema = z.object({
   }),
   currentSession: UserSessionStatusSchema,
   items: z.array(UserSessionHistoryItemSchema),
-});
+}));
 export type UserSessionHistoryResponse = z.infer<typeof UserSessionHistoryResponseSchema>;

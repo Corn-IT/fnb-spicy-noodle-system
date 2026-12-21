@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 
 export const WEB_PUSH_VAPID_NORMALIZED_NAME = 'web_push_vapid_keys' as const;
 
@@ -68,15 +69,15 @@ export type UnregisterWebPushSubscriptionInput = z.infer<
   typeof UnregisterWebPushSubscriptionSchema
 >;
 
-export const WebPushVapidKeyResponseSchema = z.object({
+export const WebPushVapidKeyResponseSchema = stripStrictForResponse(z.object({
   publicKey: z.string().min(32),
-});
+}));
 export type WebPushVapidKeyResponse = z.infer<typeof WebPushVapidKeyResponseSchema>;
 
-export const WebPushSubscriptionStatusResponseSchema = z.object({
+export const WebPushSubscriptionStatusResponseSchema = stripStrictForResponse(z.object({
   subscribed: z.boolean(),
   activeCount: z.number().int().min(0),
-});
+}));
 export type WebPushSubscriptionStatusResponse = z.infer<
   typeof WebPushSubscriptionStatusResponseSchema
 >;
@@ -99,14 +100,14 @@ export const SendTestWebPushSchema = z.object({
 });
 export type SendTestWebPushInput = z.infer<typeof SendTestWebPushSchema>;
 
-export const SendTestWebPushResponseSchema = z.object({
+export const SendTestWebPushResponseSchema = stripStrictForResponse(z.object({
   scheduled: z.boolean(),
   delaySeconds: z.number().int().min(0).max(15),
   activeSubscriptions: z.number().int().min(0),
-});
+}));
 export type SendTestWebPushResponse = z.infer<typeof SendTestWebPushResponseSchema>;
 
-export const QrPendingCheckResponseSchema = z.object({
+export const QrPendingCheckResponseSchema = stripStrictForResponse(z.object({
   stillPending: z.boolean(),
-});
+}));
 export type QrPendingCheckResponse = z.infer<typeof QrPendingCheckResponseSchema>;

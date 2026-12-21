@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { ProductStationSchema } from '../enums/station.enum';
 import { TableHoldStatusSchema, TableSeatStateSchema, TableStatusSchema, TakeawayPickupStatusSchema } from '../enums/order.enum';
 import { IdSchema, MoneyAmountSchema, QrTokenSchema } from './common.schema';
@@ -287,7 +288,7 @@ export const PublicMenuActiveOrderHintSchema = z.object({
 }).strict();
 export type PublicMenuActiveOrderHint = z.infer<typeof PublicMenuActiveOrderHintSchema>;
 
-export const PublicMenuResponseSchema = z.object({
+export const PublicMenuResponseSchema = stripStrictForResponse(z.object({
   orderMode: z.enum(['DINE_IN', 'TAKEAWAY']).optional(),
   table: z.object({
     tableId: IdSchema.nullable(),
@@ -308,7 +309,7 @@ export const PublicMenuResponseSchema = z.object({
   redirect: PublicMenuRedirectSchema.nullable().optional(),
   products: z.array(ProductSchema),
   updatedAt: z.string().optional(),
-}).strict();
+}).strict());
 export type PublicMenuResponse = z.infer<typeof PublicMenuResponseSchema>;
 
 const DecimalQueryStringSchema = z.string().trim().regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i)
@@ -343,10 +344,10 @@ export const ImportMenuExcelRequestSchema = z.object({
 }).strict();
 export type ImportMenuExcelRequest = z.infer<typeof ImportMenuExcelRequestSchema>;
 
-export const ImportMenuExcelResponseSchema = z.object({
+export const ImportMenuExcelResponseSchema = stripStrictForResponse(z.object({
   createdCount: z.number().int().nonnegative(),
   updatedCount: z.number().int().nonnegative(),
   deletedCount: z.number().int().nonnegative(),
   skippedActiveOrderProducts: z.array(z.string()).default([]),
-}).strict();
+}).strict());
 export type ImportMenuExcelResponse = z.infer<typeof ImportMenuExcelResponseSchema>;

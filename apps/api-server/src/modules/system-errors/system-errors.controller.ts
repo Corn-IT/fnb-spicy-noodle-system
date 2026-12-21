@@ -10,9 +10,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  BulkUpdateSystemErrorStatusRequestSchema,
   ListSystemErrorsQuerySchema,
   UpdateSystemErrorStatusRequestSchema,
   type AuthPrincipal,
+  type BulkUpdateSystemErrorStatusRequest,
+  type BulkUpdateSystemErrorStatusResponse,
   type ListSystemErrorsQuery,
   type SystemErrorIssueDetailResponse,
   type SystemErrorIssueSummary,
@@ -58,6 +61,14 @@ export class SystemErrorsController {
         ? eventId
         : undefined;
     return this.errorTracking.getIssueDetail(issueId, validEventId);
+  }
+
+  @Patch('bulk-status')
+  bulkUpdateIssueStatus(
+    @Body(new ZodValidationPipe(BulkUpdateSystemErrorStatusRequestSchema)) body: BulkUpdateSystemErrorStatusRequest,
+    @CurrentUser() user: AuthPrincipal,
+  ): Promise<BulkUpdateSystemErrorStatusResponse> {
+    return this.errorTracking.bulkUpdateIssueStatus(body, user.id);
   }
 
   @Patch(':issueId/status')

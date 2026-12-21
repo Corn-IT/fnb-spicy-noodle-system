@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import {
   DiscountKindSchema,
   DiscountScopeSchema,
@@ -278,14 +279,14 @@ export const DiscountRecordSchema = z
   .strict();
 export type DiscountRecord = z.infer<typeof DiscountRecordSchema>;
 
-export const DiscountListResponseSchema = z
+export const DiscountListResponseSchema = stripStrictForResponse(z
   .object({
     page: IdSchema,
     limit: IdSchema,
     total: z.number().int().nonnegative(),
     items: z.array(DiscountRecordSchema),
   })
-  .strict();
+  .strict());
 export type DiscountListResponse = z.infer<typeof DiscountListResponseSchema>;
 
 export const ManualDiscountInputSchema = z
@@ -337,11 +338,11 @@ export const ApplicableDiscountItemSchema = z
   .strict();
 export type ApplicableDiscountItem = z.infer<typeof ApplicableDiscountItemSchema>;
 
-export const ApplicableDiscountsResponseSchema = z
+export const ApplicableDiscountsResponseSchema = stripStrictForResponse(z
   .object({
     subtotalAmount: MoneyAmountSchema,
     currentDiscountSnapshot: DiscountSnapshotSchema.nullable(),
     items: z.array(ApplicableDiscountItemSchema),
   })
-  .strict();
+  .strict());
 export type ApplicableDiscountsResponse = z.infer<typeof ApplicableDiscountsResponseSchema>;

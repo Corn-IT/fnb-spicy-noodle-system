@@ -1,5 +1,6 @@
 import {
   classifySystemErrorCategory,
+  explainSystemErrorPlainVi,
   getSystemErrorCategoryMeta,
   getSystemErrorImpactHint,
   type ErrorIssueStatus,
@@ -128,8 +129,19 @@ export function SystemErrorDetailDrawer({
           errorCode: issue.errorCode,
           statusCode: issue.statusCode,
           qrTableName: event?.qrTableName ?? null,
+          errorMessage: event?.errorMessage ?? issue.sampleMessage,
         })
       : null;
+  const plainExplanation = issue
+    ? explainSystemErrorPlainVi({
+        source: issue.source,
+        route: issue.route,
+        errorCode: issue.errorCode,
+        statusCode: issue.statusCode,
+        errorMessage: event?.errorMessage ?? issue.sampleMessage,
+        qrTableName: event?.qrTableName ?? null,
+      })
+    : null;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -179,6 +191,35 @@ export function SystemErrorDetailDrawer({
             </div>
           ) : (
             <>
+              {plainExplanation ? (
+                <div
+                  data-testid="system-error-plain-explanation"
+                  className="rounded-xl border border-sky-500/35 bg-sky-500/10 p-3 text-xs text-sky-950 dark:text-sky-100"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">Giải thích dễ hiểu</span>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        'text-[10px] font-semibold',
+                        plainExplanation.actionTier === 'FIX_CODE'
+                          ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                          : plainExplanation.actionTier === 'ASSIST_USER'
+                            ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                            : 'border-slate-500/40 bg-slate-500/10 text-slate-700 dark:text-slate-300',
+                      )}
+                    >
+                      {plainExplanation.actionLabel}
+                    </Badge>
+                  </div>
+                  <div className="mt-1 font-semibold text-foreground">
+                    {plainExplanation.headline}
+                  </div>
+                  <p className="mt-0.5 leading-relaxed opacity-90">
+                    {plainExplanation.summary}
+                  </p>
+                </div>
+              ) : null}
               {impactHint ? (
                 <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200">
                   <div className="font-semibold">Tác động &amp; Gợi ý xử lý</div>

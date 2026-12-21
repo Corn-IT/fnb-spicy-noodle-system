@@ -232,5 +232,181 @@ describe('Deploy forward-compatibility: strict Requests vs strip-tolerant Respon
     );
     expect(pipeUnionSchema.parse({ kind: 'A', futureFlag: true })).toEqual({ kind: 'A' });
     expect(pipeUnionSchema.parse({ n: 5, extraNum: 1 })).toEqual({ n: 5 });
+
+    const intersectionSchema = stripStrictForResponse(
+      z.intersection(
+        z.object({ x: z.string() }).strict(),
+        z.object({ y: z.number() }).strict(),
+      ),
+    );
+    expect(intersectionSchema.parse({ x: 'a', y: 2, future: true })).toEqual({ x: 'a', y: 2 });
+
+    const readonlySchema = stripStrictForResponse(
+      z.object({ r: z.boolean() }).strict().readonly(),
+    );
+    expect(readonlySchema.parse({ r: true, extra: 9 })).toEqual({ r: true });
+  });
+
+  it('accepts unknown future keys on ALL newly wrapped Response schemas while keeping Request schemas strict', () => {
+    // 1. PublicMenuResponseSchema accepts groupJoinWindowEndsAt, activeOrderHint & future keys
+    const menuOk = contracts.PublicMenuResponseSchema.safeParse({
+      orderMode: 'DINE_IN',
+      table: {
+        tableId: 5,
+        tableName: 'Bàn 05',
+        status: 'OCCUPIED',
+        activeOrderId: 101,
+        groupJoinWindowEndsAt: '2026-12-21T12:00:00.000Z',
+        activeOrderHint: {
+          createdAt: '2026-12-21T11:45:00.000Z',
+          itemCount: 3,
+          futureHintField: 'x',
+        },
+        futureTableField: true,
+      },
+      products: [],
+      futureRootField: 123,
+    });
+    expect(menuOk.success).toBe(true);
+    // Negative: still rejects wrong type / missing required fields
+    expect(
+      contracts.PublicMenuResponseSchema.safeParse({
+        table: { tableId: 'bad', tableName: '', status: 'INVALID', activeOrderId: null },
+        products: [],
+      }).success,
+    ).toBe(false);
+    // Request query MUST remain strict
+    expect(
+      contracts.PublicMenuQuerySchema.safeParse({ token: 'abc', injectedKey: '1' }).success,
+    ).toBe(false);
+
+    // 2. QrOrderResponseSchema & CashDrawerReleaseResponseSchema (discriminated union)
+    expect(
+      contracts.QrOrderResponseSchema.safeParse({
+        orderId: 1,
+        activeOrderId: 1,
+        orderCode: 'ORD-001',
+        currentTableLabel: 'Bàn 01',
+        status: 'PENDING',
+        batchNo: 1,
+        totalAmount: 55000,
+        futureQrField: 'hello',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.CashDrawerReleaseResponseSchema.safeParse({
+        driver: 'LAN_ESCPOS',
+        print: {
+          success: true,
+          host: '192.168.1.200',
+          port: 9100,
+          bytesSent: 10,
+          durationMs: 20,
+          futurePrintField: true,
+        },
+        futureDrawerField: 'ok',
+      }).success,
+    ).toBe(true);
+    // Write request stays strict
+    expect(
+      contracts.ManualCashDrawerRequestSchema.safeParse({
+        driver: 'LAN_ESCPOS',
+        bogus: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.ImportMenuExcelRequestSchema.safeParse({
+        items: [],
+        bogus: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.UpdateQrSecurityConfigSchema.safeParse({
+        futureField: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.ReleaseTableForCheckoutRequestSchema.safeParse({
+        bogus: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.RestoreDetachedOrderRequestSchema.safeParse({
+        bogus: 1,
+      }).success,
+    ).toBe(false);
+
+    // 3. Other wrapped Response schemas accept extra fields
+    expect(
+      contracts.ImportMenuExcelResponseSchema.safeParse({
+        createdCount: 1,
+        updatedCount: 2,
+        deletedCount: 0,
+        skippedActiveOrderProducts: [],
+        futureField: 'ok',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.HandoverAllTakeawaysResponseSchema.safeParse({
+        count: 2,
+        orderIds: [1, 2],
+        futureField: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.RotateTakeawayQrResponseSchema.safeParse({
+        qrToken: '11111111-1111-4111-8111-111111111111',
+        futureField: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.AiResetResponseSchema.safeParse({
+        cleared: true,
+        futureField: 'x',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.QrPendingCheckResponseSchema.safeParse({
+        stillPending: false,
+        futureField: 1,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.AuditLogListResponseSchema.safeParse({
+        items: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+        futureField: 'ok',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.DiscountListResponseSchema.safeParse({
+        page: 1,
+        limit: 20,
+        total: 0,
+        items: [],
+        futureField: 'ok',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.PaymentAccountOrdersResponseSchema.safeParse({
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalTransferAmount: 0,
+        items: [],
+        futureField: 'ok',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.MdmListResponseSchema.safeParse({
+        page: 1,
+        limit: 20,
+        total: 0,
+        items: [],
+        futureField: 'ok',
+      }).success,
+    ).toBe(true);
   });
 });

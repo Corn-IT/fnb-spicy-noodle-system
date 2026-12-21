@@ -131,6 +131,9 @@ export async function reportClientError(input: ClientErrorReportInput): Promise<
   if (import.meta.env?.MODE === 'test' && !telemetryEnabledInTest) {
     return undefined;
   }
+  if (isAutoReloadPending()) {
+    return undefined;
+  }
   if (useAuthStore.getState().user?.isSystemAccount) {
     return undefined;
   }

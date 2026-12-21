@@ -1,8 +1,11 @@
 import {
   classifySystemErrorCategory,
+  explainSystemErrorPlainVi,
   getSystemErrorCategoryMeta,
   type ErrorIssueStatus,
   type ListSystemErrorsQuery,
+  type SystemErrorActionTier,
+  type SystemErrorFilterCategory,
   type SystemErrorIssueSummary,
 } from '@fnb/shared';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -11,6 +14,7 @@ import {
   Bug,
   CheckCircle2,
   Eye,
+  EyeOff,
   MessageSquareText,
   RefreshCw,
 } from 'lucide-react';
@@ -23,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { previewResolvedToast } from '@/hooks/use-app-messages';
 import {
+  useBulkUpdateSystemErrorStatus,
   useSystemErrorEventDetail,
   useSystemErrorIssueDetail,
   useSystemErrorsList,
@@ -72,6 +77,28 @@ function getStatusBadge(status: ErrorIssueStatus) {
   }
 }
 
+const QUICK_CATEGORY_PILLS: Array<{ value: SystemErrorFilterCategory; label: string }> = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'ACTIONABLE', label: 'Cần chú ý' },
+  { value: 'QR_GUEST', label: 'Khách QR' },
+  { value: 'SYSTEM', label: 'Lỗi hệ thống' },
+  { value: 'SECURITY_AUTH', label: 'Bảo mật' },
+  { value: 'BUSINESS_4XX', label: 'Nghiệp vụ POS' },
+  { value: 'REALTIME_PUSH', label: 'Realtime & Mạng' },
+  { value: 'HARDWARE_PRINT', label: 'In ấn' },
+];
+
+function getActionTierBadgeClass(tier: SystemErrorActionTier): string {
+  switch (tier) {
+    case 'FIX_CODE':
+      return 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300';
+    case 'ASSIST_USER':
+      return 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300';
+    default:
+      return 'border-slate-500/35 bg-slate-500/10 text-slate-700 dark:text-slate-300';
+  }
+}
+
 export function SystemErrorsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const deepLinkedEventId = searchParams.get('id');
@@ -81,13 +108,19 @@ export function SystemErrorsPage() {
     status: 'OPEN',
     source: 'ALL',
     severity: 'ALL',
+    category: 'ALL',
     keyword: undefined,
     page: 1,
     limit: 20,
   });
 
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [selectedIssueId, setSelectedIssueId] = React.useState<string | null>(deepLinkedIssueId);
   const [selectedEventId, setSelectedEventId] = React.useState<string | null>(deepLinkedEventId);
+
+  React.useEffect(() => {
+    setSelectedIds([]);
+  }, [filter.status, filter.source, filter.severity, filter.category, filter.keyword, filter.page]);
 
   React.useEffect(() => {
     if (deepLinkedEventId) {
@@ -102,6 +135,7 @@ export function SystemErrorsPage() {
   const eventDetailQuery = useSystemErrorEventDetail(selectedIssueId ? null : selectedEventId);
   const issueDetailQuery = useSystemErrorIssueDetail(selectedIssueId, selectedEventId);
   const updateStatusMutation = useUpdateSystemErrorStatus();
+  const bulkUpdateMutation = useBulkUpdateSystemErrorStatus();
 
   const activeDetail = selectedIssueId ? issueDetailQuery.data : eventDetailQuery.data;
   const isDetailLoading = selectedIssueId ? issueDetailQuery.isLoading : eventDetailQuery.isLoading;
@@ -167,8 +201,90 @@ export function SystemErrorsPage() {
     }
   };
 
+  const visibleItems = listQuery.data?.items ?? [];
+  const visibleIds = React.useMemo(() => visibleItems.map((item) => item.id), [visibleItems]);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAllVisible = React.useCallback(() => {
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visibleIds);
+    }
+  }, [allVisibleSelected, visibleIds]);
+
+  const toggleSelectOne = React.useCallback((id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }, []);
+
+  const handleBulkUpdate = async (status: ErrorIssueStatus) => {
+    if (selectedIds.length === 0 || bulkUpdateMutation.isPending) return;
+    try {
+      const result = await bulkUpdateMutation.mutateAsync({
+        issueIds: selectedIds,
+        status,
+        resolvedNote:
+          status === 'RESOLVED'
+            ? 'Đánh dấu đã sửa hàng loạt trên Nhật ký sự cố'
+            : status === 'IGNORED'
+              ? 'Bỏ qua hàng loạt trên Nhật ký sự cố'
+              : undefined,
+      });
+      setSelectedIds([]);
+      previewResolvedToast(
+        {
+          title:
+            status === 'RESOLVED'
+              ? `Đã đánh dấu ${result.updatedCount} nhóm sự cố là Đã sửa`
+              : `Đã chuyển ${result.updatedCount} nhóm sự cố sang Bỏ qua`,
+          isOverridden: false,
+        },
+        'success',
+      );
+    } catch (err) {
+      previewResolvedToast(
+        {
+          title: 'Cập nhật hàng loạt thất bại',
+          description: err instanceof Error ? err.message : 'Vui lòng thử lại',
+          isOverridden: false,
+        },
+        'destructive',
+      );
+    }
+  };
+
   const columns = React.useMemo<ColumnDef<SystemErrorIssueSummary, unknown>[]>(
     () => [
+      {
+        id: 'select',
+        header: () => (
+          <input
+            type="checkbox"
+            aria-label="Chọn tất cả sự cố trên trang"
+            data-testid="system-errors-select-all"
+            checked={allVisibleSelected}
+            disabled={visibleIds.length === 0}
+            onChange={toggleSelectAllVisible}
+            onClick={(e) => e.stopPropagation()}
+            className="h-4 w-4 cursor-pointer rounded border-border accent-sky-600"
+          />
+        ),
+        size: 44,
+        cell: ({ row }) => (
+          <input
+            type="checkbox"
+            aria-label={`Chọn sự cố ${row.original.id}`}
+            data-testid={`system-error-select-${row.original.id}`}
+            checked={selectedIds.includes(row.original.id)}
+            onChange={() => toggleSelectOne(row.original.id)}
+            onClick={(e) => e.stopPropagation()}
+            className="h-4 w-4 cursor-pointer rounded border-border accent-sky-600"
+          />
+        ),
+      },
       {
         id: 'status',
         header: 'Trạng thái',
@@ -197,7 +313,7 @@ export function SystemErrorsPage() {
       },
       {
         id: 'title',
-        header: 'Sự cố & Route',
+        header: 'Sự cố & Giải thích dễ hiểu',
         meta: { flex: true },
         cell: ({ row }) => {
           const item = row.original;
@@ -209,9 +325,22 @@ export function SystemErrorsPage() {
               statusCode: item.statusCode,
             }),
           );
+          const explained = explainSystemErrorPlainVi({
+            source: item.source,
+            route: item.route,
+            errorCode: item.errorCode,
+            statusCode: item.statusCode,
+            errorMessage: item.sampleMessage,
+          });
           return (
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
+                <Badge
+                  variant="outline"
+                  className={cn('text-[10px] font-semibold', getActionTierBadgeClass(explained.actionTier))}
+                >
+                  {explained.actionLabel}
+                </Badge>
                 <Badge variant="outline" className={cn('text-[10px] font-semibold', catMeta.badgeClass)}>
                   {catMeta.icon} {catMeta.label}
                 </Badge>
@@ -220,13 +349,16 @@ export function SystemErrorsPage() {
                     {item.statusCode}
                   </span>
                 ) : null}
-                <span className="font-mono text-xs font-semibold text-foreground break-all">
-                  {item.title}
-                </span>
               </div>
-              <p className="line-clamp-2 text-xs text-muted-foreground break-words">
-                {item.sampleMessage}
+              <div className="text-xs font-semibold text-foreground break-words">
+                {explained.headline}
+              </div>
+              <p className="line-clamp-2 text-[11px] text-muted-foreground break-words">
+                {explained.summary}
               </p>
+              <div className="truncate font-mono text-[10px] text-muted-foreground/80">
+                {item.title}
+              </div>
             </div>
           );
         },
@@ -287,7 +419,7 @@ export function SystemErrorsPage() {
         ),
       },
     ],
-    [handleOpenIssue],
+    [allVisibleSelected, handleOpenIssue, selectedIds, toggleSelectAllVisible, toggleSelectOne, visibleIds.length],
   );
 
   const stats = listQuery.data?.stats;
@@ -356,6 +488,101 @@ export function SystemErrorsPage() {
           </div>
         </div>
       </div>
+
+      {/* Quick Filter Pills */}
+      <div
+        data-testid="system-errors-category-pills"
+        className="flex flex-wrap items-center gap-1.5"
+        role="tablist"
+        aria-label="Lọc nhanh theo phân loại sự cố"
+      >
+        {QUICK_CATEGORY_PILLS.map((pill) => {
+          const active = (filter.category ?? 'ALL') === pill.value;
+          return (
+            <button
+              key={pill.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`system-errors-category-pill-${pill.value}`}
+              onClick={() =>
+                setFilter((prev) => ({
+                  ...prev,
+                  category: pill.value,
+                  page: 1,
+                }))
+              }
+              className={cn(
+                'rounded-full border px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap',
+                active
+                  ? 'border-sky-600 bg-sky-600 text-white shadow-2xs dark:border-sky-500 dark:bg-sky-500'
+                  : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+        {visibleIds.length > 0 ? (
+          <button
+            type="button"
+            data-testid="system-errors-select-all-btn"
+            onClick={toggleSelectAllVisible}
+            className="ml-auto rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted whitespace-nowrap"
+          >
+            {allVisibleSelected ? 'Bỏ chọn trang' : `Chọn tất cả (${visibleIds.length})`}
+          </button>
+        ) : null}
+      </div>
+
+      {/* Bulk Action Bar */}
+      {selectedIds.length > 0 ? (
+        <div
+          data-testid="system-errors-bulk-bar"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-3.5 py-2.5 text-xs"
+        >
+          <span className="font-semibold text-foreground">
+            Đã chọn {selectedIds.length} nhóm sự cố
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              data-testid="system-errors-bulk-resolve"
+              disabled={bulkUpdateMutation.isPending}
+              onClick={() => void handleBulkUpdate('RESOLVED')}
+              className="h-8 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Đánh dấu Đã sửa</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="system-errors-bulk-ignore"
+              disabled={bulkUpdateMutation.isPending}
+              onClick={() => void handleBulkUpdate('IGNORED')}
+              className="h-8 gap-1.5"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+              <span>Bỏ qua hàng loạt</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-testid="system-errors-bulk-clear"
+              disabled={bulkUpdateMutation.isPending}
+              onClick={() => setSelectedIds([])}
+              className="h-8"
+            >
+              Bỏ chọn
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Table with Filters */}
       <BaseTable

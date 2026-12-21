@@ -2,6 +2,7 @@ import { isChunkLoadErrorMessage } from '@fnb/shared';
 
 export const CHUNK_RELOAD_STORAGE_KEY = 'fnb:chunk-auto-reload-at';
 export const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
+export const AUTO_RELOAD_RESET_MS = 8_000;
 export const VERSION_CHECK_THROTTLE_MS = 60_000;
 export const DEFAULT_VERSION_CHECK_TIMEOUT_MS = 1_200;
 
@@ -11,6 +12,7 @@ const ENTRY_HASH_HTML_REGEX = /<script\b[^>]*\bsrc=["'][^"']*\/assets\/((?:index
 let lastVersionCheckAt = 0;
 let detectedRemoteHash: string | null = null;
 let autoReloadPending = false;
+let autoReloadResetTimer: ReturnType<typeof setTimeout> | null = null;
 let inMemoryLastReloadAt = 0;
 let chunkAutoRecoveryInstalled = false;
 let testEntryHashOverride: string | null | undefined = undefined;
@@ -37,6 +39,10 @@ export function resetAppVersionSyncForTests(): void {
   lastVersionCheckAt = 0;
   detectedRemoteHash = null;
   autoReloadPending = false;
+  if (autoReloadResetTimer !== null) {
+    clearTimeout(autoReloadResetTimer);
+    autoReloadResetTimer = null;
+  }
   inMemoryLastReloadAt = 0;
   chunkAutoRecoveryInstalled = false;
   testEntryHashOverride = undefined;
@@ -161,6 +167,16 @@ export function reloadWithCooldown(targetUrl?: string): boolean {
   }
   writeReloadTimestamp(now);
   autoReloadPending = true;
+  if (autoReloadResetTimer !== null) {
+    clearTimeout(autoReloadResetTimer);
+  }
+  autoReloadResetTimer = setTimeout(() => {
+    autoReloadPending = false;
+    autoReloadResetTimer = null;
+  }, AUTO_RELOAD_RESET_MS);
+  if (typeof autoReloadResetTimer === 'object' && autoReloadResetTimer !== null && 'unref' in autoReloadResetTimer) {
+    (autoReloadResetTimer as { unref: () => void }).unref();
+  }
   performAppNavigation(targetUrl);
   return true;
 }

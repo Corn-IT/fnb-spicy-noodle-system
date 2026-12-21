@@ -248,4 +248,42 @@ describe('SystemErrorsController, TelemetryController & Security Guards', () => 
     expect(() => guard.canActivate(makeRateCtx('198.51.100.200'))).toThrow();
     expect(ErrorCodes.AUTH_ORIGIN_NOT_ALLOWED).toBe('AUTH_ORIGIN_NOT_ALLOWED');
   });
+
+  it('enforces @SuperAdminOnly RBAC on bulkUpdateIssueStatus and forwards payload cleanly', async () => {
+    const reflector = new Reflector();
+    const guard = new RbacGuard(reflector);
+    const makeCtx = (user?: Record<string, unknown>) =>
+      ({
+        getHandler: () => SystemErrorsController.prototype.bulkUpdateIssueStatus,
+        getClass: () => SystemErrorsController,
+        switchToHttp: () => ({ getRequest: () => ({ user }) }),
+      }) as unknown as ExecutionContext;
+
+    expect(() => guard.canActivate(makeCtx(undefined))).toThrow(UnauthorizedException);
+    expect(() =>
+      guard.canActivate(makeCtx({ id: 2, username: 'cashier', isSuperAdmin: false, permissions: {} })),
+    ).toThrow(ForbiddenException);
+    expect(
+      guard.canActivate(makeCtx({ id: 1, username: 'admin', isSuperAdmin: true, permissions: {} })),
+    ).toBe(true);
+
+    const bulkUpdateIssueStatus = vi.fn().mockResolvedValue({ updatedCount: 2, status: 'IGNORED' });
+    const controller = new SystemErrorsController({ bulkUpdateIssueStatus } as never);
+    const res = await controller.bulkUpdateIssueStatus(
+      {
+        issueIds: [
+          '11111111-1111-4111-8111-111111111111',
+          '22222222-2222-4222-8222-222222222222',
+        ],
+        status: 'IGNORED',
+        resolvedNote: 'Dọn nhiễu cũ',
+      },
+      { id: 1, username: 'admin', isSuperAdmin: true } as never,
+    );
+    expect(res).toEqual({ updatedCount: 2, status: 'IGNORED' });
+    expect(bulkUpdateIssueStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'IGNORED', resolvedNote: 'Dọn nhiễu cũ' }),
+      1,
+    );
+  });
 });
