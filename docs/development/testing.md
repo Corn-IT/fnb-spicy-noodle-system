@@ -2,7 +2,7 @@
 
 ## Từ checkout mới tới unit test
 
-Chạy từ root bằng phiên bản pnpm trong `package.json`. Build shared trước để các workspace phân giải được hợp đồng đã biên dịch, rồi sinh Prisma Client cho API. [Workspace](../../package.json) · [CI](../../.github/workflows/ci.yml)
+Chạy từ root bằng phiên bản pnpm trong `package.json`. Build shared trước để các workspace phân giải được hợp đồng đã biên dịch, rồi sinh Prisma Client cho API. [Workspace](../../package.json) · [CI](../../.github/workflows/ci.yml) Runtime của action do `runs.using` trong `action.yml` của từng bản phát hành quyết định. Khi nâng cấp, kiểm tra giá trị `node24` rồi xem log cả hai job trên GitHub để xác nhận không còn cảnh báo Node.js 20.
 
 ```bash
 pnpm install --frozen-lockfile
