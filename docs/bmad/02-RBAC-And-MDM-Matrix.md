@@ -2,11 +2,11 @@
 # 02-RBAC-And-MDM-Matrix.md — Ma trận Phân quyền (14 Phân hệ) & Quản trị Master Data (7 Danh mục)
 
 > **Tài liệu:** `docs/bmad/02-RBAC-And-MDM-Matrix.md`  
-> **Phiên bản:** Stories 01–21, đối chiếu nguồn trên `main` tại `b7a63a5`
+> **Phiên bản:** Bản gốc Stories 01–21 tại `b7a63a5`. Cập nhật phần liên quan đến phân hệ và nghiệp vụ tại `96ac350`.
 > **Vai trò thực hiện:** BMAD Business Analyst & System Architect  
 > **Trạng thái:** Tài liệu theo mã nguồn
-> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày đối chiếu tài liệu:** 2026-12-05
-> **Nguồn sự thật đối chiếu:** `packages/shared/src/schemas/rbac.schema.ts`, `packages/shared/src/enums/mdm-cashflow.enum.ts`, `apps/api-server/src/common/guards/rbac.guard.ts`, `apps/api-server/prisma/seed-data.ts`, và toàn bộ NestJS Controllers (18 module nội bộ được nhập vào AppModule, 22 bảng Prisma)
+> **Ngày phê duyệt gốc:** 2026-11-07 · **Đối chiếu bổ sung:** 2026-12-21
+> **Nguồn sự thật đối chiếu:** `packages/shared/src/schemas/rbac.schema.ts`, `packages/shared/src/enums/mdm-cashflow.enum.ts`, `apps/api-server/src/common/guards/rbac.guard.ts`, `apps/api-server/prisma/seed-data.ts`, và toàn bộ NestJS Controllers (20 module nội bộ được nhập vào AppModule, 24 bảng Prisma)
 > **Quy chuẩn tuân thủ:** Hard Invariant 7 (MDM Chuẩn hoá chuỗi) & Hard Invariant 8 (RBAC 401 vs 403)
 
 ---
@@ -77,7 +77,7 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 |:---:|:---|:---|:---|
 | **`401`** | `Unauthorized` | Thiếu token, token hết hạn, sai mật khẩu, phiên bị thu hồi | `AUTH_TOKEN_MISSING`, `AUTH_TOKEN_EXPIRED`, `AUTH_CREDENTIALS_INVALID`, `AUTH_SESSION_REVOKED` |
 | **`403`** | `Forbidden` | Thiếu quyền phân hệ / sub-permission hoặc gọi API `SuperAdminOnly` | `RBAC_PERMISSION_DENIED`, `RBAC_SUPER_ADMIN_REQUIRED` |
-| **`409`** | `Conflict` | Xung đột phiên đang online, vi phạm quy tắc bàn/QR/giảm giá/thanh toán | `AUTH_SESSION_CONFLICT_ONLINE`, `POS_TABLE_NOT_AVAILABLE`, `POS_TAKEAWAY_CANNOT_MERGE`, `PAYMENT_QR_IN_USE`, `PAYMENT_QR_LOCKED_FIELD` |
+| **`409`** | `Conflict` | Xung đột phiên đang online, vi phạm quy tắc bàn/QR/giảm giá/thanh toán | `AUTH_SESSION_CONFLICT_ONLINE`, `POS_TABLE_NOT_AVAILABLE`, `POS_TABLE_NOT_OCCUPIED`, `PAYMENT_QR_IN_USE`, `PAYMENT_QR_LOCKED_FIELD` |
 | **`422`** | `Unprocessable` | Sai schema validation Zod (`ZodValidationPipe`) | `VALIDATION_FAILED` |
 
 ---
@@ -137,6 +137,10 @@ Hệ thống áp dụng xác thực JWT kết hợp **Chính sách Một Phiên 
 
 ## 5. Tra quyền của từng API
 
+- `/system-errors` chỉ dành cho Super Admin. API nhận báo lỗi từ trình duyệt là luồng riêng, không cấp quyền tra cứu nhật ký.
+- `/handbook` yêu cầu phiên nhân viên. Máy chủ lọc mục và ảnh theo quyền, kiểm tra cấu hình Lona cho nội dung liên quan. Quyền đọc hướng dẫn không cấp thêm quyền thao tác.
+- Trả bàn giữ và hoàn tác yêu cầu `pos:checkout` hoặc `pos:tableAction`. Chuyển, hoán đổi hoặc tách sang bàn khác qua `table-action` yêu cầu `pos:tableAction`.
+
 [Danh mục HTTP](../api/http-api.md) ghi từng method và đường dẫn cùng guard, decorator phân quyền, schema và handler. Dùng bảng của controller tương ứng khi cấp quyền cho một chức năng.
 
 - Báo cáo tổng quan và món bán theo ngày cùng yêu cầu `dashboard:view`. Với món bán theo ngày, service trả `meta.canViewSales=false` nếu thiếu cả quyền xem POS, hoá đơn, dòng tiền và lợi nhuận. Super Admin có toàn bộ phạm vi. [Bộ lọc dữ liệu](../../apps/api-server/src/modules/dashboard/helpers/dashboard-daily-sales.helper.ts)
@@ -162,8 +166,8 @@ master_data
 ### 6.2. Thuật toán Chuẩn hoá Chuỗi `MdmService.findOrCreate()` (Hard Invariant 7)
 1. `trim()` → cắt khoảng trắng thừa 2 đầu và gộp khoảng trắng giữa.
 2. `toTitleCase()` → chuẩn hoá chữ hoa đầu từ làm tên hiển thị (`name`).
-3. `normalizeVietnameseString()` → NFD + bỏ dấu tiếng Việt + `đ/Đ -> d` + lowercase làm `normalized_name`.
-4. Đối chiếu Composite Unique `(category, normalized_name)`: nếu đã tồn tại thì tái sử dụng (và cập nhật metadata mới như `last_price` nếu có); chưa tồn tại mới INSERT.
+3. [normalizeMdmName](../../packages/shared/src/utils/normalize-mdm-name.ts) bỏ dấu, đổi đ/Đ thành d, viết thường và gộp khoảng trắng. Khóa giữ nguyên y và ký hiệu Unicode. Form và API dùng chung `MdmNameSchema`, chặn khóa rỗng và tiền tố `__internal_` sau chuẩn hóa. Khi đổi tên, tính lại khóa. API chỉ trả `normalizedName` ở đầu ra.
+4. Kiểm tra duy nhất theo danh mục và khóa. Tạo trùng trong Master Data hoặc đổi tên đụng khóa khác trả `409 MDM_NAME_TAKEN`, kể cả mục ngưng dùng. Luồng kho và nhân sự dùng lại ID qua upsert trong giao dịch, có thể kích hoạt lại bản ghi cũ. API tạo trạm và danh mục thực đơn giữ cơ chế tìm hoặc tạo.
 5. **Phân biệt với `f_search_norm()` (Migration `20261123000000`):** PostgreSQL có hàm `f_search_norm(text)` (dùng `unaccent`, gộp `đ->d`, gộp `y->i`) **chỉ dùng cho tìm kiếm mờ không dấu**, tuyệt đối không thay thế cột `normalized_name` của Invariant 7.
 
 ---

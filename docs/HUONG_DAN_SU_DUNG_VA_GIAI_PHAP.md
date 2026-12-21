@@ -101,7 +101,7 @@ Khi nạp rõ chế độ demo và giữ mật khẩu mẫu, bốn tài khoản 
 
 | Tên đăng nhập | Vai trò | Phạm vi thao tác chính |
 | :--- | :--- | :--- |
-| **`superadmin`** | Chủ Cửa Hàng (`Super Admin`) | Toàn quyền tuyệt đối trên tất cả 16 phân hệ, quản trị `/rbac`, xem IP phiên & mở khoá Blind Mode. |
+| **`superadmin`** | Chủ Cửa Hàng (`Super Admin`) | Toàn quyền tuyệt đối trên cả 18 phân hệ, gồm Cẩm nang và Nhật ký sự cố, quản trị `/rbac`, xem IP phiên & mở khoá Blind Mode. |
 | **`admin`** | Quản Lý Cửa Hàng (`ADMIN`) | Toàn quyền vận hành nghiệp vụ (trừ huỷ hoá đơn đã thu tiền `invoices:void` và thao tác `@SuperAdminOnly`). |
 | **`adminview`** | Quản Lý Kiểm Toán (`ADMIN_VIEW`) | Chỉ xem (`view`) và xuất báo cáo Excel (`export`) phục vụ kiểm tra số liệu. |
 | **`thungan`** | Thu Ngân Quầy (`CASHIER`) | Bán hàng POS, báo hết món, xem/in lại/gửi duyệt sửa PTTT hoá đơn, nhập hàng, kết ca & bù chênh lệch, xem lịch làm việc. |
@@ -155,11 +155,12 @@ Khi nạp rõ chế độ demo và giữ mật khẩu mẫu, bốn tài khoản 
 - **Màu trạng thái bàn & Thời gian ngồi:** Trống (`AVAILABLE`) · Chờ duyệt đơn QR (`PENDING`, nhấp nháy kèm chuông/giọng nói/Web Push) · Đang phục vụ (`OCCUPIED`). Cả POS Desktop (`/pos`) và POS Cảm ứng (`/pos/touch`) đều hiển thị thời gian ngồi/đơn trên thẻ bàn vật lý và thẻ đơn Mang về (`⏱ Vừa vào / Xp / Xh:YYp`), hiển thị `Giờ vào HH:mm · Xp` trong chi tiết hoá đơn (dừng đếm phút khi đơn đã `PAID`/`VOIDED`/`MERGED`) và trên cả 2 lựa chọn trong hộp thoại bàn có 2 lượt khách (`TableDualOrderPopover`).
 - **Tách Bếp (`Tách đơn`):** Chỉ in các món trạng thái `NEW` về đúng từng trạm bếp (phân rã `COMBO`), đánh dấu lượt gọi (`Lượt 1`, `GỌI THÊM - LƯỢT 2`). Trên đơn tại bàn hỗn hợp (Lượt 1 khách quét QR + Lượt 2 thu ngân gọi thêm **Mang về**), bật/tắt `Dùng tại bàn | Mang về` tự động đồng bộ các món `NEW` bấm từ quầy (giữ nguyên món khách đặt từ `QR_CODE`), hiển thị `Dùng tại bàn | Mang về` trên cả `TouchMenuBoard` và `ProductOptionsDialog`, tự reset về `Dùng tại bàn` sau khi tách bếp thành công, và khi toàn bộ món của phiếu trạm đó là Mang về sẽ in tiêu đề **`[GỌI THÊM - LƯỢT N • MANG VỀ]`** (hoặc **`[MANG VỀ]`** cho Lượt 1) kèm banner `*** MANG VỀ ***`. Có nút **In lại phiếu bếp** riêng khi cần.
 - **Huỷ / Sửa món:** Món chưa in (`NEW`) sửa/xoá trực tiếp không tốn giấy; món đã in (`PRINTED`) khi huỷ sẽ tự in **Phiếu báo huỷ món** xuống trạm bếp tương ứng.
-- **4 Thao tác Bàn (`Chuyển / Ghép / Đổi bàn / Mang về`):**
+- **5 thao tác bàn (`Chuyển / Ghép / Đổi bàn / Mang về / Tách bàn`):**
   1. **Chuyển bàn (`MOVE`):** Bàn → Bàn trống, hoặc **Mang về → Bàn trống**. Khi chuyển đơn Mang về vào bàn, các món cũ được bỏ cờ `[MANG VỀ]`; trạng thái `PRINTED` vẫn giữ nguyên.
   2. **Ghép bàn (`MERGE`):** Bàn → Bàn đang ăn, hoặc **Mang về → Bàn đang ăn**. Các món từ đơn Mang về được bỏ cờ `[MANG VỀ]`; trạng thái `PRINTED` vẫn giữ nguyên.
   3. **Đổi bàn (`SWAP`):** Hoán đổi 2 bàn đang có khách (không áp dụng cho đơn Mang về).
   4. **Chuyển sang Mang về (`TO_TAKEAWAY`):** Giải phóng bàn đang ngồi và cấp số `Mang về #NN` cho đơn đó.
+  5. **Tách sang bàn khác (`SPLIT_TO_TABLE`)**. Chọn một phần món của đơn tại bàn chưa áp giảm giá và chọn bàn trống. Phải còn ít nhất một phần món ở bàn nguồn. Đơn mới tính tiền độc lập và giữ trạng thái bếp. Xem tình huống 11 bên dưới.
   - Nếu đơn đã có món `PRINTED`, hệ thống tự in **Phiếu Thông báo Đổi bàn** cho bếp và đồng bộ tức thời điện thoại khách (`order:session_redirected`). Với món từ đơn Mang về, phiếu bếp ở lượt tách sau bỏ nhãn `[MANG VỀ]` và giữ ghi chú tuyến chuyển như `Chuyển từ Mang về #02 sang Bàn 22`.
 
 #### 3.3. Giỏ tạm POS dùng chung giữa các máy
@@ -224,7 +225,7 @@ Khi nạp rõ chế độ demo và giữ mật khẩu mẫu, bốn tài khoản 
 - **Hồ sơ Nhân sự (`/employees`):** Quản lý hồ sơ, tạm ngưng/khôi phục nhân sự, xem tài khoản liên kết 1-1 ngay trên bảng hoặc tạo tài khoản kèm hồ sơ nhân sự mới.
 - **Bảng công / Lịch tuần (`/schedules`):** Ma trận 7 ngày × ca làm việc, chọn nhân viên làm **Đủ ca (`FULL_SHIFT`)** hoặc nhập **Giờ lẻ (`CUSTOM_HOURS`)**. Riêng hàng **Ca Part-time** cho phép bấm **+ Thêm khung giờ** (tối đa **4 khung** không chồng lấn trong ngày, hỗ trợ khung cuối qua nửa đêm, tự sắp xếp theo giờ bắt đầu và hiển thị `Tổng: X giờ`); có nút **Sao chép từ tuần trước**, cảnh báo rời trang khi chưa lưu và xuất Excel đầy đủ các khung giờ.
 - **Bảng tính Lương (`/payroll`):** Tự động lấy dữ liệu công/giờ từ Bảng công theo khoảng ngày chọn (cộng tổng số phút nguyên trên mọi khung giờ Part-time rồi mới đổi sang giờ để không lệch `0.01h`). Hỗ trợ nhân viên **Full-time** (lương cơ bản / công chuẩn) và **Part-time** (đơn giá theo giờ), cấu hình định mức chung (`payroll:config`), chỉnh sửa/ghi đè công-lương-thưởng/phạt từng người (`payroll:update`) và xuất Excel.
-- **Master Data (`/master-data`):** Quản trị tập trung **7 danh mục chuẩn hoá** (`MENU_CATEGORY`, `KITCHEN_STATION`, `POSITION`, `SPECIALTY`, `INGREDIENT`, `SUPPLIER`, `UNIT`) — tự động chuẩn hoá chữ hoa đầu từ & chống trùng không dấu.
+- **Master Data (`/master-data`):** Quản trị tập trung **7 danh mục chuẩn hoá** (`MENU_CATEGORY`, `KITCHEN_STATION`, `POSITION`, `SPECIALTY`, `INGREDIENT`, `SUPPLIER`, `UNIT`) — nhập Tên hiển thị để hệ thống tự tạo Tên không dấu. Trường này chỉ đọc. Khi báo trùng, kiểm tra cả mục đã ngưng dùng trước khi thêm. Tìm kiếm có thể khớp cả y và i, nhưng khi lưu hai chữ này được phân biệt.
 - **Phân quyền (`/rbac`):** Tách rõ 2 bảng bên phải:
   - **Drawer Thông tin tài khoản:** Sửa username, nhãn vai trò hiển thị (`roleLabel`), liên kết nhân sự, khoá/mở tài khoản.
   - **Drawer Phân quyền:** Bật/tắt quyền chi tiết trên **14 phân hệ**, đẩy quyền realtime xuống thiết bị nhân viên ngay lập tức; đặt lại mật khẩu và quản lý phiên đăng nhập/IP.

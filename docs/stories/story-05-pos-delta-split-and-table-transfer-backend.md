@@ -1,5 +1,7 @@
 # Story 05: Xây dựng Thuật toán `split-kitchen` (Delta Split 3 Trạm Bếp + Phân rã Combo) & `table-action` (MOVE / MERGE / SWAP Có Khoá Dòng)
 
+> **Chú thích lịch sử ngày 21/12/2026.** Mã lỗi MERGE cho SWAP trong AC-05.4 là yêu cầu cũ. Đơn mang về đang mở với bàn đích tồn tại trả `409 POS_TAKEAWAY_CANNOT_SWAP`. API hỗ trợ thêm `SPLIT_TO_TABLE`. Xem [hợp đồng hiện hành](../api/http-api.md).
+
 > **Story ID:** `STORY-05`  
 > **Tên file:** `docs/stories/story-05-pos-delta-split-and-table-transfer-backend.md`  
 > **Phase thực thi:** Phase 4B (Backend POS Advanced Concurrency & Kitchen Split)  

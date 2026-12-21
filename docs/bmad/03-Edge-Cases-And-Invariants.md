@@ -2,10 +2,10 @@
 # 03-Edge-Cases-And-Invariants.md — 10 Hard Invariants & Edge Cases Catalog
 
 > **Tài liệu:** `docs/bmad/03-Edge-Cases-And-Invariants.md`  
-> **Phiên bản:** Stories 01–21, đối chiếu nguồn trên `main` tại `b7a63a5`
+> **Phiên bản:** Bản gốc Stories 01–21 tại `b7a63a5`. Cập nhật phần liên quan đến phân hệ và nghiệp vụ tại `96ac350`.
 > **Vai trò thực hiện:** BMAD Business Analyst, Principal Architect & QA Specialist  
 > **Trạng thái:** Tài liệu theo mã nguồn
-> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày đối chiếu tài liệu:** 2026-12-05
+> **Ngày phê duyệt gốc:** 2026-11-07 · **Đối chiếu bổ sung:** 2026-12-21
 > **Mục tiêu:** Định hình "Hiến pháp kỹ thuật", loại bỏ 100% mơ hồ nghiệp vụ và rủi ro sập hệ thống trong giờ cao điểm.
 
 ---
@@ -74,7 +74,7 @@
   - **CẤM TUYỆT ĐỐI** chuyển trạng thái sang `'PAID'`.
 - **Nút "Thanh toán" (`checkout`, `split-checkout`):**
   - Bắt buộc xác nhận 2 bước (`CASH` / `TRANSFER` / `SPLIT`), kiểm tra `chk_order_payment_amounts`.
-  - Chuyển sang `'PAID'`, ghi `paid_at = NOW()`, và giải phóng bàn về `'AVAILABLE'` (khi thanh toán trọn đơn).
+  - Chuyển sang `'PAID'`, ghi `paid_at = NOW()`, cho phần đã thu. Khi thu trọn đơn đang ngồi, chọn giữ bàn sẽ đặt `HOLDING`, giữ `OCCUPIED` và không đôn đơn chờ. Nếu trả bàn, đôn đơn chờ hoặc chuyển bàn về `AVAILABLE` khi không còn đơn chờ.
 
 ---
 
@@ -169,8 +169,9 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 #### `EC-POS-03`: Chuyển đổi 2 chiều giữa Đơn Mang về (`TAKEAWAY`) và Đơn Tại bàn (`DINE_IN`)
 - **`MOVE` (Mang về → Bàn trống):** Đổi `order_type = 'DINE_IN'`, gắn `table_id`, `takeaway_number = NULL`, giữ nguyên/reset các món đã mang về thành `is_takeaway = FALSE` (để phiếu bếp/hoá đơn đồng bộ tại bàn).
 - **`MERGE` (Mang về → Bàn đang ăn):** Chuyển toàn bộ `order_items` sang đơn đích với `is_takeaway = FALSE`, giữ nguyên `kitchen_status`, đóng đơn nguồn `status = 'MERGED'`.
-- **`TO_TAKEAWAY` (Tại bàn → Mang về):** Giải phóng bàn nguồn (`AVAILABLE`, `active_order_id = NULL`), đổi `order_type = 'TAKEAWAY'`, cấp `takeaway_number`, reset `is_takeaway = FALSE`.
-- **Cấm `SWAP` với đơn `TAKEAWAY`:** Trả `409 Conflict` (`POS_TAKEAWAY_CANNOT_MERGE`).
+- **`TO_TAKEAWAY` (Tại bàn → Mang về):** Đôn đơn chờ hoặc giải phóng bàn nguồn nếu không có đơn chờ, đổi `order_type = 'TAKEAWAY'`, cấp `takeaway_number`, reset `is_takeaway = FALSE`.
+- **Cấm `SWAP` với đơn `TAKEAWAY`:** Đơn đang mở với bàn đích tồn tại trả `409 POS_TAKEAWAY_CANNOT_SWAP`. Gán vào bàn trống qua `MOVE` hoặc gộp vào bàn đang phục vụ qua `MERGE`.
+- **`SPLIT_TO_TABLE`** chỉ tách một phần món sang bàn trống không có đơn chờ hoặc giữ bàn. Đơn tại bàn phải còn món sau khi tách và phải gỡ giảm giá trước khi tách. Đơn đích độc lập, món đã in vẫn giữ `PRINTED`.
 
 #### `EC-POS-04`: Chuyển/Gộp bàn khi đơn ĐÃ CÓ món gửi bếp (`kitchen_status = 'PRINTED'`)
 - Trả cờ `requireKitchenNoticePrint = true` cùng `kitchenTransferSlip` để tự động in phiếu `THÔNG BÁO ĐỔI BÀN` xuống các trạm bếp bị ảnh hưởng.
@@ -214,7 +215,7 @@ $$\text{cashRetainedInDrawer} = 1.000.000\text{ đ}, \quad \text{cashToHandOver}
 - **Check-out giữ bàn (`holdTableAfterPayment`):** Thu ngân chọn giữa **"Khách đã rời bàn"** (mặc định `false`, giải phóng bàn) và **"Còn khách ngồi lại — giữ bàn"** (`true`) trên hộp thoại thanh toán hoặc tách thanh toán toàn bộ phần món (`isFullCheckout = true`; bị `422` nếu gọi cho `TAKEAWAY`, `DETACHED`, `QUEUED`, hoặc tách một phần). Khi đơn còn món `NEW`, hộp thoại tự tích sẵn tự tách & in phiếu bếp trước khi in hoá đơn thanh toán. Sau checkout: `orders.status = 'PAID'`, `orders.table_hold_status = 'HOLDING'` (ràng buộc `chk_order_table_hold` và tối đa 1 đơn giữ/bàn qua `idx_one_holding_order_per_table`), `dining_tables.status = 'OCCUPIED'`, `active_order_id = NULL` (không tự đôn đơn `QUEUED`), phát `order:status_updated` + `table:availability_changed (HELD_AFTER_PAID)`.
 - **Gọi thêm liên kết & Khách lạ trên bàn giữ:** Thiết bị giữ token đơn đã trả tiếp tục thấy phiếu cũ ở chế độ chỉ đọc kèm banner giữ bàn; nếu gọi thêm món mới, server tự tạo một đơn liên kết mới (`SEATED PENDING`, POS hiển thị badge *"Đã TT trước ... đ"* và giữ nguyên không trừ trùng mã giảm giá đã dùng trên đơn giữ); các lượt gọi thêm tiếp theo gắn vào đơn liên kết đó. Thiết bị lạ quét QR thấy `isHeldAfterPayment = true` và bắt buộc chọn `"Tôi đi cùng bàn đã thanh toán"` (`JOIN_CURRENT` → tạo/nhập vào đơn liên kết) hoặc `"Tôi là khách mới"` (`NEW_GUEST` → `QUEUED`, thiếu intent → `409 QR_TABLE_OCCUPIED_MODE_REQUIRED`).
 - **Giải phóng giữ bàn, Hoàn tác 8s, Guards & Rollover `+07:00`:**
-  - Khi đơn liên kết thanh toán mặc định (hoặc chuyển khỏi bàn bằng `MOVE`/`SWAP`/`TO_TAKEAWAY`), đơn giữ tự động chuyển `RELEASED`. Nếu bàn đang `HOLDING` ≥ `45` phút, thẻ bàn đổi cảnh báo màu hổ phách (`Giữ bàn XXp`).
+  - Khi chuyển hoặc hoán đổi đơn liên kết bằng `MOVE` hoặc `SWAP`, hóa đơn giữ đi cùng đơn liên kết trong một giao dịch, vẫn `HOLDING` và giữ nguyên `paidAt`. Khi thanh toán mặc định hoặc chuyển chính đơn liên kết sang `TO_TAKEAWAY`, hóa đơn giữ chuyển `RELEASED`. Không được thao tác `TO_TAKEAWAY` trực tiếp trên hóa đơn giữ. Nếu bàn đang `HOLDING` ≥ `45` phút, thẻ bàn đổi cảnh báo màu hổ phách (`Giữ bàn XXp`).
   - Thu ngân có thể bấm `"Khách đã rời bàn"` (`POST /pos/orders/:id/table-hold/release` → chuyển `RELEASED`, đôn đơn `QUEUED` nếu có hoặc về `AVAILABLE`), kèm **Hoàn tác trong 8 giây** (`POST /pos/orders/:id/table-hold/undo`, quá 8 giây hoặc bàn đã có khách mới → `409 POS_TABLE_HOLD_UNDO_EXPIRED`).
   - Mọi thao tác mở đơn tại quầy/duyệt đơn `QUEUED` hoặc tách bếp trên bàn đang giữ (chưa có đơn liên kết) đều chặn `409 POS_TABLE_HELD_CONFIRM_RELEASE` cho tới khi xác nhận `{ releaseHeldTable: true }`; huỷ hoá đơn `PAID + HOLDING` (`/invoices/:id/void`) đưa `table_hold_status` về `'NONE'` và giải phóng bàn; cuối ngày `+07:00`, cron `QrAutoCancelService.releaseExpiredTableHolds` tự giải phóng các bàn giữ qua ngày.
 

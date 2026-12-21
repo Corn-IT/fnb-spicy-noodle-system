@@ -2,11 +2,11 @@
 # Hệ thống POS & Quản trị Vận hành Cửa hàng Mì Cay (`fnb-spicy-noodle-system`)
 
 > **Tài liệu:** `docs/bmad/product-requirements.md`  
-> **Phiên bản:** Stories 01–21, đối chiếu nguồn trên `main` tại `b7a63a5`
+> **Phiên bản:** Bản gốc Stories 01–21 tại `b7a63a5`. Cập nhật phần liên quan đến phân hệ và nghiệp vụ tại `96ac350`.
 > **Vai trò thực hiện:** BMAD Business Analyst & Product Manager  
 > **Trạng thái:** Tài liệu theo mã nguồn
-> **Ngày phê duyệt gốc:** 2026-11-07 · **Ngày đối chiếu tài liệu:** 2026-12-05
-> **Phạm vi:** Toàn bộ 16 phân hệ thực tế (Dashboard, POS Quầy & Cảm ứng Touch Shell, QR Mobile, Thực đơn 3 tầng, Mã giảm giá, Hoá đơn, Nhập hàng, Dòng tiền Kết ca, Mã QR Thanh toán, Nhân sự, Lịch làm việc, Bảng tính lương, Master Data, Phân quyền & Phiên, Cài đặt Cửa hàng, Hồ sơ & Giao diện)  
+> **Ngày phê duyệt gốc:** 2026-11-07 · **Đối chiếu bổ sung:** 2026-12-21
+> **Phạm vi:** Toàn bộ 18 phân hệ thực tế (Dashboard, POS Quầy & Cảm ứng Touch Shell, QR Mobile, Thực đơn 3 tầng, Mã giảm giá, Hoá đơn, Nhập hàng, Dòng tiền Kết ca, Mã QR Thanh toán, Nhân sự, Lịch làm việc, Bảng tính lương, Master Data, Phân quyền & Phiên, Cài đặt Cửa hàng, Hồ sơ & Giao diện, Cẩm nang, Nhật ký sự cố)
 > **Quy chuẩn tuân thủ:** 10 Hard Invariants tại `AGENTS.md` và `.agents/rules/*.md`
 
 ---
@@ -67,13 +67,14 @@ sequenceDiagram
     Server-->>Phone: Socket.io order:status_updated + qr:order_notice ("Bếp đang chế biến")
 ```
 
-#### UJ-02: Chuyển / Gộp / Đổi bàn & Chuyển đổi 2 chiều Mang về (`MOVE / MERGE / SWAP / TO_TAKEAWAY`)
+#### UJ-02: Chuyển, gộp, đổi, tách bàn và chuyển đổi Mang về (`MOVE / MERGE / SWAP / TO_TAKEAWAY / SPLIT_TO_TABLE`)
 - Thực thi qua `POST /api/v1/pos/orders/:id/table-action` trong `prisma.$transaction()` với khoá dòng `SELECT ... FOR UPDATE` (`orders` trước, `dining_tables` sau theo `id ASC` — **Hard Invariant 5**).
-- Hỗ trợ đầy đủ 4 hành động:
-  - `MOVE`: Bàn → Bàn trống, hoặc Mang về → Bàn trống (gán `is_takeaway = true` trên món sẵn có).
-  - `MERGE`: Bàn → Bàn đang ăn, hoặc Mang về → Bàn đang ăn (gán `is_takeaway = true`, giữ nguyên `kitchen_status = 'PRINTED'`).
+- Có 5 thao tác bàn.
+  - `MOVE`: Bàn → Bàn trống, hoặc Mang về → Bàn trống (đặt `is_takeaway = false` trên món sẵn có).
+  - `MERGE`: Bàn → Bàn đang ăn, hoặc Mang về → Bàn đang ăn (đặt `is_takeaway = false`, giữ nguyên `kitchen_status = 'PRINTED'`).
   - `SWAP`: Hoán đổi 2 bàn đang mở (cấm `SWAP` với đơn `TAKEAWAY` → `409`).
   - `TO_TAKEAWAY`: Chuyển đơn đang ngồi bàn sang Mang về (cấp `takeaway_number`, giải phóng bàn).
+  - `SPLIT_TO_TABLE` chuyển một phần món sang đơn độc lập ở bàn trống. Đơn tại bàn phải có ít nhất hai phần món còn hiệu lực, chưa áp giảm giá và còn món ở bàn nguồn sau khi tách. Giữ trạng thái bếp của từng phần.
 - Tự động phát `order:session_redirected` xuống điện thoại khách và in phiếu `THÔNG BÁO ĐỔI BÀN` xuống các trạm bếp nếu đã có món `PRINTED`.
 
 #### UJ-03: Áp Giảm giá, In Tạm tính Xoay vòng VietQR & Thanh toán (Đủ bill hoặc Tách bill)
@@ -84,11 +85,11 @@ sequenceDiagram
   - Sinh mã VietQR Napas247 chuẩn số tiền sau giảm giá.
 - Bấm **Thanh toán** (`POST /api/v1/pos/orders/:id/checkout`) hoặc **Tách thanh toán** (`/split-checkout`):
   - Xác nhận 2 bước, chọn `CASH` / `TRANSFER` / `SPLIT` (ràng buộc `chk_order_payment_amounts`).
-  - Chuyển đơn sang `PAID`, giải phóng bàn về `AVAILABLE` (với `checkout` toàn đơn), tăng `discounts.used_count`, và gửi lệnh mở két `RJ11` nếu thanh toán tiền mặt có bật tự động bung két.
+  - Ghi nhận phần đã thu là `PAID`. Nếu chỉ tách một phần, đơn nguồn tiếp tục phục vụ. Khi thu trọn đơn tại bàn đang ngồi, giữ bàn nếu được yêu cầu, nếu không thì đôn đơn chờ hoặc trả bàn trống. Tăng `discounts.used_count` khi sử dụng mã và gửi lệnh mở két `RJ11` nếu thanh toán tiền mặt có bật tự động bung két.
 
 ---
 
-## 3. ĐẶC TẢ CHI TIẾT 16 PHÂN HỆ THỰC TẾ (FUNCTIONAL REQUIREMENTS)
+## 3. ĐẶC TẢ CHI TIẾT 18 PHÂN HỆ THỰC TẾ (FUNCTIONAL REQUIREMENTS)
 
 ### 3.1. Phân hệ 1: Bảng điều khiển Tổng quan (`dashboard` — `/dashboard`, `/pos/touch/dashboard`)
 - API: `GET /api/v1/dashboard/overview?preset=today|yesterday|7d|month|custom&fromDate=&toDate=` (tối đa 366 ngày).
@@ -122,7 +123,7 @@ sequenceDiagram
 - **Quản lý Bàn & Mã QR:** Thêm/sửa/xoá bàn vật lý (`POST/PUT/DELETE /api/v1/pos/tables`), xoay mã QR từng bàn (`POST /api/v1/pos/tables/:id/rotate-qr`), xoay mã QR Mang về (`POST /api/v1/pos/takeaway-qr/rotate`), thay mã QR cũ theo lô (`POST /api/v1/pos/tables/shorten-qr` với `replacePrintedCodes: true`), xuất/in thẻ QR theo thiết kế động (`qrCard`).
 - **Nghiệp vụ Đơn hàng đầy đủ:**
   - 3 nguồn tạo đơn (QR tại bàn / QR mang về → `PENDING`; POS tại bàn / POS mang về → `SERVING`), đánh dấu từng món gói mang về (`order_items.is_takeaway`).
-  - Duyệt/từ chối đơn QR (`approve`, `cancel`), chỉnh sửa món (`PATCH /pos/orders/:id/items`), Delta Split 3+ bếp (`split-kitchen`), in lại phiếu bếp (`reprint-kitchen`), thao tác bàn 4 chế độ (`MOVE`, `MERGE`, `SWAP`, `TO_TAKEAWAY`), áp/gỡ giảm giá, in tạm tính / tạm tính tách đơn, thanh toán / tách thanh toán (`checkout`, `split-checkout`).
+  - Duyệt/từ chối đơn QR (`approve`, `cancel`), chỉnh sửa món (`PATCH /pos/orders/:id/items`), Delta Split 3+ bếp (`split-kitchen`), in lại phiếu bếp (`reprint-kitchen`), 5 thao tác bàn (`MOVE`, `MERGE`, `SWAP`, `TO_TAKEAWAY`, `SPLIT_TO_TABLE`), áp/gỡ giảm giá, in tạm tính / tạm tính tách đơn, thanh toán / tách thanh toán (`checkout`, `split-checkout`).
 - **Cảnh báo Đơn QR Đa kênh & Bảo mật QR:**
   - Web Push VAPID (`/api/v1/pos/push/*`) + Service Worker kiểm tra 1-bit `GET /api/v1/public/orders/qr-pending-check` tránh báo lại đơn đã xử lý khi điện thoại tỉnh giấc.
   - Phát giọng nói tiếng Việt (`/api/v1/public/tts` + audio keep-alive mobile).
@@ -191,6 +192,7 @@ sequenceDiagram
 
 ### 3.13. Phân hệ 13: Quản trị Master Data (`master-data` — `/master-data`)
 - Quản trị tập trung **7 danh mục người dùng** (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`) với chuẩn hoá tự động `MdmService.findOrCreate()` (**Hard Invariant 7**) và Composite Unique `(category, normalized_name)`.
+- Tên không dấu chỉ đọc. Tên hiển thị cho phép ký hiệu Unicode như ° và dấu gạch ngang –. Hệ thống tự tính lại khi đổi tên và phân biệt y với i khi chống trùng. Tìm kiếm vẫn hỗ trợ cả hai cách viết.
 - Tách bạch hoàn toàn `GET /api/v1/mdm/lookup` (`JwtAuthGuard` — mở cho mọi tài khoản đăng nhập) với CRUD `/api/v1/mdm` (`mdm:view|create|update|delete` — **Hard Invariant 8**).
 
 ### 3.14. Phân hệ 14: Phân quyền Hệ thống, Tài khoản & Quản trị Phiên (`rbac` — `/rbac`)
@@ -216,6 +218,14 @@ sequenceDiagram
 - **Nhật ký Kiểm toán (`GET /api/v1/audit-logs/:module` & `/dashboard`):** Mỗi phân hệ quản trị đều có Drawer xem lịch sử thao tác chuẩn hoá theo 13 module (`POS`, `DISCOUNTS`, `MENU`, `INVOICES`, `INVENTORY`, `CASHFLOW`, `PAYMENT_QR`, `EMPLOYEES`, `SCHEDULES`, `PAYROLL`, `MDM`, `RBAC`, `SETTINGS`), đồng thời thẻ **"Nhật ký Hệ thống gần đây"** trên `/dashboard` cho phép bấm trực tiếp mở cùng pop-up **"Chi tiết thao tác"**. Drawer hiển thị tóm tắt ngắn kèm huy hiệu số trường thay đổi; pop-up **"Chi tiết thao tác"** trình bày chuẩn `schemaVersion: 2` gồm loại hành động (`CREATE`, `UPDATE`, `STATE_CHANGE`, `DELETE`, `EVENT`), lý do/ghi chú, danh sách **Trước / Sau** phân nhóm tiếng Việt rõ ràng (thu gọn/mở rộng cho danh sách món, thành phần combo/topping, 9 mệnh giá két, kết quả nhập Excel, cấu hình quán), khung ngữ cảnh cho sự kiện không đổi trạng thái (`EVENT`), và phần mô tả tóm tắt gốc thu gọn. Bản ghi cũ trước nâng cấp giữ tương thích ngược hoặc hiển thị thông báo chưa lưu ảnh chụp Trước/Sau. IP/thiết bị chỉ trả cho Super Admin; `MENU` chấp nhận `menu:view || pos:view`; `EMPLOYEES` ẩn chi tiết `metadata`/IP/thiết bị nếu người xem thiếu `employees:update` & `!isSuperAdmin`; `RBAC` chỉ Super Admin xem được.
 
 ---
+
+### 3.17. Cẩm nang nhân viên (`handbook`)
+
+Nhân viên đăng nhập có thể tìm bài ở `/handbook` và mở trực tiếp qua `/handbook/:articleId`. API lọc mục, ảnh và bài liên quan theo tài khoản. Kiểm tra quyền khi tải ảnh riêng. Quyền đọc hướng dẫn không thay thế quyền thao tác trong phân hệ.
+
+### 3.18. Nhật ký sự cố (`system-errors`)
+
+Super Admin dùng `/system-errors` để lọc nhóm sự cố, tra sự kiện và cập nhật trạng thái riêng lẻ hoặc hàng loạt. Nhân viên có thể gửi ghi chú sự cố theo điều kiện của API telemetry. Không hiển thị chi tiết nhật ký quản trị cho nhân viên thường.
 
 ### Trợ lý Lona trên giao diện nhân viên
 
