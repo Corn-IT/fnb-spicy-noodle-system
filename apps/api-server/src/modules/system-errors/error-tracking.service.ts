@@ -12,7 +12,11 @@ import {
 } from '@nestjs/common';
 import {
   type AuthPrincipal,
+  type BulkUpdateSystemErrorStatusRequest,
+  type BulkUpdateSystemErrorStatusResponse,
+  classifySystemErrorCategory,
   ErrorBreadcrumbSchema,
+  explainSystemErrorPlainVi,
   isIgnorableClientNoiseError,
   type ListSystemErrorsQuery,
   type ReportClientErrorRequest,
@@ -191,6 +195,15 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    if (
+      input.statusCode === 404 &&
+      !input.hasAuthOrQrMarker &&
+      typeof input.userAgent === 'string' &&
+      /^curl\//i.test(input.userAgent.trim())
+    ) {
+      return;
+    }
+
     if (input.statusCode >= 500) {
       this.telegramAlert?.increment5xxWindowCount();
     }
@@ -205,14 +218,22 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
 
     const safeMessage = scrubErrorSecrets(input.errorMessage || `HTTP ${input.statusCode}`).slice(0, 1500);
     const normalizedMsg = normalizeForFingerprint(safeMessage);
-    const fingerprint = this.computeFingerprint([
-      'API',
-      String(input.statusCode),
-      routeForGrouping,
-      input.errorCode ?? '',
-      input.prismaCode ?? '',
-      normalizedMsg,
-    ]);
+    const fingerprint =
+      input.statusCode === 401 && input.errorCode === 'AUTH_SESSION_REVOKED'
+        ? this.computeFingerprint([
+            'API',
+            '401',
+            'AUTH_SESSION_REVOKED',
+            cleanPath.includes('/auth/refresh') ? 'refresh' : 'protected-api',
+          ])
+        : this.computeFingerprint([
+            'API',
+            String(input.statusCode),
+            routeForGrouping,
+            input.errorCode ?? '',
+            input.prismaCode ?? '',
+            normalizedMsg,
+          ]);
 
     const redactedPath = redactSensitiveUrl(input.rawPath).slice(0, 512);
     const requestContext = isSensitiveBodyRoute(cleanPath)
@@ -454,14 +475,39 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     const routeForGrouping = `/${normalizeForFingerprint(cleanPageUrl).replace(/^\/+/, '')}`;
     const safeMessage = scrubErrorSecrets(payload.errorMessage).slice(0, 1000);
     const normalizedMsg = normalizeForFingerprint(safeMessage);
-    const fingerprint = this.computeFingerprint([
-      source,
-      payload.kind,
-      String(payload.statusCode ?? ''),
-      routeForGrouping,
-      payload.errorCode ?? '',
-      normalizedMsg,
-    ]);
+    const effectiveErrorCode = (payload.errorCode ?? payload.kind).slice(0, 64);
+    const isNetworkError = effectiveErrorCode === 'NETWORK_ERROR' || payload.kind === 'NETWORK_ERROR';
+    const isSocketDisconnect =
+      effectiveErrorCode === 'POS_SOCKET_DISCONNECTED' ||
+      (payload.kind === 'REALTIME_ERROR' && /socket/i.test(safeMessage));
+    const isWriteNetworkOp =
+      isNetworkError &&
+      /^(POST|PUT|PATCH|DELETE)\s+/i.test(safeMessage) &&
+      !/\/api\/v1\/auth\/session\/activity/i.test(safeMessage);
+
+    const fingerprint = isNetworkError
+      ? this.computeFingerprint([
+          'CLIENT_NET',
+          source,
+          String(payload.statusCode ?? ''),
+          isWriteNetworkOp ? 'write' : 'read',
+        ])
+      : isSocketDisconnect
+        ? this.computeFingerprint(['CLIENT_SOCKET', source, 'POS_SOCKET_DISCONNECTED'])
+        : this.computeFingerprint([
+            source,
+            payload.kind,
+            String(payload.statusCode ?? ''),
+            routeForGrouping,
+            payload.errorCode ?? '',
+            normalizedMsg,
+          ]);
+
+    const issueTitle = isNetworkError
+      ? `[NETWORK_ERROR] ${source === 'WEB_QR' ? 'Khách QR' : isWriteNetworkOp ? 'Thao tác ghi POS' : 'Đọc dữ liệu POS'}`
+      : isSocketDisconnect
+        ? `[POS_SOCKET_DISCONNECTED] ${source === 'WEB_QR' ? 'Khách QR' : 'Realtime POS'}`
+        : `[${payload.kind}] ${routeForGrouping}`.slice(0, 300);
 
     const scrubbedBreadcrumbs = (payload.breadcrumbs ?? []).slice(-15).map((item) => ({
       at: item.at.slice(0, 40),
@@ -514,7 +560,7 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       path: cleanPageUrl,
       route: routeForGrouping.slice(0, 255),
       handler: payload.kind,
-      title: `[${payload.kind}] ${routeForGrouping}`.slice(0, 300),
+      title: issueTitle,
       requestContext: null,
       breadcrumbs: scrubbedBreadcrumbs as Prisma.InputJsonValue,
       actorType: source === 'WEB_QR' && actor.actorType !== 'STAFF' ? 'QR_GUEST' : actor.actorType,
@@ -642,7 +688,62 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const skip = (query.page - 1) * query.limit;
 
-    const [items, total, openCount, criticalOpenCount, eventsLast24h, resolvedCount] = await Promise.all([
+    const categoryFilter = query.category ?? 'ALL';
+    const [openCount, criticalOpenCount, eventsLast24h, resolvedCount] = await Promise.all([
+      this.prisma.errorIssue.count({ where: { status: 'OPEN' } }),
+      this.prisma.errorIssue.count({ where: { status: 'OPEN', severity: { in: ['FATAL', 'ERROR'] } } }),
+      this.prisma.errorEvent.count({ where: { occurredAt: { gte: since24h } } }),
+      this.prisma.errorIssue.count({ where: { status: 'RESOLVED' } }),
+    ]);
+
+    if (categoryFilter !== 'ALL') {
+      const candidates = await this.prisma.errorIssue.findMany({
+        where,
+        orderBy: { lastSeenAt: 'desc' },
+        include: {
+          events: {
+            where: { userNote: { not: null } },
+            take: 1,
+            select: { id: true },
+          },
+        },
+      });
+      const matched = candidates.filter((item) => {
+        if (categoryFilter === 'ACTIONABLE') {
+          const explained = explainSystemErrorPlainVi({
+            source: item.source,
+            route: item.route,
+            errorCode: item.errorCode,
+            statusCode: item.statusCode,
+            errorMessage: item.sampleMessage,
+          });
+          return explained.actionTier !== 'NOISE_NETWORK' || item.severity !== 'WARNING';
+        }
+        return (
+          classifySystemErrorCategory({
+            source: item.source,
+            route: item.route,
+            errorCode: item.errorCode,
+            statusCode: item.statusCode,
+          }) === categoryFilter
+        );
+      });
+      const paged = matched.slice(skip, skip + query.limit);
+      return {
+        items: paged.map((item) => mapIssueSummary(item, item.events.length > 0)),
+        total: matched.length,
+        page: query.page,
+        limit: query.limit,
+        stats: {
+          openCount,
+          criticalOpenCount,
+          eventsLast24h,
+          resolvedCount,
+        },
+      };
+    }
+
+    const [items, total] = await Promise.all([
       this.prisma.errorIssue.findMany({
         where,
         orderBy: { lastSeenAt: 'desc' },
@@ -657,10 +758,6 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
         },
       }),
       this.prisma.errorIssue.count({ where }),
-      this.prisma.errorIssue.count({ where: { status: 'OPEN' } }),
-      this.prisma.errorIssue.count({ where: { status: 'OPEN', severity: { in: ['FATAL', 'ERROR'] } } }),
-      this.prisma.errorEvent.count({ where: { occurredAt: { gte: since24h } } }),
-      this.prisma.errorIssue.count({ where: { status: 'RESOLVED' } }),
     ]);
 
     return {
@@ -753,6 +850,26 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
     });
 
     return mapIssueSummary(updated, existing.events.length > 0);
+  }
+
+  async bulkUpdateIssueStatus(
+    dto: BulkUpdateSystemErrorStatusRequest,
+    actorUserId: number,
+  ): Promise<BulkUpdateSystemErrorStatusResponse> {
+    const uniqueIds = Array.from(new Set(dto.issueIds));
+    const result = await this.prisma.errorIssue.updateMany({
+      where: { id: { in: uniqueIds } },
+      data: {
+        status: dto.status,
+        resolvedAt: dto.status === 'OPEN' ? null : new Date(),
+        resolvedById: dto.status === 'OPEN' ? null : actorUserId,
+        resolvedNote: dto.status === 'OPEN' ? null : (dto.resolvedNote?.trim() || null),
+      },
+    });
+    return {
+      updatedCount: result.count,
+      status: dto.status,
+    };
   }
 
   async pruneOldErrors(): Promise<{ deletedEvents: number; deletedIssues: number }> {
@@ -1073,6 +1190,7 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       handler: job.handler,
       errorMessage: job.errorMessage,
       actorSummary: job.actorSummary,
+      actorKey: job.actorKey,
       qrTableName: job.qrTableName,
       requestId: job.requestId,
       occurrenceCount: meta.occurrenceCount,

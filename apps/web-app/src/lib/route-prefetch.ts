@@ -10,7 +10,7 @@ import * as React from 'react';
 import { z } from 'zod';
 
 import { apiClient } from '@/lib/api-client';
-import { reloadWithCooldown } from '@/lib/app-version-sync';
+import { reloadWithCooldown, isAutoReloadPending } from '@/lib/app-version-sync';
 import { HANDBOOK_PATH } from '@/lib/app-navigation';
 import { queryClient } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
@@ -32,7 +32,15 @@ export function createMemoizedLoader<TModule extends Record<string, unknown>>(
     const isBackgroundInvocation = activeBackgroundPrefetchCount > 0;
     if (!cachedPromise) {
       cachedPromise = importer()
-        .then((mod) => ({ default: pick(mod) }))
+        .then((mod) => {
+          if (!mod || typeof mod !== 'object') {
+            if (isAutoReloadPending()) {
+              return new Promise<never>(() => undefined);
+            }
+            throw new Error('Failed to fetch dynamically imported module');
+          }
+          return { default: pick(mod) };
+        })
         .catch((err) => {
           const msg = err instanceof Error ? err.message : String(err ?? '');
           if (!isBackgroundInvocation && isChunkLoadErrorMessage(msg) && reloadWithCooldown()) {

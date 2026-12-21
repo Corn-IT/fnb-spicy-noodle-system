@@ -181,11 +181,12 @@ describe('SystemErrorsPage & SuperAdmin Navigation', () => {
     expect(await screen.findByTestId('system-error-detail-drawer')).toBeInTheDocument();
     expect(await screen.findByTestId('detail-staff-note-card')).toHaveTextContent('Khách vừa đổi món trên QR');
     expect(screen.getByText('Tác động & Gợi ý xử lý')).toBeInTheDocument();
-    expect(screen.getByText('Latest occurrence P2025')).toBeInTheDocument();
+    expect(screen.getByTestId('system-error-plain-explanation')).toBeInTheDocument();
+    expect(screen.getAllByText('Latest occurrence P2025').length).toBeGreaterThanOrEqual(1);
 
     // Switch sample event in dropdown
     fireEvent.change(screen.getByTestId('system-error-sample-select'), { target: { value: eventId1 } });
-    expect(await screen.findByText('Earlier occurrence P2025')).toBeInTheDocument();
+    expect((await screen.findAllByText('Earlier occurrence P2025')).length).toBeGreaterThanOrEqual(1);
 
     // Mark RESOLVED
     fireEvent.click(screen.getByTestId('system-error-resolve-btn'));
@@ -203,6 +204,97 @@ describe('SystemErrorsPage & SuperAdmin Navigation', () => {
         '/api/v1/system-errors',
         expect.objectContaining({
           params: expect.objectContaining({ status: 'ALL' }),
+        }),
+      );
+    });
+  });
+
+  it('renders plain-Vietnamese diagnosis for raw Zod JSON, filters by category pill, resets selection on filter change, and handles bulk success/error', async () => {
+    const zodIssueId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const netIssueId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const twoItemsList = {
+      items: [
+        {
+          ...mockListResponse.items[0]!,
+          id: zodIssueId,
+          source: 'WEB_QR',
+          errorCode: 'DATA_VALIDATION_ERROR',
+          statusCode: null,
+          route: '/q/[redacted]',
+          title: '[RUNTIME_CRASH] /q/[redacted]',
+          sampleMessage: '[{"code":"unrecognized_keys","keys":["groupJoinWindowEndsAt","activeOrderHint"]}]',
+        },
+        {
+          ...mockListResponse.items[0]!,
+          id: netIssueId,
+          source: 'WEB_STAFF',
+          severity: 'WARNING',
+          errorCode: 'NETWORK_ERROR',
+          statusCode: 408,
+          route: '/pos',
+          title: '[NETWORK_ERROR] Đọc dữ liệu POS',
+          sampleMessage: 'GET /api/v1/pos/tables — timeout',
+        },
+      ],
+      total: 2,
+      page: 1,
+      limit: 20,
+      stats: { openCount: 2, criticalOpenCount: 1, eventsLast24h: 2, resolvedCount: 0 },
+    };
+
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue(twoItemsList);
+    const patchSpy = vi
+      .spyOn(apiClient, 'patch')
+      .mockRejectedValueOnce(new Error('Mất kết nối khi cập nhật'))
+      .mockResolvedValueOnce({ updatedCount: 2, status: 'IGNORED' });
+
+    render(
+      <QueryProvider>
+        <MemoryRouter initialEntries={['/system-errors']}>
+          <SystemErrorsPage />
+        </MemoryRouter>
+      </QueryProvider>,
+    );
+
+    // Plain-Vietnamese headline rendered instead of raw JSON
+    expect(await screen.findByText('Tab QR cũ trên máy khách lệch phiên bản sau deploy')).toBeInTheDocument();
+    expect(screen.getByText('Thiết bị mất mạng tạm thời hoặc vừa mở lại màn hình')).toBeInTheDocument();
+
+    // Select both rows -> bulk bar appears
+    fireEvent.click(screen.getByTestId('system-errors-select-all'));
+    expect(screen.getByTestId('system-errors-bulk-bar')).toHaveTextContent('Đã chọn 2 nhóm sự cố');
+
+    // First bulk attempt fails -> preserves selection for retry
+    fireEvent.click(screen.getByTestId('system-errors-bulk-ignore'));
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId('system-errors-bulk-bar')).toHaveTextContent('Đã chọn 2 nhóm sự cố');
+
+    // Retry succeeds -> clears selection
+    fireEvent.click(screen.getByTestId('system-errors-bulk-ignore'));
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledTimes(2);
+      expect(patchSpy).toHaveBeenLastCalledWith('/api/v1/system-errors/bulk-status', {
+        issueIds: [zodIssueId, netIssueId],
+        status: 'IGNORED',
+        resolvedNote: 'Bỏ qua hàng loạt trên Nhật ký sự cố',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('system-errors-bulk-bar')).not.toBeInTheDocument();
+    });
+
+    // Select 1 row then change category pill -> resets selection and fetches with category param
+    fireEvent.click(screen.getByTestId(`system-error-select-${zodIssueId}`));
+    expect(screen.getByTestId('system-errors-bulk-bar')).toHaveTextContent('Đã chọn 1 nhóm sự cố');
+    fireEvent.click(screen.getByTestId('system-errors-category-pill-QR_GUEST'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('system-errors-bulk-bar')).not.toBeInTheDocument();
+      expect(getSpy).toHaveBeenCalledWith(
+        '/api/v1/system-errors',
+        expect.objectContaining({
+          params: expect.objectContaining({ category: 'QR_GUEST' }),
         }),
       );
     });

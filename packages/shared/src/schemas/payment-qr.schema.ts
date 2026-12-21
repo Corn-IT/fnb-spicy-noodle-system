@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { VietQrBankCodeSchema } from '../constants/vietqr-banks';
 import { OrderTypeSchema } from '../enums/order.enum';
 import { IdSchema, IsoDateSchema, IsoDateTimeSchema, MoneyAmountSchema, PaginationFields } from './common.schema';
@@ -170,11 +171,11 @@ export const PaymentAccountOrderItemSchema = z.object({
 }).strict();
 export type PaymentAccountOrderItem = z.infer<typeof PaymentAccountOrderItemSchema>;
 
-export const PaymentAccountOrdersResponseSchema = z.object({
+export const PaymentAccountOrdersResponseSchema = stripStrictForResponse(z.object({
   page: z.number().int().positive(),
   limit: z.number().int().positive(),
   total: z.number().int().nonnegative(),
   totalTransferAmount: MoneyAmountSchema,
   items: z.array(PaymentAccountOrderItemSchema),
-}).strict();
+}).strict());
 export type PaymentAccountOrdersResponse = z.infer<typeof PaymentAccountOrdersResponseSchema>;

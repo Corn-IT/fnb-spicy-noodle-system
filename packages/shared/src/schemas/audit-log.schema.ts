@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { IdSchema, IsoDateSchema, IsoDateTimeSchema, PaginationFields } from './common.schema';
 
 export const AuditModuleValues = [
@@ -274,10 +275,10 @@ export const AuditLogFilterQuerySchema = z.object({
 });
 export type AuditLogFilterQuery = z.infer<typeof AuditLogFilterQuerySchema>;
 
-export const AuditLogListResponseSchema = z.object({
+export const AuditLogListResponseSchema = stripStrictForResponse(z.object({
   items: z.array(AuditLogItemSchema),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   limit: z.number().int().positive(),
-}).strict();
+}).strict());
 export type AuditLogListResponse = z.infer<typeof AuditLogListResponseSchema>;

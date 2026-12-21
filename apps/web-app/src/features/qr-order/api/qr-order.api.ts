@@ -11,6 +11,13 @@ import {
 } from '@fnb/shared';
 
 import { apiClient } from '@/lib/api-client';
+import { reloadWithCooldown } from '@/lib/app-version-sync';
+
+function createQrVersionMismatchError(message: string, cause?: unknown): Error {
+  const err = new Error(message, cause !== undefined ? { cause } : undefined);
+  err.name = 'AppVersionMismatchError';
+  return err;
+}
 
 export interface GuestQrCoordinates {
   lat: number;
@@ -56,7 +63,17 @@ export async function fetchPublicMenu(
     ...(activeOrderId && guestSessionToken ? { headers: { [QR_GUEST_SESSION_HEADER]: guestSessionToken } } : {}),
     skipAuthRefresh: true,
   });
-  return PublicMenuResponseSchema.parse(raw);
+  const parsed = PublicMenuResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    if (reloadWithCooldown()) {
+      return new Promise<PublicMenuResponse>(() => undefined);
+    }
+    throw createQrVersionMismatchError(
+      'Phiên bản trang gọi món đã cũ so với máy chủ. Vui lòng tải lại trang và thử lại.',
+      parsed.error,
+    );
+  }
+  return parsed.data;
 }
 
 export async function submitQrOrder(input: CreateQrOrderInput): Promise<QrOrderResponse> {
@@ -64,7 +81,17 @@ export async function submitQrOrder(input: CreateQrOrderInput): Promise<QrOrderR
   const raw = await apiClient.post<unknown>('/api/v1/public/orders/qr', parsed, {
     skipAuthRefresh: true,
   });
-  return QrOrderResponseSchema.parse(raw);
+  const parsedResponse = QrOrderResponseSchema.safeParse(raw);
+  if (!parsedResponse.success) {
+    if (reloadWithCooldown()) {
+      return new Promise<QrOrderResponse>(() => undefined);
+    }
+    throw createQrVersionMismatchError(
+      'Phiên bản trang gọi món đã cũ so với máy chủ. Vui lòng tải lại trang và kiểm tra lại đơn.',
+      parsedResponse.error,
+    );
+  }
+  return parsedResponse.data;
 }
 
 export function usePublicMenuQuery(

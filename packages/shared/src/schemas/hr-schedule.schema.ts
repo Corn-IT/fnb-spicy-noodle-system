@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import {
   MAX_PART_TIME_SEGMENTS,
   TIME_24H_REGEX,
@@ -256,7 +257,7 @@ export const PayrollRowSchema = z.object({
 }).strict();
 export type PayrollRow = z.infer<typeof PayrollRowSchema>;
 
-export const PayrollSummaryResponseSchema = z.object({
+export const PayrollSummaryResponseSchema = stripStrictForResponse(z.object({
   fromDate: IsoDateSchema,
   toDate: IsoDateSchema,
   config: PayrollConfigSchema,
@@ -267,5 +268,5 @@ export const PayrollSummaryResponseSchema = z.object({
     totalCustomHours: z.number().nonnegative(),
     totalSalary: z.number().finite(),
   }).strict(),
-}).strict();
+}).strict());
 export type PayrollSummaryResponse = z.infer<typeof PayrollSummaryResponseSchema>;

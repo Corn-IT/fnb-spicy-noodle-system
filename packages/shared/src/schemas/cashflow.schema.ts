@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { SettlementStatusSchema } from '../enums/mdm-cashflow.enum';
 import { IdSchema, IsoDateSchema, IsoDateTimeSchema, MoneyAmountSchema, PaginationFields, SignedMoneyAmountSchema } from './common.schema';
 
@@ -89,7 +90,7 @@ export const CounterSettlingSummarySchema = z.object({
 }).strict();
 export type CounterSettlingSummary = z.infer<typeof CounterSettlingSummarySchema>;
 
-export const CashflowPreviewResponseSchema = z.object({
+export const CashflowPreviewResponseSchema = stripStrictForResponse(z.object({
   settlementDate: IsoDateSchema,
   shiftName: z.string().min(1),
   blindMode: z.boolean().optional(),
@@ -99,10 +100,10 @@ export const CashflowPreviewResponseSchema = z.object({
   totalCashImports: MoneyAmountSchema.nullable(),
   expectedCashInDrawer: MoneyAmountSchema.nullable(),
   counterSettlingSummary: CounterSettlingSummarySchema.optional(),
-}).strict();
+}).strict());
 export type CashflowPreviewResponse = z.infer<typeof CashflowPreviewResponseSchema>;
 
-export const SettlementResponseSchema = z.object({
+export const SettlementResponseSchema = stripStrictForResponse(z.object({
   id: IdSchema,
   settlementDate: IsoDateSchema,
   shiftName: z.string().min(1),
@@ -159,5 +160,5 @@ export const SettlementResponseSchema = z.object({
       && toCents(actualCountedCash) === toCents(originalCountedCash) + toCents(cashAdjustmentAmount), {
     message: 'Tiền sau điều chỉnh phải bằng tiền thực đếm lúc chốt ca cộng số tiền điều chỉnh',
     path: ['cashAdjustmentAmount'],
-  });
+  }));
 export type SettlementResponse = z.infer<typeof SettlementResponseSchema>;

@@ -1,7 +1,10 @@
 import {
+  BulkUpdateSystemErrorStatusResponseSchema,
   SystemErrorIssueDetailResponseSchema,
   SystemErrorIssueSummarySchema,
   SystemErrorListResponseSchema,
+  type BulkUpdateSystemErrorStatusRequest,
+  type BulkUpdateSystemErrorStatusResponse,
   type ListSystemErrorsQuery,
   type SystemErrorIssueDetailResponse,
   type SystemErrorIssueSummary,
@@ -24,6 +27,7 @@ export function useSystemErrorsList(filter: ListSystemErrorsQuery) {
           status: filter.status,
           source: filter.source,
           severity: filter.severity,
+          ...(filter.category && filter.category !== 'ALL' ? { category: filter.category } : {}),
           ...(filter.keyword ? { keyword: filter.keyword } : {}),
           page: filter.page,
           limit: filter.limit,
@@ -69,6 +73,24 @@ export function useUpdateSystemErrorStatus() {
     mutationFn: async ({ issueId, payload }) => {
       const data = await apiClient.patch(`/api/v1/system-errors/${issueId}/status`, payload);
       return SystemErrorIssueSummarySchema.parse(data);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SYSTEM_ERRORS_QUERY_KEY });
+    },
+  });
+}
+
+export function useBulkUpdateSystemErrorStatus() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    BulkUpdateSystemErrorStatusResponse,
+    Error,
+    BulkUpdateSystemErrorStatusRequest
+  >({
+    mutationFn: async (payload) => {
+      const data = await apiClient.patch('/api/v1/system-errors/bulk-status', payload);
+      return BulkUpdateSystemErrorStatusResponseSchema.parse(data);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SYSTEM_ERRORS_QUERY_KEY });

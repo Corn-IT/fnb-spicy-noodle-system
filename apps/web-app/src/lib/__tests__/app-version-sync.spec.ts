@@ -239,4 +239,34 @@ describe('app-version-sync & chunk-load recovery', () => {
       uninstallPreload();
     }
   });
+
+  it('auto-resets isAutoReloadPending after 8 seconds and survives sessionStorage SecurityError', async () => {
+    vi.useFakeTimers();
+    const { AUTO_RELOAD_RESET_MS, isAutoReloadPending, reloadWithCooldown } = await import(
+      '@/lib/app-version-sync'
+    );
+    const navMock = vi.fn();
+    setAppReloadHandlerForTests(navMock);
+
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    try {
+      expect(reloadWithCooldown()).toBe(true);
+      expect(isAutoReloadPending()).toBe(true);
+      // Cooldown still falls back to in-memory timestamp
+      expect(reloadWithCooldown()).toBe(false);
+      // Safety reset clears stuck pending flag after AUTO_RELOAD_RESET_MS
+      vi.advanceTimersByTime(AUTO_RELOAD_RESET_MS);
+      expect(isAutoReloadPending()).toBe(false);
+      expect(navMock).toHaveBeenCalledTimes(1);
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

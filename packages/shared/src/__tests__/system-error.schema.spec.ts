@@ -95,6 +95,7 @@ describe('system-error.schema', () => {
       status: 'OPEN',
       source: 'ALL',
       severity: 'ALL',
+      category: 'ALL',
       page: 1,
       limit: 20,
     });
@@ -285,5 +286,178 @@ describe('system-error.schema', () => {
     expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX', statusCode: 429 })).toContain('429');
     expect(getSystemErrorImpactHint({ category: 'SYSTEM' })).toContain('Stack Trace');
     expect(getSystemErrorImpactHint({ category: 'BUSINESS_4XX' })).toContain('4xx');
+    expect(
+      getSystemErrorImpactHint({
+        category: 'QR_GUEST',
+        errorMessage: '[{"code":"unrecognized_keys","keys":["groupJoinWindowEndsAt"]}]',
+      }),
+    ).toContain('JS cũ');
+  });
+
+  it('explains errors in plain Vietnamese across all patterns and dirty edge cases', async () => {
+    const {
+      BulkUpdateSystemErrorStatusRequestSchema,
+      BulkUpdateSystemErrorStatusResponseSchema,
+      explainSystemErrorPlainVi,
+    } = await import('../schemas/system-error.schema');
+
+    // Truncated Zod JSON from production
+    const zodTrunc = explainSystemErrorPlainVi({
+      source: 'WEB_QR',
+      errorCode: 'DATA_VALIDATION_ERROR',
+      errorMessage: '[   {     "code": "unrecognized_keys",     "keys": [       "groupJoinWindowEndsAt",       "activeOrderHint"     ],     "path": [       "table"     ],     "message": "Unrecognized keys: \\"groupJoinWind',
+    });
+    expect(zodTrunc.actionTier).toBe('FIX_CODE');
+    expect(zodTrunc.headline).toContain('Tab QR cũ');
+    expect(zodTrunc.summary).toContain('groupJoinWindowEndsAt');
+
+    // QrOrderPage undefined crash
+    const qrCrash = explainSystemErrorPlainVi({
+      source: 'WEB_QR',
+      errorCode: 'RUNTIME_CRASH',
+      errorMessage: "Cannot read properties of undefined (reading 'QrOrderPage')",
+    });
+    expect(qrCrash.actionTier).toBe('FIX_CODE');
+    expect(qrCrash.headline).toContain('thiếu mã giao diện');
+
+    // Read vs Write NETWORK_ERROR
+    expect(
+      explainSystemErrorPlainVi({
+        source: 'WEB_STAFF',
+        errorCode: 'NETWORK_ERROR',
+        errorMessage: 'GET /api/v1/pos/tables — Máy chủ phản hồi quá thời gian chờ (15 giây).',
+      }).actionTier,
+    ).toBe('NOISE_NETWORK');
+    expect(
+      explainSystemErrorPlainVi({
+        source: 'WEB_STAFF',
+        errorCode: 'NETWORK_ERROR',
+        errorMessage: 'POST /api/v1/pos/orders — Máy chủ phản hồi quá thời gian chờ (15 giây).',
+      }).actionTier,
+    ).toBe('FIX_CODE');
+    expect(
+      explainSystemErrorPlainVi({
+        source: 'WEB_QR',
+        errorCode: 'NETWORK_ERROR',
+        qrTableName: 'Bàn 03',
+        errorMessage: 'GET /api/v1/public/menu — timeout',
+      }).headline,
+    ).toContain('Bàn 03');
+
+    // Auth / Business / Infra patterns
+    expect(
+      explainSystemErrorPlainVi({
+        route: '/api/v1/auth/refresh',
+        errorCode: 'AUTH_SESSION_REVOKED',
+        statusCode: 401,
+      }).actionTier,
+    ).toBe('NOISE_NETWORK');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'CASHFLOW_DISCREPANCY_NOTE_REQUIRED',
+        statusCode: 422,
+      }).actionTier,
+    ).toBe('ASSIST_USER');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'POS_ORDER_NOT_ACTIVE',
+        statusCode: 409,
+      }).headline,
+    ).toContain('thanh toán lặp');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'AUTH_CREDENTIALS_INVALID',
+        statusCode: 401,
+      }).headline,
+    ).toContain('sai mật khẩu');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'AUTH_MFA_INVALID',
+        statusCode: 401,
+      }).headline,
+    ).toContain('MFA');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'AUTH_SESSION_CONFLICT_ONLINE',
+        statusCode: 409,
+      }).actionTier,
+    ).toBe('NOISE_NETWORK');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'POS_TABLE_QUEUED_ORDER_EXISTS',
+        statusCode: 409,
+      }).actionTier,
+    ).toBe('ASSIST_USER');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'RATE_LIMIT_EXCEEDED',
+        statusCode: 429,
+      }).headline,
+    ).toContain('429');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'WEB_PUSH_DELIVERY_FAILED',
+      }).actionTier,
+    ).toBe('FIX_CODE');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'STORE_ASSET_SCAN_UNAVAILABLE',
+        statusCode: 503,
+      }).summary,
+    ).toContain('fnb-pos-clamav-1');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'POS_SOCKET_DISCONNECTED',
+      }).actionTier,
+    ).toBe('NOISE_NETWORK');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'VALIDATION_FAILED',
+        statusCode: 422,
+        errorMessage: 'Món "Combo 50k" đang tạm hết',
+      }).headline,
+    ).toContain('tạm hết');
+
+    // Empty / null / very long dirty message fallback
+    const emptyFallback = explainSystemErrorPlainVi({ errorCode: null, errorMessage: '' });
+    expect(emptyFallback.headline.length).toBeGreaterThan(0);
+    const longFallback = explainSystemErrorPlainVi({ errorMessage: 'x'.repeat(2000), statusCode: 500 });
+    expect(longFallback.summary.length).toBeLessThanOrEqual(220);
+
+    // Negative boundary checks for BulkUpdateSystemErrorStatusRequestSchema
+    const uuid = '11111111-1111-4111-8111-111111111111';
+    expect(BulkUpdateSystemErrorStatusRequestSchema.safeParse({ issueIds: [], status: 'IGNORED' }).success).toBe(false);
+    expect(
+      BulkUpdateSystemErrorStatusRequestSchema.safeParse({
+        issueIds: Array.from({ length: 101 }, () => uuid),
+        status: 'IGNORED',
+      }).success,
+    ).toBe(false);
+    expect(
+      BulkUpdateSystemErrorStatusRequestSchema.safeParse({
+        issueIds: ['not-a-uuid'],
+        status: 'IGNORED',
+      }).success,
+    ).toBe(false);
+    expect(
+      BulkUpdateSystemErrorStatusRequestSchema.safeParse({
+        issueIds: [uuid],
+        status: 'IGNORED',
+        bogusKey: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      BulkUpdateSystemErrorStatusRequestSchema.safeParse({
+        issueIds: [uuid],
+        status: 'IGNORED',
+      }).success,
+    ).toBe(true);
+    expect(
+      BulkUpdateSystemErrorStatusResponseSchema.safeParse({
+        updatedCount: 1,
+        status: 'IGNORED',
+        futureField: 'ok',
+      }).success,
+    ).toBe(true);
   });
 });
