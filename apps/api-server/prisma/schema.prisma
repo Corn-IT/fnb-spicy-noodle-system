@@ -50,6 +50,7 @@ model Employee {
   position             MasterData? @relation("EmployeePosition", fields: [positionId], references: [id], onDelete: Restrict)
   specialty            MasterData? @relation("EmployeeSpecialty", fields: [specialtyId], references: [id], onDelete: Restrict)
   user                 User?
+  salaryAdvances       SalaryAdvance[]
 
   @@map("employees")
 }
@@ -94,6 +95,7 @@ model User {
   pushSubscriptions PushSubscription[]
   posDraftsCreated PosDraft[]         @relation("PosDraftCreator")
   posDraftsUpdated PosDraft[]         @relation("PosDraftUpdater")
+  salaryAdvancesCreated SalaryAdvance[] @relation("SalaryAdvanceCreator")
 
   @@map("users")
 }
@@ -449,6 +451,26 @@ model WorkSchedule {
 
   @@unique([weekStartDate, dayOfWeek, timeSlot], map: "uq_schedule_cell")
   @@map("work_schedules")
+}
+
+model SalaryAdvance {
+  id            Int       @id @default(autoincrement())
+  employeeId    Int       @map("employee_id")
+  advanceDate   DateTime  @map("advance_date") @db.Date
+  amount        Decimal   @db.Decimal(12, 2)
+  paymentMethod String    @default("TRANSFER") @map("payment_method") @db.VarChar(16)
+  note          String?   @db.Text
+  createdBy     Int       @map("created_by")
+  isDeleted     Boolean   @default(false) @map("is_deleted")
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  creator       User      @relation("SalaryAdvanceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, advanceDate, isDeleted], map: "idx_salary_advances_emp_date")
+  @@index([advanceDate, isDeleted], map: "idx_salary_advances_date_active")
+  @@map("salary_advances")
 }
 
 model AuditLog {

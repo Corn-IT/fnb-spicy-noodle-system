@@ -235,6 +235,54 @@ export const UpdateEmployeePayrollSchema = z.object({
 }).strict();
 export type UpdateEmployeePayrollInput = z.infer<typeof UpdateEmployeePayrollSchema>;
 
+export const SalaryAdvancePaymentMethodSchema = z.enum(['TRANSFER', 'CASH']);
+export type SalaryAdvancePaymentMethod = z.infer<typeof SalaryAdvancePaymentMethodSchema>;
+
+export const SalaryAdvanceSchema = z.object({
+  id: IdSchema,
+  employeeId: IdSchema,
+  advanceDate: IsoDateSchema,
+  amount: z.number().finite().positive().max(1000000000),
+  paymentMethod: SalaryAdvancePaymentMethodSchema,
+  note: z.string().nullable(),
+  createdBy: IdSchema,
+  createdByName: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}).strict();
+export type SalaryAdvance = z.infer<typeof SalaryAdvanceSchema>;
+
+export const SalaryAdvanceListQuerySchema = z.object({
+  fromDate: IsoDateSchema,
+  toDate: IsoDateSchema,
+}).strict().refine((q) => q.fromDate <= q.toDate, {
+  message: 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc',
+  path: ['toDate'],
+});
+export type SalaryAdvanceListQuery = z.infer<typeof SalaryAdvanceListQuerySchema>;
+
+export const CreateSalaryAdvanceSchema = z.object({
+  advanceDate: IsoDateSchema,
+  amount: z.number().finite().positive().max(1000000000),
+  paymentMethod: SalaryAdvancePaymentMethodSchema.default('TRANSFER'),
+  note: z.string().trim().max(500).nullable().optional(),
+}).strict();
+export type CreateSalaryAdvanceInput = z.infer<typeof CreateSalaryAdvanceSchema>;
+
+export const UpdateSalaryAdvanceSchema = CreateSalaryAdvanceSchema;
+export type UpdateSalaryAdvanceInput = z.infer<typeof UpdateSalaryAdvanceSchema>;
+
+export const SalaryAdvanceListResponseSchema = stripStrictForResponse(z.object({
+  employeeId: IdSchema,
+  fullName: z.string().min(1),
+  shortName: z.string().min(1),
+  fromDate: IsoDateSchema,
+  toDate: IsoDateSchema,
+  totalAdvances: z.number().nonnegative(),
+  items: z.array(SalaryAdvanceSchema),
+}).strict());
+export type SalaryAdvanceListResponse = z.infer<typeof SalaryAdvanceListResponseSchema>;
+
 export const PayrollRowSchema = z.object({
   employeeId: IdSchema,
   fullName: z.string().min(1),
@@ -254,6 +302,9 @@ export const PayrollRowSchema = z.object({
   bonusOrAdjustment: z.number().finite(),
   note: z.string().nullable(),
   totalSalary: z.number().finite(),
+  totalAdvances: z.number().nonnegative().default(0),
+  advanceCount: z.number().int().nonnegative().default(0),
+  netSalary: z.number().finite(),
 }).strict();
 export type PayrollRow = z.infer<typeof PayrollRowSchema>;
 
@@ -267,6 +318,8 @@ export const PayrollSummaryResponseSchema = stripStrictForResponse(z.object({
     totalFullShiftDays: z.number().nonnegative(),
     totalCustomHours: z.number().nonnegative(),
     totalSalary: z.number().finite(),
+    totalAdvances: z.number().nonnegative().default(0),
+    totalNetSalary: z.number().finite().default(0),
   }).strict(),
 }).strict());
 export type PayrollSummaryResponse = z.infer<typeof PayrollSummaryResponseSchema>;

@@ -1,27 +1,38 @@
 import { Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  CreateSalaryAdvanceSchema,
   ErrorCodes,
   PayrollConfigSchema,
   PayrollQuerySchema,
   PayrollSummaryResponseSchema,
+  SalaryAdvanceListQuerySchema,
+  SalaryAdvanceListResponseSchema,
+  SalaryAdvanceSchema,
   UpdateEmployeePayrollSchema,
   UpdatePayrollConfigSchema,
+  UpdateSalaryAdvanceSchema,
   computeAttendanceTotalMinutes,
   computeSegmentDurationMinutes,
   type AuditChangeEntry,
   type AuthPrincipal,
+  type CreateSalaryAdvanceInput,
   type PayrollConfig,
   type PayrollQuery,
   type PayrollRow,
   type PayrollShiftType,
+  type SalaryAdvance,
+  type SalaryAdvanceListQuery,
+  type SalaryAdvancePaymentMethod,
   type ScheduleTimeSegment,
   type UpdateEmployeePayrollInput,
   type UpdatePayrollConfigInput,
+  type UpdateSalaryAdvanceInput,
 } from '@fnb/shared';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import {
   addChange,
+  addDeleteField,
   buildAuditMetadata,
   diffField,
   formatMoneyForAudit,
@@ -84,6 +95,42 @@ function toRecordObject(val: Prisma.JsonValue | null | undefined): Record<string
   return {};
 }
 
+function formatAdvancePaymentMethodLabel(method: string): string {
+  return method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản';
+}
+
+function formatAdvanceDateIso(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function serializeSalaryAdvance(record: {
+  id: number;
+  employeeId: number;
+  advanceDate: Date;
+  amount: Prisma.Decimal;
+  paymentMethod: string;
+  note: string | null;
+  createdBy: number;
+  createdAt: Date;
+  updatedAt: Date;
+  creator?: { username: string; employee?: { fullName: string } | null } | null;
+}): SalaryAdvance {
+  const paymentMethod: SalaryAdvancePaymentMethod =
+    record.paymentMethod === 'CASH' ? 'CASH' : 'TRANSFER';
+  return SalaryAdvanceSchema.parse({
+    id: record.id,
+    employeeId: record.employeeId,
+    advanceDate: formatAdvanceDateIso(record.advanceDate),
+    amount: Number(record.amount.toFixed(2)),
+    paymentMethod,
+    note: record.note ?? null,
+    createdBy: record.createdBy,
+    createdByName: record.creator?.employee?.fullName ?? record.creator?.username ?? null,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  });
+}
+
 @Injectable()
 export class PayrollService {
   constructor(
@@ -108,7 +155,7 @@ export class PayrollService {
     const searchFromMonday = addDaysIso(fromDate, -6);
     const periodPrefixForRange = `${PAYROLL_PERIOD_PREFIX}${fromDate}_${toDate}_emp_`;
 
-    const [rawEmployees, scheduleCells, configRows] = await Promise.all([
+    const [rawEmployees, scheduleCells, configRows, advanceRows] = await Promise.all([
       this.prisma.employee.findMany({
         where: { isDeleted: false, NOT: { user: { is: { isSystemAccount: true } } } },
         orderBy: [{ id: 'asc' }],
@@ -144,7 +191,30 @@ export class PayrollService {
             select: { normalizedName: true, metadata: true },
           })
         : Promise.resolve([]),
+      typeof this.prisma.salaryAdvance?.findMany === 'function'
+        ? this.prisma.salaryAdvance.findMany({
+            where: {
+              isDeleted: false,
+              advanceDate: {
+                gte: dateOnly(fromDate),
+                lte: dateOnly(toDate),
+              },
+            },
+            select: { employeeId: true, amount: true },
+          })
+        : Promise.resolve([]),
     ]);
+
+    const advancesByEmpId = new Map<number, { total: Prisma.Decimal; count: number }>();
+    for (const adv of advanceRows) {
+      const current = advancesByEmpId.get(adv.employeeId) ?? {
+        total: new Prisma.Decimal(0),
+        count: 0,
+      };
+      current.total = current.total.plus(adv.amount);
+      current.count += 1;
+      advancesByEmpId.set(adv.employeeId, current);
+    }
 
     const empProfileMap = new Map<number, EmployeePayrollProfile>();
     const periodOverrideMap = new Map<number, PeriodPayrollOverride>();
@@ -249,10 +319,10 @@ export class PayrollService {
       }
     }
 
-    // EC-HR-02: Include soft-deleted employees who have attendance or manual period overrides in [fromDate, toDate]
+    // EC-HR-02: Include soft-deleted employees who have attendance, manual period overrides, or salary advances in [fromDate, toDate]
     const activeIds = new Set(rawEmployees.map((emp) => emp.id));
     const missingReferencedIds = Array.from(
-      new Set([...attendanceByEmpId.keys(), ...periodOverrideMap.keys()]),
+      new Set([...attendanceByEmpId.keys(), ...periodOverrideMap.keys(), ...advancesByEmpId.keys()]),
     ).filter((id) => !activeIds.has(id));
 
     const deletedReferencedEmployees =
@@ -338,6 +408,11 @@ export class PayrollService {
         );
       }
 
+      const advAgg = advancesByEmpId.get(emp.id);
+      const totalAdvances = advAgg ? Number(advAgg.total.toFixed(2)) : 0;
+      const advanceCount = advAgg?.count ?? 0;
+      const netSalary = Math.round((totalSalary - totalAdvances) * 100) / 100;
+
       rows.push({
         employeeId: emp.id,
         fullName: emp.fullName,
@@ -357,12 +432,17 @@ export class PayrollService {
         bonusOrAdjustment,
         note: override?.note ?? null,
         totalSalary,
+        totalAdvances,
+        advanceCount,
+        netSalary,
       });
     }
 
     const totalFullShiftDays = Math.round(rows.reduce((sum, r) => sum + r.fullShiftDays, 0) * 100) / 100;
     const totalCustomHours = Math.round(rows.reduce((sum, r) => sum + r.customHours, 0) * 100) / 100;
     const totalSalary = rows.reduce((sum, r) => sum + r.totalSalary, 0);
+    const totalAdvances = Math.round(rows.reduce((sum, r) => sum + r.totalAdvances, 0) * 100) / 100;
+    const totalNetSalary = Math.round((totalSalary - totalAdvances) * 100) / 100;
 
     return PayrollSummaryResponseSchema.parse({
       fromDate,
@@ -374,6 +454,8 @@ export class PayrollService {
         totalFullShiftDays,
         totalCustomHours,
         totalSalary,
+        totalAdvances,
+        totalNetSalary,
       },
     });
   }
@@ -664,6 +746,321 @@ export class PayrollService {
     });
     this.posSocketGateway?.emitPayrollUpdated({ employeeId });
     return summary.items.find((item) => item.employeeId === employeeId) ?? null;
+  }
+
+  async listEmployeeAdvances(employeeId: number, query: SalaryAdvanceListQuery) {
+    const parsed = SalaryAdvanceListQuerySchema.safeParse(query);
+    if (!parsed.success) {
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Bộ lọc kỳ ứng lương không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { id: true, fullName: true, shortName: true, user: { select: { isSystemAccount: true } } },
+    });
+    if (!employee || employee.user?.isSystemAccount) {
+      throw new NotFoundException({ message: 'Không tìm thấy hồ sơ nhân viên' });
+    }
+
+    const { fromDate, toDate } = parsed.data;
+    const rows = await this.prisma.salaryAdvance.findMany({
+      where: {
+        employeeId,
+        isDeleted: false,
+        advanceDate: {
+          gte: dateOnly(fromDate),
+          lte: dateOnly(toDate),
+        },
+      },
+      orderBy: [{ advanceDate: 'desc' }, { id: 'desc' }],
+      include: {
+        creator: {
+          select: {
+            username: true,
+            employee: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    const totalDecimal = rows.reduce(
+      (sum, row) => sum.plus(row.amount),
+      new Prisma.Decimal(0),
+    );
+
+    return SalaryAdvanceListResponseSchema.parse({
+      employeeId: employee.id,
+      fullName: employee.fullName,
+      shortName: employee.shortName,
+      fromDate,
+      toDate,
+      totalAdvances: Number(totalDecimal.toFixed(2)),
+      items: rows.map(serializeSalaryAdvance),
+    });
+  }
+
+  async createEmployeeAdvance(
+    employeeId: number,
+    input: CreateSalaryAdvanceInput,
+    actor: AuthPrincipal,
+  ): Promise<SalaryAdvance> {
+    const parsed = CreateSalaryAdvanceSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Dữ liệu phiếu ứng lương không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { id: true, fullName: true, shortName: true, user: { select: { isSystemAccount: true } } },
+    });
+    if (!employee || employee.user?.isSystemAccount) {
+      throw new NotFoundException({ message: 'Không tìm thấy hồ sơ nhân viên' });
+    }
+
+    const data = parsed.data;
+    const created = await this.prisma.salaryAdvance.create({
+      data: {
+        employeeId,
+        advanceDate: dateOnly(data.advanceDate),
+        amount: new Prisma.Decimal(data.amount),
+        paymentMethod: data.paymentMethod,
+        note: data.note?.trim() || null,
+        createdBy: actor.id,
+      },
+      include: {
+        creator: {
+          select: {
+            username: true,
+            employee: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    const changes: AuditChangeEntry[] = [];
+    addChange(changes, 'Ngày ứng', '—', data.advanceDate, { group: 'Phiếu ứng lương' });
+    addChange(changes, 'Số tiền ứng', '—', formatMoneyForAudit(data.amount), {
+      group: 'Phiếu ứng lương',
+      kind: 'money',
+    });
+    addChange(
+      changes,
+      'Hình thức chi',
+      '—',
+      formatAdvancePaymentMethodLabel(data.paymentMethod),
+      { group: 'Phiếu ứng lương' },
+    );
+    if (data.note?.trim()) {
+      addChange(changes, 'Ghi chú', '—', data.note.trim(), { group: 'Phiếu ứng lương' });
+    }
+
+    await this.auditLogService?.record({
+      module: 'PAYROLL',
+      action: 'Ghi nhận ứng lương',
+      detail: `${employee.fullName} (@${employee.shortName}) ứng ${formatMoneyForAudit(data.amount)} ngày ${data.advanceDate}`,
+      message: `ghi nhận phiếu ứng lương ${formatMoneyForAudit(data.amount)} cho nhân viên ${employee.fullName}`,
+      actor,
+      metadata: buildAuditMetadata({
+        operationType: 'CREATE',
+        subject: `${employee.fullName} (${data.advanceDate})`,
+        reason: data.note?.trim() || undefined,
+        changes,
+        extra: {
+          advanceId: created.id,
+          employeeId,
+          employeeName: employee.fullName,
+          advanceDate: data.advanceDate,
+          amount: data.amount,
+          paymentMethod: data.paymentMethod,
+          note: data.note?.trim() || null,
+        },
+      }),
+    });
+
+    this.posSocketGateway?.emitPayrollUpdated({ employeeId });
+    return serializeSalaryAdvance(created);
+  }
+
+  async updateSalaryAdvance(
+    advanceId: number,
+    input: UpdateSalaryAdvanceInput,
+    actor: AuthPrincipal,
+  ): Promise<SalaryAdvance> {
+    const parsed = UpdateSalaryAdvanceSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new UnprocessableEntityException({
+        code: ErrorCodes.VALIDATION_FAILED,
+        message: 'Dữ liệu chỉnh sửa phiếu ứng lương không hợp lệ',
+        details: { fieldErrors: parsed.error.flatten().fieldErrors },
+      });
+    }
+
+    const existing = await this.prisma.salaryAdvance.findFirst({
+      where: { id: advanceId, isDeleted: false },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            fullName: true,
+            shortName: true,
+            user: { select: { isSystemAccount: true } },
+          },
+        },
+      },
+    });
+    if (!existing || existing.employee.user?.isSystemAccount) {
+      throw new NotFoundException({ message: 'Không tìm thấy phiếu ứng lương' });
+    }
+
+    const data = parsed.data;
+    const nextNote = data.note?.trim() || null;
+    const updated = await this.prisma.salaryAdvance.update({
+      where: { id: advanceId },
+      data: {
+        advanceDate: dateOnly(data.advanceDate),
+        amount: new Prisma.Decimal(data.amount),
+        paymentMethod: data.paymentMethod,
+        note: nextNote,
+      },
+      include: {
+        creator: {
+          select: {
+            username: true,
+            employee: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    const prevDate = formatAdvanceDateIso(existing.advanceDate);
+    const prevAmount = Number(existing.amount.toFixed(2));
+    const changes: AuditChangeEntry[] = [];
+    diffField(changes, 'Ngày ứng', prevDate, data.advanceDate, { group: 'Phiếu ứng lương' });
+    diffField(
+      changes,
+      'Số tiền ứng',
+      formatMoneyForAudit(prevAmount),
+      formatMoneyForAudit(data.amount),
+      { group: 'Phiếu ứng lương', kind: 'money' },
+    );
+    diffField(
+      changes,
+      'Hình thức chi',
+      formatAdvancePaymentMethodLabel(existing.paymentMethod),
+      formatAdvancePaymentMethodLabel(data.paymentMethod),
+      { group: 'Phiếu ứng lương' },
+    );
+    diffField(
+      changes,
+      'Ghi chú',
+      existing.note?.trim() || 'Trống',
+      nextNote || 'Trống',
+      { group: 'Phiếu ứng lương' },
+    );
+
+    await this.auditLogService?.record({
+      module: 'PAYROLL',
+      action: 'Chỉnh sửa phiếu ứng lương',
+      detail: `${existing.employee.fullName} (@${existing.employee.shortName}) phiếu #${advanceId}`,
+      message: `chỉnh sửa phiếu ứng lương #${advanceId} của nhân viên ${existing.employee.fullName}`,
+      actor,
+      metadata: buildAuditMetadata({
+        operationType: 'UPDATE',
+        subject: `${existing.employee.fullName} (Phiếu ứng #${advanceId})`,
+        reason: nextNote || undefined,
+        changes,
+        extra: {
+          advanceId,
+          employeeId: existing.employeeId,
+          employeeName: existing.employee.fullName,
+          advanceDate: data.advanceDate,
+          amount: data.amount,
+          paymentMethod: data.paymentMethod,
+          note: nextNote,
+        },
+      }),
+    });
+
+    this.posSocketGateway?.emitPayrollUpdated({ employeeId: existing.employeeId });
+    return serializeSalaryAdvance(updated);
+  }
+
+  async deleteSalaryAdvance(
+    advanceId: number,
+    actor: AuthPrincipal,
+  ): Promise<{ id: number; deleted: true }> {
+    const existing = await this.prisma.salaryAdvance.findFirst({
+      where: { id: advanceId, isDeleted: false },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            fullName: true,
+            shortName: true,
+            user: { select: { isSystemAccount: true } },
+          },
+        },
+      },
+    });
+    if (!existing || existing.employee.user?.isSystemAccount) {
+      throw new NotFoundException({ message: 'Không tìm thấy phiếu ứng lương' });
+    }
+
+    await this.prisma.salaryAdvance.update({
+      where: { id: advanceId },
+      data: {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    });
+
+    const prevDate = formatAdvanceDateIso(existing.advanceDate);
+    const prevAmount = Number(existing.amount.toFixed(2));
+    const changes: AuditChangeEntry[] = [];
+    addDeleteField(
+      changes,
+      'Phiếu ứng lương',
+      `${formatMoneyForAudit(prevAmount)} (${prevDate}, ${formatAdvancePaymentMethodLabel(existing.paymentMethod)})`,
+      { group: 'Phiếu ứng lương', deletedTo: 'Đã xoá mềm' },
+    );
+    if (existing.note?.trim()) {
+      addDeleteField(changes, 'Ghi chú', existing.note.trim(), {
+        group: 'Phiếu ứng lương',
+        deletedTo: 'Đã xoá mềm',
+      });
+    }
+
+    await this.auditLogService?.record({
+      module: 'PAYROLL',
+      action: 'Xoá phiếu ứng lương',
+      detail: `${existing.employee.fullName} (@${existing.employee.shortName}) phiếu #${advanceId} (${formatMoneyForAudit(prevAmount)})`,
+      message: `xoá phiếu ứng lương #${advanceId} (${formatMoneyForAudit(prevAmount)}) của nhân viên ${existing.employee.fullName}`,
+      actor,
+      metadata: buildAuditMetadata({
+        operationType: 'DELETE',
+        subject: `${existing.employee.fullName} (Phiếu ứng #${advanceId})`,
+        changes,
+        extra: {
+          advanceId,
+          employeeId: existing.employeeId,
+          employeeName: existing.employee.fullName,
+          advanceDate: prevDate,
+          amount: prevAmount,
+          paymentMethod: existing.paymentMethod,
+        },
+      }),
+    });
+
+    this.posSocketGateway?.emitPayrollUpdated({ employeeId: existing.employeeId });
+    return { id: advanceId, deleted: true };
   }
 
   private async loadPayrollConfig(): Promise<PayrollConfig> {

@@ -2593,6 +2593,56 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     defaultDescription: 'Đã xuất bảng tính lương kỳ {fromDate} → {toDate}.',
     variables: ['fromDate', 'toDate'],
   }),
+  defineMessage({
+    key: 'payroll.advance.createSuccess',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Ghi nhận phiếu ứng lương thành công',
+    defaultTitle: 'Đã ghi nhận ứng lương cho {fullName}',
+    variables: ['fullName'],
+  }),
+  defineMessage({
+    key: 'payroll.advance.createError',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Ghi nhận phiếu ứng lương thất bại',
+    defaultTitle: 'Không thể ghi nhận phiếu ứng lương',
+  }),
+  defineMessage({
+    key: 'payroll.advance.updateSuccess',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Cập nhật phiếu ứng lương thành công',
+    defaultTitle: 'Đã cập nhật phiếu ứng lương',
+  }),
+  defineMessage({
+    key: 'payroll.advance.updateError',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Cập nhật phiếu ứng lương thất bại',
+    defaultTitle: 'Không thể cập nhật phiếu ứng lương',
+  }),
+  defineMessage({
+    key: 'payroll.advance.deleteSuccess',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Xoá phiếu ứng lương thành công',
+    defaultTitle: 'Đã xoá phiếu ứng lương',
+  }),
+  defineMessage({
+    key: 'payroll.advance.deleteError',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Xoá phiếu ứng lương thất bại',
+    defaultTitle: 'Không thể xoá phiếu ứng lương',
+  }),
+  defineMessage({
+    key: 'payroll.advance.invalidAmount',
+    module: 'PAYROLL',
+    kind: 'toast',
+    label: 'Số tiền ứng lương không hợp lệ',
+    defaultTitle: 'Vui lòng nhập số tiền ứng lớn hơn 0 đ',
+  }),
 
   // =========================================================================
   // 11. MASTER_DATA — Quản trị Master Data

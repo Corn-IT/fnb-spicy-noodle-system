@@ -141,6 +141,9 @@ async function attachSchedulePayrollMock(page: Page) {
         bonusOrAdjustment: 0,
         note: null,
         totalSalary: Math.round(customHours * rate),
+        totalAdvances: 0,
+        advanceCount: 0,
+        netSalary: Math.round(customHours * rate),
       };
     });
     const totalCustomHours = Math.round(items.reduce((s, r) => s + r.customHours, 0) * 100) / 100;
@@ -163,6 +166,8 @@ async function attachSchedulePayrollMock(page: Page) {
           totalFullShiftDays: 0,
           totalCustomHours,
           totalSalary,
+          totalAdvances: 0,
+          totalNetSalary: totalSalary,
         },
       }),
     });

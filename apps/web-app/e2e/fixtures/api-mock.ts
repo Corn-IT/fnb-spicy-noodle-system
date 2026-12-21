@@ -369,7 +369,14 @@ export async function setupMockApi(page: Page, options: MockApiOptions = {}): Pr
         fromDate: url.searchParams.get('fromDate') ?? '2026-11-01',
         toDate: url.searchParams.get('toDate') ?? '2026-11-30',
         config: {}, items: [],
-        summary: { totalEmployees: 0, totalFullShiftDays: 0, totalCustomHours: 0, totalSalary: 0 },
+        summary: {
+          totalEmployees: 0,
+          totalFullShiftDays: 0,
+          totalCustomHours: 0,
+          totalSalary: 0,
+          totalAdvances: 0,
+          totalNetSalary: 0,
+        },
       }));
     }
 

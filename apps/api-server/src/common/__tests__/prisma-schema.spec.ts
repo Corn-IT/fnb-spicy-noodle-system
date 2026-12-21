@@ -62,13 +62,17 @@ const tableHoldMigration = readFileSync(
   resolve(prismaDirectory, 'migrations/20261219000000_add_dine_in_table_hold/migration.sql'),
   'utf8',
 );
+const salaryAdvancesMigration = readFileSync(
+  resolve(prismaDirectory, 'migrations/20261221233000_add_salary_advances/migration.sql'),
+  'utf8',
+);
 
 describe('Prisma schema and initial migration', () => {
   it('should define all physical models including split payment quotes', () => {
     const tableNames = [
       'master_data', 'employees', 'users', 'dining_tables', 'products', 'combo_items',
       'modifier_groups', 'modifiers', 'payment_accounts', 'orders', 'cash_drawer_grants', 'split_payment_quotes', 'pos_drafts', 'takeaway_sequences', 'discounts', 'discount_targets',
-      'order_items', 'inventory_imports', 'cash_drawer_settlements', 'work_schedules', 'audit_logs',
+      'order_items', 'inventory_imports', 'cash_drawer_settlements', 'work_schedules', 'salary_advances', 'audit_logs',
       'push_subscriptions', 'error_issues', 'error_events',
     ];
 
@@ -112,7 +116,7 @@ describe('Prisma schema and initial migration', () => {
       'totalAmount', 'unitPrice', 'value', 'maxDiscountAmount', 'minOrderAmount',
       'totalCost', 'openingBudget', 'totalCashSales', 'totalTransferSales', 'totalCashImports',
       'expectedCashInDrawer', 'actualCountedCash', 'discrepancyAmount',
-      'dailyLimit', 'monthlyLimit', 'yearlyLimit',
+      'dailyLimit', 'monthlyLimit', 'yearlyLimit', 'amount',
     ];
 
     for (const field of monetaryFields) {
@@ -183,5 +187,14 @@ describe('Prisma schema and initial migration', () => {
     expect(takeawayPickupMigration).toContain('chk_order_takeaway_pickup_status');
     expect(takeawayPickupMigration).toContain('idx_orders_takeaway_waiting_pickup');
     expect(takeawayPickupMigration).toContain('idx_orders_status_paid_at');
+  });
+
+  it('should define salary_advances table, monetary amount, constraints, and indexes', () => {
+    expect(salaryAdvancesMigration).toContain('CREATE TABLE "salary_advances"');
+    expect(salaryAdvancesMigration).toContain('"amount" DECIMAL(12,2) NOT NULL');
+    expect(salaryAdvancesMigration).toContain('chk_salary_advances_amount');
+    expect(salaryAdvancesMigration).toContain('chk_salary_advances_payment_method');
+    expect(salaryAdvancesMigration).toContain('idx_salary_advances_emp_date');
+    expect(salaryAdvancesMigration).toContain('idx_salary_advances_date_active');
   });
 });

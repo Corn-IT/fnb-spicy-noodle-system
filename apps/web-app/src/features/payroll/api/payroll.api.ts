@@ -1,11 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  type CreateSalaryAdvanceInput,
   type PayrollConfig,
   type PayrollQuery,
   type PayrollRow,
   type PayrollSummaryResponse,
+  type SalaryAdvance,
+  type SalaryAdvanceListResponse,
   type UpdateEmployeePayrollInput,
   type UpdatePayrollConfigInput,
+  type UpdateSalaryAdvanceInput,
 } from '@fnb/shared';
 
 import { apiClient } from '@/lib/api-client';
@@ -54,6 +58,74 @@ export function useUpdateEmployeePayrollMutation() {
     }) => apiClient.put<PayrollRow | null>(`/api/v1/payroll/employees/${employeeId}`, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'PAYROLL'] });
+    },
+  });
+}
+
+export function useEmployeeAdvancesQuery(
+  employeeId: number | null,
+  fromDate: string,
+  toDate: string,
+) {
+  return useQuery({
+    queryKey: ['payroll-advances', employeeId, fromDate, toDate],
+    queryFn: () =>
+      apiClient.get<SalaryAdvanceListResponse>(`/api/v1/payroll/employees/${employeeId}/advances`, {
+        params: { fromDate, toDate },
+      }),
+    enabled: Boolean(employeeId && fromDate && toDate && fromDate <= toDate),
+    staleTime: HR_SOCKET_SYNCED_STALE_TIME_MS,
+  });
+}
+
+export function useCreateSalaryAdvanceMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      employeeId,
+      body,
+    }: {
+      employeeId: number;
+      body: CreateSalaryAdvanceInput;
+    }) => apiClient.post<SalaryAdvance>(`/api/v1/payroll/employees/${employeeId}/advances`, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-advances'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'PAYROLL'] });
+    },
+  });
+}
+
+export function useUpdateSalaryAdvanceMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      advanceId,
+      body,
+    }: {
+      advanceId: number;
+      body: UpdateSalaryAdvanceInput;
+    }) => apiClient.put<SalaryAdvance>(`/api/v1/payroll/advances/${advanceId}`, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-advances'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'PAYROLL'] });
+    },
+  });
+}
+
+export function useDeleteSalaryAdvanceMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (advanceId: number) =>
+      apiClient.delete<{ id: number; deleted: true }>(`/api/v1/payroll/advances/${advanceId}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-advances'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'PAYROLL'] });
     },
   });

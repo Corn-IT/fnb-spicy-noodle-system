@@ -5,20 +5,20 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 # Quy tắc 01 — Cơ sở dữ liệu và xử lý đồng thời
 
-> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (24 bảng, 39 migration) và `docs/data/entity-relationships.mmd`.
+> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (25 bảng, 40 migration) và `docs/data/entity-relationships.mmd`.
 
 ---
 
 ## 1. Kiểu Dữ liệu Bắt buộc (Hard Invariant 10)
 
-- Mọi cột tiền tệ (`price`, `extra_price`, `unit_price`, `subtotal_amount`, `discount_amount`, `total_amount`, `cash_amount`, `transfer_amount`, `daily_limit`, `monthly_limit`, `yearly_limit`, `value`, `max_discount_amount`, `min_order_amount`, `total_cost`, `opening_budget`, `total_cash_sales`, `total_transfer_sales`, `total_cash_imports`, `expected_cash_in_drawer`, `actual_counted_cash`, `discrepancy_amount`) **MUST** dùng `NUMERIC(12, 2)` trong PostgreSQL và `Decimal` (`@db.Decimal(12, 2)`) trong Prisma.
+- Mọi cột tiền tệ (`price`, `extra_price`, `unit_price`, `subtotal_amount`, `discount_amount`, `total_amount`, `cash_amount`, `transfer_amount`, `daily_limit`, `monthly_limit`, `yearly_limit`, `value`, `max_discount_amount`, `min_order_amount`, `total_cost`, `opening_budget`, `total_cash_sales`, `total_transfer_sales`, `total_cash_imports`, `expected_cash_in_drawer`, `actual_counted_cash`, `discrepancy_amount`, `amount`) **MUST** dùng `NUMERIC(12, 2)` trong PostgreSQL và `Decimal` (`@db.Decimal(12, 2)`) trong Prisma.
 - **FORBIDDEN**: `FLOAT`, `DOUBLE`, `REAL`, hoặc `Int` cho tiền tệ.
 - Timestamps **MUST** dùng `TIMESTAMPTZ(6)` (`DateTime @db.Timestamptz(6)`).
 - JSONB cho: `metadata`, `attachment_urls`, `permissions`, `ui_preferences`, `last_revoked_notice`, `discount_snapshot`, `active_weekdays`, `table_transfer_logs`, `pending_payment_edit`, `modifiers_snapshot`, `denominations_detail`, `employee_ids`.
 
 ---
 
-## 2. Schema — 24 Bảng Vật lý Chuẩn (`schema.prisma`)
+## 2. Schema — 25 Bảng Vật lý Chuẩn (`schema.prisma`)
 
 ### 2.1. `master_data`
 
@@ -92,10 +92,11 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 - `orders`: `id`, `order_code` (UNIQUE `HD-YYYYMMDD-NNNN`), `order_type` (`DINE_IN | TAKEAWAY`), `order_source` (`QR_CODE | POS_COUNTER`), `table_id`, `takeaway_number`, `takeaway_label_format` (`NUMBER | LETTER` snapshot), `table_seat_state` (`VARCHAR(16)`, mặc định `'SEATED'`: `SEATED | QUEUED | DETACHED | NONE`, với `'NONE'` cho `TAKEAWAY`, enforce bởi `chk_order_table_seat_state`), `table_released_at` (`TIMESTAMPTZ(6)` nullable), `table_hold_status` (`VARCHAR(16) NOT NULL DEFAULT 'NONE'`: `NONE | HOLDING | RELEASED`, enforce bởi `chk_order_table_hold`), `table_hold_released_at` (`TIMESTAMPTZ(6)` nullable), `table_hold_released_by` (`INT` nullable), `provisional_printed_at` (`TIMESTAMPTZ(6)` nullable), `status` (`PENDING | SERVING | PAID | MERGED | VOIDED`), `payment_method` (`CASH | TRANSFER | SPLIT`), `payment_account_id` (FK → `payment_accounts`), `cash_amount`, `transfer_amount`, `subtotal_amount`, `discount_amount`, `discount_id` (FK → `discounts`), `discount_snapshot`, `total_amount`, `merged_into_order_id`, `table_transfer_logs`, `cashier_id`, `note`, `void_reason`, `pending_payment_edit` (`JSONB`), `opened_at`, `created_at`, `paid_at`.
 - `order_items`: `id`, `order_id` (`ON DELETE CASCADE`), `product_id` (`ON DELETE RESTRICT`), `quantity > 0`, `unit_price` (`DECIMAL(12,2)`), `modifiers_snapshot`, `item_note`, `batch_no`, `item_source` (`POS_COUNTER | QR_CODE`), `kitchen_status` (`NEW | PRINTED | CANCELLED`), `is_takeaway` (`BOOLEAN DEFAULT FALSE`), `client_submission_id` (`UUID` nullable, index từng phần `idx_order_items_client_submission` phục vụ idempotency khi khách QR gửi lại do rớt mạng), `created_at`.
 
-### 2.9. `inventory_imports`, `cash_drawer_settlements`, `work_schedules`
+### 2.9. `inventory_imports`, `cash_drawer_settlements`, `work_schedules`, `salary_advances`
 - `inventory_imports`: `id`, `ingredient_mdm_id`, `supplier_mdm_id`, `supplier_name_snapshot`, `item_name_snapshot`, `unit_name`, `unit_price` (`DECIMAL(12,2)`), `quantity` (`DECIMAL(10,2)`), `total_cost` (`DECIMAL(12,2)`), `payment_source` (`CASH_DRAWER | EXTERNAL`), `import_date`, `note`, `created_by`, `is_deleted`, `deleted_at`, `created_at`.
 - `cash_drawer_settlements`: `id`, `settlement_date`, `shift_name` (UNIQUE `uq_settlement_date_shift`), `opening_budget`, `total_cash_sales`, `total_transfer_sales`, `total_cash_imports`, `expected_cash_in_drawer`, `actual_counted_cash`, `discrepancy_amount`, `status` (`MATCHED | SURPLUS | SHORTAGE`), `denominations_detail`, `note`, `closed_by`, `created_at`.
 - `work_schedules`: `id`, `week_start_date`, `day_of_week` (`0..6`), `time_slot` (UNIQUE `uq_schedule_cell`), `employee_ids` (`JSONB`, hỗ trợ cả `FULL_SHIFT` và `CUSTOM_HOURS`), `created_by`, `updated_at`.
+- `salary_advances`: `id`, `employee_id` (FK → `employees(id)` `ON DELETE RESTRICT`), `advance_date` (`DATE`), `amount` (`DECIMAL(12,2)`, `CHECK amount > 0`), `payment_method` (`VARCHAR(16)`, `'TRANSFER' | 'CASH'`, mặc định `'TRANSFER'`), `note` (`TEXT` nullable), `created_by` (FK → `users(id)` `ON DELETE RESTRICT`), `is_deleted`, `deleted_at`, `created_at`, `updated_at`. Indexes: `idx_salary_advances_emp_date`, `idx_salary_advances_date_active`. Độc lập với Kết ca (Invariant 6).
 
 ### 2.10. `audit_logs` & `push_subscriptions`
 - `audit_logs`: `id`, `module` (13 modules), `action`, `actor_id` (nullable), `actor_full_name`, `actor_username`, `summary`, `ip_address`, `device_label`, `metadata`, `created_at`. Indexes: `(module, created_at DESC)`, `(ip_address)`.
@@ -119,7 +120,7 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 
 ## 3. Database Constraints, Indexes & Vietnamese Search Extension
 
-- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_table_seat_state`, `chk_order_table_hold`, `chk_order_takeaway_pickup_status`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_cash_drawer_grants_driver`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`, `chk_products_hidden_unavailable`.
+- **Core CHECK constraints:** `chk_order_type_target`, `chk_order_table_seat_state`, `chk_order_table_hold`, `chk_order_takeaway_pickup_status`, `chk_order_payment_amounts`, `chk_order_discount_amounts`, `chk_cash_drawer_grants_driver`, `chk_discount_value`, `chk_discount_usage`, `chk_discount_target_one`, `chk_payment_accounts_limits_positive`, `chk_combo_no_self_ref`, `chk_order_item_source`, `chk_void_reason_required`, `chk_settlement_status_amounts`, `chk_settlement_note_required`, `chk_modifier_group_allow_quantity`, `chk_modifier_group_substitution_requires_auto`, `chk_products_hidden_unavailable`, `chk_salary_advances_amount`, `chk_salary_advances_payment_method`.
 - **Unique & Partial Unique Indexes:** `uq_mdm_category_normalized`, `uq_schedule_cell`, `uq_settlement_date_shift`, `uq_payment_accounts_bank_account`, `uq_discount_target_category`, `uq_discount_target_product`, `uq_push_subscriptions_endpoint`, `idx_one_seated_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL AND table_seat_state = 'SEATED'`), `idx_one_queued_order_per_table` (`WHERE status IN ('PENDING', 'SERVING') AND table_id IS NOT NULL AND table_seat_state = 'QUEUED'`), `idx_one_holding_order_per_table` (`WHERE order_type = 'DINE_IN' AND status = 'PAID' AND table_hold_status = 'HOLDING' AND table_id IS NOT NULL`), `idx_order_items_client_submission` (`WHERE client_submission_id IS NOT NULL`).
 - **Migration idempotency QR & giữ bàn tại bàn (`20261218000000_add_order_item_client_submission_id`, `20261219000000_add_dine_in_table_hold`):** Bổ sung `order_items.client_submission_id` (`UUID`), cùng `orders.table_hold_status` (`NONE | HOLDING | RELEASED`), `table_hold_released_at`, `table_hold_released_by`, ràng buộc `chk_order_table_hold` (cho phép `PAID` với `HOLDING`/`RELEASED` và `VOIDED` khi đã `RELEASED`) và `idx_one_holding_order_per_table`.
 - **Migration hàng đợi Mang về chờ giao & sort hoá đơn (`20261217000000_add_takeaway_pickup_and_invoice_sort_index`):** Bổ sung `takeaway_pickup_status VARCHAR(16) NOT NULL DEFAULT 'NONE'` (`NONE | WAITING_PICKUP | HANDED_OVER`), `handed_over_at`, `handed_over_by`, ràng buộc `chk_order_takeaway_pickup_status`, partial index `idx_orders_takeaway_waiting_pickup`, và `idx_orders_status_paid_at` phục vụ `GET /api/v1/invoices` sắp xếp theo `paid_at`.
@@ -141,7 +142,7 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 
 ## 5. Soft Delete & State Machines (Đồng bộ `order-state-machines.mmd`)
 
-- **Soft Delete:** `employees.is_deleted` (+ `deleted_at`), `inventory_imports.is_deleted` (+ `deleted_at`), `users.is_active`, `products.is_available`, `modifiers.is_available`, `master_data.is_active`, `discounts.is_archived`.
+- **Soft Delete:** `employees.is_deleted` (+ `deleted_at`), `inventory_imports.is_deleted` (+ `deleted_at`), `salary_advances.is_deleted` (+ `deleted_at`), `users.is_active`, `products.is_available`, `modifiers.is_available`, `master_data.is_active`, `discounts.is_archived`.
 - **Ngoại lệ `EC-HR-02`:** `GET /api/v1/schedules` và `GET /api/v1/payroll` KHÔNG lọc bỏ nhân viên `is_deleted = true` đã có lịch trong kỳ để hiển thị trạng thái `(Đã nghỉ)` không gây crash.
 - **Order Lifecycle:**
   - `QR_CODE` (Tại bàn hoặc QR Mang về) → `PENDING` → `SERVING` (`approve` / `split-kitchen`) hoặc `VOIDED` (từ chối hoặc `QrAutoCancelService`).

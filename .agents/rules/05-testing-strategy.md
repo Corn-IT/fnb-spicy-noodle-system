@@ -85,7 +85,8 @@ Ngoài các test TypeScript, CI kiểm cú pháp từng script shell và chạy 
 - Kiểm tra khóa `Ly → ly`, `Mì Cay → mi cay` và tìm mờ bằng `mi cai`. Khi đổi tên phải tính lại khóa. Kiểm tra form chỉ đọc, body gửi khóa trả 422, quản trị tạo trùng trả 409 và tạo nhanh trong giao dịch tái sử dụng ID.
 - Kiểm tra tạo và đổi tên qua form và API với `100°C`, `Mì–Cay` và `Sốt Ớt 🌶`. Chặn tên chỉ chứa dấu kết hợp và khóa bắt đầu bằng `__internal_` sau chuẩn hóa.
 - MDM `findOrCreate`: `trim()` → Title Case → bỏ dấu + `đ/Đ -> d` + lowercase; tìm kiếm mờ dùng `f_search_norm()`.
-- HR: `short_name` & chống trùng `N.V.Anh (#12)`; nhân viên `is_deleted = true` vẫn render xám mờ `(Đã nghỉ)` trên `/schedules` và `/payroll`.
+- HR: `short_name` & chống trùng `N.V.Anh (#12)`; nhân viên `is_deleted = true` vẫn render xám mờ `(Đã nghỉ)` trên `/schedules` và `/payroll` (kể cả khi chỉ có phiếu ứng lương trong kỳ).
+- **Ứng lương & Cột Ghi chú (`/payroll`):** kiểm thử hợp đồng `schemas.spec.ts` & `prisma-schema.spec.ts`, service/controller `payroll.service.spec.ts` + `payroll.controller.spec.ts` (cộng dồn nhiều đợt, `netSalary` âm, bảo toàn `totalSalary` cho Dashboard, độc lập Kết ca, RBAC `401/403/200`, `422`, AuditLog v2), UI Bảng + Thẻ mobile + Dialog (`payroll.test.tsx`, `payroll-and-features.test.tsx`), Playwright E2E (`payroll-advances-and-note-flow.spec.ts`), ma trận full-size 38 viewports × Light/Dark × 4 `displayScale` trên Chromium & WebKit (`payroll-advances-responsive-matrix.spec.ts`), và `@real` full-stack smoke trên DB cô lập (`payroll-advances-smoke-real.spec.ts`).
 - Logout: gọi `queryClient.clear()`, xoá token/auth state, **giữ nguyên `ui_preferences`**.
 
 ### 4.6. Audit History Before/After & Responsive Matrix:

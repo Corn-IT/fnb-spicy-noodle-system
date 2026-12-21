@@ -123,8 +123,8 @@ export class InternalBizController {
     const { fromDate, toDate, summary, items } = await this.payrollService.getPayrollSummary(query);
     return {
       fromDate, toDate, summary,
-      items: items.map(({ employeeId, shortName, fullShiftDays, customHours, totalSalary }) => ({
-        employeeId, shortName, fullShiftDays, customHours, totalSalary,
+      items: items.map(({ employeeId, shortName, fullShiftDays, customHours, totalSalary, totalAdvances, netSalary }) => ({
+        employeeId, shortName, fullShiftDays, customHours, totalSalary, totalAdvances, netSalary,
       })),
     };
   }

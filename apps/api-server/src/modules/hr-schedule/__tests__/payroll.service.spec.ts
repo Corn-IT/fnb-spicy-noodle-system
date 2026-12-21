@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { PayrollService, computeAttendanceDurationHours } from '../payroll.service';
 
@@ -502,5 +503,186 @@ describe('PayrollService', () => {
     });
     expect(res.summary.totalCustomHours).toBe(18);
     expect(res.summary.totalSalary).toBe(540000);
+  });
+
+  it('aggregates multiple salary advances per period, allows negative netSalary, keeps gross totalSalary, and retains deleted employees with advances (EC-HR-02)', async () => {
+    const activeEmp = {
+      id: 1,
+      fullName: 'Nguyễn Minh Quân',
+      shortName: 'M.Quân',
+      isDeleted: false,
+      position: { name: 'Thu ngân' },
+      specialty: null,
+    };
+    const deletedAdvanceOnlyEmp = {
+      id: 99,
+      fullName: 'Lê Đã Nghỉ',
+      shortName: 'Đ.Nghỉ',
+      isDeleted: true,
+      position: null,
+      specialty: null,
+    };
+
+    const prisma = {
+      employee: {
+        findMany: vi.fn().mockImplementation(async (args?: { where?: { isDeleted?: boolean; id?: { in: number[] } } }) => {
+          if (args?.where?.isDeleted === false) return [activeEmp];
+          if (args?.where?.id?.in) return [deletedAdvanceOnlyEmp].filter((e) => args.where!.id!.in.includes(e.id));
+          return [];
+        }),
+      },
+      workSchedule: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            weekStartDate: new Date('2026-12-07T00:00:00.000Z'),
+            dayOfWeek: 0,
+            timeSlot: 'Full-time',
+            employeeIds: [{ employeeId: 1, mode: 'FULL_SHIFT' }], // 7,000,000 / 28 = 250,000
+          },
+        ]),
+      },
+      masterData: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      salaryAdvance: {
+        findMany: vi.fn().mockResolvedValue([
+          { employeeId: 1, amount: new Prisma.Decimal('200000.00') },
+          { employeeId: 1, amount: new Prisma.Decimal('150000.00') }, // total 350,000 > 250,000 -> net -100,000
+          { employeeId: 99, amount: new Prisma.Decimal('100000.00') }, // deleted employee with advance only
+        ]),
+      },
+    };
+
+    const service = new PayrollService(prisma as never);
+    const res = await service.getPayrollSummary({ fromDate: '2026-12-01', toDate: '2026-12-31' });
+
+    expect(prisma.salaryAdvance.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ isDeleted: false }),
+      }),
+    );
+
+    const row1 = res.items.find((r) => r.employeeId === 1)!;
+    const row99 = res.items.find((r) => r.employeeId === 99)!;
+    expect(row1).toMatchObject({
+      totalSalary: 250000,
+      totalAdvances: 350000,
+      advanceCount: 2,
+      netSalary: -100000,
+    });
+    expect(row99).toMatchObject({
+      isDeleted: true,
+      totalSalary: 0,
+      totalAdvances: 100000,
+      advanceCount: 1,
+      netSalary: -100000,
+    });
+    expect(res.summary).toMatchObject({
+      totalEmployees: 2,
+      totalSalary: 250000,
+      totalAdvances: 450000,
+      totalNetSalary: -200000,
+    });
+  });
+
+  it('supports salary advance list/create/update/delete CRUD with AuditLog v2, socket emits, 404 and 422 guards', async () => {
+    const now = new Date('2026-12-10T03:00:00.000Z');
+    const emp = { id: 5, fullName: 'Lê Minh', shortName: 'L.Minh', user: { isSystemAccount: false } };
+    const createdRow = {
+      id: 41,
+      employeeId: 5,
+      advanceDate: new Date('2026-12-10T00:00:00.000Z'),
+      amount: new Prisma.Decimal('500000.00'),
+      paymentMethod: 'TRANSFER',
+      note: 'Ứng đợt 1',
+      createdBy: 1,
+      isDeleted: false,
+      createdAt: now,
+      updatedAt: now,
+      creator: { username: 'admin', employee: { fullName: 'Chủ Quán' } },
+      employee: emp,
+    };
+
+    const prisma = {
+      employee: {
+        findUnique: vi.fn().mockImplementation(async ({ where }: { where: { id: number } }) => {
+          if (where.id === 5) return emp;
+          if (where.id === 900) return { id: 900, fullName: 'Sys', shortName: 'Sys', user: { isSystemAccount: true } };
+          return null;
+        }),
+      },
+      salaryAdvance: {
+        findMany: vi.fn().mockResolvedValue([createdRow]),
+        findFirst: vi.fn().mockImplementation(async ({ where }: { where: { id: number } }) =>
+          where.id === 41 ? createdRow : null,
+        ),
+        create: vi.fn().mockResolvedValue(createdRow),
+        update: vi.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+          ...createdRow,
+          ...data,
+          amount: data.amount ?? createdRow.amount,
+          advanceDate: data.advanceDate ?? createdRow.advanceDate,
+        })),
+      },
+    };
+    const auditLog = { record: vi.fn().mockResolvedValue(undefined) };
+    const socket = { emitPayrollUpdated: vi.fn() };
+    const actor = { id: 1, username: 'admin' } as never;
+
+    const svc = new PayrollService(prisma as never, auditLog as never, socket as never);
+
+    // Validation & 404 guards
+    await expect(svc.listEmployeeAdvances(5, { fromDate: '2026-12-20', toDate: '2026-12-10' })).rejects.toThrow();
+    await expect(svc.listEmployeeAdvances(999, { fromDate: '2026-12-01', toDate: '2026-12-31' })).rejects.toThrow();
+    await expect(svc.createEmployeeAdvance(900, { advanceDate: '2026-12-10', amount: 100000, paymentMethod: 'TRANSFER' }, actor)).rejects.toThrow();
+    await expect(svc.createEmployeeAdvance(5, { advanceDate: '2026-12-10', amount: -5, paymentMethod: 'TRANSFER' } as never, actor)).rejects.toThrow();
+    await expect(svc.updateSalaryAdvance(999, { advanceDate: '2026-12-10', amount: 100000, paymentMethod: 'CASH' }, actor)).rejects.toThrow();
+    await expect(svc.deleteSalaryAdvance(999, actor)).rejects.toThrow();
+
+    // List
+    const list = await svc.listEmployeeAdvances(5, { fromDate: '2026-12-01', toDate: '2026-12-31' });
+    expect(list.totalAdvances).toBe(500000);
+    expect(list.items[0]).toMatchObject({ id: 41, amount: 500000, paymentMethod: 'TRANSFER', createdByName: 'Chủ Quán' });
+
+    // Create
+    const created = await svc.createEmployeeAdvance(
+      5,
+      { advanceDate: '2026-12-10', amount: 500000, paymentMethod: 'TRANSFER', note: 'Ứng đợt 1' },
+      actor,
+    );
+    expect(created.id).toBe(41);
+    expect(socket.emitPayrollUpdated).toHaveBeenCalledWith({ employeeId: 5 });
+    expect(auditLog.record).toHaveBeenCalledWith(expect.objectContaining({ module: 'PAYROLL', action: 'Ghi nhận ứng lương' }));
+
+    // Update
+    const updated = await svc.updateSalaryAdvance(
+      41,
+      { advanceDate: '2026-12-12', amount: 750000, paymentMethod: 'CASH', note: 'Điều chỉnh tiền mặt' },
+      actor,
+    );
+    expect(updated).toMatchObject({ amount: 750000, paymentMethod: 'CASH', advanceDate: '2026-12-12' });
+    expect(auditLog.record).toHaveBeenCalledWith(expect.objectContaining({
+      module: 'PAYROLL',
+      action: 'Chỉnh sửa phiếu ứng lương',
+      metadata: expect.objectContaining({
+        changes: expect.arrayContaining([
+          expect.objectContaining({ field: 'Số tiền ứng', from: '500.000đ', to: '750.000đ', kind: 'money' }),
+          expect.objectContaining({ field: 'Hình thức chi', from: 'Chuyển khoản', to: 'Tiền mặt' }),
+        ]),
+      }),
+    }));
+
+    // Delete (soft delete)
+    const deleted = await svc.deleteSalaryAdvance(41, actor);
+    expect(deleted).toEqual({ id: 41, deleted: true });
+    expect(prisma.salaryAdvance.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: 41 },
+        data: expect.objectContaining({ isDeleted: true }),
+      }),
+    );
+    expect(auditLog.record).toHaveBeenCalledWith(expect.objectContaining({ module: 'PAYROLL', action: 'Xoá phiếu ứng lương' }));
+    expect(socket.emitPayrollUpdated).toHaveBeenCalledTimes(3);
   });
 });
