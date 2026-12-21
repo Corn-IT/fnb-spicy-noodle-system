@@ -2988,6 +2988,13 @@ export const MESSAGE_CATALOG: readonly MessageCatalogItem[] = [
     defaultTitle: 'Không có món mới nào cần tách xuống bếp',
   }),
   defineMessage({
+    key: `error.${ErrorCodes.POS_TAKEAWAY_CANNOT_SWAP}`,
+    module: 'SYSTEM_ERROR',
+    kind: 'error',
+    label: 'Không thể hoán đổi đơn mang về (POS_TAKEAWAY_CANNOT_SWAP)',
+    defaultTitle: 'Đơn mang về không thể hoán đổi bàn. Vui lòng chọn Gán vào bàn trống hoặc Gộp vào bàn đang ăn.',
+  }),
+  defineMessage({
     key: `error.${ErrorCodes.POS_TAKEAWAY_CANNOT_MERGE}`,
     module: 'SYSTEM_ERROR',
     kind: 'error',

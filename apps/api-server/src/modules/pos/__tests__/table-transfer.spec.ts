@@ -158,6 +158,30 @@ describe('TableTransferService', () => {
     expect(harness.tx.order.update).not.toHaveBeenCalled();
   });
 
+  it.each([
+    targetTable,
+    { ...targetTable, status: 'OCCUPIED', activeOrderId: 99 },
+  ])('rejects takeaway SWAP to $status without mutations or realtime events', async (target) => {
+    const { service, tx, gateway } = createHarness();
+    tx.order.findUnique.mockResolvedValue({
+      id: 42, orderType: 'TAKEAWAY', tableId: null, takeawayNumber: 5, status: 'SERVING', items: [],
+    });
+    tx.diningTable.findUnique.mockResolvedValue(target);
+
+    const failure = await service.executeTableAction(42, {
+      action: 'SWAP', targetTableId: target.id, reason: 'Đổi bàn',
+    }).catch((error: unknown) => error as ConflictException);
+
+    expect(failure).toBeInstanceOf(ConflictException);
+    expect(failure.getStatus()).toBe(409);
+    expect(failure.getResponse()).toMatchObject({ code: 'POS_TAKEAWAY_CANNOT_SWAP' });
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+    expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+    expect(tx.diningTable.update).not.toHaveBeenCalled();
+    for (const emit of Object.values(gateway)) expect(emit).not.toHaveBeenCalled();
+  });
+
   it('should merge a takeaway order into an occupied table and clear generated takeaway item labels', async () => {
     const harness = createHarness();
     const source = {
