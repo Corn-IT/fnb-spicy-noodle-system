@@ -25,6 +25,8 @@ Xem [lệnh chạy theo từng bộ Vitest, Playwright và monitoring](../../doc
 | Frontend Component & Hook Tests | `85 / 76 / 80 / 85` | `apps/web-app/src/**/__tests__/*.{test,spec}.{ts,tsx}` | Vitest + RTL (`pnpm --filter @fnb/web-app test:coverage`) |
 | E2E Regression & Responsive Matrix | Chromium Desktop + WebKit Mobile/Tablet/Desktop (17 viewports × 4 scales × 2 themes + `@real` build suite) | `apps/web-app/e2e/**` | Playwright CLI (`pnpm e2e`, `E2E_REAL_ISOLATED=1`) |
 
+Kiểm tra `Monorepo Quality Gate` và `Ops & Monitoring Checks` theo từng sự kiện và đúng SHA. Theo dõi mỗi lượt push lên `develop` hoặc `main` và CI riêng của PR đến khi cả hai job hoàn tất. Nếu Admin bypass khi push, báo cáo cảnh báo và tiếp tục kiểm tra. Chỉ chuyển bước khi cả hai job thành công. Xem [quy trình xử lý khi CI lỗi](../../docs/operations/git-and-vps-deployment.md#git-và-phạm-vi-của-ci).
+
 Ngoài các test TypeScript, CI kiểm cú pháp từng script shell và chạy unit test Python cho monitoring. Job `Ops & Monitoring Checks` phải build API runner Linux amd64 và chạy [hồi quy quyền Handbook](../../scripts/handbook/test-runtime.sh) trên image vừa build. Ba ca tệp chỉ root đọc được phải bị chặn trước khi tạo container Compose. Image hợp lệ phải qua kiểm tra và khởi động được hai dịch vụ thử. Vị trí test frontend theo cấu hình Vite gồm cả file `.test.tsx` nằm cạnh component. Quyền cấp grant sau checkout, MFA tự phục vụ và giới hạn dữ liệu của Lona có thể kiểm bằng test tương ứng với phần source đã đổi. [CI](../../.github/workflows/ci.yml) · [Cấu hình web](../../apps/web-app/vite.config.ts) Khi nâng cấp action, kiểm tra cú pháp workflow bằng actionlint và đối chiếu cảnh báo runtime trong log của cả hai job sau khi push.
 
 ## 3. Quy ước Đặt tên Test
