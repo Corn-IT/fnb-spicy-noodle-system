@@ -366,3 +366,24 @@ Cả hai endpoint yêu cầu access token và trả `401` khi phiên thiếu ho�
 | `PUT /api/v1/settings` | `Body` [UpdateStoreSettingsSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L688) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'update')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`, `defaultTheme`, `qr.backgroundPatternEnabled`, `qr.menuLayout`, `qr.noteGuard`, `touchBottomNav`… | [updateSettings](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L68) |
 | `PUT /api/v1/settings/assets/:kind` | `Param 'kind',` [StoreAssetKindSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L313)<br>`Body` [UploadStoreAssetSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L551) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'update')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [uploadAsset](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L78) |
 | `DELETE /api/v1/settings/assets/:kind` | `Param 'kind',` [StoreAssetKindSchema](../../packages/shared/src/schemas/store-settings.schema.ts#L313) | `JwtAuthGuard, RbacGuard`<br>`RequirePermission('settings', 'update')` | HTTP 200 · `storeName`, `subtitle`, `description`, `brandColor`, `primaryTextColor`, `accentTextColor`, `priceColor`… | [deleteAsset](../../apps/api-server/src/modules/store-settings/store-settings.controller.ts#L89) |
+
+## SystemErrorsController
+
+[Controller](../../apps/api-server/src/modules/system-errors/system-errors.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `GET /api/v1/system-errors` | `Query` [ListSystemErrorsQuerySchema](../../packages/shared/src/schemas/system-error.schema.ts) (`status`, `source`, `severity`, `category`, `keyword`, `page`, `limit`) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `items`, `total`, `page`, `limit`, `stats` | [listIssues](../../apps/api-server/src/modules/system-errors/system-errors.controller.ts#L40) |
+| `GET /api/v1/system-errors/events/:eventId` | `Param 'eventId', ParseUUIDPipe` | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `issue`, `selectedEvent`, `recentEvents` | [getEventDetail](../../apps/api-server/src/modules/system-errors/system-errors.controller.ts#L47) |
+| `GET /api/v1/system-errors/:issueId` | `Param 'issueId', ParseUUIDPipe`<br>`Query 'eventId'?` | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `issue`, `selectedEvent`, `recentEvents` | [getIssueDetail](../../apps/api-server/src/modules/system-errors/system-errors.controller.ts#L54) |
+| `PATCH /api/v1/system-errors/bulk-status` | `Body` [BulkUpdateSystemErrorStatusRequestSchema](../../packages/shared/src/schemas/system-error.schema.ts) (`issueIds`: 1–100 UUID, `status`, `resolvedNote?`, `.strict()`) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `updatedCount`, `status` | [bulkUpdateIssueStatus](../../apps/api-server/src/modules/system-errors/system-errors.controller.ts#L66) |
+| `PATCH /api/v1/system-errors/:issueId/status` | `Param 'issueId', ParseUUIDPipe`<br>`Body` [UpdateSystemErrorStatusRequestSchema](../../packages/shared/src/schemas/system-error.schema.ts) | `JwtAuthGuard, RbacGuard`<br>`SuperAdminOnly()` | HTTP 200 · `SystemErrorIssueSummary` | [updateIssueStatus](../../apps/api-server/src/modules/system-errors/system-errors.controller.ts#L74) |
+
+## TelemetryController
+
+[Controller](../../apps/api-server/src/modules/system-errors/telemetry.controller.ts)
+
+| Method và URL | Body, query và tham số đường dẫn | Truy cập | Kết quả thành công¹ | Handler |
+|---|---|---|---|---|
+| `POST /api/v1/telemetry/client-errors` | `Body` [ReportClientErrorRequestSchema](../../packages/shared/src/schemas/system-error.schema.ts) | Public cùng nguồn (kiểm `sec-fetch-site`/`Origin` + rate-limit) | HTTP 201 · `accepted`, `eventId?`, `issueId?` | [reportClientError](../../apps/api-server/src/modules/system-errors/telemetry.controller.ts#L45) |
+| `POST /api/v1/telemetry/error-notes` | `Body` [SubmitErrorNoteRequestSchema](../../packages/shared/src/schemas/system-error.schema.ts) | `JwtAuthGuard` | HTTP 201 · `eventId`, `issueId`, `userNote`, `userNoteAt`, `userNoteBy` | [submitErrorNote](../../apps/api-server/src/modules/system-errors/telemetry.controller.ts#L56) |
