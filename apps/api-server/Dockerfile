@@ -44,6 +44,8 @@ COPY --from=runtime-package /runtime/api/ /app/apps/api-server/
 
 USER node
 WORKDIR /app/apps/api-server
+COPY --chmod=0444 scripts/handbook/check-runtime.mjs ./check-handbook.mjs
+RUN --network=none node --import tsx ./check-handbook.mjs
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD ["node", "dist/health/probe.js"]
 ENTRYPOINT ["./docker-entrypoint.sh"]

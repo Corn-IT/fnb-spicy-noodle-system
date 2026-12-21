@@ -46,6 +46,7 @@ image_id=$(docker image inspect --format '{{.Id}}' "$image")
 image_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
 image_build=$(docker image inspect --format '{{index .Config.Labels "vn.fnb.pos.build-id"}}' "$image")
 [[ "$image_revision" == "$revision" && "$image_build" == "$build_id" ]]
+bash "$repo/scripts/check-api-image.sh" "$image_id"
 docker save "$image" -o "$output/api-image.tar"
 "$syft_bin" scan "docker-archive:$output/api-image.tar" -o "cyclonedx-json=$output/api.sbom.cdx.json"
 
