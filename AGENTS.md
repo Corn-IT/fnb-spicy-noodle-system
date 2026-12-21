@@ -135,6 +135,7 @@ Mọi cột liên quan đến tiền (`price`, `subtotal_amount`, `discount_amou
 4. **MUST** import shared types/enums/schemas từ `@fnb/shared` (alias của `packages/shared/`), KHÔNG duplicate definitions.
 5. **MUST** đọc file rules tương ứng trong `.agents/rules/` trước khi code từng module.
 6. **Git cho solo developer.** Theo [quy trình Git và CI](docs/operations/git-and-vps-deployment.md#git-và-phạm-vi-của-ci), chỉ commit và push trong phạm vi đã duyệt. Được push trực tiếp lên `develop`. Vào `main` qua PR, báo cáo CI và chờ chủ dự án duyệt merge. Theo dõi cả hai job đến khi hoàn tất sau mỗi push lên `develop` hoặc `main` và trên từng PR vào hai nhánh này. Cảnh báo bypass của Admin không thay thế kết quả CI. Giữ nguyên Branch Protection. Deploy cần duyệt riêng và backup trước.
+7. **Khôi phục sau sự cố.** Theo [Disaster Recovery Runbook](docs/operations/disaster-recovery.md), diễn tập trên lab cô lập, chỉ đọc nguồn backup, xác minh dữ liệu trước giao dịch thử và ghi rõ phạm vi đo RPO/RTO. Duyệt diễn tập không bao gồm ghi lên production, đổi R2, đặt lịch tự động hoặc chuyển lưu lượng. Không đưa dump và bí mật vào repo hay Graphify.
 
 <a id="quy-tac-du-an"></a>
 

@@ -291,6 +291,8 @@ Hash cũ dùng bcrypt vẫn đăng nhập theo thông tin đã có. Khi cấp, �
 
 ### Sao lưu PostgreSQL theo lịch
 
+Xem [Disaster Recovery Runbook](docs/operations/disaster-recovery.md) để chọn bản đêm, phục hồi Web/API/PostgreSQL, đo RTO và tổ chức diễn tập hằng tháng. [Biên bản 21/12/2026](docs/qa/disaster-recovery-2026-12-21.md).
+
 Chạy `sh scripts/backup.sh` từ job riêng có `pg_dump`, `gzip`, `sha256sum`, AWS CLI và đường kết nối tới PostgreSQL. Cấp `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` và `PGSSLROOTCERT` cho job. Tên host phải khớp chứng chỉ. Cấu hình R2 của job gồm `FNB_R2_ACCOUNT_ID`, `FNB_R2_BACKUP_BUCKET`, `FNB_R2_ACCESS_KEY_ID` và `FNB_R2_SECRET_ACCESS_KEY`. Giới hạn thông tin xác thực R2 trong bucket backup và cấp quyền tải lên cùng quyền đọc lại đối tượng.
 
 Job tạo một đối tượng `.sql.gz` với tên duy nhất dưới `daily/`. Mã thoát `0` xác nhận script đã tải lên, tải lại đúng đối tượng và đối chiếu SHA-256 với bản dump. Cấp đủ dung lượng tạm cho hai bản nén trong lúc xác minh và phát cảnh báo nếu job trả lỗi. Diễn tập phục hồi định kỳ bằng cách tải đúng đối tượng, kiểm `gzip -t`, nạp SQL vào PostgreSQL cô lập với `psql -v ON_ERROR_STOP=1` và đối chiếu dữ liệu với nguồn. [AWS CLI trên R2](https://developers.cloudflare.com/r2/examples/aws/aws-cli/) · [Sao lưu SQL PostgreSQL](https://www.postgresql.org/docs/16/backup-dump.html)

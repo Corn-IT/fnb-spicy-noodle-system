@@ -29,6 +29,8 @@ Lần đầu trên máy test, cài browser cho Playwright bằng `pnpm --filter 
 
 ## Đọc kết quả đúng phạm vi
 
+[Kiểm thử phục hồi định kỳ](../operations/disaster-recovery.md#lich) dùng backup trên DB cô lập. CI kiểm tra quyền đọc Handbook và các bài test thông thường không chứng minh được khả năng phục hồi. Ghi riêng kiểm thử giao diện, API, dữ liệu và phần chưa thử vào [biên bản](../operations/disaster-recovery.md#bien-ban).
+
 - Một test handler hoặc service xác nhận nhánh nghiệp vụ trong điều kiện fixture. Test giao diện mock xác nhận phản ứng của web với response được cấp. Kiểm DB trống và migration bằng PostgreSQL riêng để bắt khác biệt schema, seed hoặc quyền.
 - Test phần cứng trong lab có thể xác nhận phiếu hoặc lệnh đã tạo. Kết quả giấy in, xung két, âm thanh và thông báo hệ điều hành được ghi theo thiết bị đã dùng. [Checklist thiết bị](../qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md)
 - `scripts/load-test-40vus.js` và `scripts/seed-load-test-20k.ts` dành cho thử tải và dữ liệu thử. Đọc đầu vào, URL và yêu cầu dữ liệu của script trước khi chạy trên lab. [Kịch bản tải](../../scripts/load-test-40vus.js) · [Dữ liệu tải](../../scripts/seed-load-test-20k.ts)
