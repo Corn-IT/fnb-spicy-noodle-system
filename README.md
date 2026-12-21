@@ -11,7 +11,7 @@ Hệ thống **Point of Sale (POS) & Quản trị Vận hành khép kín** đư�
 - [Kiến trúc, công nghệ và điểm vào của 18 phân hệ](docs/architecture/system-overview.md)
 - [API HTTP theo controller, schema và quyền](docs/api/http-api.md)
 - [Các skill của dự án](docs/development/agent-skills.md)
-- [Git, chuẩn bị VPS và cập nhật sau khi pull](docs/operations/git-and-vps-deployment.md)
+- [Quy trình Git cho solo developer, CI và triển khai VPS](docs/operations/git-and-vps-deployment.md)
 
 [Báo cáo Pentest POS và kế hoạch kiểm chứng lại](docs/qa/security-verification-2026-11-29/PENTEST.md)
 

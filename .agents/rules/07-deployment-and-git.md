@@ -59,6 +59,8 @@ main ← production-ready
 hotfix/<description> ← branch từ main, merge lại main + develop
 ```
 
+Theo [quy trình solo developer](../../docs/operations/git-and-vps-deployment.md#git-và-phạm-vi-của-ci), có thể push trực tiếp lên `develop` khi đã được duyệt. Mọi thay đổi vào `main` đi qua PR. Báo cáo kết quả CI trên PR và chờ chủ dự án duyệt merge. Theo dõi CI trên `main` sau merge. Nếu đồng bộ `develop`, ưu tiên fast-forward khi lịch sử cho phép và kiểm tra CI sau push. Không force push hay thay đổi Branch Protection để vượt kiểm tra.
+
 ### Conventional Commits (English):
 ```
 <type>(<scope>): <description>
@@ -71,7 +73,7 @@ hotfix/<description> ← branch từ main, merge lại main + develop
 
 ## 4. Production Deploy Checklist
 
-1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` tại local và đảm bảo GitHub Actions CI (`.github/workflows/ci.yml`: `Monorepo Quality Gate` & `Ops & Monitoring Checks`) xanh 100% trên PR trước khi merge vào `develop` / `main`. Trong `Ops & Monitoring Checks`, lỗi build runner hoặc kiểm thử quyền Handbook phải làm job thất bại. Dù CI đạt, vẫn kiểm tra image được chọn trên VPS trước khi chuyển phiên bản. Khi đổi phiên bản GitHub Actions, kiểm tra `runs.using: node24` của từng JavaScript action và các input đang dùng. Thiết lập `node-version: 24` chỉ chọn Node.js cho các bước chạy lệnh của dự án.
+1. Chạy `pnpm -r typecheck && pnpm -r test && pnpm -r lint` tại local trước khi push. Chỉ deploy SHA trên `main` đã qua cả hai job CI và được chủ dự án duyệt triển khai riêng. Tạo và kiểm tra bản sao lưu trước khi triển khai, kể cả khi không migration. Trong `Ops & Monitoring Checks`, lỗi build runner hoặc kiểm thử quyền Handbook phải làm job thất bại. Dù CI đạt, vẫn kiểm tra image được chọn trên VPS trước khi chuyển phiên bản. Khi đổi phiên bản GitHub Actions, kiểm tra `runs.using: node24` của từng JavaScript action và các input đang dùng. Thiết lập `node-version: 24` chỉ chọn Node.js cho các bước chạy lệnh của dự án.
 2. Đối chiếu diff từ revision đang chạy. Khi có thay đổi migration hoặc schema, sao lưu và chạy migration qua service `db-maintenance` trong profile `maintenance` với DSN quản trị riêng ở `.env.maintenance`. API chỉ kết nối bằng role `fnb_runtime`. Cấp quyền qua `scripts/provision-pos-runtime.sql` sau migration. Xem trình tự trong README.
 3. Seed cơ sở có thể chạy lại để bổ sung danh mục và cấu hình còn thiếu. Chỉ bootstrap Super Admin khi DB chưa có tài khoản. Giữ thông tin xác thực của migration và seed ngoài cấu hình API.
 4. Giữ `FNB_MFA_ENCRYPTION_KEY` hiện hành cho API để đọc các seed đã mã hóa. Kiểm tra tài khoản đã bật MFA và tài khoản chưa bật sau migration. Tài khoản tự quản lý MFA trong Hồ sơ.
