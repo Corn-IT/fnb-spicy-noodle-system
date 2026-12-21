@@ -79,4 +79,13 @@ Ca thanh công cụ kiểm toàn bộ chiều cao nút thêm món, giỏ nổi, 
 
 ## Hồi quy quyền Handbook trong image API
 
-Sau khi build runner ở máy thử nghiệm, chạy `bash scripts/handbook/test-runtime.sh <tag-api-local>`. [Bài kiểm tra Docker](../../scripts/handbook/test-runtime.sh) xác nhận image gốc đọc được catalog, sau đó tạo lần lượt ba image tạm có `pos.json`, `office.json` hoặc ảnh tối chỉ cho root đọc. Mỗi lần phải báo `EACCES` đúng tệp và không tạo container Compose. Dùng project cô lập, không chạy trên VPS phục vụ quán. [Quy trình phát hành](../operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản)
+[Workflow CI](../../.github/workflows/ci.yml) chạy kiểm thử Docker trong job bắt buộc `Ops & Monitoring Checks` trên PR vào `develop` hoặc `main`, khi push lên hai nhánh và khi chạy thủ công. Job dựng tầng `runner` cho Linux amd64, gắn tag theo SHA của checkout và chạy bài hồi quy trên chính image đó. Lỗi build hoặc test làm job thất bại. Kiểm tra catalog và route ở `Monorepo Quality Gate` vẫn chạy độc lập.
+
+Để tái hiện tại thư mục gốc trên máy thử có Docker, Compose v2 trở lên và Python 3, chạy lần lượt các lệnh sau. Máy ARM cần hỗ trợ chạy image amd64.
+
+```bash
+docker build --platform linux/amd64 --target runner -f apps/api-server/Dockerfile -t fnb-api:handbook-test . &&
+  bash scripts/handbook/test-runtime.sh fnb-api:handbook-test
+```
+
+[Bài kiểm tra Docker](../../scripts/handbook/test-runtime.sh) xác nhận image gốc đọc được catalog, sau đó tạo lần lượt ba image tạm có `pos.json`, `office.json` hoặc ảnh tối chỉ cho root đọc. Mỗi lần phải báo `EACCES` đúng tệp và không tạo container Compose. Cuối cùng image hợp lệ phải cho phép tạo hai container thử chạy `sleep` với mạng và healthcheck tắt. Bước này kiểm tra điều kiện cho phép chuyển phiên bản. Kiểm tra sức khỏe API thực tế thuộc quy trình triển khai. Dùng project cô lập, không chạy trên VPS phục vụ quán. [Quy trình phát hành](../operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản)

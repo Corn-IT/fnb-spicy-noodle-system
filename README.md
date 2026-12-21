@@ -159,6 +159,7 @@ Trong lab đã nạp dữ liệu bằng `--demo`, mở **[http://localhost:5173]
 | `pnpm -r build` | Biên dịch toàn bộ các gói (`@fnb/shared`, `@fnb/api-server`, `@fnb/web-app`). |
 | `pnpm -r typecheck` | Kiểm tra nghiêm ngặt kiểu dữ liệu TypeScript trên toàn bộ Monorepo. |
 | `pnpm -r test` | Chạy toàn bộ bộ kiểm thử tự động (Unit & Integration Tests với Vitest). |
+| `bash scripts/handbook/test-runtime.sh <tag-api-local>` | [Kiểm tra quyền đọc Handbook trong image API](docs/development/testing.md#hồi-quy-quyền-handbook-trong-image-api). CI chạy trong `Ops & Monitoring Checks`. |
 | `pnpm -r test:coverage` | Chạy kiểm thử kèm báo cáo độ phủ mã nguồn (Coverage Report). |
 | `pnpm -r lint` | Kiểm tra quy chuẩn mã nguồn với ESLint. |
 | `pnpm db:setup` | Sinh Prisma Client, áp dụng migration và chạy seed cơ sở. |

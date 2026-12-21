@@ -77,7 +77,7 @@ jobs:
   ops-monitoring:
     name: Ops & Monitoring Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -88,7 +88,16 @@ jobs:
           python-version: '3.12'
 
       - name: Validate shell script syntax
-        run: bash -n scripts/*.sh scripts/monitoring/*.sh apps/api-server/docker-entrypoint.sh
+        run: |
+          for script in scripts/*.sh scripts/handbook/*.sh scripts/monitoring/*.sh apps/api-server/docker-entrypoint.sh; do
+            bash -n "$script"
+          done
 
       - name: Run Python monitoring unit tests
         run: python3 -m unittest discover -s scripts/monitoring/tests -v
+
+      - name: Build API runner for Handbook checks
+        run: docker build --platform linux/amd64 --target runner -f apps/api-server/Dockerfile -t "fnb-api:ci-$GITHUB_SHA" .
+
+      - name: Test Handbook runtime permissions and deployment guard
+        run: bash scripts/handbook/test-runtime.sh "fnb-api:ci-$GITHUB_SHA"
