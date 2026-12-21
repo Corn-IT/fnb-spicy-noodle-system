@@ -3,7 +3,8 @@
 %% PROJECT: Hệ thống POS & Quản trị Vận hành Quán Mì Cay (fnb-spicy-noodle-system)
 %% PHASE: Phase 2 Baseline + Post-Implementation Sync
 %% AUTHOR: Principal System Architect & QA Auditor
-%% LAST UPDATED: 2026-11-28 (Synced with NestJS controllers, services & PosSocketGateway)
+%% Đối chiếu bổ sung luồng bàn và thanh toán ngày 2026-12-21
+%% Mốc gốc 2026-11-28 (Synced with NestJS controllers, services & PosSocketGateway)
 %% ============================================================================
 %% BAO PHỦ 4 LUỒNG TUẦN TỰ CỐT LÕI ĐÃ KIỂM ĐỊNH CHÉO:
 %% - LUỒNG 1 (SEQ-01): Khách quét QR đặt món (/q/:token hoặc /qr/:token, hỗ trợ QR Security
@@ -12,7 +13,7 @@
 %% - LUỒNG 2 (SEQ-02): Tách đơn bếp (Delta Split + Combo Explosion + In 80mm đa nền tảng:
 %%   Browser / RawBT USB / LAN :9100), Áp mã giảm giá (Story 18), In tạm tính kèm xoay vòng
 %%   PaymentAccount VietQR theo hạn mức (Story 13, giữ SERVING - Invariant 4), và Chốt thanh toán.
-%% - LUỒNG 3 (SEQ-03): Thao tác bàn (MOVE / MERGE / SWAP / TO_TAKEAWAY) gồm chuyển đổi 2 chiều
+%% - LUỒNG 3 (SEQ-03): Thao tác bàn (MOVE / MERGE / SWAP / TO_TAKEAWAY / SPLIT_TO_TABLE) gồm chuyển đổi 2 chiều
 %%   TAKEAWAY <-> DINE_IN với prisma.$transaction & khoá dòng FOR UPDATE (Invariant 5).
 %% - LUỒNG 4 (SEQ-04): Nhập hàng tự chuẩn hoá MDM (INGREDIENT & SUPPLIER - Invariant 7),
 %%   Kết ca đối soát dòng tiền (Blind Mode, Bù chênh lệch, CASH/SPLIT - CASH_DRAWER) và AuditLog.
@@ -97,7 +98,7 @@ sequenceDiagram
         opt Thu ngân áp mã giảm giá (Story 18) hoặc Giảm tay (pos:manualDiscount)
             PosUI->>API: POST /api/v1/pos/orders/538/discount { kind: 'CODE' | 'MANUAL', ... }
             API->>DB: Validate điều kiện mã (scope, min_order, window, usage_limit) -> cập nhật subtotal/discount/total
-            API-->>PosUI: 200 OK { subtotalAmount, discountAmount, totalAmount, discountSnapshot }
+            API-->>PosUI: 201 Created { subtotalAmount, discountAmount, totalAmount, discountSnapshot }
         end
 
         Note over PosUI,Printer: BƯỚC 1: IN TẠM TÍNH KÈM XOAY VÒNG MÃ VIETQR (INVARIANT 4 - GIỮ NGUYÊN SERVING)
@@ -112,14 +113,23 @@ sequenceDiagram
         PosUI->>Printer: In "PHIẾU TẠM TÍNH" (đơn VẪN giữ status='SERVING', bàn giữ 'OCCUPIED')
 
         Note over PosUI,Printer: BƯỚC 2: CHỐT THANH TOÁN ĐÓNG ĐƠN (INVARIANT 4 - CHUYỂN SANG PAID)
-        PosUI->>API: POST /api/v1/pos/orders/538/checkout { paymentMethod: "CASH"|"TRANSFER"|"SPLIT", cashAmount, transferAmount }
+        PosUI->>API: POST /api/v1/pos/orders/538/checkout { paymentMethod: "CASH"|"TRANSFER"|"SPLIT", cashAmount, transferAmount, holdTableAfterPayment? }
         API->>DB: BEGIN $transaction (Khoá orders FOR UPDATE -> dining_tables FOR UPDATE)
         API->>DB: Kiểm tra chk_order_payment_amounts, tăng discounts.used_count (nếu có mã), gán payment_account_id (nếu TRANSFER/SPLIT)
-        API->>DB: UPDATE orders SET status='PAID', paid_at=NOW(); UPDATE dining_tables SET status='AVAILABLE', active_order_id=NULL
+        API->>DB: UPDATE orders SET status='PAID', paid_at=NOW()
+        opt Đơn DINE_IN đang SEATED
+            alt holdTableAfterPayment=true
+                API->>DB: Ghi HOLDING, giữ OCCUPIED, active_order_id=NULL, không đôn đơn chờ
+            else Có đơn QUEUED
+                API->>DB: Đôn đơn chờ lên SEATED và gắn active_order_id mới
+            else Không có đơn chờ
+                API->>DB: Trả bàn AVAILABLE, active_order_id=NULL
+            end
+        end
         API->>DB: INSERT audit_logs (module='POS', action='Thanh toán đơn')
         DB-->>API: COMMIT
         API->>WS: Emit 'order:status_updated' { status: 'PAID' } -> 'order_session_538' & 'table:grid_sync' -> 'pos_cashier_room'
-        API-->>PosUI: 200 OK { status: "PAID", paidAt }
+        API-->>PosUI: 201 Created { status: "PAID", paidAt }
         opt Có yêu cầu mở két và phần tiền mặt dương (CASH hoặc SPLIT)
             PosUI->>API: POST /api/v1/pos/orders/538/cash-drawer (pos:checkout)
             API->>DB: Kiểm đúng thu ngân và phiên, khoá đơn, đánh dấu grant chưa hết hạn là đã dùng
@@ -136,20 +146,23 @@ sequenceDiagram
     end
 
     %% ========================================================================
-    %% LUỒNG 3: THAO TÁC BÀN (MOVE / MERGE / SWAP / TO_TAKEAWAY) CÓ KHOÁ DÒNG
+    %% LUỒNG 3: THAO TÁC BÀN (MOVE / MERGE / SWAP / TO_TAKEAWAY / SPLIT_TO_TABLE) CÓ KHOÁ DÒNG
     %% ========================================================================
     rect rgb(240, 255, 240)
-        Note over Guest,Printer: LUỒNG 3 (SEQ-03): MOVE / MERGE / SWAP / TO_TAKEAWAY VỚI FOR UPDATE (INVARIANT 5 & EC-POS-03)
+        Note over Guest,Printer: LUỒNG 3 (SEQ-03): MOVE / MERGE / SWAP / TO_TAKEAWAY / SPLIT_TO_TABLE VỚI FOR UPDATE (INVARIANT 5 & EC-POS-03)
 
-        PosUI->>API: POST /api/v1/pos/orders/538/table-action { action: "MOVE"|"MERGE"|"SWAP"|"TO_TAKEAWAY", targetTableId?, reason }
+        PosUI->>API: POST /api/v1/pos/orders/538/table-action { action: "MOVE"|"MERGE"|"SWAP"|"TO_TAKEAWAY"|"SPLIT_TO_TABLE", targetTableId?, reason, items? }
         API->>DB: BEGIN $transaction
         API->>DB: 1. Khoá orders theo ORDER BY id ASC FOR UPDATE
         API->>DB: 2. Khoá dining_tables theo ORDER BY id ASC FOR UPDATE
         alt order_type == 'TAKEAWAY' và action == 'SWAP'
             DB-->>API: ROLLBACK
-            API-->>PosUI: 409 Conflict { code: "POS_TAKEAWAY_CANNOT_MERGE" }
+            API-->>PosUI: 409 Conflict { code: "POS_TAKEAWAY_CANNOT_SWAP" }
+        else action == 'SPLIT_TO_TABLE'
+            API->>DB: Kiểm tra bàn trống, đơn nguồn không giảm giá và chỉ tách một phần
+            API->>DB: Tạo đơn độc lập, giữ trạng thái NEW hoặc PRINTED của từng món
         else action == 'TO_TAKEAWAY' (Tại bàn -> Mang về)
-            API->>DB: Cấp takeaway_number = MAX(today) + 1; table_id = NULL; order_type = 'TAKEAWAY'; bàn nguồn -> AVAILABLE
+            API->>DB: Cấp takeaway_number = MAX(today) + 1; table_id = NULL; order_type = 'TAKEAWAY'; đôn đơn chờ hoặc trả bàn trống
         else action == 'MOVE' (Bàn -> Bàn trống, hoặc Mang về -> Bàn trống)
             API->>DB: Kiểm tra targetTable AVAILABLE -> cập nhật table_id (nếu từ TAKEAWAY: set order_type='DINE_IN', is_takeaway=false)
         else action == 'MERGE' (Bàn/Mang về -> Bàn đang OCCUPIED)
@@ -157,12 +170,14 @@ sequenceDiagram
         else action == 'SWAP' (Hoán đổi 2 bàn đang mở)
             API->>DB: Hoán đổi chéo table_id & dining_tables.active_order_id
         end
+        opt Thao tác hợp lệ
         API->>DB: Ghi table_transfer_logs & audit_logs; kiểm tra EXISTS item PRINTED -> requireKitchenNoticePrint
         DB-->>API: COMMIT
         API->>WS: Emit 'order:session_redirected' & 'qr:order_notice' -> điện thoại khách + 'table:grid_sync' -> POS
-        API-->>PosUI: 200 OK { requireKitchenNoticePrint, kitchenTransferSlip }
+        API-->>PosUI: 201 Created { requireKitchenNoticePrint, kitchenTransferSlip }
         opt requireKitchenNoticePrint == true (EC-POS-04)
             PosUI->>Printer: In "PHIẾU THÔNG BÁO ĐỔI BÀN" cho các trạm bếp bị ảnh hưởng
+        end
         end
     end
 

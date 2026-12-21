@@ -29,7 +29,9 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [pos-unified-page](../../apps/web-app/src/features/pos-counter/components/pos-unified-page.tsx) · [pos-touch-page](../../apps/web-app/src/features/pos-counter/touch/pos-touch-page.tsx) · [pos-menu-panel](../../apps/web-app/src/features/pos-counter/components/pos-menu-panel.tsx) · [touch-bottom-nav](../../apps/web-app/src/components/touch-shell/touch-bottom-nav.tsx) · [pos-mode-transition](../../apps/web-app/src/components/touch-shell/pos-mode-transition.tsx)
 - API & Hợp đồng dùng chung: [PosPushController](../api/http-api.md#pospushcontroller) · [PosController](../api/http-api.md#poscontroller) · [order-split.util](../../packages/shared/src/utils/order-split.util.ts)
 - Dữ liệu liên quan: `orders`, `order_items`, `dining_tables`, `pos_drafts`, `takeaway_sequences`, `split_payment_quotes`, `cash_drawer_grants`.
-- Khi đối chiếu: Giỏ nháp có revision. Gửi bếp lấy phần mới. Phiếu tách gắn với món và người nhận; chỉ cho phép tách tạm tính/thanh toán khi tổng phần món active `> 1` (`409 POS_SPLIT_REQUIRES_MULTIPLE_ITEMS`). Mở két sau thu tiền dùng quyền một lần của phiên. Món `NEW` thuộc đơn `QR_CODE` có ghi chú nghi vấn hiển thị cờ nhắc nhẹ thu ngân kiểm tra.
+- Khi đối chiếu: Giỏ nháp có revision. [Tách sang bàn khác](../../apps/api-server/src/modules/pos/table-transfer.service.ts) yêu cầu bàn đích trống, đơn tại bàn đã gỡ giảm giá và còn món ở bàn nguồn. Món đã in giữ trạng thái `PRINTED`.
+- [Thanh toán trọn đơn](../../apps/api-server/src/modules/pos/helpers/pos-billing.helper.ts) có thể để lại bàn `OCCUPIED` khi giữ bàn hoặc đôn đơn chờ. Với `PAID + HOLDING`, hóa đơn đã vào ca dù bàn chưa trống.
+- Kiểm tra bếp và phiếu tách. Gửi bếp lấy phần mới. Phiếu tách gắn với món và người nhận; chỉ cho phép tách tạm tính/thanh toán khi tổng phần món active `> 1` (`409 POS_SPLIT_REQUIRES_MULTIPLE_ITEMS`). Mở két sau thu tiền dùng quyền một lần của phiên. Món `NEW` thuộc đơn `QR_CODE` có ghi chú nghi vấn hiển thị cờ nhắc nhẹ thu ngân kiểm tra.
 - Kiểm thử trong repo: [order-split.util.spec](../../packages/shared/src/__tests__/order-split.util.spec.ts) · [checkout-cash-drawer.test](../../apps/web-app/src/features/pos-counter/__tests__/checkout-cash-drawer.test.tsx) · [pos-counter.test](../../apps/web-app/src/features/pos-counter/__tests__/pos-counter.test.tsx) · [pos-touch-page.test](../../apps/web-app/src/features/pos-counter/touch/__tests__/pos-touch-page.test.tsx) · [touch-shell-and-hub.test](../../apps/web-app/src/components/touch-shell/__tests__/touch-shell-and-hub.test.tsx) · [pos-note-guard-flags.test](../../apps/web-app/src/features/pos-counter/__tests__/pos-note-guard-flags.test.tsx).
 
 ## qr-order
@@ -39,7 +41,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [qr-order-page](../../apps/web-app/src/features/qr-order/components/qr-order-page.tsx) · [qr-order-header](../../apps/web-app/src/features/qr-order/components/qr-order-header.tsx) · [qr-food-pattern-light](../../apps/web-app/public/images/qr-food-pattern-light.svg) · [qr-food-pattern-dark](../../apps/web-app/public/images/qr-food-pattern-dark.svg)
 - API: [PosController](../api/http-api.md#poscontroller)
 - Dữ liệu liên quan: `dining_tables`, `orders`, `order_items`, `products`.
-- Khi đối chiếu: Khi QR đổi hoặc phiên chuyển bàn, đối chiếu token, phiên khách và sự kiện đúng bàn/đơn. Ghi chú món và ghi chú Mang về đi qua `QrNoteGuard` (`@fnb/shared`) để gợi ý chọn tuỳ chọn trả phí theo cấu hình `qr.noteGuard`.
+- Khi đối chiếu: Khung tự gộp nhóm QR mặc định 15 phút (0–60 theo [cấu hình](../../packages/shared/src/schemas/store-settings.schema.ts)). Giữ nguyên `clientSubmissionId` khi thử lại cùng một lần gửi và tạo mã mới khi khách chủ động gửi lượt khác. Xem [xử lý đơn QR](../../apps/api-server/src/modules/pos/helpers/pos-qr.helper.ts). Khi QR đổi hoặc phiên chuyển bàn, đối chiếu token, phiên khách và sự kiện đúng bàn/đơn. Ghi chú món và ghi chú Mang về đi qua `QrNoteGuard` (`@fnb/shared`) để gợi ý chọn tuỳ chọn trả phí theo cấu hình `qr.noteGuard`.
 - Kiểm thử giao diện trong repo: [modifier-selector-sheet.test](../../apps/web-app/src/features/qr-order/__tests__/modifier-selector-sheet.test.tsx) · [qr-order-product-grid.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-product-grid.test.tsx) · [qr-note-guard.test](../../apps/web-app/src/features/qr-order/__tests__/qr-note-guard.test.tsx) · [qr-order-categories.test](../../apps/web-app/src/features/qr-order/__tests__/qr-order-categories.test.tsx).
 
 ## discounts
@@ -109,7 +111,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [schedules-matrix-page](../../apps/web-app/src/features/schedules/components/schedules-matrix-page.tsx)
 - API: [SchedulesController](../api/http-api.md#schedulescontroller)
 - Dữ liệu liên quan: `work_schedules`, `employees`.
-- Khi đối chiếu: Tuần bắt đầu, ngày trong tuần và ô ca xác định dòng lịch dùng để tính công.
+- Khi đối chiếu: Tuần bắt đầu, ngày trong tuần và ô ca xác định dòng lịch dùng để tính công. Ca Part-time có thể gồm tối đa 4 khoảng giờ không chồng nhau theo [quy tắc kiểm tra khoảng giờ](../../packages/shared/src/utils/schedule-attendance.util.ts).
 - Kiểm thử giao diện trong repo: [schedules.api.test](../../apps/web-app/src/features/schedules/api/__tests__/schedules.api.test.tsx) · [schedules-matrix.test](../../apps/web-app/src/features/schedules/components/schedules-matrix.test.tsx).
 
 ## payroll
@@ -119,7 +121,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [payroll-page](../../apps/web-app/src/features/payroll/components/payroll-page.tsx)
 - API: [PayrollController](../api/http-api.md#payrollcontroller)
 - Dữ liệu liên quan: `work_schedules`, `employees`, `master_data`.
-- Khi đối chiếu: Kiểm loại nhân viên, cấu hình tính công và khoản điều chỉnh khi đối chiếu bảng lương.
+- Khi đối chiếu: Kiểm loại nhân viên, cấu hình tính công và khoản điều chỉnh khi đối chiếu bảng lương. [PayrollService](../../apps/api-server/src/modules/hr-schedule/payroll.service.ts) cộng phút nguyên của các khoảng giờ tùy chỉnh trước khi đổi sang giờ và làm tròn đến hai chữ số thập phân.
 - Kiểm thử giao diện trong repo: [payroll.test](../../apps/web-app/src/features/payroll/__tests__/payroll.test.tsx).
 
 ## master-data
@@ -129,7 +131,7 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 - Màn hình: [master-data-page](../../apps/web-app/src/features/master-data/components/master-data-page.tsx)
 - API: [MdmController](../api/http-api.md#mdmcontroller)
 - Dữ liệu liên quan: `master_data`.
-- Khi đối chiếu: Khoá chống trùng gồm category và normalized_name. Tìm kiếm tiếng Việt có cơ chế chuẩn hoá riêng.
+- Khi đối chiếu: Khóa chống trùng gồm category và normalized_name. [Hàm dùng chung](../../packages/shared/src/utils/normalize-mdm-name.ts) giữ y khác i. Đối chiếu [form chỉ đọc](../../apps/web-app/src/features/master-data/components/master-data-page.tsx) với [service](../../apps/api-server/src/modules/mdm/mdm.service.ts). Kho và nhân sự tạo nhanh qua giao dịch. Tìm kiếm mờ có thể gộp y và i.
 - Kiểm thử giao diện trong repo: [master-data.test](../../apps/web-app/src/features/master-data/__tests__/master-data.test.tsx).
 
 ## rbac
@@ -165,8 +167,15 @@ Muốn biết một thao tác trên màn hình do phần nào xử lý, chọn p
 ## handbook
 
 - Giao diện nhân viên mở danh mục theo hai cách tại `/handbook`, bài riêng tại `/handbook/:articleId`. Hub cảm ứng liên kết vào cùng trang.
-- Phiên nhân viên hợp lệ được đọc toàn bộ bài. Quyền thực hiện từng thao tác vẫn được kiểm ở phân hệ nghiệp vụ.
+- Phiên nhân viên hợp lệ mở được cẩm nang. [Bộ lọc nội dung](../../apps/api-server/src/modules/handbook/handbook-catalog.ts) kiểm tra từng mục theo quyền và cấu hình Lona. Ảnh cần ít nhất một mục tham chiếu được phép xem và phải thỏa mọi giới hạn riêng của ảnh. Super Admin xem được toàn bộ. Quyền thực hiện từng thao tác vẫn được kiểm ở phân hệ nghiệp vụ.
 - API phục vụ cả chữ và ảnh từ nội dung đóng gói trong backend. Trình duyệt tải ảnh qua API client có xác thực. [Giao diện](../../apps/web-app/src/features/handbook) · [API](../api/http-api.md#handbookcontroller)
+
+## system-errors
+
+Chỉ Super Admin được xem danh sách sự cố, mở chi tiết sự kiện và đổi trạng thái một hoặc nhiều sự cố. Phân biệt API quản trị này với API nhận báo lỗi và ghi chú từ trình duyệt.
+
+- [Màn hình](../../apps/web-app/src/features/system-errors/components/system-errors-page.tsx) · [Kiểm thử](../../apps/web-app/src/features/system-errors/__tests__/system-errors.test.tsx)
+- Đối chiếu `error_issues` (nhóm sự cố) với `error_events` (từng lần xảy ra) qua [SystemErrorsController](../api/http-api.md#systemerrorscontroller) và [TelemetryController](../api/http-api.md#telemetrycontroller).
 
 ## Route giao diện và quyền xem
 
@@ -174,49 +183,50 @@ Router khai báo cả layout, index và trang bắt đường dẫn sai. Cột q
 
 | URL | Loại | Trang hoặc component | Điều kiện ở router |
 |---|---|---|---|
-| `/q/:token` | route | [LazyQrOrderPage](../../apps/web-app/src/router.tsx#L67) | Công khai |
-| `/q` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L78) | Công khai |
-| `/q/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L83) | Công khai |
-| `/qr/:token` | route | [LazyQrOrderPage](../../apps/web-app/src/router.tsx#L88) | Công khai |
-| `/qr` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L99) | Công khai |
-| `/qr/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L104) | Công khai |
-| `/login` | route | [LazyLoginPage](../../apps/web-app/src/router.tsx#L109) | Công khai |
-| `/` | layout | [AppShell](../../apps/web-app/src/router.tsx#L126) | Phiên nhân viên |
-| `/` | index | [PosHomeRedirect](../../apps/web-app/src/router.tsx#L138) | Phiên nhân viên |
-| `/dashboard` | route | [LazyDashboardPage](../../apps/web-app/src/router.tsx#L142) | Phiên nhân viên + `dashboard.view` |
-| `/pos` | route | [LazyPosUnifiedPage](../../apps/web-app/src/router.tsx#L159) | Phiên nhân viên + `pos.view` |
-| `/pos/printer` | route | [LazyDesktopPrinterPage](../../apps/web-app/src/router.tsx#L171) | Phiên nhân viên + `pos.view` |
-| `/pos/touch` | layout | [TouchShellLayout](../../apps/web-app/src/router.tsx#L185) | Phiên nhân viên + `pos.view` |
-| `/pos/touch` | index | [LazyPosTouchPage](../../apps/web-app/src/router.tsx#L193) | Phiên nhân viên + `pos.view` |
-| `/pos/touch/hub` | route | [LazyTouchHubPage](../../apps/web-app/src/router.tsx#L205) | Phiên nhân viên + `pos.view` |
-| `/pos/touch/stock-status` | route | [LazyTouchStockStatusPage](../../apps/web-app/src/router.tsx#L217) | Phiên nhân viên + `pos.view` + `menu.view` |
-| `/pos/touch/printer` | route | [LazyTouchPrinterPage](../../apps/web-app/src/router.tsx#L231) | Phiên nhân viên + `pos.view` |
-| `/pos/touch/invoices` | route | [LazyInvoicesPage](../../apps/web-app/src/router.tsx#L243) | Phiên nhân viên + `pos.view` + `invoices.view` |
-| `/pos/touch/cashflow` | route | [LazyCashflowPage](../../apps/web-app/src/router.tsx#L257) | Phiên nhân viên + `pos.view` + `cashflow.view` |
-| `/pos/touch/inventory` | route | [LazyInventoryPage](../../apps/web-app/src/router.tsx#L271) | Phiên nhân viên + `pos.view` + `inventory.view` |
-| `/pos/touch/dashboard` | route | [LazyDashboardPage](../../apps/web-app/src/router.tsx#L285) | Phiên nhân viên + `pos.view` + `dashboard.view` |
-| `/pos/touch/menu` | route | [LazyMenuManagementPage](../../apps/web-app/src/router.tsx#L302) | Phiên nhân viên + `pos.view` + `menu.view` |
-| `/pos/touch/discounts` | route | [LazyDiscountsPage](../../apps/web-app/src/router.tsx#L319) | Phiên nhân viên + `pos.view` + `discounts.view` |
-| `/pos/touch/payment-qr` | route | [LazyPaymentQrPage](../../apps/web-app/src/router.tsx#L336) | Phiên nhân viên + `pos.view` + `paymentQr.view` |
-| `/pos/touch/settings` | route | [LazyStoreSettingsPage](../../apps/web-app/src/router.tsx#L353) | Phiên nhân viên + `pos.view` + `settings.view` |
-| `/pos/touch/profile` | route | [LazyProfilePage](../../apps/web-app/src/router.tsx#L365) | Phiên nhân viên + `pos.view` |
-| `/pos/touch/*` | route | [Navigate](../../apps/web-app/src/router.tsx#L375) | Phiên nhân viên + `pos.view` |
-| `/menu` | route | [LazyMenuManagementPage](../../apps/web-app/src/router.tsx#L381) | Phiên nhân viên + `menu.view` |
-| `/invoices` | route | [LazyInvoicesPage](../../apps/web-app/src/router.tsx#L395) | Phiên nhân viên + `invoices.view` |
-| `/inventory` | route | [LazyInventoryPage](../../apps/web-app/src/router.tsx#L409) | Phiên nhân viên + `inventory.view` |
-| `/cashflow` | route | [LazyCashflowPage](../../apps/web-app/src/router.tsx#L423) | Phiên nhân viên + `cashflow.view` |
-| `/payment-qr` | route | [LazyPaymentQrPage](../../apps/web-app/src/router.tsx#L437) | Phiên nhân viên + `paymentQr.view` |
-| `/discounts` | route | [LazyDiscountsPage](../../apps/web-app/src/router.tsx#L454) | Phiên nhân viên + `discounts.view` |
-| `/employees` | route | [LazyEmployeesPage](../../apps/web-app/src/router.tsx#L468) | Phiên nhân viên + `employees.view` |
-| `/schedules` | route | [LazySchedulesMatrixPage](../../apps/web-app/src/router.tsx#L482) | Phiên nhân viên + `schedules.view` |
-| `/payroll` | route | [LazyPayrollPage](../../apps/web-app/src/router.tsx#L496) | Phiên nhân viên + `payroll.view` |
-| `/master-data` | route | [LazyMasterDataPage](../../apps/web-app/src/router.tsx#L510) | Phiên nhân viên + `mdm.view` |
-| `/rbac` | route | [LazyRbacUsersPage](../../apps/web-app/src/router.tsx#L524) | Phiên nhân viên + `rbac.view` |
-| `/settings` | route | [LazyStoreSettingsPage](../../apps/web-app/src/router.tsx#L536) | Phiên nhân viên + `settings.view` |
-| `/profile` | route | [LazyProfilePage](../../apps/web-app/src/router.tsx#L548) | Phiên nhân viên |
-| `/handbook/:articleId?` | route | [HandbookPage](../../apps/web-app/src/features/handbook) | Phiên nhân viên |
-| `/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L558) | Phiên nhân viên |
-| `/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L566) | Công khai |
+| `/q/:token` | route | [LazyQrOrderPage](../../apps/web-app/src/router.tsx#L73) | Công khai |
+| `/q` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L84) | Công khai |
+| `/q/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L89) | Công khai |
+| `/qr/:token` | route | [LazyQrOrderPage](../../apps/web-app/src/router.tsx#L94) | Công khai |
+| `/qr` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L105) | Công khai |
+| `/qr/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L110) | Công khai |
+| `/login` | route | [LazyLoginPage](../../apps/web-app/src/router.tsx#L115) | Công khai |
+| `/` | layout | [AppShell](../../apps/web-app/src/router.tsx#L132) | Phiên nhân viên |
+| `/` | index | [PosHomeRedirect](../../apps/web-app/src/router.tsx#L144) | Phiên nhân viên |
+| `/dashboard` | route | [LazyDashboardPage](../../apps/web-app/src/router.tsx#L148) | Phiên nhân viên + `dashboard.view` |
+| `/pos` | route | [LazyPosUnifiedPage](../../apps/web-app/src/router.tsx#L165) | Phiên nhân viên + `pos.view` |
+| `/pos/printer` | route | [LazyDesktopPrinterPage](../../apps/web-app/src/router.tsx#L177) | Phiên nhân viên + `pos.view` |
+| `/pos/touch` | layout | [TouchShellLayout](../../apps/web-app/src/router.tsx#L191) | Phiên nhân viên + `pos.view` |
+| `/pos/touch` | index | [LazyPosTouchPage](../../apps/web-app/src/router.tsx#L199) | Phiên nhân viên + `pos.view` |
+| `/pos/touch/hub` | route | [LazyTouchHubPage](../../apps/web-app/src/router.tsx#L211) | Phiên nhân viên + `pos.view` |
+| `/pos/touch/stock-status` | route | [LazyTouchStockStatusPage](../../apps/web-app/src/router.tsx#L223) | Phiên nhân viên + `pos.view` + `menu.view` |
+| `/pos/touch/printer` | route | [LazyTouchPrinterPage](../../apps/web-app/src/router.tsx#L237) | Phiên nhân viên + `pos.view` |
+| `/pos/touch/invoices` | route | [LazyInvoicesPage](../../apps/web-app/src/router.tsx#L249) | Phiên nhân viên + `pos.view` + `invoices.view` |
+| `/pos/touch/cashflow` | route | [LazyCashflowPage](../../apps/web-app/src/router.tsx#L263) | Phiên nhân viên + `pos.view` + `cashflow.view` |
+| `/pos/touch/inventory` | route | [LazyInventoryPage](../../apps/web-app/src/router.tsx#L277) | Phiên nhân viên + `pos.view` + `inventory.view` |
+| `/pos/touch/dashboard` | route | [LazyDashboardPage](../../apps/web-app/src/router.tsx#L291) | Phiên nhân viên + `pos.view` + `dashboard.view` |
+| `/pos/touch/menu` | route | [LazyMenuManagementPage](../../apps/web-app/src/router.tsx#L308) | Phiên nhân viên + `pos.view` + `menu.view` |
+| `/pos/touch/discounts` | route | [LazyDiscountsPage](../../apps/web-app/src/router.tsx#L325) | Phiên nhân viên + `pos.view` + `discounts.view` |
+| `/pos/touch/payment-qr` | route | [LazyPaymentQrPage](../../apps/web-app/src/router.tsx#L342) | Phiên nhân viên + `pos.view` + `paymentQr.view` |
+| `/pos/touch/settings` | route | [LazyStoreSettingsPage](../../apps/web-app/src/router.tsx#L359) | Phiên nhân viên + `pos.view` + `settings.view` |
+| `/pos/touch/profile` | route | [LazyProfilePage](../../apps/web-app/src/router.tsx#L371) | Phiên nhân viên + `pos.view` |
+| `/pos/touch/*` | route | [Navigate](../../apps/web-app/src/router.tsx#L381) | Phiên nhân viên + `pos.view` |
+| `/menu` | route | [LazyMenuManagementPage](../../apps/web-app/src/router.tsx#L387) | Phiên nhân viên + `menu.view` |
+| `/invoices` | route | [LazyInvoicesPage](../../apps/web-app/src/router.tsx#L401) | Phiên nhân viên + `invoices.view` |
+| `/inventory` | route | [LazyInventoryPage](../../apps/web-app/src/router.tsx#L415) | Phiên nhân viên + `inventory.view` |
+| `/cashflow` | route | [LazyCashflowPage](../../apps/web-app/src/router.tsx#L429) | Phiên nhân viên + `cashflow.view` |
+| `/payment-qr` | route | [LazyPaymentQrPage](../../apps/web-app/src/router.tsx#L443) | Phiên nhân viên + `paymentQr.view` |
+| `/discounts` | route | [LazyDiscountsPage](../../apps/web-app/src/router.tsx#L460) | Phiên nhân viên + `discounts.view` |
+| `/employees` | route | [LazyEmployeesPage](../../apps/web-app/src/router.tsx#L474) | Phiên nhân viên + `employees.view` |
+| `/schedules` | route | [LazySchedulesMatrixPage](../../apps/web-app/src/router.tsx#L488) | Phiên nhân viên + `schedules.view` |
+| `/payroll` | route | [LazyPayrollPage](../../apps/web-app/src/router.tsx#L502) | Phiên nhân viên + `payroll.view` |
+| `/master-data` | route | [LazyMasterDataPage](../../apps/web-app/src/router.tsx#L516) | Phiên nhân viên + `mdm.view` |
+| `/rbac` | route | [LazyRbacUsersPage](../../apps/web-app/src/router.tsx#L530) | Phiên nhân viên + `rbac.view` |
+| `/settings` | route | [LazyStoreSettingsPage](../../apps/web-app/src/router.tsx#L542) | Phiên nhân viên + `settings.view` |
+| `/system-errors` | route | [SystemErrorsPage](../../apps/web-app/src/router.tsx#L554) | Super Admin |
+| `/handbook/:articleId?` | route | [HandbookPage](../../apps/web-app/src/router.tsx#L566) | Phiên nhân viên |
+| `/profile` | route | [LazyProfilePage](../../apps/web-app/src/router.tsx#L574) | Phiên nhân viên |
+| `/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L584) | Phiên nhân viên |
+| `/*` | route | [NotFoundPage](../../apps/web-app/src/router.tsx#L592) | Công khai |
 
 ## Module backend và phụ thuộc
 
@@ -224,14 +234,15 @@ Danh sách theo decorator `@Module` trong mã ứng dụng. Cột phụ thuộc 
 
 | Module | Module nội bộ trong imports | Controller đã đăng ký |
 |---|---|---|
-| [AppModule](../../apps/api-server/src/app.module.ts) | MonitoringModule, PrismaModule, AuditLogModule, RealtimeModule, HealthModule, IamModule, MdmModule, MenuModule, PaymentQrModule, DiscountsModule, PosModule, InventoryModule, CashflowModule, HrScheduleModule, StoreSettingsModule, DashboardModule, AiAssistantModule, InternalBizModule | — |
+| [AppModule](../../apps/api-server/src/app.module.ts) | MonitoringModule, PrismaModule, AuditLogModule, SystemErrorsModule, RealtimeModule, HealthModule, IamModule, MdmModule, MenuModule, PaymentQrModule, DiscountsModule, PosModule, InventoryModule, CashflowModule, HrScheduleModule, StoreSettingsModule, DashboardModule, AiAssistantModule, HandbookModule, InternalBizModule | — |
 | [AuditLogModule](../../apps/api-server/src/common/audit/audit-log.module.ts) | PrismaModule | [AuditLogController](../api/http-api.md#auditlogcontroller) |
 | [InternalBizModule](../../apps/api-server/src/common/monitoring/internal-biz.module.ts) | DashboardModule, CashflowModule, HrScheduleModule | [InternalBizController](../api/http-api.md#internalbizcontroller) |
 | [MonitoringModule](../../apps/api-server/src/common/monitoring/monitoring.module.ts) | — | [InternalMetricsController](../api/http-api.md#internalmetricscontroller) |
 | [PrismaModule](../../apps/api-server/src/common/prisma/prisma.module.ts) | — | — |
 | [RealtimeModule](../../apps/api-server/src/gateways/realtime.module.ts) | — | — |
 | [HealthModule](../../apps/api-server/src/health/health.module.ts) | PrismaModule | [HealthController](../api/http-api.md#healthcontroller) |
-| [HandbookModule](../../apps/api-server/src/modules/handbook/handbook.module.ts) | JwtModule | [HandbookController](../api/http-api.md#handbookcontroller) |
+| [SystemErrorsModule](../../apps/api-server/src/modules/system-errors/system-errors.module.ts) | JwtModule | [SystemErrorsController](../api/http-api.md#systemerrorscontroller) · [TelemetryController](../api/http-api.md#telemetrycontroller) |
+| [HandbookModule](../../apps/api-server/src/modules/handbook/handbook.module.ts) | JwtModule, StoreSettingsModule | [HandbookController](../api/http-api.md#handbookcontroller) |
 | [AiAssistantModule](../../apps/api-server/src/modules/ai-assistant/ai-assistant.module.ts) | StoreSettingsModule, DashboardModule, PosModule, CashflowModule, HrScheduleModule, InventoryModule, DiscountsModule, PaymentQrModule | [AiAssistantController](../api/http-api.md#aiassistantcontroller) |
 | [CashflowModule](../../apps/api-server/src/modules/cashflow/cashflow.module.ts) | — | [CashflowController](../api/http-api.md#cashflowcontroller) |
 | [DashboardModule](../../apps/api-server/src/modules/dashboard/dashboard.module.ts) | PosModule, CashflowModule, PaymentQrModule, HrScheduleModule | [DashboardController](../api/http-api.md#dashboardcontroller) |

@@ -1,5 +1,5 @@
-%% 22 bảng vật lý và quan hệ khai báo trong apps/api-server/prisma/schema.prisma tại b7a63a5.
-%% Khóa duy nhất ghép, partial index và CHECK chi tiết nằm trong 32 migration SQL.
+%% 24 bảng vật lý và quan hệ khai báo trong apps/api-server/prisma/schema.prisma tại 96ac350.
+%% Khóa duy nhất ghép, partial index và CHECK chi tiết nằm trong 39 migration SQL.
 %% - Hard Invariant 2 (TAKEAWAY vs DINE_IN): orders.table_id NULLABLE cho TAKEAWAY,
 %%   takeaway_number NULLABLE cho DINE_IN. Enforce bằng CHECK constraint chk_order_type_target.
 %%   KHÔNG tồn tại bản ghi bàn "Mang về" trong bảng dining_tables.
@@ -17,6 +17,8 @@
 %% ============================================================================
 
 erDiagram
+    USERS |o--o{ ORDERS : "table_hold_released_by SetNull"
+    ERROR_ISSUES ||--o{ ERROR_EVENTS : "issue_id Cascade"
     MASTER_DATA |o--o{ EMPLOYEES : "position_id Restrict"
     MASTER_DATA |o--o{ EMPLOYEES : "specialty_id Restrict"
     EMPLOYEES ||--o| USERS : "employee_id Restrict"
@@ -85,6 +87,7 @@ erDiagram
     }
 
     USERS {
+        boolean is_system_account "NOT NULL DEFAULT false"
         integer id PK "NOT NULL"
         integer employee_id FK,UK "NOT NULL"
         varchar username UK "NOT NULL VarChar(64)"
@@ -183,6 +186,10 @@ erDiagram
     }
 
     ORDERS {
+        boolean voided_by_system "NOT NULL DEFAULT false"
+        varchar table_hold_status "NOT NULL VarChar(20) DEFAULT 'NONE'"
+        timestamptz table_hold_released_at "NULL Timestamptz(6)"
+        integer table_hold_released_by FK "NULL"
         integer id PK "NOT NULL"
         varchar order_code UK "NOT NULL VarChar(32)"
         varchar order_type "NOT NULL VarChar(16)"
@@ -193,7 +200,7 @@ erDiagram
         varchar table_seat_state "NOT NULL VarChar(16) DEFAULT 'SEATED'"
         timestamptz table_released_at "NULL Timestamptz(6)"
         timestamptz provisional_printed_at "NULL Timestamptz(6)"
-        varchar takeaway_pickup_status "NOT NULL VarChar(16) DEFAULT 'NONE'"
+        varchar takeaway_pickup_status "NOT NULL VarChar(20) DEFAULT 'NONE'"
         timestamptz handed_over_at "NULL Timestamptz(6)"
         integer handed_over_by FK "NULL"
         varchar status "NOT NULL VarChar(16)"
@@ -295,6 +302,7 @@ erDiagram
     }
 
     ORDER_ITEMS {
+        uuid client_submission_id "NULL"
         integer id PK "NOT NULL"
         integer order_id FK "NOT NULL"
         integer product_id FK "NOT NULL"
@@ -382,4 +390,62 @@ erDiagram
         timestamptz created_at "NOT NULL Timestamptz(6)"
         timestamptz updated_at "NOT NULL Timestamptz(6)"
         timestamptz last_notified_at "NULL Timestamptz(6)"
+    }
+
+    ERROR_ISSUES {
+        uuid id PK "NOT NULL"
+        varchar fingerprint UK "NOT NULL VarChar(64)"
+        varchar source "NOT NULL VarChar(24)"
+        varchar severity "NOT NULL VarChar(16)"
+        varchar status "NOT NULL DEFAULT 'OPEN' VarChar(16)"
+        integer status_code "NULL"
+        varchar error_code "NULL VarChar(64)"
+        varchar method "NULL VarChar(16)"
+        varchar route "NOT NULL VarChar(255)"
+        varchar handler "NULL VarChar(128)"
+        varchar title "NOT NULL VarChar(300)"
+        text sample_message "NOT NULL"
+        integer occurrence_count "NOT NULL DEFAULT 1"
+        integer affected_actor_count "NOT NULL DEFAULT 1"
+        jsonb affected_actor_keys "NOT NULL DEFAULT '[]'"
+        timestamptz first_seen_at "NOT NULL DEFAULT CURRENT_TIMESTAMP Timestamptz(6)"
+        timestamptz last_seen_at "NOT NULL DEFAULT CURRENT_TIMESTAMP Timestamptz(6)"
+        timestamptz resolved_at "NULL Timestamptz(6)"
+        integer resolved_by_id "NULL"
+        varchar resolved_note "NULL VarChar(500)"
+        uuid last_event_id "NULL"
+    }
+
+    ERROR_EVENTS {
+        uuid id PK "NOT NULL"
+        uuid issue_id FK "NOT NULL"
+        varchar request_id "NULL VarChar(64)"
+        timestamptz occurred_at "NOT NULL DEFAULT CURRENT_TIMESTAMP Timestamptz(6)"
+        integer status_code "NULL"
+        varchar error_code "NULL VarChar(64)"
+        varchar prisma_code "NULL VarChar(32)"
+        varchar error_name "NULL VarChar(128)"
+        text error_message "NOT NULL"
+        text stack_trace "NULL"
+        text component_stack "NULL"
+        varchar method "NULL VarChar(16)"
+        varchar path "NULL VarChar(512)"
+        varchar route "NULL VarChar(255)"
+        varchar handler "NULL VarChar(128)"
+        jsonb request_context "NULL"
+        jsonb breadcrumbs "NULL"
+        varchar actor_type "NOT NULL DEFAULT 'ANONYMOUS' VarChar(16)"
+        integer actor_user_id "NULL"
+        varchar actor_username "NULL VarChar(64)"
+        varchar actor_role "NULL VarChar(64)"
+        varchar qr_table_name "NULL VarChar(64)"
+        varchar client_ip "NULL VarChar(64)"
+        varchar user_agent "NULL VarChar(512)"
+        varchar browser "NULL VarChar(64)"
+        varchar device_type "NULL VarChar(32)"
+        varchar build_version "NULL VarChar(128)"
+        varchar page_url "NULL VarChar(512)"
+        varchar user_note "NULL VarChar(500)"
+        timestamptz user_note_at "NULL Timestamptz(6)"
+        varchar user_note_by "NULL VarChar(64)"
     }
