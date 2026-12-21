@@ -81,7 +81,7 @@ Theo [quy trình solo developer](../../docs/operations/git-and-vps-deployment.md
 6. Xác nhận `scripts/monitoring/health-probe.sh` chạy sạch (kiểm tra `/api/v1/health`, RAM/Disk và cảnh báo sớm hạn chứng chỉ Internal TLS `api-server.crt`, `postgres.crt`, `ca.crt` qua `FNB_INTERNAL_TLS_WARN_DAYS=21`, cooldown 12h) và `fail2ban` (`sshd` jail với `backend = systemd`, `maxretry = 5`) đang `active` trên VPS.
 
 
-Sau triển khai ghi revision đang chạy, health qua HTTPS và kết quả smoke. Chốt mở bán theo [checklist thực địa](../../docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
+**MUST** ghi ID image mục tiêu của `caddy` và `api-server` trước khi chuyển bản. Sau deploy hoặc rollback, [đối chiếu cả hai ID](../../docs/operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git) với `.Image` của container đang chạy trong đúng project và overlay. Ghi ID dự kiến, ID thực tế, revision, health qua HTTPS và kết quả smoke. Nếu thiếu bằng chứng nguồn, thiếu hoặc thừa container, sai trạng thái hoặc lệch ID, dừng nghiệm thu và báo chủ dự án kể cả khi health xanh. Chốt mở bán theo [checklist thực địa](../../docs/qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 
 **Khôi phục hệ thống.** Dùng [runbook DR](../../docs/operations/disaster-recovery.md). Khi diễn tập, kiểm tra context, mount, mạng và khóa riêng trước khi đọc backup. Chọn đúng bản theo mốc dữ liệu, tách Day-0 khỏi luồng hằng đêm. Dừng nếu không bảo đảm cách ly. Giữ nguyên nguồn, không dùng DB đã có giao dịch thử cho production. Chuyển lưu lượng thật cần duyệt riêng và phương án quay lui.
 

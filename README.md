@@ -195,13 +195,13 @@ Khi triển khai lên máy chủ VPS Production:
 
    Tài khoản hiện có giữ trạng thái MFA khi chạy migration. Tài khoản mới do POS tạo bắt đầu với MFA tắt. Người dùng tự bật trong **Hồ sơ → Bảo mật**. Bản này xác định MFA theo cấu hình của từng tài khoản và bỏ biến `FNB_TEMP_PASSWORD_ONLY_USER_IDS`.
 
-5. Khi PostgreSQL đã healthy, dùng [bước kiểm tra Handbook trong image](docs/operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi khởi động API và Caddy. Nếu kiểm tra lỗi, dừng phát hành. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
+5. Ghi ID image mục tiêu của Web và API. Khi PostgreSQL đã healthy, dùng [bước kiểm tra Handbook trong image](docs/operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản) trước khi khởi động API và Caddy. Nếu kiểm tra lỗi, dừng phát hành. Nếu dùng máy in LAN, khai báo từng endpoint được quản trị viên cho phép trong `FNB_LAN_PRINTER_ENDPOINTS` của API. Khi có nhiều đích in, đặt `FNB_LAN_CASH_DRAWER_ENDPOINT` thành đúng đích có két nối vật lý. Nếu chỉ có một đích in thì API dùng đích đó mặc định. Kiểm thử máy in và két trước khi giao ca.
 
    ```bash
    bash scripts/start-web-api.sh
    ```
 
-6. Kiểm tra trạng thái hoạt động qua domain HTTPS đã cấu hình:
+6. [Đối chiếu ID image Web và API](docs/operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git) với cặp ID đã ghi trước khi khởi động. Kiểm tra HTTPS bằng tên miền đã cấu hình.
    ```bash
    curl -f https://pos.yourdomain.vn/api/v1/health
    ```
@@ -221,7 +221,7 @@ Hồ sơ gồm image archive, SBOM CycloneDX, metadata BuildKit, SHA-256, manife
 docker load -i <thư-mục-hồ-sơ>/api-image.tar
 ```
 
-Khi đổi bản, dùng file `compose.api-release.yml` cùng Compose gốc và `--no-build --pull never` cho API sau khi thực hiện bước sao lưu và migration tương ứng. Đối chiếu image ID và nhãn commit của container đang phục vụ với `api-release.json`, ghi lại kết quả smoke test và giữ hồ sơ trước để rollback. Kiểm tính tương thích schema giữa hai bản trước khi quay lui API.
+Khi đổi bản, dùng file `compose.api-release.yml` cùng Compose gốc và `--no-build --pull never` cho API sau khi thực hiện bước sao lưu và migration tương ứng. Kiểm tra cả hai ID sau chuyển bản. Riêng API, đối chiếu ID và nhãn revision với `api-release.json`, ghi lại kết quả smoke test và giữ hồ sơ trước để rollback. Kiểm tính tương thích schema giữa hai bản trước khi quay lui API.
 
 ### TLS cho kết nối nội bộ
 

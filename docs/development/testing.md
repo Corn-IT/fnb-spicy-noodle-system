@@ -90,4 +90,6 @@ docker build --platform linux/amd64 --target runner -f apps/api-server/Dockerfil
   bash scripts/handbook/test-runtime.sh fnb-api:handbook-test
 ```
 
+CI không truy cập VPS. Khi deploy, chạy riêng bước [đối chiếu ID Web và API](../operations/git-and-vps-deployment.md#đối-chiếu-image-đang-phục-vụ-với-git). Khi sửa hướng dẫn, thử trong lab với hai ID đúng, từng ID sai, thiếu ID, container dừng, thiếu hoặc trùng container và lỗi inspect. Chỉ cặp đúng với hai container đang chạy được trả mã 0.
+
 [Bài kiểm tra Docker](../../scripts/handbook/test-runtime.sh) xác nhận image gốc đọc được catalog, sau đó tạo lần lượt ba image tạm có `pos.json`, `office.json` hoặc ảnh tối chỉ cho root đọc. Mỗi lần phải báo `EACCES` đúng tệp và không tạo container Compose. Cuối cùng image hợp lệ phải cho phép tạo hai container thử chạy `sleep` với mạng và healthcheck tắt. Bước này kiểm tra điều kiện cho phép chuyển phiên bản. Kiểm tra sức khỏe API thực tế thuộc quy trình triển khai. Dùng project cô lập, không chạy trên VPS phục vụ quán. [Quy trình phát hành](../operations/git-and-vps-deployment.md#kiểm-tra-handbook-trước-khi-chuyển-phiên-bản)
