@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 
 export const ErrorSourceSchema = z.enum(['API', 'WEB_STAFF', 'WEB_QR', 'PROCESS']);
 export type ErrorSource = z.infer<typeof ErrorSourceSchema>;
@@ -36,6 +37,23 @@ export const SystemErrorCategorySchema = z.enum([
 ]);
 export type SystemErrorCategory = z.infer<typeof SystemErrorCategorySchema>;
 
+export const SystemErrorActionTierSchema = z.enum(['FIX_CODE', 'ASSIST_USER', 'NOISE_NETWORK']);
+export type SystemErrorActionTier = z.infer<typeof SystemErrorActionTierSchema>;
+
+export const SystemErrorFilterCategorySchema = z.enum([
+  'ALL',
+  'ACTIONABLE',
+  'SYSTEM',
+  'QR_GUEST',
+  'SECURITY_AUTH',
+  'BUSINESS_4XX',
+  'HARDWARE_PRINT',
+  'REALTIME_PUSH',
+  'MEDIA_UPLOAD',
+  'AI_ASSISTANT',
+]);
+export type SystemErrorFilterCategory = z.infer<typeof SystemErrorFilterCategorySchema>;
+
 export const ErrorBreadcrumbSchema = z.object({
   at: z.string().trim().min(1).max(40),
   type: z.enum(['NAV', 'CLICK', 'API', 'SOCKET', 'CONSOLE']),
@@ -62,11 +80,11 @@ export const ReportClientErrorRequestSchema = z.object({
 });
 export type ReportClientErrorRequest = z.infer<typeof ReportClientErrorRequestSchema>;
 
-export const ReportClientErrorResponseSchema = z.object({
+export const ReportClientErrorResponseSchema = stripStrictForResponse(z.object({
   accepted: z.boolean(),
   eventId: z.string().uuid().optional(),
   issueId: z.string().uuid().optional(),
-});
+}));
 export type ReportClientErrorResponse = z.infer<typeof ReportClientErrorResponseSchema>;
 
 export const SubmitErrorNoteRequestSchema = z
@@ -81,19 +99,20 @@ export const SubmitErrorNoteRequestSchema = z
   });
 export type SubmitErrorNoteRequest = z.infer<typeof SubmitErrorNoteRequestSchema>;
 
-export const SubmitErrorNoteResponseSchema = z.object({
+export const SubmitErrorNoteResponseSchema = stripStrictForResponse(z.object({
   eventId: z.string().uuid(),
   issueId: z.string().uuid(),
   userNote: z.string(),
   userNoteAt: z.string(),
   userNoteBy: z.string(),
-});
+}));
 export type SubmitErrorNoteResponse = z.infer<typeof SubmitErrorNoteResponseSchema>;
 
 export const ListSystemErrorsQuerySchema = z.object({
   status: z.enum(['OPEN', 'RESOLVED', 'IGNORED', 'ALL']).default('OPEN'),
   source: z.enum(['API', 'WEB_STAFF', 'WEB_QR', 'PROCESS', 'ALL']).default('ALL'),
   severity: z.enum(['FATAL', 'ERROR', 'WARNING', 'ALL']).default('ALL'),
+  category: SystemErrorFilterCategorySchema.default('ALL'),
   keyword: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -180,20 +199,20 @@ export const SystemErrorEventDetailSchema = z.object({
 });
 export type SystemErrorEventDetail = z.infer<typeof SystemErrorEventDetailSchema>;
 
-export const SystemErrorListResponseSchema = z.object({
+export const SystemErrorListResponseSchema = stripStrictForResponse(z.object({
   items: z.array(SystemErrorIssueSummarySchema),
   total: z.number().int().min(0),
   page: z.number().int().min(1),
   limit: z.number().int().min(1),
   stats: SystemErrorStatsSummarySchema,
-});
+}));
 export type SystemErrorListResponse = z.infer<typeof SystemErrorListResponseSchema>;
 
-export const SystemErrorIssueDetailResponseSchema = z.object({
+export const SystemErrorIssueDetailResponseSchema = stripStrictForResponse(z.object({
   issue: SystemErrorIssueSummarySchema,
   selectedEvent: SystemErrorEventDetailSchema,
   recentEvents: z.array(SystemErrorEventSummarySchema),
-});
+}));
 export type SystemErrorIssueDetailResponse = z.infer<typeof SystemErrorIssueDetailResponseSchema>;
 
 export const UpdateSystemErrorStatusRequestSchema = z.object({
@@ -201,6 +220,19 @@ export const UpdateSystemErrorStatusRequestSchema = z.object({
   resolvedNote: z.string().trim().max(500).optional(),
 });
 export type UpdateSystemErrorStatusRequest = z.infer<typeof UpdateSystemErrorStatusRequestSchema>;
+
+export const BulkUpdateSystemErrorStatusRequestSchema = z.object({
+  issueIds: z.array(z.string().uuid()).min(1, 'Vui lòng chọn ít nhất 1 sự cố').max(100, 'Tối đa 100 sự cố mỗi lần'),
+  status: ErrorIssueStatusSchema,
+  resolvedNote: z.string().trim().max(500).optional(),
+}).strict();
+export type BulkUpdateSystemErrorStatusRequest = z.infer<typeof BulkUpdateSystemErrorStatusRequestSchema>;
+
+export const BulkUpdateSystemErrorStatusResponseSchema = stripStrictForResponse(z.object({
+  updatedCount: z.number().int().min(0),
+  status: ErrorIssueStatusSchema,
+}));
+export type BulkUpdateSystemErrorStatusResponse = z.infer<typeof BulkUpdateSystemErrorStatusResponseSchema>;
 
 const OWN_APP_FRAME_REGEX = /\/(?:assets|src)\//i;
 
@@ -422,15 +454,273 @@ export function getSystemErrorCategoryMeta(category: SystemErrorCategory): Syste
   return CATEGORY_META_MAP[category];
 }
 
+export interface PlainViErrorExplanation {
+  headline: string;
+  summary: string;
+  actionTier: SystemErrorActionTier;
+  actionLabel: string;
+}
+
+const ACTION_TIER_LABELS: Record<SystemErrorActionTier, string> = {
+  FIX_CODE: 'Cần sửa kỹ thuật',
+  ASSIST_USER: 'Hỗ trợ thao tác',
+  NOISE_NETWORK: 'Nhiễu mạng & phiên',
+};
+
+function makeExplanation(
+  actionTier: SystemErrorActionTier,
+  headline: string,
+  summary: string,
+): PlainViErrorExplanation {
+  return {
+    headline,
+    summary,
+    actionTier,
+    actionLabel: ACTION_TIER_LABELS[actionTier],
+  };
+}
+
+/** Detects raw Zod unrecognized_keys / schema version mismatch payloads (even when truncated). */
+export function isZodVersionMismatchMessage(raw?: string | null): boolean {
+  if (!raw) return false;
+  const text = raw.toLowerCase();
+  return (
+    text.includes('unrecognized_keys') ||
+    text.includes('unrecognized key') ||
+    text.includes('appversionmismatcherror')
+  );
+}
+
+/** Translates technical error records into concise plain-Vietnamese diagnostics for operators. */
+export function explainSystemErrorPlainVi(input: {
+  source?: string | null;
+  route?: string | null;
+  errorCode?: string | null;
+  statusCode?: number | null;
+  errorMessage?: string | null;
+  qrTableName?: string | null;
+}): PlainViErrorExplanation {
+  const source = (input.source ?? '').trim().toUpperCase();
+  const route = (input.route ?? '').trim().toLowerCase();
+  const code = (input.errorCode ?? '').trim().toUpperCase();
+  const statusCode = input.statusCode ?? null;
+  const rawMessage = (input.errorMessage ?? '').replace(/\s+/g, ' ').trim();
+  const lowerMsg = rawMessage.toLowerCase();
+  const tableLabel = (input.qrTableName ?? '').trim();
+
+  if (isZodVersionMismatchMessage(rawMessage)) {
+    const keysMatch = rawMessage.match(/"keys"\s*:\s*\[([^\]]{0,180})/);
+    const keysPreview = keysMatch?.[1]
+      ?.replace(/"/g, '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .join(', ');
+    return makeExplanation(
+      'FIX_CODE',
+      source === 'WEB_QR'
+        ? 'Tab QR cũ trên máy khách lệch phiên bản sau deploy'
+        : 'Trình duyệt đang dùng bản cũ chưa đồng bộ sau deploy',
+      keysPreview
+        ? `Máy chủ vừa bổ sung trường dữ liệu mới (${keysPreview}) nhưng tab cũ chưa tải lại bản mới. Đã được khắc phục bằng cơ chế tương thích tiến và tự reload.`
+        : 'Cấu trúc dữ liệu trả về khác phiên bản JS cũ trong cache trình duyệt. Yêu cầu tải lại trang hoặc kiểm tra bản vá tương thích tiến.',
+    );
+  }
+
+  if (
+    lowerMsg.includes("reading 'qrorderpage'") ||
+    lowerMsg.includes("evaluating 'e.qrorderpage'") ||
+    (code === 'CHUNK_LOAD_ERROR') ||
+    lowerMsg.includes('failed to fetch dynamically imported module')
+  ) {
+    return makeExplanation(
+      'FIX_CODE',
+      'Trình duyệt tải thiếu mã giao diện sau lần deploy mới',
+      'Một tệp JS cũ không còn tồn tại hoặc đang trong vài mili-giây tự tải lại trang. Nếu lặp lại sau khi reload, cần kiểm tra bộ nạp chunk.',
+    );
+  }
+
+  if (code === 'NETWORK_ERROR') {
+    const isWrite = /^(post|put|patch|delete)\s+/i.test(rawMessage) && !lowerMsg.includes('/auth/session/activity');
+    if (source === 'WEB_QR') {
+      return makeExplanation(
+        'ASSIST_USER',
+        tableLabel ? `Khách ${tableLabel} rớt mạng hoặc chờ tải menu quá hạn` : 'Khách QR rớt mạng hoặc tải menu quá hạn',
+        'Đường truyền 4G/Wi-Fi trên điện thoại khách bị chập chờn hoặc hết thời gian chờ 15 giây. Nhân viên kiểm tra nhanh để hỗ trợ bàn nếu khách cần.',
+      );
+    }
+    if (isWrite) {
+      return makeExplanation(
+        'FIX_CODE',
+        'Mất kết nối hoặc quá hạn khi đang GHI dữ liệu POS',
+        'Thao tác gửi dữ liệu (tạo đơn, thanh toán, lưu phiếu...) không nhận kịp phản hồi sau 15 giây. Cần kiểm tra lại trạng thái đơn và đường truyền tại quầy.',
+      );
+    }
+    return makeExplanation(
+      'NOISE_NETWORK',
+      'Thiết bị mất mạng tạm thời hoặc vừa mở lại màn hình',
+      'Thường xảy ra khi điện thoại khóa màn hình/chuyển app rồi quay lại khiến các request đọc dữ liệu bị quá hạn 15 giây. Nếu không ảnh hưởng bán hàng thì có thể bỏ qua.',
+    );
+  }
+
+  if (code === 'POS_SOCKET_DISCONNECTED' || code === 'REALTIME_ERROR') {
+    return makeExplanation(
+      'NOISE_NETWORK',
+      'Kết nối cập nhật trực tiếp (Socket.io) gián đoạn thoáng qua',
+      'Thiết bị mất kết nối realtime quá 15 giây do Wi-Fi chập chờn hoặc tắt màn hình. Hệ thống sẽ tự kết nối và đồng bộ lại khi có mạng.',
+    );
+  }
+
+  if (code === 'AUTH_SESSION_REVOKED') {
+    if (route.includes('/auth/refresh')) {
+      return makeExplanation(
+        'NOISE_NETWORK',
+        'Tab cũ mở lại với phiên đăng nhập đã hết hạn',
+        'Tình huống bình thường khi mở lại trình duyệt sáng hôm sau hoặc sau khi đã đăng nhập đè trên thiết bị khác — nhân viên chỉ cần đăng nhập lại.',
+      );
+    }
+    return makeExplanation(
+      'NOISE_NETWORK',
+      'Phiên đăng nhập đang mở bị thu hồi hoặc đăng nhập từ máy khác',
+      'Hệ thống Single-Session đã ngắt phiên cũ để đảm bảo an toàn. Nếu không có ai đăng nhập trùng tài khoản thì mới cần kiểm tra bảo mật.',
+    );
+  }
+
+  if (code === 'AUTH_CREDENTIALS_INVALID') {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Có người nhập sai mật khẩu khi đăng nhập',
+      'Kiểm tra xem có phải nhân viên gõ nhầm mật khẩu không. Nếu lặp lại liên tục từ IP lạ thì cần kiểm tra bảo mật.',
+    );
+  }
+
+  if (code === 'AUTH_MFA_INVALID') {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Nhập sai mã xác thực 2 lớp (MFA)',
+      'Kiểm tra đồng hồ điện thoại hoặc ứng dụng lấy mã OTP của tài khoản Super Admin.',
+    );
+  }
+
+  if (code === 'AUTH_SESSION_CONFLICT_ONLINE') {
+    return makeExplanation(
+      'NOISE_NETWORK',
+      'Đăng nhập trùng tài khoản đang mở ở thiết bị khác',
+      'Cơ chế Single-Session hoạt động đúng — hệ thống đã hỏi xác nhận trước khi đá phiên thiết bị cũ.',
+    );
+  }
+
+  if (code === 'CASHFLOW_DISCREPANCY_NOTE_REQUIRED') {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Chưa nhập ghi chú giải trình khi kết ca lệch tiền',
+      'Thu ngân bấm Kết ca nhưng tiền đếm thực tế khác tiền lý thuyết và bỏ trống ghi chú. Hệ thống chặn đúng quy tắc kế toán.',
+    );
+  }
+
+  if (code === 'CASHFLOW_ALREADY_SETTLED') {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Bấm kết ca lặp lại cho ca đã chốt xong',
+      'Ca làm việc đã được kết ca trước đó — không cần thao tác lại.',
+    );
+  }
+
+  if (code === 'POS_ORDER_NOT_ACTIVE') {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Bấm thao tác/thanh toán lặp vào đơn đã hoàn tất',
+      'Đơn hàng đã được thanh toán hoặc đóng ở thiết bị/cú bấm trước đó. Hướng dẫn thu ngân tải lại danh sách nếu màn hình chưa cập nhật.',
+    );
+  }
+
+  if (code === 'POS_TABLE_QUEUED_ORDER_EXISTS') {
+    return makeExplanation(
+      'ASSIST_USER',
+      tableLabel ? `Khách ${tableLabel} gửi đơn khi bàn đang có đơn chờ duyệt` : 'Khách QR gửi đơn khi bàn đang có đơn chờ duyệt',
+      'Thu ngân cần duyệt hoặc xử lý đơn chờ hiện có tại bàn trước khi nhận thêm đơn mới.',
+    );
+  }
+
+  if (code === 'VALIDATION_FAILED' && lowerMsg.includes('tạm hết')) {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Chọn phải món đang đánh dấu tạm hết',
+      rawMessage.slice(0, 200),
+    );
+  }
+
+  if (code === 'RATE_LIMIT_EXCEEDED' || statusCode === 429) {
+    return makeExplanation(
+      'ASSIST_USER',
+      'Gửi thao tác quá nhanh (chạm giới hạn tần suất 429)',
+      'Thiết bị hoặc IP vừa gọi API dồn dập vượt ngưỡng an toàn. Nhắc thao tác chậm lại hoặc kiểm tra IP lạ nếu lặp lại nhiều.',
+    );
+  }
+
+  if (code === 'WEB_PUSH_DELIVERY_FAILED') {
+    return makeExplanation(
+      'FIX_CODE',
+      'Gửi thông báo đẩy (Web Push) tới thiết bị thu ngân thất bại',
+      'Trình duyệt đăng ký cũ đã hết hạn token hoặc mạng máy chủ tới FCM/Push gặp lỗi. Thu ngân bật lại quyền thông báo trên thiết bị nếu bị lỡ chuông.',
+    );
+  }
+
+  if (code === 'STORE_ASSET_SCAN_UNAVAILABLE' || (statusCode === 503 && route.includes('store-assets'))) {
+    return makeExplanation(
+      'FIX_CODE',
+      'Dịch vụ quét virus ảnh (ClamAV) tạm chưa sẵn sàng',
+      'Kiểm tra trạng thái container fnb-pos-clamav-1 trên VPS nếu lỗi này còn lặp lại.',
+    );
+  }
+
+  if (source === 'PROCESS' || (statusCode !== null && statusCode >= 500) || code === 'RUNTIME_CRASH' || code === 'UNHANDLED_REJECTION' || code === 'ROUTE_ERROR') {
+    return makeExplanation(
+      'FIX_CODE',
+      'Lỗi kỹ thuật hệ thống cần lập trình viên kiểm tra',
+      rawMessage ? rawMessage.slice(0, 220) : 'Đã xảy ra lỗi không mong muốn ở máy chủ hoặc trình duyệt.',
+    );
+  }
+
+  if (statusCode === 404 && route.includes('{*path}')) {
+    return makeExplanation(
+      'NOISE_NETWORK',
+      'Truy cập đường dẫn API không tồn tại (404)',
+      rawMessage ? rawMessage.slice(0, 200) : 'Có thể là bot quét hoặc lệnh kiểm thử cũ.',
+    );
+  }
+
+  const category = classifySystemErrorCategory(input);
+  if (category === 'QR_GUEST') {
+    return makeExplanation(
+      'ASSIST_USER',
+      tableLabel ? `Khách ${tableLabel} gặp trục trặc khi dùng menu QR` : 'Khách QR gặp trục trặc khi tải menu hoặc gửi đơn',
+      rawMessage ? rawMessage.slice(0, 220) : 'Kiểm tra token QR bàn, trạng thái món hoặc mạng tại quán.',
+    );
+  }
+
+  return makeExplanation(
+    statusCode !== null && statusCode >= 400 && statusCode < 500 ? 'ASSIST_USER' : 'FIX_CODE',
+    rawMessage ? rawMessage.slice(0, 120) : `Sự cố hệ thống${statusCode ? ` (HTTP ${statusCode})` : ''}`,
+    rawMessage ? rawMessage.slice(0, 240) : 'Mở chi tiết sự cố để xem ngữ cảnh yêu cầu và nhật ký tái hiện.',
+  );
+}
+
 /** Returns concise Vietnamese impact & troubleshooting guidance for Telegram alerts and Super Admin drawer. */
 export function getSystemErrorImpactHint(input: {
   category: SystemErrorCategory;
   errorCode?: string | null;
   statusCode?: number | null;
   qrTableName?: string | null;
+  errorMessage?: string | null;
 }): string {
   const code = (input.errorCode ?? '').trim().toUpperCase();
   const tableLabel = (input.qrTableName ?? '').trim();
+
+  if (isZodVersionMismatchMessage(input.errorMessage)) {
+    return 'Trình duyệt đang mở bản JS cũ sau khi deploy tính năng mới — khách/nhân viên tải lại trang sẽ hoạt động bình thường (đã bổ sung tương thích tiến và tự reload).';
+  }
 
   if (code === 'AUTH_CREDENTIALS_INVALID') {
     return 'Có người nhập sai mật khẩu đăng nhập — kiểm tra nhân viên đang thao tác hoặc xem có dấu hiệu dò mật khẩu từ IP lạ.';

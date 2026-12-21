@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { PaymentSourceSchema } from '../enums/mdm-cashflow.enum';
 import { IdSchema, IsoDateSchema, IsoDateTimeSchema, MoneyAmountSchema, PaginationFields, QuantitySchema } from './common.schema';
 
@@ -74,7 +75,7 @@ export const InventoryImportRecordSchema = z.object({
 });
 export type InventoryImportRecord = z.infer<typeof InventoryImportRecordSchema>;
 
-export const InventoryImportListResponseSchema = z.object({
+export const InventoryImportListResponseSchema = stripStrictForResponse(z.object({
   page: z.number().int().positive(),
   limit: z.number().int().positive().max(100),
   total: z.number().int().nonnegative(),
@@ -84,13 +85,13 @@ export const InventoryImportListResponseSchema = z.object({
     totalCashDrawerCost: MoneyAmountSchema,
     totalExternalCost: MoneyAmountSchema,
   }),
-});
+}));
 export type InventoryImportListResponse = z.infer<typeof InventoryImportListResponseSchema>;
 
-export const CreateInventoryImportBatchResponseSchema = z.object({
+export const CreateInventoryImportBatchResponseSchema = stripStrictForResponse(z.object({
   items: z.array(InventoryImportRecordSchema),
   totalCost: MoneyAmountSchema,
-});
+}));
 export type CreateInventoryImportBatchResponse = z.infer<typeof CreateInventoryImportBatchResponseSchema>;
 
 export const InventoryImportFilterQuerySchema = z.object({

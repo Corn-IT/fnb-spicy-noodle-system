@@ -311,4 +311,36 @@ describe('route-prefetch', () => {
     expect(navMock).toHaveBeenCalledTimes(1);
     resetAppVersionSyncForTests();
   });
+
+  it('guards against undefined dynamic import modules (QrOrderPage crash regression)', async () => {
+    resetAppVersionSyncForTests();
+    const navMock = vi.fn();
+    setAppReloadHandlerForTests(navMock);
+
+    // Case A: mod is undefined and autoReloadPending is FALSE -> triggers reload once and stays pending
+    const undefinedLoader1 = createMemoizedLoader(
+      async () => undefined as unknown as Record<string, unknown>,
+      (m) => (m as { QrOrderPage: typeof stubComponent }).QrOrderPage,
+    );
+    const outcome1 = await Promise.race([
+      undefinedLoader1().then(() => 'resolved', () => 'rejected'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 30)),
+    ]);
+    expect(outcome1).toBe('pending');
+    expect(navMock).toHaveBeenCalledTimes(1);
+
+    // Case B: mod is undefined and autoReloadPending is TRUE -> stays pending silently without TypeError or extra reload
+    const undefinedLoader2 = createMemoizedLoader(
+      async () => undefined as unknown as Record<string, unknown>,
+      (m) => (m as { QrOrderPage: typeof stubComponent }).QrOrderPage,
+    );
+    const outcome2 = await Promise.race([
+      undefinedLoader2().then(() => 'resolved', () => 'rejected'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 30)),
+    ]);
+    expect(outcome2).toBe('pending');
+    expect(navMock).toHaveBeenCalledTimes(1);
+
+    resetAppVersionSyncForTests();
+  });
 });

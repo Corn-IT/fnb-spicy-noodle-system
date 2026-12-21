@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { MdmCategorySchema } from '../enums/mdm-cashflow.enum';
 import { IdSchema, IsoDateTimeSchema, PaginationFields } from './common.schema';
 
@@ -27,12 +28,12 @@ export const MdmLookupQuerySchema = z.object({
 });
 export type MdmLookupQuery = z.infer<typeof MdmLookupQuerySchema>;
 
-export const MdmListResponseSchema = z.object({
+export const MdmListResponseSchema = stripStrictForResponse(z.object({
   page: z.number().int().positive(),
   limit: z.number().int().positive().max(100),
   total: z.number().int().nonnegative(),
   items: z.array(MdmItemSchema),
-});
+}));
 export type MdmListResponse = z.infer<typeof MdmListResponseSchema>;
 
 export const UpsertMdmSchema = z.object({

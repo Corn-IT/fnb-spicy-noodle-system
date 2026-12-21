@@ -18,10 +18,37 @@ const PASSIVE_BACKGROUND_NETWORK_ENDPOINTS = new Set([
   'GET /api/v1/public/store-settings',
   'GET /api/v1/store-messages',
   'POST /api/v1/auth/session/activity',
+  'GET /api/v1/profile',
 ]);
 const GET_NETWORK_RETRY_WINDOW_MS = 30_000;
+const WAKE_UP_GRACE_MS = 5_000;
 const recentGetNetworkFailures = new Map<string, number>();
 const serverReachableListeners = new Set<() => void>();
+let lastDocumentVisibleAt = 0;
+let visibilityListenerAttached = false;
+
+function ensureVisibilityListener(): void {
+  if (visibilityListenerAttached || typeof document === 'undefined') return;
+  visibilityListenerAttached = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      lastDocumentVisibleAt = Date.now();
+    }
+  });
+}
+
+function normalizePathForNetworkDedupe(cleanPath: string): string {
+  return cleanPath.replace(/\/\d+(?=\/|$)/g, '/:id');
+}
+
+export function markDocumentVisibleForTests(atMs = Date.now()): void {
+  lastDocumentVisibleAt = atMs;
+}
+
+export function resetNetworkFilterStateForTests(): void {
+  recentGetNetworkFailures.clear();
+  lastDocumentVisibleAt = 0;
+}
 
 export function subscribeServerReachable(listener: () => void): () => void {
   serverReachableListeners.add(listener);
@@ -51,34 +78,38 @@ function sanitizeApiPathForTelemetry(rawPath: string): string {
     .replace(/^(\/(?:q|qr))\/[^/]+/i, '$1/[REDACTED]');
 }
 
-function shouldReportClientNetworkError(method: string, cleanPath: string, isTimeout: boolean): boolean {
+function shouldReportClientNetworkError(method: string, cleanPath: string): boolean {
+  ensureVisibilityListener();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
     return false;
   }
-  if (isTimeout) {
-    return true;
-  }
-  if (PASSIVE_BACKGROUND_NETWORK_ENDPOINTS.has(`${method} ${cleanPath}`)) {
+  const normalizedMethod = method.toUpperCase();
+  if (PASSIVE_BACKGROUND_NETWORK_ENDPOINTS.has(`${normalizedMethod} ${cleanPath}`)) {
     return false;
   }
-  if (method !== 'GET' && method !== 'HEAD') {
+  if (normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD') {
     return true;
   }
 
   const now = Date.now();
-  const prevAt = recentGetNetworkFailures.get(cleanPath);
+  if (lastDocumentVisibleAt > 0 && now - lastDocumentVisibleAt < WAKE_UP_GRACE_MS) {
+    return false;
+  }
+
+  const dedupeKey = normalizePathForNetworkDedupe(cleanPath);
+  const prevAt = recentGetNetworkFailures.get(dedupeKey);
   if (prevAt !== undefined && now - prevAt <= GET_NETWORK_RETRY_WINDOW_MS) {
-    recentGetNetworkFailures.delete(cleanPath);
+    recentGetNetworkFailures.delete(dedupeKey);
     return true;
   }
   if (recentGetNetworkFailures.size >= 50) {
     const oldest = recentGetNetworkFailures.keys().next().value;
     if (oldest !== undefined) recentGetNetworkFailures.delete(oldest);
   }
-  recentGetNetworkFailures.set(cleanPath, now);
+  recentGetNetworkFailures.set(dedupeKey, now);
   return false;
 }
 import { getBrowserSessionMarker, isBrowserSignedOut, type AuthNoticeMeta, type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
@@ -539,7 +570,7 @@ async function request<T>(
             meta: String(error.statusCode),
           });
           if (!error.requestId && (error.code === 'NETWORK_ERROR' || error.statusCode === 408)) {
-            if (shouldReportClientNetworkError(upperMethod, safeCleanPath, error.statusCode === 408)) {
+            if (shouldReportClientNetworkError(upperMethod, safeCleanPath)) {
               void reportClientError({
                 kind: 'NETWORK_ERROR',
                 errorName: error.name,
@@ -562,7 +593,7 @@ async function request<T>(
           label: `${upperMethod} ${safeCleanPath}`,
           meta: 'NETWORK_ERROR',
         });
-        if (shouldReportClientNetworkError(upperMethod, safeCleanPath, false)) {
+        if (shouldReportClientNetworkError(upperMethod, safeCleanPath)) {
           void reportClientError({
             kind: 'NETWORK_ERROR',
             errorName: networkErr.name,

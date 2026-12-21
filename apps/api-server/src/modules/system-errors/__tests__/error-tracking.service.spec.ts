@@ -755,4 +755,113 @@ describe('ErrorTrackingService', () => {
     const gwIssue = Array.from(prisma._issues.values()).find((i) => i.errorCode === 'GATEWAY_ERROR');
     expect(gwIssue?.severity).toBe('ERROR');
   });
+
+  it('suppresses unauthenticated curl 404s, consolidates noisy fingerprints, filters by category, and bulk-updates statuses', async () => {
+    const prisma = createInMemoryPrismaMock();
+    (prisma.errorIssue as unknown as { updateMany: ReturnType<typeof vi.fn> }).updateMany = vi.fn(
+      async (args: { where: { id: { in: string[] } }; data: { status: string; resolvedNote: string | null } }) => {
+        let count = 0;
+        for (const id of args.where.id.in) {
+          for (const item of prisma._issues.values()) {
+            if (item.id === id) {
+              item.status = args.data.status;
+              item.resolvedNote = args.data.resolvedNote;
+              count += 1;
+            }
+          }
+        }
+        return { count };
+      },
+    );
+    const service = new ErrorTrackingService(prisma as never);
+
+    // 1. Unauthenticated curl 404 -> suppressed
+    service.captureBackendException({
+      statusCode: 404,
+      method: 'GET',
+      rawPath: '/api/v1/settings/public',
+      routePath: '(unmatched)',
+      handler: 'ExceptionFilter',
+      errorMessage: 'Cannot GET /api/v1/settings/public',
+      hasAuthOrQrMarker: false,
+      userAgent: 'curl/8.5.0',
+    });
+
+    // 2. AUTH_SESSION_REVOKED across 3 protected APIs -> coalesced into 1 issue; /auth/refresh stays separate
+    for (const path of ['/api/v1/pos/tables', '/api/v1/menu/products', '/api/v1/pos/drafts']) {
+      service.captureBackendException({
+        statusCode: 401,
+        errorCode: 'AUTH_SESSION_REVOKED',
+        method: 'GET',
+        rawPath: path,
+        routePath: path,
+        handler: 'ExceptionFilter',
+        errorMessage: 'Phiên đăng nhập không còn hiệu lực.',
+        hasAuthOrQrMarker: true,
+      });
+    }
+    service.captureBackendException({
+      statusCode: 401,
+      errorCode: 'AUTH_SESSION_REVOKED',
+      method: 'POST',
+      rawPath: '/api/v1/auth/refresh',
+      routePath: '/api/v1/auth/refresh',
+      handler: 'IamController.refresh',
+      errorMessage: 'Phiên đăng nhập đã hết hạn.',
+      hasAuthOrQrMarker: true,
+    });
+
+    // 3. WEB_STAFF read 408 NETWORK_ERROR across pages & order IDs -> 1 consolidated issue; write POST stays separate
+    service.captureClientError(
+      { kind: 'NETWORK_ERROR', statusCode: 408, errorMessage: 'GET /api/v1/pos/orders/776 — timeout', pageUrl: '/pos' },
+      { actorType: 'STAFF', actorUserId: 2, actorUsername: 'admin02' },
+    );
+    service.captureClientError(
+      { kind: 'NETWORK_ERROR', statusCode: 408, errorMessage: 'GET /api/v1/pos/orders/399 — timeout', pageUrl: '/menu' },
+      { actorType: 'STAFF', actorUserId: 2, actorUsername: 'admin02' },
+    );
+    service.captureClientError(
+      { kind: 'NETWORK_ERROR', statusCode: 408, errorMessage: 'POST /api/v1/pos/orders — timeout', pageUrl: '/pos' },
+      { actorType: 'STAFF', actorUserId: 2, actorUsername: 'admin02' },
+    );
+
+    // 4. POS_SOCKET_DISCONNECTED across /pos and /menu -> 1 consolidated issue
+    service.captureClientError(
+      { kind: 'REALTIME_ERROR', errorCode: 'POS_SOCKET_DISCONNECTED', errorMessage: 'Socket disconnected', pageUrl: '/pos' },
+      { actorType: 'STAFF', actorUserId: 2, actorUsername: 'admin02' },
+    );
+    service.captureClientError(
+      { kind: 'REALTIME_ERROR', errorCode: 'POS_SOCKET_DISCONNECTED', errorMessage: 'Socket disconnected', pageUrl: '/menu' },
+      { actorType: 'STAFF', actorUserId: 2, actorUsername: 'admin02' },
+    );
+
+    await service.waitForQueueDrain();
+
+    // Expect EXACTLY 5 issues total (0 curl, 1 revoked-api, 1 revoked-refresh, 1 net-read, 1 net-write, 1 socket)
+    expect(prisma._issues.size).toBe(5);
+    const issues = Array.from(prisma._issues.values());
+    expect(issues.find((i) => i.title === '[NETWORK_ERROR] Đọc dữ liệu POS')?.occurrenceCount).toBe(2);
+    expect(issues.find((i) => i.title === '[NETWORK_ERROR] Thao tác ghi POS')?.occurrenceCount).toBe(1);
+    expect(issues.find((i) => i.title === '[POS_SOCKET_DISCONNECTED] Realtime POS')?.occurrenceCount).toBe(2);
+
+    // Category filter: ACTIONABLE returns only write NETWORK_ERROR (not read/socket/revoked noise)
+    const actionableRes = await service.listIssues({
+      status: 'OPEN',
+      source: 'ALL',
+      severity: 'ALL',
+      category: 'ACTIONABLE',
+      page: 1,
+      limit: 20,
+    });
+    expect(actionableRes.total).toBe(1);
+    expect(actionableRes.items[0]?.title).toBe('[NETWORK_ERROR] Thao tác ghi POS');
+
+    // Bulk update status
+    const targetIds = issues.slice(0, 2).map((i) => i.id);
+    const bulkRes = await service.bulkUpdateIssueStatus(
+      { issueIds: targetIds, status: 'IGNORED', resolvedNote: 'Dọn nhiễu' },
+      1,
+    );
+    expect(bulkRes).toEqual({ updatedCount: 2, status: 'IGNORED' });
+  });
 });

@@ -13,6 +13,8 @@ type ZodWithClone = z.ZodTypeAny & {
     options?: readonly z.ZodTypeAny[];
     items?: readonly z.ZodTypeAny[];
     rest?: z.ZodTypeAny | null;
+    left?: z.ZodTypeAny;
+    right?: z.ZodTypeAny;
     catchall?: z.ZodTypeAny;
   };
   shape?: Record<string, z.ZodTypeAny>;
@@ -55,9 +57,16 @@ export function stripStrictForResponse<T extends z.ZodTypeAny>(schema: T): T {
     case 'prefault':
     case 'optional':
     case 'nullable':
+    case 'readonly':
       return zodSchema.clone({
         ...def,
         innerType: def.innerType ? stripStrictForResponse(def.innerType) : def.innerType,
+      }) as T;
+    case 'intersection':
+      return zodSchema.clone({
+        ...def,
+        left: def.left ? stripStrictForResponse(def.left) : def.left,
+        right: def.right ? stripStrictForResponse(def.right) : def.right,
       }) as T;
     case 'array':
       return zodSchema.clone({

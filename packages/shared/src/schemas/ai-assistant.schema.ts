@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripStrictForResponse } from './response-compat.util';
 import { IsoDateTimeSchema } from './common.schema';
 
 export const AiEngineRouteValues = [
@@ -149,7 +150,7 @@ export const AiChatRequestSchema = z
   .strict();
 export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;
 
-export const AiChatResponseSchema = z.object({
+export const AiChatResponseSchema = stripStrictForResponse(z.object({
   reply: z.string().min(1),
   route: AiEngineRouteSchema,
   intentId: z.string().nullable().default(null),
@@ -163,10 +164,10 @@ export const AiChatResponseSchema = z.object({
   suggestions: z.array(AiSuggestionChipSchema).max(12).default([]),
   modelUsed: z.string().nullable().default(null),
   escalatedFromLocalRepeat: z.boolean().default(false),
-});
+}));
 export type AiChatResponse = z.infer<typeof AiChatResponseSchema>;
 
-export const AiStatusResponseSchema = z.object({
+export const AiStatusResponseSchema = stripStrictForResponse(z.object({
   activeEngines: AiActiveEnginesSchema,
   modeSummary: z.string().min(1),
   canChat: z.boolean(),
@@ -176,7 +177,7 @@ export const AiStatusResponseSchema = z.object({
   sessionTurnCount: z.number().int().min(0),
   isSuperAdmin: z.boolean(),
   activeModule: AiModuleContextSchema.optional(),
-});
+}));
 export type AiStatusResponse = z.infer<typeof AiStatusResponseSchema>;
 
 export const AiResetRequestSchema = z
@@ -192,7 +193,7 @@ export const AiResetRequestSchema = z
   .strict();
 export type AiResetRequest = z.infer<typeof AiResetRequestSchema>;
 
-export const AiResetResponseSchema = z.object({
+export const AiResetResponseSchema = stripStrictForResponse(z.object({
   cleared: z.boolean(),
-});
+}));
 export type AiResetResponse = z.infer<typeof AiResetResponseSchema>;

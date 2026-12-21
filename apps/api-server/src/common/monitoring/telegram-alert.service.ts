@@ -3,8 +3,10 @@ import * as os from 'node:os';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   classifySystemErrorCategory,
+  explainSystemErrorPlainVi,
   getSystemErrorCategoryMeta,
   getSystemErrorImpactHint,
+  isZodVersionMismatchMessage,
   type SystemErrorCategory,
 } from '@fnb/shared';
 import { redactSensitiveUrl } from '../security/redact.util';
@@ -44,6 +46,7 @@ export interface TrackedErrorAlertInput {
   handler?: string | null;
   errorMessage: string;
   actorSummary: string;
+  actorKey?: string | null;
   qrTableName?: string | null;
   category?: SystemErrorCategory;
   requestId?: string | null;
@@ -94,11 +97,19 @@ interface CooldownEntry {
   suppressedCount: number;
 }
 
+interface NoiseWindowEntry {
+  events: Array<{ at: number; actorKey: string }>;
+}
+
 const DEFAULT_SLOW_MS = 3000;
 const DEFAULT_RAM_DIFF_MB = 64;
 const DEFAULT_CPU_DIFF_MS = 2000;
 const DEFAULT_COOLDOWN_MS = 300_000;
 const MAX_COOLDOWN_KEYS = 500;
+const NOISE_WINDOW_MS = 10 * 60 * 1000;
+const NOISE_THRESHOLD_COUNT = 5;
+const NOISE_THRESHOLD_ACTORS = 2;
+const MAX_NOISE_WINDOW_KEYS = 500;
 const TELEGRAM_SEND_TIMEOUT_MS = 8000;
 const MAX_SINGLE_LINE_LEN = 160;
 
@@ -398,6 +409,7 @@ export function isAiAssistantMonitoringExcludedPath(urlOrPath: string, handler?:
 export class TelegramAlertService {
   private readonly logger = new Logger(TelegramAlertService.name);
   private readonly cooldowns = new Map<string, CooldownEntry>();
+  private readonly noiseWindows = new Map<string, NoiseWindowEntry>();
   private readonly hostId = os.hostname();
   private windowStartedAt = new Date().toISOString();
   private windowRequests = 0;
@@ -423,6 +435,15 @@ export class TelegramAlertService {
   configureForTests(options: { fetchFn?: MonitoringFetchFn; forceEnabled?: boolean }): void {
     if (options.fetchFn) this.fetchFn = options.fetchFn;
     if (typeof options.forceEnabled === 'boolean') this.forceEnabledInTest = options.forceEnabled;
+  }
+
+  getNoiseWindowSizeForTests(): number {
+    return this.noiseWindows.size;
+  }
+
+  clearAlertStateForTests(): void {
+    this.cooldowns.clear();
+    this.noiseWindows.clear();
   }
 
   recordRequestMetric(metric: RequestMetricInput): void {
@@ -649,19 +670,34 @@ export class TelegramAlertService {
         qrTableName: input.qrTableName,
       });
     const categoryMeta = getSystemErrorCategoryMeta(category);
+    const thresholdedNoise = isThresholdedNoiseAlert(input, category);
+
+    if (thresholdedNoise) {
+      const windowResult = this.recordNoiseWindowAndCheckThreshold(
+        `noise:${input.fingerprint}`,
+        input.actorKey || input.actorSummary || 'unknown',
+      );
+      if (!windowResult.shouldAlert) {
+        return;
+      }
+    }
+
     const bypassCooldown =
-      input.alertType === 'REOPENED' ||
-      input.alertType === 'STAFF_NOTE' ||
-      category === 'SECURITY_AUTH';
-    const cooldownWindowMs = input.statusCode === 429
-      ? 900_000
-      : input.errorCode === 'WEB_PUSH_DELIVERY_FAILED' && input.severity === 'WARNING'
-        ? 1_800_000
-        : category === 'REALTIME_PUSH'
-          ? 120_000
-          : input.severity === 'FATAL' || input.severity === 'ERROR' || category === 'HARDWARE_PRINT'
-            ? 60_000
-            : 300_000;
+      !thresholdedNoise &&
+      (input.alertType === 'REOPENED' ||
+        input.alertType === 'STAFF_NOTE' ||
+        category === 'SECURITY_AUTH');
+    const cooldownWindowMs = thresholdedNoise
+      ? NOISE_WINDOW_MS
+      : input.statusCode === 429
+        ? 900_000
+        : input.errorCode === 'WEB_PUSH_DELIVERY_FAILED' && input.severity === 'WARNING'
+          ? 1_800_000
+          : category === 'REALTIME_PUSH'
+            ? 120_000
+            : input.severity === 'FATAL' || input.severity === 'ERROR' || category === 'HARDWARE_PRINT'
+              ? 60_000
+              : 300_000;
 
     let suppressedCount = 0;
     if (!bypassCooldown) {
@@ -709,17 +745,28 @@ export class TelegramAlertService {
       : redactSensitiveUrl(input.route);
 
     const scrubbedMessage = scrubFatalSecrets(redactSensitiveUrl(input.errorMessage || 'Lỗi không xác định'));
+    const displayMessage = isZodVersionMismatchMessage(scrubbedMessage)
+      ? explainSystemErrorPlainVi({
+          source: input.source,
+          route: input.route,
+          errorCode: input.errorCode,
+          statusCode: input.statusCode,
+          errorMessage: scrubbedMessage,
+          qrTableName: safeTableName,
+        }).headline
+      : scrubbedMessage;
     const errorDetailLine = input.prismaCode
-      ? `[Prisma ${input.prismaCode}] ${scrubbedMessage}`
+      ? `[Prisma ${input.prismaCode}] ${displayMessage}`
       : input.errorCode
-        ? `[${input.errorCode}] ${scrubbedMessage}`
-        : scrubbedMessage;
+        ? `[${input.errorCode}] ${displayMessage}`
+        : displayMessage;
 
     const impactHint = getSystemErrorImpactHint({
       category,
       errorCode: input.errorCode,
       statusCode: input.statusCode,
       qrTableName: safeTableName,
+      errorMessage: scrubbedMessage,
     });
 
     const deepLink =
@@ -801,6 +848,38 @@ export class TelegramAlertService {
     const suppressedCount = existing?.suppressedCount ?? 0;
     this.cooldowns.set(key, { lastSentAt: now, suppressedCount: 0 });
     return { shouldSend: true, suppressedCount };
+  }
+
+  private recordNoiseWindowAndCheckThreshold(
+    key: string,
+    actorKey: string,
+  ): { shouldAlert: boolean; windowCount: number; distinctActors: number } {
+    const now = Date.now();
+    const cutoff = now - NOISE_WINDOW_MS;
+    let entry = this.noiseWindows.get(key);
+    if (!entry) {
+      if (this.noiseWindows.size >= MAX_NOISE_WINDOW_KEYS) {
+        const oldestKey = this.noiseWindows.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.noiseWindows.delete(oldestKey);
+        }
+      }
+      entry = { events: [] };
+      this.noiseWindows.set(key, entry);
+    }
+
+    entry.events = entry.events.filter((ev) => ev.at >= cutoff);
+    entry.events.push({ at: now, actorKey });
+    if (entry.events.length > 50) {
+      entry.events.splice(0, entry.events.length - 50);
+    }
+
+    const distinctActors = new Set(entry.events.map((ev) => ev.actorKey)).size;
+    const windowCount = entry.events.length;
+    const shouldAlert =
+      windowCount >= NOISE_THRESHOLD_COUNT || distinctActors >= NOISE_THRESHOLD_ACTORS;
+
+    return { shouldAlert, windowCount, distinctActors };
   }
 
   private formatAlertMessage(params: {
@@ -913,6 +992,60 @@ export class TelegramAlertService {
       this.logger.warn(`Telegram alert dispatch failed: ${msg}`);
     }
   }
+}
+
+function isThresholdedNoiseAlert(
+  input: TrackedErrorAlertInput,
+  category: SystemErrorCategory,
+): boolean {
+  if (
+    input.alertType === 'REOPENED' ||
+    input.alertType === 'STAFF_NOTE' ||
+    input.severity === 'FATAL' ||
+    (input.statusCode !== null && input.statusCode !== undefined && input.statusCode >= 500)
+  ) {
+    return false;
+  }
+
+  const code = (input.errorCode ?? '').trim().toUpperCase();
+  const route = (input.route ?? '').trim().toLowerCase();
+  const message = (input.errorMessage ?? '').trim();
+
+  if (
+    code === 'AUTH_CREDENTIALS_INVALID' ||
+    code === 'AUTH_MFA_INVALID' ||
+    code === 'AUTH_TOKEN_INVALID' ||
+    code === 'AUTH_SESSION_COOKIE_MISMATCH'
+  ) {
+    return false;
+  }
+
+  if (
+    category === 'SYSTEM' ||
+    category === 'QR_GUEST' ||
+    category === 'HARDWARE_PRINT' ||
+    category === 'MEDIA_UPLOAD' ||
+    category === 'AI_ASSISTANT'
+  ) {
+    return false;
+  }
+
+  if (code === 'AUTH_SESSION_REVOKED' && route.includes('/auth/refresh')) {
+    return true;
+  }
+
+  if (input.source === 'WEB_STAFF' && code === 'POS_SOCKET_DISCONNECTED') {
+    return true;
+  }
+
+  if (input.source === 'WEB_STAFF' && code === 'NETWORK_ERROR') {
+    const isWriteOp =
+      /^(POST|PUT|PATCH|DELETE)\s+/i.test(message) &&
+      !/\/api\/v1\/auth\/session\/activity/i.test(message);
+    return !isWriteOp;
+  }
+
+  return false;
 }
 
 /** Attaches zero-overhead process-level uncaughtException & unhandledRejection Telegram reporters. */
