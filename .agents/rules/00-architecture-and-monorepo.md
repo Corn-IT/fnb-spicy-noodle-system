@@ -5,7 +5,7 @@ description: Monorepo architecture details, module boundaries, dependency graph,
 
 # Quy tắc 00 — Kiến trúc monorepo
 
-> **Phạm vi:** Cấu trúc thư mục, phân tách module, dependency graph, quy ước import (đồng bộ codebase thực tế Stories 01–21).
+> **Phạm vi:** Cấu trúc thư mục, phân tách module, dependency graph, quy ước import.
 > **Áp dụng cho:** Mọi Agent thao tác trên monorepo `fnb-spicy-noodle-system/`.
 
 ---

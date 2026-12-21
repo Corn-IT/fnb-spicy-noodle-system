@@ -5,7 +5,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 # Quy tắc 01 — Cơ sở dữ liệu và xử lý đồng thời
 
-> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (22 bảng, 34 migrations) và `docs/data/entity-relationships.mmd`.
+> Áp dụng cho: Mọi Agent thao tác trên Prisma Schema, Migrations, Services và SQL Transactions. Đối chiếu với `apps/api-server/prisma/schema.prisma` (24 bảng, 39 migration) và `docs/data/entity-relationships.mmd`.
 
 ---
 
@@ -18,9 +18,12 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 
 ---
 
-## 2. Schema — 22 Bảng Vật lý Chuẩn (`schema.prisma`)
+## 2. Schema — 24 Bảng Vật lý Chuẩn (`schema.prisma`)
 
 ### 2.1. `master_data`
+
+Tạo và đổi tên dùng `normalizeMdmName` từ `@fnb/shared`. Không gộp `y` thành `i` khi ghi khóa. Chỉ thay đổi metadata hoặc trạng thái thì giữ nguyên khóa. Không để giao diện ghi đè `normalized_name`. Giữ ràng buộc duy nhất cả với mục ngưng dùng và bảo toàn các khóa cấu hình nội bộ.
+
 | Cột | Kiểu | Ràng buộc |
 |-----|------|-----------|
 | `id` | SERIAL | PK |
@@ -49,6 +52,7 @@ description: Prisma database schema, PostgreSQL data types, transactions, SELECT
 | `created_at` | TIMESTAMPTZ(6) | NOT NULL DEFAULT NOW() |
 
 ### 2.3. `users`
+- `is_system_account` mặc định false. Chỉ một tài khoản được đặt true và tài khoản đó phải có quyền Super Admin. Trên đơn hàng, `voided_by_system` đánh dấu thao tác hủy từ tài khoản hệ thống.
 | Cột | Kiểu | Ràng buộc |
 |-----|------|-----------|
 | `id` | SERIAL | PK |
@@ -107,6 +111,11 @@ Các mốc hoạt động, xác thực MFA của phiên và các trường thi�
 
 - `cash_drawer_grants` dùng `order_id` làm PK và FK. `request_id` duy nhất, gắn với phiên thu tiền, driver (`chk_cash_drawer_grants_driver` qua migration `20261214160500_allow_local_bridge_cash_drawer_grant` cho phép `'LAN_ESCPOS'`, `'RAWBT_USB'`, `'LOCAL_BRIDGE'`), đích LAN nếu có, hạn dùng và thời điểm tiêu thụ.
 - `split_payment_quotes` giữ lựa chọn món, snapshot, người nhận, số tiền và tài khoản thanh toán của phiếu tách. Khoá duy nhất gồm `order_id` và `selection_key`. `consumed_at` ghi thời điểm sử dụng.
+
+### 2.13. `error_issues` và `error_events`
+
+- `error_issues.fingerprint` là duy nhất. Nhiều sự kiện có thể thuộc một nhóm qua `error_events.issue_id` (xóa theo nhóm bằng `ON DELETE CASCADE`). Dùng `occurrence_count` để đọc số lần xảy ra vì hệ thống chỉ lưu mẫu sự kiện.
+- Xem [quy tắc xử lý lỗi](06-error-handling-and-logging.md) khi thay đổi cách lọc, ẩn dữ liệu nhạy cảm hoặc dọn sự kiện.
 
 ## 3. Database Constraints, Indexes & Vietnamese Search Extension
 
