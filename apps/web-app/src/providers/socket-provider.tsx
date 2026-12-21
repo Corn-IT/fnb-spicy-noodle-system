@@ -154,6 +154,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
         'employees',
         'schedules',
         'payroll',
+        'payroll-advances',
         'dashboard',
         'invoices',
         'cashflow',
@@ -281,6 +282,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
       void queryClient.invalidateQueries({ queryKey: ['schedules'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-advances'] });
       void queryClient.invalidateQueries({ queryKey: ['rbac-employee-candidates'] });
       void queryClient.invalidateQueries({ queryKey: ['users'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'EMPLOYEES'] });
@@ -307,6 +309,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
 
     const handlePayrollUpdated = () => {
       void queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-advances'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs', 'PAYROLL'] });
     };
 

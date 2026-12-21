@@ -485,7 +485,7 @@ export function BaseTable<TData>({
                           <span className="shrink-0 pt-0.5 font-medium text-muted-foreground">
                             {headerLabel}
                           </span>
-                          <div className="flex min-w-0 flex-1 flex-col items-end text-right text-foreground break-words [&_.truncate]:whitespace-normal [&_.truncate]:overflow-visible [&_.truncate]:text-clip [&_.flex]:justify-end [&_.inline-flex]:justify-end">
+                          <div className="flex min-w-0 flex-1 flex-col items-end text-right text-foreground break-words [&_.truncate]:whitespace-normal [&_.truncate]:overflow-visible [&_.truncate]:text-clip [&_.line-clamp-2]:line-clamp-none [&_.flex]:justify-end [&_.inline-flex]:justify-end">
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </div>
                         </div>

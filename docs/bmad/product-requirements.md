@@ -185,10 +185,11 @@ sequenceDiagram
 - Bảo vệ 2 lớp chống mất dữ liệu chưa lưu (`beforeunload` + React Router Blocker), đồng bộ realtime qua `schedule:updated` và xuất Excel (`schedules:export`).
 
 ### 3.12. Phân hệ 12: Bảng tính Lương (`payroll` — `/payroll`)
-- API: `GET /api/v1/payroll?fromDate=&toDate=`, `PUT /api/v1/payroll/config`, `PUT /api/v1/payroll/employees/:employeeId`.
+- API: `GET /api/v1/payroll?fromDate=&toDate=`, `PUT /api/v1/payroll/config`, `PUT /api/v1/payroll/employees/:employeeId`, `GET/POST /api/v1/payroll/employees/:employeeId/advances`, `PUT/DELETE /api/v1/payroll/advances/:advanceId`.
 - Tự động tổng hợp số công `FULL_SHIFT` và giờ lẻ `CUSTOM_HOURS` từ `work_schedules` trong kỳ.
 - Hỗ trợ 2 hình thức trả lương: **`FULL_TIME`** (lương cơ bản mặc định `7.000.000đ` / `28` công chuẩn / `12` giờ/ngày) và **`PART_TIME`** (đơn giá giờ mặc định `25.000đ/giờ`).
-- Cho phép tuỳ chỉnh mức lương riêng, ghi đè công/giờ thực tế, cộng/trừ thưởng phạt (`bonusOrAdjustment`), ghi chú, đồng bộ realtime (`payroll:updated`) và xuất Excel (`payroll:export`).
+- Quản lý **Sổ phiếu ứng lương (`salary_advances`)**: ghi nhận nhiều đợt ứng trong kỳ (ngày ứng, số tiền, hình thức chi `Chuyển khoản` / `Tiền mặt`, ghi chú), tự cộng dồn sang cột **`Đã ứng`** và tính **`Thực lĩnh = Tổng lương - Đã ứng`** (cho phép ứng vượt lương tạm tính kèm cảnh báo không chặn; `Tổng lương` giữ nguyên làm chi phí gốc tính Lợi nhuận Dashboard; độc lập với két Kết ca).
+- Cho phép tuỳ chỉnh mức lương riêng, ghi đè công/giờ thực tế, cộng/trừ thưởng phạt (`bonusOrAdjustment`), hiển thị rõ cột **`Ghi chú`** trên Bảng, Thẻ mobile và Excel, đồng bộ realtime (`payroll:updated`) và xuất Excel (`payroll:export`).
 
 ### 3.13. Phân hệ 13: Quản trị Master Data (`master-data` — `/master-data`)
 - Quản trị tập trung **7 danh mục người dùng** (`POSITION`, `SPECIALTY`, `INGREDIENT`, `UNIT`, `SUPPLIER`, `MENU_CATEGORY`, `KITCHEN_STATION`) với chuẩn hoá tự động `MdmService.findOrCreate()` (**Hard Invariant 7**) và Composite Unique `(category, normalized_name)`.

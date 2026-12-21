@@ -1,5 +1,5 @@
-%% 24 bảng vật lý và quan hệ khai báo trong apps/api-server/prisma/schema.prisma tại 96ac350.
-%% Khóa duy nhất ghép, partial index và CHECK chi tiết nằm trong 39 migration SQL.
+%% 25 bảng vật lý và quan hệ khai báo trong apps/api-server/prisma/schema.prisma.
+%% Khóa duy nhất ghép, partial index và CHECK chi tiết nằm trong 40 migration SQL.
 %% - Hard Invariant 2 (TAKEAWAY vs DINE_IN): orders.table_id NULLABLE cho TAKEAWAY,
 %%   takeaway_number NULLABLE cho DINE_IN. Enforce bằng CHECK constraint chk_order_type_target.
 %%   KHÔNG tồn tại bản ghi bàn "Mang về" trong bảng dining_tables.
@@ -51,6 +51,8 @@ erDiagram
     USERS ||--o{ INVENTORY_IMPORTS : "created_by Restrict"
     USERS ||--o{ CASH_DRAWER_SETTLEMENTS : "closed_by Restrict"
     USERS ||--o{ WORK_SCHEDULES : "created_by Restrict"
+    EMPLOYEES ||--o{ SALARY_ADVANCES : "employee_id Restrict"
+    USERS ||--o{ SALARY_ADVANCES : "created_by Restrict"
     USERS ||--o{ PUSH_SUBSCRIPTIONS : "user_id Cascade"
 
     MASTER_DATA {
@@ -361,6 +363,20 @@ erDiagram
         varchar time_slot "NOT NULL VarChar(128)"
         jsonb employee_ids "NOT NULL"
         integer created_by FK "NOT NULL"
+        timestamptz updated_at "NOT NULL Timestamptz(6)"
+    }
+
+    SALARY_ADVANCES {
+        integer id PK "NOT NULL"
+        integer employee_id FK "NOT NULL"
+        date advance_date "NOT NULL"
+        decimal amount "NOT NULL Decimal(12, 2)"
+        varchar payment_method "NOT NULL DEFAULT 'TRANSFER' VarChar(16)"
+        text note "NULL"
+        integer created_by FK "NOT NULL"
+        boolean is_deleted "NOT NULL DEFAULT false"
+        timestamptz deleted_at "NULL Timestamptz(6)"
+        timestamptz created_at "NOT NULL Timestamptz(6)"
         timestamptz updated_at "NOT NULL Timestamptz(6)"
     }
 

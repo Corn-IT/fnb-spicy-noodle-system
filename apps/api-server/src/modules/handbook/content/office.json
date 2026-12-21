@@ -3021,7 +3021,7 @@
       {
         "title": "Chọn đúng kỳ và đọc bảng",
         "paragraphs": [
-          "Mở Bảng tính lương. Chọn Tháng hoặc Từ ngày và Đến ngày rồi tìm nhân viên theo tên. Kiểm tra các cột Ca làm, Full ca, Giờ lẻ, Tiền lương và tổng quỹ lương thực nhận trong kỳ."
+          "Mở Bảng tính lương. Chọn Tháng hoặc Từ ngày và Đến ngày rồi tìm nhân viên theo tên. Kiểm tra các cột Ca làm, Full ca, Giờ lẻ, Tổng lương, Đã ứng, Thực lĩnh, Ghi chú và phần tổng quỹ lương / đã ứng / còn phải chi cuối bảng."
         ],
         "access": [
           "payroll.view"
@@ -3153,7 +3153,8 @@
       {
         "title": "Sửa dữ liệu lương của một người",
         "paragraphs": [
-          "Mở thao tác trên đúng dòng khi có quyền cập nhật. So công lấy từ lịch với số ghi đè theo kỳ, dùng đơn giá riêng hoặc lương cơ bản riêng khi đã có căn cứ. Nhập khoản điều chỉnh và ghi chú rõ lý do.",
+          "Mở thao tác trên đúng dòng khi có quyền cập nhật. So công lấy từ lịch với số ghi đè theo kỳ, dùng đơn giá riêng hoặc lương cơ bản riêng khi đã có căn cứ. Nhập khoản điều chỉnh và ghi chú rõ lý do (hiển thị ở cột Ghi chú trên cả Bảng, Thẻ điện thoại và file Excel).",
+          "Để ghi nhận ứng lương, bấm nút Ứng lương (hoặc bấm trực tiếp vào số tiền cột Đã ứng) để mở sổ phiếu ứng theo từng đợt gồm Ngày ứng, Số tiền, Hình thức chi (Chuyển khoản / Tiền mặt) và Ghi chú. Ứng lương ghi nhận độc lập trên Bảng lương, không trừ vào tiền két Kết ca; cột Thực lĩnh tự trừ số đã ứng và cảnh báo nếu vượt lương tạm tính. Người chỉ có quyền xem vẫn bấm Xem ứng để tra cứu lịch sử.",
           "Lưu bảng lương và lọc lại cùng khoảng ngày để kiểm người và số tiền."
         ],
         "access": [

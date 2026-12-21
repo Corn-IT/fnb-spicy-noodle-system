@@ -21,7 +21,7 @@ describe('PayrollController HTTP routes & RBAC (Invariant 8)', () => {
         defaultPartTimeHourlyRate: 25000,
       },
       items: [],
-      summary: { totalEmployees: 0, totalFullShiftDays: 0, totalCustomHours: 0, totalSalary: 0 },
+      summary: { totalEmployees: 0, totalFullShiftDays: 0, totalCustomHours: 0, totalSalary: 0, totalAdvances: 0, totalNetSalary: 0 },
     })),
     updatePayrollConfig: vi.fn(async () => ({
       defaultBaseSalary: 8000000,
@@ -29,7 +29,19 @@ describe('PayrollController HTTP routes & RBAC (Invariant 8)', () => {
       standardHoursPerDay: 12,
       defaultPartTimeHourlyRate: 28000,
     })),
-    updateEmployeePayroll: vi.fn(async () => ({ employeeId: 5, totalSalary: 5000000 })),
+    updateEmployeePayroll: vi.fn(async () => ({ employeeId: 5, totalSalary: 5000000, totalAdvances: 0, advanceCount: 0, netSalary: 5000000 })),
+    listEmployeeAdvances: vi.fn(async () => ({
+      employeeId: 5,
+      fullName: 'Lê Minh',
+      shortName: 'L.Minh',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+      totalAdvances: 0,
+      items: [],
+    })),
+    createEmployeeAdvance: vi.fn(async () => ({ id: 10, employeeId: 5, amount: 500000 })),
+    updateSalaryAdvance: vi.fn(async () => ({ id: 10, employeeId: 5, amount: 600000 })),
+    deleteSalaryAdvance: vi.fn(async () => ({ id: 10, deleted: true })),
   };
 
   const superAdmin = {
@@ -209,5 +221,83 @@ describe('PayrollController HTTP routes & RBAC (Invariant 8)', () => {
       expect.objectContaining({ shiftType: 'PART_TIME', customHourlyRate: 35000 }),
       expect.objectContaining({ id: 1 }),
     );
+  });
+
+  it('enforces 401/403/200 RBAC and 422 validation across salary advance endpoints', async () => {
+    const adminHeaders = { authorization: 'Bearer admin', 'content-type': 'application/json' };
+    const viewerHeaders = { authorization: 'Bearer viewer', 'content-type': 'application/json' };
+    const cashierHeaders = { authorization: 'Bearer cashier', 'content-type': 'application/json' };
+
+    // 401 unauthenticated
+    expect((await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances?fromDate=2026-12-01&toDate=2026-12-31`)).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances`, { method: 'POST' })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/v1/payroll/advances/10`, { method: 'PUT' })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/v1/payroll/advances/10`, { method: 'DELETE' })).status).toBe(401);
+
+    // 403 RBAC
+    expect((await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances?fromDate=2026-12-01&toDate=2026-12-31`, { headers: cashierHeaders })).status).toBe(403);
+    expect((await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances?fromDate=2026-12-01&toDate=2026-12-31`, { headers: viewerHeaders })).status).toBe(200);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances`, {
+          method: 'POST',
+          headers: viewerHeaders,
+          body: JSON.stringify({ advanceDate: '2026-12-10', amount: 500000 }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/v1/payroll/advances/10`, {
+          method: 'PUT',
+          headers: viewerHeaders,
+          body: JSON.stringify({ advanceDate: '2026-12-10', amount: 500000 }),
+        })
+      ).status,
+    ).toBe(403);
+    expect((await fetch(`${baseUrl}/api/v1/payroll/advances/10`, { method: 'DELETE', headers: viewerHeaders })).status).toBe(403);
+
+    // 422 invalid payload
+    expect(
+      (
+        await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({ advanceDate: '2026-12-10', amount: -100 }),
+        })
+      ).status,
+    ).toBe(422);
+
+    // 200/201 valid admin calls
+    const createRes = await fetch(`${baseUrl}/api/v1/payroll/employees/5/advances`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ advanceDate: '2026-12-10', amount: 500000, paymentMethod: 'CASH', note: 'Ứng giữa tháng' }),
+    });
+    expect(createRes.status).toBe(201);
+    expect(payrollService.createEmployeeAdvance).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ amount: 500000, paymentMethod: 'CASH' }),
+      expect.objectContaining({ id: 1 }),
+    );
+
+    const updateRes = await fetch(`${baseUrl}/api/v1/payroll/advances/10`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({ advanceDate: '2026-12-12', amount: 600000, paymentMethod: 'TRANSFER', note: null }),
+    });
+    expect(updateRes.status).toBe(200);
+    expect(payrollService.updateSalaryAdvance).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({ amount: 600000, paymentMethod: 'TRANSFER' }),
+      expect.objectContaining({ id: 1 }),
+    );
+
+    const deleteRes = await fetch(`${baseUrl}/api/v1/payroll/advances/10`, {
+      method: 'DELETE',
+      headers: adminHeaders,
+    });
+    expect(deleteRes.status).toBe(200);
+    expect(payrollService.deleteSalaryAdvance).toHaveBeenCalledWith(10, expect.objectContaining({ id: 1 }));
   });
 });

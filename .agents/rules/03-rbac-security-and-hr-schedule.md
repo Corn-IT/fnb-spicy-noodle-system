@@ -110,4 +110,11 @@ description: JWT authentication, RBAC roles and permissions, security guards, ra
 
 ### 5.3. Bảng tính Lương (`/payroll`)
 - API: `GET /api/v1/payroll?fromDate=&toDate=`, `PUT /api/v1/payroll/config` (`payroll:config`), `PUT /api/v1/payroll/employees/:employeeId` (`payroll:update`).
+- **Ứng lương (Sổ phiếu theo từng đợt — `salary_advances`):**
+  - API (dùng chung quyền `payroll:view` / `payroll:update`): `GET /api/v1/payroll/employees/:employeeId/advances?fromDate=&toDate=`, `POST /api/v1/payroll/employees/:employeeId/advances`, `PUT /api/v1/payroll/advances/:advanceId`, `DELETE /api/v1/payroll/advances/:advanceId` (xoá mềm).
+  - Mỗi phiếu lưu `advanceDate`, `amount` (`DECIMAL(12,2) > 0`), `paymentMethod` (`'TRANSFER' | 'CASH'`, mặc định `'TRANSFER'`), `note` tuỳ chọn.
+  - **Bảo toàn chi phí & Độc lập Kết ca:** `totalSalary` (Tổng lương) vẫn giữ là chi phí nhân sự gốc cho Lợi nhuận trên Dashboard (`buildProfitKpi`); ứng lương **KHÔNG** trừ vào tiền két Kết ca (Hard Invariant 6). `totalAdvances` tự cộng dồn theo `[fromDate, toDate]` và `netSalary = totalSalary - totalAdvances` (cho phép số âm khi ứng vượt lương tạm tính, hiển thị cảnh báo không chặn trong form).
+  - **EC-HR-02:** Nhân viên `is_deleted = true` có phát sinh ứng lương trong kỳ vẫn hiển thị xám mờ `(Đã nghỉ)` trên `/payroll`.
+  - Mọi thao tác tạo/sửa/xoá phiếu ứng ghi `AuditLog` (`module: 'PAYROLL'`, `schemaVersion: 2`) và phát `payroll:updated`.
 - Tự tổng hợp `scheduleFullShiftDays` và `scheduleCustomHours` từ `work_schedules` (cộng dồn **tổng số phút nguyên** qua toàn bộ `segments` trong kỳ rồi mới chia `60` làm tròn 2 chữ số để không lệch số lẻ `0.01h`); hỗ trợ `FULL_TIME` (mặc định `7.000.000đ / 28 công / 12h`) và `PART_TIME` (mặc định `25.000đ/giờ`), ghi đè công/giờ, lương riêng và thưởng/phạt (`bonusOrAdjustment`).
+- Giao diện Bảng / Thẻ (`BaseTable`) và xuất Excel tách rõ **`Tổng lương`**, **`Đã ứng`** (bấm mở Dialog lịch sử ứng lương), **`Thực lĩnh`** và cột **`Ghi chú`** (`row.note`, 2-line clamp + tooltip trên Bảng, hiển thị đầy đủ trên Thẻ, `"—"` khi trống).

@@ -1477,4 +1477,143 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.isAllowedLocalBridgeUrl('')).toBe(false);
     expect(contracts.isAllowedLocalBridgeUrl('http://127.0.0.1:0')).toBe(false);
   });
+
+  it('validates salary advance requests, list responses, and payroll net salary fields', () => {
+    expect(
+      contracts.CreateSalaryAdvanceSchema.parse({
+        advanceDate: '2026-12-10',
+        amount: 500000,
+        note: 'Ứng tiền trọ',
+      }),
+    ).toEqual({
+      advanceDate: '2026-12-10',
+      amount: 500000,
+      paymentMethod: 'TRANSFER',
+      note: 'Ứng tiền trọ',
+    });
+
+    expect(
+      contracts.CreateSalaryAdvanceSchema.safeParse({
+        advanceDate: '2026-12-10',
+        amount: 0,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.CreateSalaryAdvanceSchema.safeParse({
+        advanceDate: '2026-12-10',
+        amount: -10000,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.CreateSalaryAdvanceSchema.safeParse({
+        advanceDate: '2026-12-10',
+        amount: 200000,
+        paymentMethod: 'CASH',
+        note: 'a'.repeat(501),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.CreateSalaryAdvanceSchema.safeParse({
+        advanceDate: '2026-12-10',
+        amount: 200000,
+        extraField: true,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      contracts.UpdateSalaryAdvanceSchema.safeParse({
+        advanceDate: '2026-12-12',
+        amount: 300000,
+        paymentMethod: 'CASH',
+        note: null,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.SalaryAdvanceListQuerySchema.safeParse({
+        fromDate: '2026-12-01',
+        toDate: '2026-12-31',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      contracts.SalaryAdvanceListQuerySchema.safeParse({
+        fromDate: '2026-12-31',
+        toDate: '2026-12-01',
+      }).success,
+    ).toBe(false);
+
+    const parsedList = contracts.SalaryAdvanceListResponseSchema.parse({
+      employeeId: 1,
+      fullName: 'Nguyễn Minh Quân',
+      shortName: 'M.Quân',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+      totalAdvances: 500000,
+      items: [
+        {
+          id: 10,
+          employeeId: 1,
+          advanceDate: '2026-12-10',
+          amount: 500000,
+          paymentMethod: 'TRANSFER',
+          note: 'Ứng đợt 1',
+          createdBy: 1,
+          createdByName: 'Admin',
+          createdAt: '2026-12-10T03:00:00.000Z',
+          updatedAt: '2026-12-10T03:00:00.000Z',
+        },
+      ],
+    });
+    expect(parsedList.totalAdvances).toBe(500000);
+
+    const parsedSummary = contracts.PayrollSummaryResponseSchema.parse({
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+      config: {
+        defaultBaseSalary: 7000000,
+        standardFullTimeDays: 28,
+        standardHoursPerDay: 12,
+        defaultPartTimeHourlyRate: 25000,
+      },
+      items: [
+        {
+          employeeId: 1,
+          fullName: 'Nguyễn Minh Quân',
+          shortName: 'M.Quân',
+          isDeleted: false,
+          positionName: null,
+          specialtyName: null,
+          shiftType: 'FULL_TIME',
+          scheduleFullShiftDays: 4,
+          scheduleCustomHours: 0,
+          fullShiftDays: 4,
+          customHours: 0,
+          hasManualOverride: false,
+          useCustomRate: false,
+          appliedBaseSalary: 7000000,
+          appliedHourlyRate: 20833.33,
+          bonusOrAdjustment: 0,
+          note: 'Thưởng chuyên cần',
+          totalSalary: 1000000,
+          totalAdvances: 1200000,
+          advanceCount: 2,
+          netSalary: -200000,
+        },
+      ],
+      summary: {
+        totalEmployees: 1,
+        totalFullShiftDays: 4,
+        totalCustomHours: 0,
+        totalSalary: 1000000,
+        totalAdvances: 1200000,
+        totalNetSalary: -200000,
+      },
+    });
+    expect(parsedSummary.items[0]?.netSalary).toBe(-200000);
+    expect(parsedSummary.summary.totalNetSalary).toBe(-200000);
+  });
 });

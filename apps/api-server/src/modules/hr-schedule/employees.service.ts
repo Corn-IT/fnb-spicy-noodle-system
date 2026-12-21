@@ -523,7 +523,7 @@ export class EmployeesService {
         await tx.employee.delete({ where: { id } });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
-          throw new ConflictException('Không thể xoá vĩnh viễn nhân sự vì tài khoản này đã có dữ liệu lịch sử nhập kho, kết ca hoặc phân ca.');
+          throw new ConflictException('Không thể xoá vĩnh viễn nhân sự vì tài khoản này đã có dữ liệu lịch sử nhập kho, kết ca, ứng lương hoặc phân ca.');
         }
         throw error;
       }

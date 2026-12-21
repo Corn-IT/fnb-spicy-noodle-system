@@ -8,7 +8,7 @@
 
 - **Tên:** Hệ thống POS & Quản trị Vận hành cho Quán Mì Cay
 - **Quy mô:** 20–30 bàn, 3+ khu vực bếp (mở rộng động `BEP_*`), 200–600 đơn/ngày, 1–2 developer
-- **Kiến trúc:** Modular Monolith trong Turborepo Monorepo (24 bảng Prisma / 20 module nội bộ được AppModule nhập / 18 phân hệ frontend / 14 nhóm quyền RBAC)
+- **Kiến trúc:** Modular Monolith trong Turborepo Monorepo (25 bảng Prisma / 20 module nội bộ được AppModule nhập / 18 phân hệ frontend / 14 nhóm quyền RBAC)
 - **Ngôn ngữ:** TypeScript cho frontend, backend và shared. Bot/monitoring dùng thêm Python, shell và systemd. Migration và provision PostgreSQL dùng SQL.
 
 ## 2. CẤU TRÚC MONOREPO

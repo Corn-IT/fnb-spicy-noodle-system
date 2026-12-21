@@ -4,7 +4,7 @@ import {
   type PayrollRow,
   type PayrollShiftType,
 } from '@fnb/shared';
-import { Calculator, FileSpreadsheet, Pencil, RotateCcw, Settings2 } from 'lucide-react';
+import { Calculator, FileSpreadsheet, Pencil, RotateCcw, Settings2, Wallet } from 'lucide-react';
 import * as React from 'react';
 
 import { AuditHistoryButton } from '@/components/audit-history-drawer/audit-history-drawer';
@@ -34,6 +34,7 @@ import {
   useUpdateEmployeePayrollMutation,
   useUpdatePayrollConfigMutation,
 } from '../api/payroll.api';
+import { SalaryAdvanceDialog } from './salary-advance-dialog';
 
 function getCurrentVietnamMonthRange(): { month: string; fromDate: string; toDate: string } {
   const nowStr = new Intl.DateTimeFormat('en-CA', {
@@ -112,6 +113,7 @@ export function PayrollPage() {
   const [editCustomHours, setEditCustomHours] = React.useState<string>('');
   const [editBonusOrAdjustment, setEditBonusOrAdjustment] = React.useState<string>('0');
   const [editNote, setEditNote] = React.useState<string>('');
+  const [advancesEmployeeId, setAdvancesEmployeeId] = React.useState<number | null>(null);
 
   const config: PayrollConfig = data?.config ?? {
     defaultBaseSalary: 7000000,
@@ -126,6 +128,13 @@ export function PayrollPage() {
   const pagedItems = React.useMemo(
     () => allItems.slice((page - 1) * limit, page * limit),
     [allItems, page, limit],
+  );
+  const advancesRow = React.useMemo(
+    () =>
+      advancesEmployeeId !== null
+        ? (allItems.find((item) => item.employeeId === advancesEmployeeId) ?? null)
+        : null,
+    [allItems, advancesEmployeeId],
   );
 
   const openConfigDialog = () => {
@@ -245,7 +254,10 @@ export function PayrollPage() {
         },
         { header: 'Full ca (ngày)', value: (r) => r.fullShiftDays, width: 16 },
         { header: 'Giờ lẻ (giờ)', value: (r) => r.customHours, width: 16 },
-        { header: 'Tiền lương', value: (r) => r.totalSalary, width: 18 },
+        { header: 'Tổng lương', value: (r) => r.totalSalary, width: 18 },
+        { header: 'Đã ứng', value: (r) => r.totalAdvances, width: 16 },
+        { header: 'Thực lĩnh', value: (r) => r.netSalary, width: 18 },
+        { header: 'Ghi chú', value: (r) => r.note ?? '', width: 32 },
       ],
     });
     notify('payroll.exportExcelSuccess', {
@@ -259,14 +271,14 @@ export function PayrollPage() {
       {
         id: 'stt',
         header: 'STT',
-        size: 52,
+        size: 48,
         enableResizing: false,
         cell: ({ row }) => (page - 1) * limit + row.index + 1,
       },
       {
         accessorKey: 'fullName',
         header: 'Tên nhân viên',
-        size: 210,
+        size: 160,
         cell: ({ row }) => (
           <div className="flex flex-col gap-0.5">
             <span
@@ -302,7 +314,7 @@ export function PayrollPage() {
       {
         accessorKey: 'shiftType',
         header: 'Ca làm',
-        size: 130,
+        size: 92,
         cell: ({ row }) => (
           <Badge
             variant={row.original.shiftType === 'FULL_TIME' ? 'default' : 'outline'}
@@ -315,7 +327,7 @@ export function PayrollPage() {
       {
         accessorKey: 'fullShiftDays',
         header: 'Full ca',
-        size: 130,
+        size: 94,
         cell: ({ row }) => (
           <div className="flex flex-col">
             <span className="font-semibold tabular-nums">
@@ -332,7 +344,7 @@ export function PayrollPage() {
       {
         accessorKey: 'customHours',
         header: 'Giờ lẻ',
-        size: 130,
+        size: 86,
         cell: ({ row }) => (
           <div className="flex flex-col">
             <span className="font-semibold tabular-nums">
@@ -348,13 +360,13 @@ export function PayrollPage() {
       },
       {
         accessorKey: 'totalSalary',
-        header: 'Tiền lương',
-        size: 200,
+        header: 'Tổng lương',
+        size: 132,
         cell: ({ row }) => {
           const r = row.original;
           return (
             <div className="flex flex-col">
-              <span className="font-bold text-price tabular-nums">
+              <span className="font-semibold text-foreground whitespace-nowrap tabular-nums">
                 {r.totalSalary.toLocaleString('vi-VN')} đ
               </span>
               <span className="text-[11px] text-muted-foreground tabular-nums">
@@ -370,27 +382,121 @@ export function PayrollPage() {
         },
       },
       {
+        accessorKey: 'totalAdvances',
+        header: 'Đã ứng',
+        size: 96,
+        cell: ({ row }) => {
+          const r = row.original;
+          return (
+            <button
+              type="button"
+              data-testid={`payroll-advances-cell-${r.employeeId}`}
+              onClick={() => setAdvancesEmployeeId(r.employeeId)}
+              className="group inline-flex min-h-6 flex-col items-start justify-center rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                className={
+                  r.totalAdvances > 0
+                    ? 'font-semibold text-amber-700 dark:text-amber-300 underline-offset-2 group-hover:underline whitespace-nowrap tabular-nums'
+                    : 'text-xs text-muted-foreground underline-offset-2 group-hover:underline whitespace-nowrap tabular-nums'
+                }
+              >
+                {r.totalAdvances.toLocaleString('vi-VN')} đ
+              </span>
+              {r.advanceCount > 0 ? (
+                <span className="text-[11px] text-muted-foreground whitespace-nowrap tabular-nums">
+                  {r.advanceCount} đợt
+                </span>
+              ) : null}
+            </button>
+          );
+        },
+      },
+      {
+        accessorKey: 'netSalary',
+        header: 'Thực lĩnh',
+        size: 118,
+        cell: ({ row }) => {
+          const r = row.original;
+          const isNegative = r.netSalary < 0;
+          return (
+            <div className="flex flex-col gap-0.5" data-testid={`payroll-net-salary-${r.employeeId}`}>
+              <span
+                className={
+                  isNegative
+                    ? 'font-bold text-destructive whitespace-nowrap tabular-nums'
+                    : 'font-bold text-price whitespace-nowrap tabular-nums'
+                }
+              >
+                {r.netSalary.toLocaleString('vi-VN')} đ
+              </span>
+              {isNegative ? (
+                <Badge variant="destructive" className="w-fit text-[10px] whitespace-nowrap">
+                  Vượt lương
+                </Badge>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'note',
+        header: 'Ghi chú',
+        size: 140,
+        minSize: 100,
+        meta: { flex: true },
+        cell: ({ row }) => {
+          const noteText = row.original.note?.trim() ?? '';
+          return (
+            <div data-testid={`payroll-note-${row.original.employeeId}`} className="min-w-0 max-w-full">
+              {noteText ? (
+                <span
+                  title={noteText}
+                  className="line-clamp-2 break-words text-xs leading-relaxed text-foreground"
+                >
+                  {noteText}
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
         id: 'actions',
         header: 'Thao tác',
-        size: 132,
-        minSize: 120,
+        size: 118,
+        minSize: 112,
         enableResizing: false,
-        cell: ({ row }) =>
-          canUpdatePayroll ? (
+        cell: ({ row }) => (
+          <div className="flex flex-wrap items-center gap-1.5 md:flex-col md:items-stretch md:gap-1">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 gap-1.5 font-medium"
-              data-testid={`edit-payroll-btn-${row.original.employeeId}`}
-              onClick={() => openEditEmployeeDialog(row.original)}
+              className="h-9 md:h-8 justify-center md:justify-start gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
+              data-testid={`open-advances-btn-${row.original.employeeId}`}
+              onClick={() => setAdvancesEmployeeId(row.original.employeeId)}
             >
-              <Pencil className="h-3.5 w-3.5" />
-              <span>Chỉnh sửa</span>
+              <Wallet className="h-3.5 w-3.5 shrink-0" />
+              <span>{canUpdatePayroll ? 'Ứng lương' : 'Xem ứng'}</span>
             </Button>
-          ) : (
-            <span className="text-xs text-muted-foreground">Chỉ xem</span>
-          ),
+            {canUpdatePayroll ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 md:h-8 justify-center md:justify-start gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
+                data-testid={`edit-payroll-btn-${row.original.employeeId}`}
+                onClick={() => openEditEmployeeDialog(row.original)}
+              >
+                <Pencil className="h-3.5 w-3.5 shrink-0" />
+                <span>Chỉnh sửa</span>
+              </Button>
+            ) : null}
+          </div>
+        ),
       },
     ],
     [page, limit, canUpdatePayroll, config.standardFullTimeDays],
@@ -522,12 +628,32 @@ export function PayrollPage() {
             data-testid="payroll-footer-total"
             className="flex flex-wrap items-center justify-between gap-2"
           >
-            <span>
-              Tổng quỹ lương thực nhận trong kỳ:{' '}
-              <strong className="text-base text-price">
-                {(data?.summary.totalSalary ?? 0).toLocaleString('vi-VN')} đ
-              </strong>
-            </span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <span>
+                Tổng quỹ lương:{' '}
+                <strong className="text-foreground whitespace-nowrap tabular-nums">
+                  {(data?.summary.totalSalary ?? 0).toLocaleString('vi-VN')} đ
+                </strong>
+              </span>
+              <span>
+                Đã ứng:{' '}
+                <strong className="text-amber-700 dark:text-amber-300 whitespace-nowrap tabular-nums">
+                  {(data?.summary.totalAdvances ?? 0).toLocaleString('vi-VN')} đ
+                </strong>
+              </span>
+              <span>
+                Còn phải chi (Thực lĩnh):{' '}
+                <strong
+                  className={
+                    (data?.summary.totalNetSalary ?? 0) < 0
+                      ? 'text-base text-destructive whitespace-nowrap tabular-nums'
+                      : 'text-base text-price whitespace-nowrap tabular-nums'
+                  }
+                >
+                  {(data?.summary.totalNetSalary ?? 0).toLocaleString('vi-VN')} đ
+                </strong>
+              </span>
+            </div>
             <span className="text-xs font-normal text-muted-foreground">
               Tổng cộng: {formatHours(data?.summary.totalFullShiftDays ?? 0)} ngày Full ca •{' '}
               {formatHours(data?.summary.totalCustomHours ?? 0)} giờ lẻ ({data?.summary.totalEmployees ?? 0} nhân sự)
@@ -807,11 +933,35 @@ export function PayrollPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between rounded-lg border bg-primary/5 p-3 text-sm">
-                  <span className="font-medium">Tiền lương dự kiến sau chỉnh sửa:</span>
-                  <strong className="text-base text-price tabular-nums">
-                    {previewEditedSalary.toLocaleString('vi-VN')} đ
-                  </strong>
+                <div className="space-y-1.5 rounded-lg border bg-primary/5 p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">Tổng lương dự kiến sau chỉnh sửa:</span>
+                    <strong className="text-base text-foreground whitespace-nowrap tabular-nums">
+                      {previewEditedSalary.toLocaleString('vi-VN')} đ
+                    </strong>
+                  </div>
+                  {editingRow.totalAdvances > 0 ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span>Đã ứng trong kỳ ({editingRow.advanceCount} đợt):</span>
+                        <span className="font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap tabular-nums">
+                          -{editingRow.totalAdvances.toLocaleString('vi-VN')} đ
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+                        <span className="font-semibold">Thực lĩnh dự kiến:</span>
+                        <strong
+                          className={
+                            previewEditedSalary - editingRow.totalAdvances < 0
+                              ? 'text-base text-destructive whitespace-nowrap tabular-nums'
+                              : 'text-base text-price whitespace-nowrap tabular-nums'
+                          }
+                        >
+                          {(previewEditedSalary - editingRow.totalAdvances).toLocaleString('vi-VN')} đ
+                        </strong>
+                      </div>
+                    </>
+                  ) : null}
                 </div>
               </DialogBody>
             ) : null}
@@ -830,6 +980,14 @@ export function PayrollPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <SalaryAdvanceDialog
+        row={advancesRow}
+        fromDate={fromDate}
+        toDate={toDate}
+        canUpdate={canUpdatePayroll}
+        onClose={() => setAdvancesEmployeeId(null)}
+      />
     </div>
   );
 }

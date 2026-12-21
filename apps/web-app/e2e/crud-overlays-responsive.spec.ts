@@ -386,8 +386,11 @@ async function setupCrudMockOverrides(
             appliedBaseSalary: 6000000,
             appliedHourlyRate: 28846,
             bonusOrAdjustment: 0,
-            note: null,
+            note: 'Thưởng chuyên cần tháng 11',
             totalSalary: 5653846,
+            totalAdvances: 500000,
+            advanceCount: 1,
+            netSalary: 5153846,
           },
         ],
         summary: {
@@ -395,6 +398,8 @@ async function setupCrudMockOverrides(
           totalFullShiftDays: 24,
           totalCustomHours: 4,
           totalSalary: 5653846,
+          totalAdvances: 500000,
+          totalNetSalary: 5153846,
         },
       });
     }

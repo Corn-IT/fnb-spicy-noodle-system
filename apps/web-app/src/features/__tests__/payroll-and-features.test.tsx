@@ -145,8 +145,11 @@ describe('Payroll, Schedule Full-ca Mode, and Invoices Footer Summary UI', () =>
           appliedBaseSalary: 7000000,
           appliedHourlyRate: 20833.33,
           bonusOrAdjustment: 0,
-          note: null,
+          note: 'Đủ công',
           totalSalary: 6125000,
+          totalAdvances: 1000000,
+          advanceCount: 1,
+          netSalary: 5125000,
         },
       ],
       summary: {
@@ -154,6 +157,8 @@ describe('Payroll, Schedule Full-ca Mode, and Invoices Footer Summary UI', () =>
         totalFullShiftDays: 24,
         totalCustomHours: 6,
         totalSalary: 6125000,
+        totalAdvances: 1000000,
+        totalNetSalary: 5125000,
       },
     });
 
