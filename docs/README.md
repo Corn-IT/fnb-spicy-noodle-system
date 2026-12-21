@@ -13,7 +13,7 @@ Chọn tài liệu theo công việc. Các hướng dẫn kỹ thuật đối ch
 | Làm việc bằng agent | [AGENTS.md](../AGENTS.md) · [8 quy tắc theo chủ đề](../AGENTS.md#quy-tac-du-an) · [Skill trong Git và manifest công cụ](development/agent-skills.md) |
 | Triển khai bản mới hoặc tiếp quản VPS | [Git, cài lần đầu và sau khi pull](operations/git-and-vps-deployment.md) · [Cấu hình](operations/runtime-configuration.md) · [Bot, timer và backup](operations/monitoring-and-backups.md) |
 | Từ một file Git tìm tài liệu phụ trách | [Danh mục từng file tại commit gốc](qa/source-audit-2026-12/tracked-files.tsv) |
-| Tìm yêu cầu và tiêu chí nghiệm thu của một story | [Mục lục 21 stories](stories/README.md) |
+| Tìm yêu cầu và tiêu chí nghiệm thu của một story | [Mục lục 29 stories](stories/README.md) |
 | Tra kết quả kiểm thử, bằng chứng hoặc mục còn chờ xác minh | [Mục lục QA](qa/README.md) · [Biên bản đối soát source](qa/source-audit-2026-12/README.md) |
 
 [Báo cáo nghiệm thu responsive POS và QR](qa/responsive-acceptance-2026-12/README.md) ghi phạm vi tự động đã đạt và các mục thực địa trước khi mở bán.
@@ -31,10 +31,10 @@ Chọn tài liệu theo công việc. Các hướng dẫn kỹ thuật đối ch
 
 Tệp mới dùng tên tiếng Anh viết thường, nối từ bằng dấu gạch ngang, ví dụ `git-and-vps-deployment.md`. Dùng `README.md` cho mục lục. Giữ số thứ tự khi đó là mã rule hoặc story được dùng để tham chiếu.
 
-Bot Lona nạp cẩm nang sử dụng, ma trận RBAC/MDM và danh mục ngoại lệ theo ba đường dẫn cố định. Tên và vị trí hiện tại của ba tài liệu này là một phần của bản dựng bot. [Dockerfile của bot](../scripts/monitoring/Dockerfile.business) · [Bộ nạp tài liệu](../scripts/monitoring/lona_bot/nlu/system_kb.py)
+Bot Lona nạp `AGENTS.md`, cẩm nang sử dụng, ma trận RBAC/MDM và danh mục ngoại lệ theo bốn đường dẫn cố định. Tên và vị trí hiện tại của bốn tài liệu này là một phần của bản dựng bot. [Dockerfile của bot](../scripts/monitoring/Dockerfile.business) · [Bộ nạp tài liệu](../scripts/monitoring/lona_bot/nlu/system_kb.py)
 
 Nhân viên mở **Hướng dẫn sử dụng** trong sidebar hoặc **Trung tâm Quản lý** trên POS cảm ứng. Bài theo phân hệ dùng để tra từng màn hình và nút. Bài theo công việc dẫn qua các bước của một quy trình. [Nguồn nội dung cẩm nang](../apps/api-server/src/modules/handbook/content) · [Bảng đối chiếu khi đưa vào sử dụng](qa/reports/staff-handbook-2026-12-07.md)
 
 ## Tài liệu theo thời điểm
 
-[Đầu vào thiết kế](archive/design-reviews) lưu đề xuất ban đầu. [Stories 01–21](stories/README.md) giữ phạm vi và tiêu chí từng đợt. Khi dùng chúng cho một thay đổi mới, tra lại hành vi hiện hành từ trang phân hệ, API và schema. [Hồ sơ QA](qa/README.md), [test reports](test-reports) và [bằng chứng chạy](../qa-evidence) ghi nhận kết quả tại thời điểm, phiên bản và môi trường được nêu trong từng đợt.
+[Đầu vào thiết kế](archive/design-reviews) lưu đề xuất ban đầu. [Stories 01–29](stories/README.md) giữ phạm vi và tiêu chí từng đợt. Khi dùng chúng cho một thay đổi mới, tra lại hành vi hiện hành từ trang phân hệ, API và schema. [Hồ sơ QA](qa/README.md), [test reports](test-reports) và [bằng chứng chạy](../qa-evidence) ghi nhận kết quả tại thời điểm, phiên bản và môi trường được nêu trong từng đợt.
