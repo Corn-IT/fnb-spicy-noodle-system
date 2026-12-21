@@ -32,7 +32,7 @@ describe('MdmController', () => {
     await controller.disable(1, actor);
 
     expect(service.list).toHaveBeenCalledWith(query);
-    expect(service.findOrCreate).toHaveBeenCalledWith(MdmCategory.INGREDIENT, 'Bún bò Huế', { last_price: 1 }, undefined, actor, undefined);
+    expect(service.findOrCreate).toHaveBeenCalledWith(MdmCategory.INGREDIENT, 'Bún bò Huế', { last_price: 1 }, undefined, actor, 'reject');
     expect(service.update).toHaveBeenCalledWith(1, updated, actor);
     expect(service.softDisable).toHaveBeenCalledWith(1, actor);
   });

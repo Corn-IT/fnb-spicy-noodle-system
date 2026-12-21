@@ -41,7 +41,7 @@ export class MdmController {
     @Body(new ZodValidationPipe(UpsertMdmSchema)) body: UpsertMdmInput,
     @CurrentUser() user: AuthPrincipal,
   ) {
-    return this.mdmService.findOrCreate(body.category, body.name, body.metadata, undefined, user, body.normalizedName);
+    return this.mdmService.findOrCreate(body.category, body.name, body.metadata, undefined, user, 'reject');
   }
 
   @Put(':id')

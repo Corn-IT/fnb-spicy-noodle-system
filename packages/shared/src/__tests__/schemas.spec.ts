@@ -67,6 +67,33 @@ describe('@fnb/shared contracts', () => {
     expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com:8443/fcm/send/fixture')).toBe(false);
   });
 
+  it.each([
+    ['100°C', '100°c'],
+    ['Mì–Cay', 'mi–cay'],
+    ['Sốt Ớt 🌶', 'sot ot 🌶'],
+  ])('keeps Unicode symbols in MDM names on create and rename: %s', (name, key) => {
+    expect(contracts.UpsertMdmSchema.parse({ category: 'UNIT', name }).name).toBe(name);
+    expect(contracts.UpdateMdmSchema.parse({ name }).name).toBe(name);
+    expect(contracts.normalizeMdmName(name)).toBe(key);
+  });
+
+  it.each(['\u0301', '\u0301 \u0301', '\u0301 __internal_unit', '  __INTERNAL_budget', '__Ínternal_reserved', 'a'.repeat(121)])(
+    'rejects unusable MDM names on both write paths: %s', (name) => {
+      expect(contracts.UpsertMdmSchema.safeParse({ category: 'UNIT', name }).success).toBe(false);
+      expect(contracts.UpdateMdmSchema.safeParse({ name }).success).toBe(false);
+    },
+  );
+
+  it('separates MDM identity from fuzzy search and rejects client-controlled keys', () => {
+    expect(contracts.normalizeMdmName('  Đơn   VỊ  Ly ')).toBe('don vi ly');
+    expect(contracts.normalizeMdmName('Mì Cay')).toBe('mi cay');
+    expect(contracts.normalizeMdmName('Mi Cai')).toBe('mi cai');
+    const forged = { name: 'Ly', normalizedName: 'li' };
+    expect(contracts.UpsertMdmSchema.safeParse({ category: 'UNIT', ...forged }).success).toBe(false);
+    expect(contracts.UpdateMdmSchema.safeParse(forged).success).toBe(false);
+    expect(contracts.UpdateMdmSchema.safeParse({ normalizedName: 'ly' }).success).toBe(false);
+  });
+
   it('defines stable error-code and socket room contracts', () => {
     expect(Object.values(contracts.ErrorCodes)).toEqual([
       'AUTH_TOKEN_MISSING', 'AUTH_TOKEN_EXPIRED', 'AUTH_TOKEN_INVALID', 'AUTH_CREDENTIALS_INVALID',

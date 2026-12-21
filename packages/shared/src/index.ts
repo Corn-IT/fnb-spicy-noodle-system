@@ -47,3 +47,4 @@ export * from './ai/module-suggestions';
 
 export const QR_GUEST_SESSION_HEADER = 'x-qr-guest-session';
 export const POS_PUSH_ALERT_STATE_HEADER = 'x-pos-push-alert-state';
+export * from './utils/normalize-mdm-name';

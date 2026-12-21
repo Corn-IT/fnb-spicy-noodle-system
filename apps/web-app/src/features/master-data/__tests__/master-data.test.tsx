@@ -184,8 +184,15 @@ describe('MasterDataPage (Wave 2 Comprehensive)', () => {
     expect(await screen.findByTestId('mdm-upsert-dialog')).toBeInTheDocument();
     expect(screen.getByTestId('mdm-station-btn-BEP_LAU')).toHaveTextContent('Bếp Lẩu Custom');
 
+    for (const value of ['__Ínternal_unit', '\u0301']) {
+      fireEvent.change(screen.getByTestId('mdm-name-input'), { target: { value } });
+      fireEvent.click(screen.getByTestId('submit-mdm-btn'));
+      expect(screen.getByTestId('mdm-form-error')).toBeInTheDocument();
+      expect(postSpy).not.toHaveBeenCalled();
+    }
+
     // Negative sortOrder blocked on client
-    fireEvent.change(screen.getByTestId('mdm-name-input'), { target: { value: 'Lẩu Thái' } });
+    fireEvent.change(screen.getByTestId('mdm-name-input'), { target: { value: 'Lẩu Thái 100°C' } });
     fireEvent.click(screen.getByTestId('mdm-station-btn-BEP_LAU'));
     fireEvent.change(screen.getByTestId('mdm-sort-order-input'), { target: { value: '-1' } });
     fireEvent.click(screen.getByTestId('submit-mdm-btn'));
@@ -195,12 +202,12 @@ describe('MasterDataPage (Wave 2 Comprehensive)', () => {
     fireEvent.change(screen.getByTestId('mdm-sort-order-input'), { target: { value: '3' } });
     fireEvent.click(screen.getByTestId('submit-mdm-btn'));
     await waitFor(() => {
+      expect(postSpy.mock.calls[0]?.[1]).not.toHaveProperty('normalizedName');
       expect(postSpy).toHaveBeenCalledWith(
         '/api/v1/mdm',
         expect.objectContaining({
           category: 'MENU_CATEGORY',
-          name: 'Lẩu Thái',
-          normalizedName: 'lau thai',
+          name: 'Lẩu Thái 100°C',
           metadata: expect.objectContaining({ defaultStation: 'BEP_LAU', sortOrder: 3 }),
         }),
       );
@@ -239,20 +246,24 @@ describe('MasterDataPage (Wave 2 Comprehensive)', () => {
     });
 
     // Edit existing record + sync normalized name + toggle status
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ id: 21, name: 'Ba Chỉ Bò Mỹ' });
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ id: 21, name: 'Ba Chỉ Bò Mỹ–Úc 🌶' });
 
     await user.click(screen.getByTestId('edit-mdm-btn-21'));
     expect(await screen.findByTestId('mdm-upsert-dialog')).toBeInTheDocument();
-    fireEvent.change(screen.getByTestId('mdm-name-input'), { target: { value: 'Ba Chỉ Bò Mỹ' } });
-    fireEvent.click(screen.getByTestId('mdm-sync-normalized-btn'));
+    fireEvent.change(screen.getByTestId('mdm-name-input'), { target: { value: 'Ba Chỉ Bò Mỹ–Úc 🌶' } });
+    expect(screen.getByTestId('mdm-normalized-name-input')).toHaveValue('ba chi bo my–uc 🌶');
+    expect(screen.getByTestId('mdm-normalized-name-input')).toHaveAttribute('readonly');
+    expect(screen.queryByTestId('mdm-sync-normalized-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('submit-mdm-btn'));
     await waitFor(() => {
-      expect(putSpy).toHaveBeenCalledWith('/api/v1/mdm/21', expect.objectContaining({ name: 'Ba Chỉ Bò Mỹ' }));
+      expect(putSpy.mock.calls[0]?.[1]).not.toHaveProperty('normalizedName');
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/mdm/21', expect.objectContaining({ name: 'Ba Chỉ Bò Mỹ–Úc 🌶' }));
     });
 
     await user.click(screen.getByTestId('toggle-mdm-status-21'));
     await waitFor(() => {
-      expect(putSpy).toHaveBeenCalledWith('/api/v1/mdm/21', { isActive: false });
+      expect(putSpy).toHaveBeenCalledTimes(2);
+      expect(putSpy).toHaveBeenLastCalledWith('/api/v1/mdm/21', { isActive: false });
     });
   });
 });

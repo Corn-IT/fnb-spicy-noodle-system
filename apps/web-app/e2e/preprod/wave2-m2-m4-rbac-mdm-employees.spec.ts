@@ -219,18 +219,39 @@ test.describe('@real Wave 2: M2 (/rbac), M3 (/master-data), M4 (/employees)', ()
       await adminPage.getByTestId('create-mdm-btn').click();
       await expect(adminPage.getByTestId('mdm-upsert-dialog')).toBeVisible();
       expect(await captureAndAudit(adminPage, 'M3', 'mdm_upsert_dialog')).toEqual([]);
-      await adminPage.getByTestId('mdm-name-input').fill('  sốt   phô mai qa  ');
+      await adminPage.getByTestId('mdm-name-input').fill('  sốt   phô mai cay qa 100°C  ');
+      const identity = adminPage.getByTestId('mdm-normalized-name-input');
+      await expect(identity).not.toBeEditable();
+      await expect(identity).toHaveValue('sot pho mai cay qa 100°c');
       await adminPage.getByTestId('mdm-default-unit-input').fill('Kg');
       await adminPage.getByTestId('mdm-last-price-input').fill('95000');
       const createMdmRes = adminPage.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/mdm'));
       await adminPage.getByTestId('submit-mdm-btn').click();
-      const created = (await (await createMdmRes).json()) as { id: number; name: string; normalizedName: string };
-      expect(created.name).toBe('Sốt Phô Mai Qa');
-      expect(created.normalizedName).toBe('sot pho mai qa');
+      const response = await createMdmRes;
+      expect(response.status()).toBe(201);
+      expect(response.request().postDataJSON()).not.toHaveProperty('normalizedName');
+      const created = (await response.json()) as { id: number; name: string; normalizedName: string };
+      expect(created.name).toBe('Sốt Phô Mai Cay Qa 100°c');
+      expect(created.normalizedName).toBe('sot pho mai cay qa 100°c');
+
+      const headers = { Authorization: (await response.request().headerValue('authorization'))!, Origin: new URL(LAB_BASE_URL).origin };
+      const duplicate = await adminCtx.request.post('/api/v1/mdm', {
+        headers, data: { category: 'INGREDIENT', name: 'SOT PHO MAI CAY QA 100°C' },
+      });
+      expect(duplicate.status()).toBe(409);
+      expect(await duplicate.json()).toMatchObject({ code: 'MDM_NAME_TAKEN' });
+      const forged = await adminCtx.request.put(`/api/v1/mdm/${created.id}`, {
+        headers, data: { name: 'Sốt khác', normalizedName: 'sot pho mai cai qa' },
+      });
+      expect(forged.status()).toBe(422);
+      for (const name of ['__Ínternal_unit', '\u0301']) {
+        const invalid = await adminCtx.request.put(`/api/v1/mdm/${created.id}`, { headers, data: { name } });
+        expect(invalid.status()).toBe(422);
+      }
 
       // Verify unaccented search finds the newly normalized item in the UI table & delete it cleanly
       const searchMdm = adminPage.locator('input[name="table-search-mdm-INGREDIENT"]');
-      await searchMdm.fill('sot pho mai');
+      await searchMdm.fill('sot pho mai cai qa');
       await searchMdm.press('Enter');
       await expect(adminPage.getByTestId(`delete-mdm-btn-${created.id}`)).toBeVisible();
       await adminPage.getByTestId(`delete-mdm-btn-${created.id}`).click();

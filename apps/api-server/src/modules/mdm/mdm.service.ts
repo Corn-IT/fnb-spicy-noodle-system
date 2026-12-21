@@ -11,6 +11,7 @@ import { Prisma, type MasterData } from '@prisma/client';
 import {
   ErrorCodes,
   InternalMdmRecord,
+  isUsableMdmKey,
   MdmCategory,
   MdmCategorySchema,
   ProductStationSchema,
@@ -89,21 +90,13 @@ export class MdmService {
     metadata: Metadata = {},
     client: PrismaService | Prisma.TransactionClient = this.prisma,
     actor?: AuthPrincipal,
-    customNormalizedName?: string,
+    onDuplicate: 'reuse' | 'reject' = 'reuse',
   ): Promise<MasterData> {
     const trimmed = rawInput.trim();
     if (!trimmed) throw new BadRequestException('Tên danh mục không được để trống');
 
     const name = toTitleCase(trimmed);
-    const normalizedName = customNormalizedName !== undefined
-      ? this.sanitizeManualNormalizedName(customNormalizedName)
-      : normalizeVietnameseString(trimmed);
-    if (!normalizedName || normalizedName.startsWith('__internal_')) {
-      throw new BadRequestException('Tên danh mục này được hệ thống sử dụng hoặc không hợp lệ');
-    }
-    if (category === MdmCategory.UNIT && normalizedName === InternalMdmRecord.CASHFLOW_DEFAULT_OPENING_BUDGET) {
-      throw new BadRequestException('Tên danh mục này được hệ thống sử dụng');
-    }
+    const normalizedName = this.identityKey(name);
     if (client !== this.prisma) {
       return this.findOrCreateWithinTransaction(client, category, name, normalizedName, metadata);
     }
@@ -113,6 +106,7 @@ export class MdmService {
     });
 
     if (existing) {
+      if (onDuplicate === 'reject') throw this.duplicateName();
       const merged = await this.mergeMetadata(existing, metadata, client);
       this.notifyMenuIfRelevant(category);
       return merged;
@@ -125,6 +119,7 @@ export class MdmService {
       });
     } catch (error) {
       if (!this.isUniqueConstraintError(error)) throw error;
+      if (onDuplicate === 'reject') throw this.duplicateName();
       const conflicting = await client.masterData.findUnique({
         where: { category_normalizedName: { category, normalizedName } },
       });
@@ -242,22 +237,8 @@ export class MdmService {
     if (input.name !== undefined) {
       const trimmed = input.name.trim();
       if (!trimmed) throw new BadRequestException('Tên hiển thị không được để trống');
-      const autoNormalized = normalizeVietnameseString(trimmed);
-      if (!autoNormalized || autoNormalized.startsWith('__internal_')) {
-        throw new BadRequestException('Tên danh mục này được hệ thống sử dụng hoặc không hợp lệ');
-      }
       data.name = toTitleCase(trimmed);
-      if (input.normalizedName === undefined) {
-        data.normalizedName = autoNormalized;
-      }
-    }
-
-    if (input.normalizedName !== undefined) {
-      const sanitizedNorm = this.sanitizeManualNormalizedName(input.normalizedName);
-      if (!sanitizedNorm || sanitizedNorm.startsWith('__internal_')) {
-        throw new BadRequestException('Tên không dấu không hợp lệ hoặc được hệ thống sử dụng');
-      }
-      data.normalizedName = sanitizedNorm;
+      data.normalizedName = this.identityKey(data.name);
     }
 
     const nextNormalizedName = typeof data.normalizedName === 'string' ? data.normalizedName : undefined;
@@ -434,15 +415,12 @@ export class MdmService {
     return deletedRecord;
   }
 
-  private sanitizeManualNormalizedName(raw: string): string {
-    const normalized = normalizeVietnameseString(raw);
-    if (!normalized) {
-      throw new BadRequestException('Tên không dấu không được để trống');
+  private identityKey(name: string): string {
+    const key = normalizeVietnameseString(name);
+    if (!isUsableMdmKey(key)) {
+      throw new BadRequestException('Tên danh mục này được hệ thống sử dụng hoặc không hợp lệ');
     }
-    if (/[^\x20-\x7E]/.test(normalized)) {
-      throw new BadRequestException('Tên không dấu chỉ được chứa ký tự ASCII không dấu');
-    }
-    return normalized;
+    return key;
   }
 
   private sanitizeMetadataForCategory(
