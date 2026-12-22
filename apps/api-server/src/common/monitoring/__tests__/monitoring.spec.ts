@@ -965,6 +965,45 @@ describe('MonitoringModule & TelegramAlertService', () => {
         occurrenceCount: 2,
       });
       expect(fetchMock).toHaveBeenCalledTimes(12);
+
+      // TTS_UPSTREAM_UNAVAILABLE (HTTP 503) only alerts Telegram starting on the 3rd occurrence within 10 minutes
+      const callsBeforeTts = fetchMock.mock.calls.length;
+      for (let i = 1; i <= 2; i += 1) {
+        await service.sendTrackedErrorAlert({
+          alertType: 'NEW',
+          fingerprint: 'fp-tts-upstream',
+          source: 'API',
+          severity: 'WARNING',
+          statusCode: 503,
+          errorCode: 'TTS_UPSTREAM_UNAVAILABLE',
+          route: '/api/v1/public/tts',
+          handler: 'PosController.synthesizeVietnameseTts',
+          errorMessage: 'Không thể kết nối dịch vụ tổng hợp giọng nói trực tuyến',
+          actorKey: 'ip:1.54.210.252',
+          actorSummary: 'Khách / IP 1.54.210.252',
+          occurrenceCount: i,
+        });
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(callsBeforeTts);
+
+      await service.sendTrackedErrorAlert({
+        alertType: 'REPEAT',
+        fingerprint: 'fp-tts-upstream',
+        source: 'API',
+        severity: 'WARNING',
+        statusCode: 503,
+        errorCode: 'TTS_UPSTREAM_UNAVAILABLE',
+        route: '/api/v1/public/tts',
+        handler: 'PosController.synthesizeVietnameseTts',
+        errorMessage: 'Không thể kết nối dịch vụ tổng hợp giọng nói trực tuyến',
+        actorKey: 'ip:1.54.210.252',
+        actorSummary: 'Khách / IP 1.54.210.252',
+        occurrenceCount: 3,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(callsBeforeTts + 1);
+      const ttsBody = JSON.parse(String(fetchMock.mock.calls[callsBeforeTts]?.[1]?.body)) as { text: string };
+      expect(ttsBody.text).toContain('TTS_UPSTREAM_UNAVAILABLE');
+      expect(ttsBody.text).toContain('MP3 offline');
     } finally {
       vi.useRealTimers();
     }

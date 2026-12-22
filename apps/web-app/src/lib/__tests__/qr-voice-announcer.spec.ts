@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   QR_VOICE_ALERT_STORAGE_KEY,
@@ -9,10 +11,12 @@ import {
   formatTableAnnouncementText,
   getAudioClipSequence,
   getMultiTableReminderClipSequence,
+  getStaticPhraseAudioUrl,
   isQrVoiceAlertEnabled,
   parseQrVoiceEngineConfig,
   playCashierChime,
   resetAudioContextForTesting,
+  resolveStaticPhraseAudioUrl,
   serializeQrVoiceEngineConfig,
   setQrVoiceAlertEnabled,
 } from '../qr-voice-announcer';
@@ -126,7 +130,7 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
         interItemDelayMs: 0,
         playChimeFn: vi.fn(async () => undefined),
         playClipFn: vi.fn(async (src: string) => {
-          if (src.includes('99') || src.includes('/api/v1/public/tts')) {
+          if (src.includes('99') || src.includes('/api/v1/public/tts') || src.includes('/audio/vi/phrases/')) {
             throw new Error('Offline / force MP3 fallback');
           }
           playedClips.push(src);
@@ -136,7 +140,8 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
         }),
       });
 
-      // 1a. Standard table with default Cloud TTS enabled -> uses Cloud TTS URL first (including standard tables!)
+      // 1a. Hybrid flow: Bàn 05 canonical phrase uses pre-generated whole-sentence MP3 (0 API calls);
+      //     dynamic Mang về #01 still uses Cloud TTS URL.
       const cloudClips: string[] = [];
       const cloudAnnouncer = new QrVoiceAnnouncer({
         dedupWindowMs: 3000,
@@ -150,11 +155,11 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
       await cloudAnnouncer.enqueue({ tableLabel: 'Bàn 05', kind: 'NEW' });
       await cloudAnnouncer.enqueue({ tableLabel: 'Mang về #01', kind: 'NEW' });
       expect(cloudClips).toEqual([
-        'http://localhost:3000/api/v1/public/tts?text=B%C3%A0n%205%20c%C3%B3%20%C4%91%C6%A1n%20m%E1%BB%9Bi',
+        '/audio/vi/phrases/ban-05-new.mp3',
         'http://localhost:3000/api/v1/public/tts?text=%C4%90%C6%A1n%20mang%20v%E1%BB%81%20s%E1%BB%91%201%20c%C3%B3%20%C4%91%C6%A1n%20m%E1%BB%9Bi',
       ]);
 
-      // 1b. When Cloud TTS is unavailable -> standard table falls back to static MP3 clips
+      // 1b. When static phrase & Cloud TTS are unavailable -> standard table falls back to spliced MP3 clips
       await announcer.enqueue({ tableLabel: 'Bàn 05', kind: 'NEW' });
       expect(playedClips).toEqual([
         '/audio/vi/ban.mp3',
@@ -343,7 +348,7 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
         voiceProfile: 'vi-female-bright',
       });
 
-      // 2. Standard table with offline-mp3 profile & chime disabled -> plays offline MP3 clips with rate=0.85
+      // 2. Standard table with offline-mp3 profile & chime disabled -> uses smooth whole-sentence static phrase with rate=0.85
       await announcer.enqueue({
         tableLabel: 'Bàn 09',
         kind: 'ADDON',
@@ -358,9 +363,7 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
 
       expect(playChimeFn).toHaveBeenCalledTimes(1); // Chime was skipped on 2nd call
       expect(playedClips.slice(1)).toEqual([
-        { src: '/audio/vi/ban.mp3', rate: 0.85, volume: 0.75, voiceProfile: 'offline-mp3' },
-        { src: '/audio/vi/09.mp3', rate: 0.85, volume: 0.75, voiceProfile: 'offline-mp3' },
-        { src: '/audio/vi/co-don-goi-them.mp3', rate: 0.85, volume: 0.75, voiceProfile: 'offline-mp3' },
+        { src: '/audio/vi/phrases/ban-09-addon.mp3', rate: 0.85, volume: 0.75, voiceProfile: 'offline-mp3' },
       ]);
     });
   });
@@ -589,6 +592,69 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
         '/audio/vi/co-don-moi.mp3',
       ]);
       expect(speakTtsFn).not.toHaveBeenCalled();
+    });
+    it('covers client Cloud TTS 60s cooldown after 2 consecutive failures and verifies all 120 static phrase MP3s', async () => {
+      // Static phrase resolver checks
+      expect(getStaticPhraseAudioUrl('Bàn 05', 'NEW')).toBe('/audio/vi/phrases/ban-05-new.mp3');
+      expect(getStaticPhraseAudioUrl('Bàn 5', 'ADDON')).toBe('/audio/vi/phrases/ban-05-addon.mp3');
+      expect(getStaticPhraseAudioUrl('Bàn 12', 'NEW', true)).toBe('/audio/vi/phrases/ban-12-new-reminder.mp3');
+      expect(getStaticPhraseAudioUrl('Bàn 30', 'ADDON', true)).toBe('/audio/vi/phrases/ban-30-addon-reminder.mp3');
+      expect(getStaticPhraseAudioUrl('Bàn 31', 'NEW')).toBeNull();
+
+      expect(resolveStaticPhraseAudioUrl('  Bàn 05 có đơn mới  ')).toBe('/audio/vi/phrases/ban-05-new.mp3');
+      expect(resolveStaticPhraseAudioUrl('Bàn 9 có đơn gọi thêm')).toBe('/audio/vi/phrases/ban-09-addon.mp3');
+      expect(resolveStaticPhraseAudioUrl('Nhắc lại: Bàn 03 có đơn mới chưa xác nhận')).toBe('/audio/vi/phrases/ban-03-new-reminder.mp3');
+      expect(resolveStaticPhraseAudioUrl('Nhắc lại: Bàn 17 có đơn gọi thêm chưa xác nhận')).toBe('/audio/vi/phrases/ban-17-addon-reminder.mp3');
+      expect(resolveStaticPhraseAudioUrl('Chú ý: Bàn 5 có đơn mới')).toBeNull();
+      expect(resolveStaticPhraseAudioUrl('Đơn mang về số 1 có đơn mới')).toBeNull();
+
+      // Client Cloud TTS circuit cooldown (2 consecutive failures -> skip Cloud TTS for 60s)
+      let now = 10_000;
+      let cloudCalls = 0;
+      let failCloud = true;
+      const announcer = new QrVoiceAnnouncer({
+        interItemDelayMs: 0,
+        nowFn: () => now,
+        playChimeFn: vi.fn(async () => undefined),
+        playClipFn: vi.fn(async (src: string) => {
+          if (src.includes('/api/v1/public/tts')) {
+            cloudCalls += 1;
+            if (failCloud) throw new Error('503 TTS_UPSTREAM_UNAVAILABLE');
+          }
+        }),
+        speakTtsFn: vi.fn(async () => undefined),
+      });
+
+      await announcer.enqueue({ tableLabel: 'Mang về #1', kind: 'NEW', forcePlay: true });
+      await announcer.enqueue({ tableLabel: 'Mang về #2', kind: 'NEW', forcePlay: true });
+      expect(cloudCalls).toBe(2);
+
+      // Inside 60s cooldown -> skips Cloud TTS immediately
+      now += 10_000;
+      await announcer.enqueue({ tableLabel: 'Mang về #3', kind: 'NEW', forcePlay: true });
+      expect(cloudCalls).toBe(2);
+
+      // After 60s cooldown expires -> tries Cloud TTS again and resets on success
+      now += 60_000;
+      failCloud = false;
+      await announcer.enqueue({ tableLabel: 'Mang về #4', kind: 'NEW', forcePlay: true });
+      expect(cloudCalls).toBe(3);
+
+      // Verify all 120 static phrase MP3 assets exist and contain valid non-HTML binary audio
+      const phrasesDir = path.resolve(process.cwd(), 'public/audio/vi/phrases');
+      const files = fs.readdirSync(phrasesDir).filter((f) => f.endsWith('.mp3'));
+      expect(files).toHaveLength(120);
+      for (let num = 1; num <= 30; num += 1) {
+        const padded = String(num).padStart(2, '0');
+        for (const suffix of ['new', 'addon', 'new-reminder', 'addon-reminder']) {
+          const buf = fs.readFileSync(path.join(phrasesDir, `ban-${padded}-${suffix}.mp3`));
+          expect(buf.length).toBeGreaterThan(1024);
+          expect(buf.subarray(0, 16).toString('utf8').trimStart().startsWith('<')).toBe(false);
+          const hasId3 = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33;
+          const hasMpegSync = buf[0] === 0xff && (buf[1]! & 0xe0) === 0xe0;
+          expect(hasId3 || hasMpegSync).toBe(true);
+        }
+      }
     });
   });
 });

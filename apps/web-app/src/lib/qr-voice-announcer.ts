@@ -460,6 +460,57 @@ export function extractStandardTableNumber(rawTableLabel: string | undefined | n
   return String(num).padStart(2, '0');
 }
 
+export function getStaticPhraseAudioUrl(
+  rawTableLabel: string | undefined | null,
+  kind: QrVoiceAlertKind,
+  isReminder = false,
+): string | null {
+  const tableNum = extractStandardTableNumber(rawTableLabel);
+  if (!tableNum) return null;
+  const suffix =
+    kind === 'ADDON'
+      ? isReminder
+        ? 'addon-reminder'
+        : 'addon'
+      : isReminder
+        ? 'new-reminder'
+        : 'new';
+  return `/audio/vi/phrases/ban-${tableNum}-${suffix}.mp3`;
+}
+
+/**
+ * Matches one of the 4 canonical Vietnamese announcement templates for Bàn 1..30
+ * (after normalizing whitespace and leading zeroes) and returns its pre-generated
+ * whole-sentence MP3 URL so both live alerts and Store Settings previews skip Google TTS.
+ */
+export function resolveStaticPhraseAudioUrl(spokenText: string): string | null {
+  const normalized = spokenText
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\b0+(\d+)\b/g, '$1');
+  if (!normalized) return null;
+
+  const toUrl = (rawNum: string, suffix: string): string | null => {
+    const num = Number(rawNum);
+    if (!Number.isInteger(num) || num < 1 || num > 30) return null;
+    return `/audio/vi/phrases/ban-${String(num).padStart(2, '0')}-${suffix}.mp3`;
+  };
+
+  let match = /^b[aà]n\s+(\d{1,2})\s+có\s+đơn\s+mới$/i.exec(normalized);
+  if (match?.[1]) return toUrl(match[1], 'new');
+
+  match = /^b[aà]n\s+(\d{1,2})\s+có\s+đơn\s+gọi\s+thêm$/i.exec(normalized);
+  if (match?.[1]) return toUrl(match[1], 'addon');
+
+  match = /^nhắc\s+lại:\s*b[aà]n\s+(\d{1,2})\s+có\s+đơn\s+mới\s+chưa\s+xác\s+nhận$/i.exec(normalized);
+  if (match?.[1]) return toUrl(match[1], 'new-reminder');
+
+  match = /^nhắc\s+lại:\s*b[aà]n\s+(\d{1,2})\s+có\s+đơn\s+gọi\s+thêm\s+chưa\s+xác\s+nhận$/i.exec(normalized);
+  if (match?.[1]) return toUrl(match[1], 'addon-reminder');
+
+  return null;
+}
+
 export function buildPublicTtsUrl(
   text: string,
   apiBaseUrl: string = env.VITE_API_BASE_URL,
@@ -558,7 +609,9 @@ export async function playCashierChime(volume = 1, canPlay?: () => boolean): Pro
   }
 }
 
-const AUDIO_FETCH_TIMEOUT_MS = 3500;
+const AUDIO_FETCH_TIMEOUT_MS = 4500;
+const CLOUD_TTS_FAIL_THRESHOLD = 2;
+const CLOUD_TTS_COOLDOWN_MS = 60_000;
 const CORE_OFFLINE_CLIPS_TO_PRELOAD = [
   '/audio/vi/ban.mp3',
   '/audio/vi/co-don-moi.mp3',
@@ -948,6 +1001,8 @@ export class QrVoiceAnnouncer {
   private readonly recentSeen = new Map<string, number>();
   private readonly queue: Array<{ item: QrVoiceAlertItem; resolve: () => void }> = [];
   private isProcessing = false;
+  private consecutiveCloudFailures = 0;
+  private cloudCooldownUntilMs = 0;
 
   constructor(options: QrVoiceAnnouncerOptions = {}) {
     this.dedupWindowMs = options.dedupWindowMs ?? 3000;
@@ -1069,7 +1124,29 @@ export class QrVoiceAnnouncer {
       ? getMultiTableReminderClipSequence(item.reminderTables!.map((entry) => entry.tableLabel))
       : getAudioClipSequence(item.tableLabel, item.kind, isReminder);
 
-    // 1. Offline MP3 mode explicitly selected -> play local MP3 clips first for Bàn 1..30
+    const staticPhraseUrl = isMultiReminder ? null : resolveStaticPhraseAudioUrl(spokenText);
+
+    // 1. Pre-generated whole-sentence MP3 for canonical Bàn 1..30 phrases (all 3 profiles, 0 API calls)
+    if (staticPhraseUrl) {
+      try {
+        if (item.canPlay?.() === false) return;
+        await this.playClipFn(
+          staticPhraseUrl,
+          config.rate,
+          config.volume,
+          config.voiceProfile,
+          reportVoiceStarted,
+          item.canPlay,
+        );
+        voiceStarted = true;
+        pendingBlockedAnnouncement = null;
+        return;
+      } catch {
+        // Fallback to Cloud TTS / spliced offline MP3s / Web Speech if static phrase fails
+      }
+    }
+
+    // 2. Offline MP3 mode explicitly selected -> play local spliced MP3 clips for Bàn 1..30
     if (config.voiceProfile === 'offline-mp3' && clipSequence) {
       try {
         for (const clipSrc of clipSequence) {
@@ -1091,8 +1168,9 @@ export class QrVoiceAnnouncer {
       }
     }
 
-    // 2. Vietnamese Cloud TTS for female voice profiles (standard & bright) across all announcements
-    if (config.voiceProfile !== 'offline-mp3') {
+    // 3. Vietnamese Cloud TTS for dynamic phrases (takeaway, multi-table, custom templates, VIP tables)
+    // Skip for 60s after 2 consecutive failures so cashiers never wait on upstream timeouts.
+    if (config.voiceProfile !== 'offline-mp3' && this.nowFn() >= this.cloudCooldownUntilMs) {
       const normalizedSpokenText = spokenText.replace(/\b0+(\d+)\b/g, '$1');
       const cloudTtsUrl = buildPublicTtsUrl(normalizedSpokenText);
       try {
@@ -1105,15 +1183,21 @@ export class QrVoiceAnnouncer {
           reportVoiceStarted,
           item.canPlay,
         );
+        this.consecutiveCloudFailures = 0;
+        this.cloudCooldownUntilMs = 0;
         voiceStarted = true;
         pendingBlockedAnnouncement = null;
         return;
       } catch {
+        this.consecutiveCloudFailures += 1;
+        if (this.consecutiveCloudFailures >= CLOUD_TTS_FAIL_THRESHOLD) {
+          this.cloudCooldownUntilMs = this.nowFn() + CLOUD_TTS_COOLDOWN_MS;
+        }
         // Fallback to offline clips or speech synthesis if offline/unavailable
       }
     }
 
-    // 3. Offline pre-recorded Vietnamese MP3 clips for standard tables 01..30 (with dynamic rate, volume & voiceProfile)
+    // 4. Offline pre-recorded Vietnamese MP3 clips for standard tables 01..30 (with dynamic rate, volume & voiceProfile)
     if (clipSequence) {
       try {
         for (const clipSrc of clipSequence) {

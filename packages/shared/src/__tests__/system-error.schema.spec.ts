@@ -248,6 +248,8 @@ describe('system-error.schema', () => {
     expect(classifySystemErrorCategory({ route: '/api/v1/ai-assistant/chat', statusCode: 500 })).toBe('AI_ASSISTANT');
     expect(classifySystemErrorCategory({ errorCode: 'STORE_ASSET_SCAN_REJECTED', route: '/api/v1/settings/assets/logo' })).toBe('MEDIA_UPLOAD');
     expect(classifySystemErrorCategory({ errorCode: 'WEB_PUSH_DELIVERY_FAILED', route: 'internal://web-push' })).toBe('REALTIME_PUSH');
+    expect(classifySystemErrorCategory({ errorCode: 'TTS_UPSTREAM_UNAVAILABLE', route: '/api/v1/public/tts', statusCode: 503 })).toBe('REALTIME_PUSH');
+    expect(classifySystemErrorCategory({ route: '/api/v1/public/tts', statusCode: 503 })).toBe('REALTIME_PUSH');
     expect(classifySystemErrorCategory({ errorCode: 'QR_WIFI_REQUIRED', source: 'API', route: '/api/v1/public/orders/qr', statusCode: 403, qrTableName: 'Bàn 05' })).toBe('QR_GUEST');
     expect(classifySystemErrorCategory({ source: 'API', route: '/api/v1/pos/orders', statusCode: 500 })).toBe('SYSTEM');
     expect(classifySystemErrorCategory({ errorCode: 'GATEWAY_ERROR', statusCode: 502 })).toBe('SYSTEM');
@@ -260,6 +262,7 @@ describe('system-error.schema', () => {
     expect(getSystemErrorCategoryMeta('QR_GUEST').badgeClass).not.toContain('text-primary');
     expect(getSystemErrorImpactHint({ category: 'REALTIME_PUSH', errorCode: 'NETWORK_ERROR' })).toContain('Wi-Fi/4G');
     expect(getSystemErrorImpactHint({ category: 'REALTIME_PUSH', errorCode: 'WEB_PUSH_DELIVERY_FAILED' })).toContain('Web Push');
+    expect(getSystemErrorImpactHint({ category: 'REALTIME_PUSH', errorCode: 'TTS_UPSTREAM_UNAVAILABLE', statusCode: 503 })).toContain('MP3 offline');
     expect(getSystemErrorImpactHint({ category: 'REALTIME_PUSH' })).toContain('Socket.io');
     expect(getSystemErrorImpactHint({ category: 'QR_GUEST', errorCode: 'QR_WIFI_REQUIRED', qrTableName: 'Bàn 05' })).toContain('Bàn 05');
     expect(getSystemErrorImpactHint({ category: 'QR_GUEST', errorCode: 'QR_TABLE_OCCUPIED_MODE_REQUIRED' })).toContain('Gọi thêm');
@@ -399,6 +402,19 @@ describe('system-error.schema', () => {
         errorCode: 'WEB_PUSH_DELIVERY_FAILED',
       }).actionTier,
     ).toBe('FIX_CODE');
+    expect(
+      explainSystemErrorPlainVi({
+        errorCode: 'TTS_UPSTREAM_UNAVAILABLE',
+        route: '/api/v1/public/tts',
+        statusCode: 503,
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        actionTier: 'NOISE_NETWORK',
+        headline: expect.stringContaining('Google TTS'),
+        summary: expect.stringContaining('MP3 offline'),
+      }),
+    );
     expect(
       explainSystemErrorPlainVi({
         errorCode: 'STORE_ASSET_SCAN_UNAVAILABLE',

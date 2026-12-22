@@ -369,8 +369,10 @@ export function classifySystemErrorCategory(input: {
     code === 'REALTIME_ERROR' ||
     code === 'POS_SOCKET_DISCONNECTED' ||
     code === 'WEB_PUSH_DELIVERY_FAILED' ||
+    code === 'TTS_UPSTREAM_UNAVAILABLE' ||
     route.startsWith('internal://web-push') ||
-    route.includes('/pos/push')
+    route.includes('/pos/push') ||
+    (statusCode === 503 && route.includes('/public/tts'))
   ) {
     return 'REALTIME_PUSH';
   }
@@ -667,6 +669,14 @@ export function explainSystemErrorPlainVi(input: {
     );
   }
 
+  if (code === 'TTS_UPSTREAM_UNAVAILABLE' || (statusCode === 503 && route.includes('/public/tts'))) {
+    return makeExplanation(
+      'NOISE_NETWORK',
+      'Dịch vụ đọc giọng nói trực tuyến (Google TTS) chậm hoặc gián đoạn — máy quầy đã tự phát MP3 offline',
+      'Máy chủ không lấy kịp file đọc động từ Google TTS sau khi đã thử lại. Loa tại quầy đã tự chuyển sang bộ MP3 offline dự phòng nên không bỏ lỡ đơn. Chỉ cần kiểm tra kết nối mạng VPS tới Google nếu lỗi này lặp lại liên tục.',
+    );
+  }
+
   if (code === 'STORE_ASSET_SCAN_UNAVAILABLE' || (statusCode === 503 && route.includes('store-assets'))) {
     return makeExplanation(
       'FIX_CODE',
@@ -788,6 +798,9 @@ export function getSystemErrorImpactHint(input: {
     return 'Tải lên hoặc lưu ảnh cửa hàng / avatar thất bại — kiểm tra dung lượng, định dạng ảnh và kết nối R2/ClamAV.';
   }
   if (input.category === 'REALTIME_PUSH') {
+    if (code === 'TTS_UPSTREAM_UNAVAILABLE') {
+      return 'Dịch vụ đọc giọng nói trực tuyến (Google TTS) chậm hoặc lỗi sau khi đã thử lại — loa tại quầy đã tự phát MP3 offline dự phòng. Kiểm tra kết nối VPS tới Google nếu lỗi này lặp lại liên tục.';
+    }
     if (code === 'WEB_PUSH_DELIVERY_FAILED') {
       return 'Server gửi thông báo Web Push đơn QR tới trình duyệt thu ngân bị lỗi — kiểm tra VAPID hoặc kết nối mạng tới FCM/Push.';
     }
