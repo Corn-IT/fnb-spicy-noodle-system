@@ -864,4 +864,32 @@ describe('ErrorTrackingService', () => {
     );
     expect(bulkRes).toEqual({ updatedCount: 2, status: 'IGNORED' });
   });
+
+  it('records 503 TTS_UPSTREAM_UNAVAILABLE as WARNING without incrementing window5xxCount', async () => {
+    const prisma = createInMemoryPrismaMock();
+    const telegram = new TelegramAlertService();
+    const inc5xxSpy = vi.spyOn(telegram, 'increment5xxWindowCount');
+    vi.spyOn(telegram, 'sendTrackedErrorAlert').mockResolvedValue(undefined);
+    const service = new ErrorTrackingService(prisma as never, telegram);
+
+    service.captureBackendException({
+      statusCode: 503,
+      errorCode: 'TTS_UPSTREAM_UNAVAILABLE',
+      errorName: 'ServiceUnavailableException',
+      errorMessage: 'Không thể kết nối dịch vụ tổng hợp giọng nói trực tuyến',
+      method: 'GET',
+      rawPath: '/api/v1/public/tts?text=Ban+1',
+      routePath: '/api/v1/public/tts',
+      handler: 'PosController.synthesizeVietnameseTts',
+      clientIp: '1.54.210.252',
+    });
+
+    await service.waitForQueueDrain();
+
+    expect(inc5xxSpy).not.toHaveBeenCalled();
+    const issues = Array.from(prisma._issues.values());
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.severity).toBe('WARNING');
+    expect(issues[0]?.errorCode).toBe('TTS_UPSTREAM_UNAVAILABLE');
+  });
 });

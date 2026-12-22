@@ -60,11 +60,11 @@ import { CashDrawerService } from './cash-drawer.service';
 import { decodeEscPosPayload, isReceiptCommandStream } from './escpos-receipt';
 import { PosService } from './pos.service';
 import { ThermalLanPrintService } from './thermal-lan-print.service';
+import { TtsVoiceService } from './tts-voice.service';
 
 @Controller('api/v1')
 export class PosController {
-  private static readonly ttsCache = new Map<string, Buffer>();
-  private static readonly MAX_TTS_CACHE = 200;
+  private static readonly fallbackTtsVoiceService = new TtsVoiceService();
 
   constructor(
     @Inject(PosService) private readonly posService: PosService,
@@ -72,6 +72,7 @@ export class PosController {
     @Optional() @Inject(PosSocketGateway) private readonly gateway?: PosSocketGateway,
     @Optional() @Inject(ThermalLanPrintService) private readonly thermalLanPrintService?: ThermalLanPrintService,
     @Optional() @Inject(CashDrawerService) private readonly cashDrawerService?: CashDrawerService,
+    @Optional() @Inject(TtsVoiceService) private readonly ttsVoiceService?: TtsVoiceService,
   ) {}
 
   @Get('public/tts')
@@ -79,61 +80,8 @@ export class PosController {
     @Query('text') rawText: string | undefined,
     @Res() res: Response,
   ) {
-    const cleaned = (rawText ?? '')
-      .trim()
-      .replace(/\b0+(\d+)\b/g, '$1')
-      .slice(0, 180);
-    if (!cleaned) {
-      throw new BadRequestException({ message: 'Nội dung phát thanh không được để trống' });
-    }
-
-    const cacheKey = cleaned.toLowerCase();
-    let audioBuffer = PosController.ttsCache.get(cacheKey);
-
-    if (!audioBuffer) {
-      const ttsUrl = new URL('https://translate.googleapis.com/translate_tts');
-      ttsUrl.searchParams.set('ie', 'UTF-8');
-      ttsUrl.searchParams.set('q', cleaned);
-      ttsUrl.searchParams.set('tl', 'vi');
-      ttsUrl.searchParams.set('client', 'tw-ob');
-
-      try {
-        const upstream = await fetch(ttsUrl.toString(), {
-          signal: AbortSignal.timeout(2500),
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          },
-        });
-        if (!upstream.ok) {
-          throw new Error(`TTS upstream HTTP ${upstream.status}`);
-        }
-        const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
-        if (contentType && !contentType.includes('audio/') && !contentType.includes('octet-stream')) {
-          throw new Error(`TTS upstream unexpected content-type: ${contentType}`);
-        }
-        const arrayBuf = await upstream.arrayBuffer();
-        const candidateBuffer = Buffer.from(arrayBuf);
-        if (candidateBuffer.length === 0) {
-          throw new Error('TTS upstream returned empty payload');
-        }
-        const headPreview = candidateBuffer.subarray(0, 16).toString('utf8').trimStart();
-        if (headPreview.startsWith('<')) {
-          throw new Error('TTS upstream returned HTML/XML payload');
-        }
-        audioBuffer = candidateBuffer;
-      } catch {
-        throw new ServiceUnavailableException({
-          message: 'Không thể kết nối dịch vụ tổng hợp giọng nói trực tuyến',
-        });
-      }
-
-      if (PosController.ttsCache.size >= PosController.MAX_TTS_CACHE) {
-        const oldestKey = PosController.ttsCache.keys().next().value;
-        if (oldestKey) PosController.ttsCache.delete(oldestKey);
-      }
-      PosController.ttsCache.set(cacheKey, audioBuffer);
-    }
-
+    const service = this.ttsVoiceService ?? PosController.fallbackTtsVoiceService;
+    const audioBuffer = await service.synthesize(rawText);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(audioBuffer);

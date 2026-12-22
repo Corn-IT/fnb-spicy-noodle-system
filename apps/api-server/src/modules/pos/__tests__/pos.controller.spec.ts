@@ -524,7 +524,7 @@ describe('POS and invoice HTTP routes', () => {
         expect(tts2.status).toBe(200);
         expect(upstreamFetchSpy).toHaveBeenCalledTimes(1);
 
-        // Reject HTML/empty upstream payloads with 503 and NEVER cache them
+        // Reject HTML/empty upstream payloads with 503 TTS_UPSTREAM_UNAVAILABLE (after 1 retry) and NEVER cache them
         upstreamFetchSpy
           .mockResolvedValueOnce(
             new Response('<html>captcha</html>', {
@@ -539,10 +539,10 @@ describe('POS and invoice HTTP routes', () => {
               headers: { 'content-type': 'audio/mpeg' },
             }),
           );
-        const badHtml = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
-        expect(badHtml.status).toBe(503);
-        const badEmpty = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
-        expect(badEmpty.status).toBe(503);
+        const badResult = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
+        expect(badResult.status).toBe(503);
+        const badJson = (await badResult.json()) as { code?: string };
+        expect(badJson.code).toBe('TTS_UPSTREAM_UNAVAILABLE');
         const recovered = await originalFetch(`${extBase}/api/v1/public/tts?text=Ban%2099%20invalid%20tts`);
         expect(recovered.status).toBe(200);
         expect(upstreamFetchSpy).toHaveBeenCalledTimes(4);

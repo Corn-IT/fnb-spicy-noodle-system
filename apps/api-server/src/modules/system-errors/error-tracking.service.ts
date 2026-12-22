@@ -204,7 +204,11 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    if (input.statusCode >= 500) {
+    const isTtsUpstreamUnavailable =
+      input.errorCode === 'TTS_UPSTREAM_UNAVAILABLE' ||
+      (input.statusCode === 503 && cleanPath === '/api/v1/public/tts');
+
+    if (input.statusCode >= 500 && !isTtsUpstreamUnavailable) {
       this.telegramAlert?.increment5xxWindowCount();
     }
 
@@ -263,7 +267,8 @@ export class ErrorTrackingService implements OnModuleInit, OnModuleDestroy {
           ? `Khách / IP ${input.clientIp}`
           : 'Ẩn danh';
 
-    const severity: 'ERROR' | 'WARNING' = input.statusCode >= 500 ? 'ERROR' : 'WARNING';
+    const severity: 'ERROR' | 'WARNING' =
+      input.statusCode >= 500 && !isTtsUpstreamUnavailable ? 'ERROR' : 'WARNING';
     const title = `${input.method.toUpperCase()} ${routeForGrouping}`.slice(0, 300);
 
     this.enqueueJob({

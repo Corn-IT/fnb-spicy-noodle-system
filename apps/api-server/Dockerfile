@@ -41,6 +41,7 @@ RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 z
   && apk add --no-cache openssl
 
 COPY --from=runtime-package /runtime/api/ /app/apps/api-server/
+RUN mkdir -p /var/cache/fnb-tts && chown node:node /var/cache/fnb-tts
 
 USER node
 WORKDIR /app/apps/api-server

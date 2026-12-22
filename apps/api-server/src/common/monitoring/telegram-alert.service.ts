@@ -109,6 +109,7 @@ const MAX_COOLDOWN_KEYS = 500;
 const NOISE_WINDOW_MS = 10 * 60 * 1000;
 const NOISE_THRESHOLD_COUNT = 5;
 const NOISE_THRESHOLD_ACTORS = 2;
+const TTS_NOISE_THRESHOLD_COUNT = 3;
 const MAX_NOISE_WINDOW_KEYS = 500;
 const TELEGRAM_SEND_TIMEOUT_MS = 8000;
 const MAX_SINGLE_LINE_LEN = 160;
@@ -670,12 +671,14 @@ export class TelegramAlertService {
         qrTableName: input.qrTableName,
       });
     const categoryMeta = getSystemErrorCategoryMeta(category);
-    const thresholdedNoise = isThresholdedNoiseAlert(input, category);
+    const noiseRule = getNoiseAlertThresholdRule(input, category);
+    const thresholdedNoise = noiseRule !== null;
 
-    if (thresholdedNoise) {
+    if (noiseRule) {
       const windowResult = this.recordNoiseWindowAndCheckThreshold(
         `noise:${input.fingerprint}`,
         input.actorKey || input.actorSummary || 'unknown',
+        noiseRule,
       );
       if (!windowResult.shouldAlert) {
         return;
@@ -853,6 +856,7 @@ export class TelegramAlertService {
   private recordNoiseWindowAndCheckThreshold(
     key: string,
     actorKey: string,
+    rule: NoiseAlertThresholdRule,
   ): { shouldAlert: boolean; windowCount: number; distinctActors: number } {
     const now = Date.now();
     const cutoff = now - NOISE_WINDOW_MS;
@@ -877,7 +881,8 @@ export class TelegramAlertService {
     const distinctActors = new Set(entry.events.map((ev) => ev.actorKey)).size;
     const windowCount = entry.events.length;
     const shouldAlert =
-      windowCount >= NOISE_THRESHOLD_COUNT || distinctActors >= NOISE_THRESHOLD_ACTORS;
+      windowCount >= rule.minCount ||
+      (rule.minDistinctActors !== null && distinctActors >= rule.minDistinctActors);
 
     return { shouldAlert, windowCount, distinctActors };
   }
@@ -994,22 +999,40 @@ export class TelegramAlertService {
   }
 }
 
-function isThresholdedNoiseAlert(
+interface NoiseAlertThresholdRule {
+  minCount: number;
+  minDistinctActors: number | null;
+}
+
+function getNoiseAlertThresholdRule(
   input: TrackedErrorAlertInput,
   category: SystemErrorCategory,
-): boolean {
+): NoiseAlertThresholdRule | null {
   if (
     input.alertType === 'REOPENED' ||
     input.alertType === 'STAFF_NOTE' ||
-    input.severity === 'FATAL' ||
-    (input.statusCode !== null && input.statusCode !== undefined && input.statusCode >= 500)
+    input.severity === 'FATAL'
   ) {
-    return false;
+    return null;
   }
 
   const code = (input.errorCode ?? '').trim().toUpperCase();
   const route = (input.route ?? '').trim().toLowerCase();
   const message = (input.errorMessage ?? '').trim();
+
+  // Check TTS upstream outage BEFORE generic statusCode >= 500 guard:
+  // clients automatically fall back to offline MP3s, so only alert Telegram
+  // when upstream TTS fails >= 3 times within 10 minutes.
+  if (
+    code === 'TTS_UPSTREAM_UNAVAILABLE' ||
+    (input.statusCode === 503 && route === '/api/v1/public/tts')
+  ) {
+    return { minCount: TTS_NOISE_THRESHOLD_COUNT, minDistinctActors: null };
+  }
+
+  if (input.statusCode !== null && input.statusCode !== undefined && input.statusCode >= 500) {
+    return null;
+  }
 
   if (
     code === 'AUTH_CREDENTIALS_INVALID' ||
@@ -1017,7 +1040,7 @@ function isThresholdedNoiseAlert(
     code === 'AUTH_TOKEN_INVALID' ||
     code === 'AUTH_SESSION_COOKIE_MISMATCH'
   ) {
-    return false;
+    return null;
   }
 
   if (
@@ -1027,25 +1050,27 @@ function isThresholdedNoiseAlert(
     category === 'MEDIA_UPLOAD' ||
     category === 'AI_ASSISTANT'
   ) {
-    return false;
+    return null;
   }
 
   if (code === 'AUTH_SESSION_REVOKED' && route.includes('/auth/refresh')) {
-    return true;
+    return { minCount: NOISE_THRESHOLD_COUNT, minDistinctActors: NOISE_THRESHOLD_ACTORS };
   }
 
   if (input.source === 'WEB_STAFF' && code === 'POS_SOCKET_DISCONNECTED') {
-    return true;
+    return { minCount: NOISE_THRESHOLD_COUNT, minDistinctActors: NOISE_THRESHOLD_ACTORS };
   }
 
   if (input.source === 'WEB_STAFF' && code === 'NETWORK_ERROR') {
     const isWriteOp =
       /^(POST|PUT|PATCH|DELETE)\s+/i.test(message) &&
       !/\/api\/v1\/auth\/session\/activity/i.test(message);
-    return !isWriteOp;
+    return isWriteOp
+      ? null
+      : { minCount: NOISE_THRESHOLD_COUNT, minDistinctActors: NOISE_THRESHOLD_ACTORS };
   }
 
-  return false;
+  return null;
 }
 
 /** Attaches zero-overhead process-level uncaughtException & unhandledRejection Telegram reporters. */

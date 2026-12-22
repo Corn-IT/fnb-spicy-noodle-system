@@ -54,12 +54,14 @@ services:
       FNB_API_TLS_CERT: /etc/fnb-tls/api-server.crt
       FNB_API_TLS_CA: /etc/fnb-tls/ca.crt
       FNB_TRUSTED_PROXY_IP: ${FNB_CADDY_API_IP:-172.31.247.2}
+      FNB_TTS_CACHE_DIR: /var/cache/fnb-tts
     depends_on:
       postgres:
         condition: service_healthy
     env_file: .env.production
     group_add: ["101"]
     volumes:
+      - tts_cache:/var/cache/fnb-tts
       - /var/lib/fnb-biz-api:/run/fnb-biz-api
       - ${FNB_IMAGE_SCAN_DIR:-/var/lib/fnb-asset-scan}:/run/fnb-asset-scan:ro
       - ${FNB_TLS_DIR:-./certs/internal}/api-server.key:/etc/fnb-tls/api-server.key:ro
@@ -180,3 +182,4 @@ volumes:
   pgdata:
   caddy_data:
   clamav_db:
+  tts_cache:
