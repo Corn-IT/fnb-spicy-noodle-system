@@ -650,6 +650,9 @@ describe('qr-voice-announcer (Hybrid Voice Alert & FIFO Queue)', () => {
           const buf = fs.readFileSync(path.join(phrasesDir, `ban-${padded}-${suffix}.mp3`));
           expect(buf.length).toBeGreaterThan(1024);
           expect(buf.subarray(0, 16).toString('utf8').trimStart().startsWith('<')).toBe(false);
+          const hasId3 = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33;
+          const hasMpegSync = buf[0] === 0xff && (buf[1]! & 0xe0) === 0xe0;
+          expect(hasId3 || hasMpegSync).toBe(true);
         }
       }
     });

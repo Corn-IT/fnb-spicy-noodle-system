@@ -13,6 +13,7 @@ import { InvoicesService } from '../invoices.service';
 import { PosController } from '../pos.controller';
 import { PosService } from '../pos.service';
 import { ThermalLanPrintService } from '../thermal-lan-print.service';
+import { TtsVoiceService } from '../tts-voice.service';
 
 describe('POS and invoice HTTP routes', () => {
   const posService = {
@@ -363,6 +364,7 @@ describe('POS and invoice HTTP routes', () => {
         { provide: QrSecurityService, useValue: qrSecurityService },
         { provide: PosSocketGateway, useValue: gateway },
         { provide: ThermalLanPrintService, useValue: thermalLanPrintService },
+        TtsVoiceService,
         {
           provide: JwtService,
           useValue: {

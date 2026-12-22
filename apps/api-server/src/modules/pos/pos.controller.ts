@@ -64,7 +64,7 @@ import { TtsVoiceService } from './tts-voice.service';
 
 @Controller('api/v1')
 export class PosController {
-  private static readonly fallbackTtsVoiceService = new TtsVoiceService();
+  private static fallbackTtsVoiceService?: TtsVoiceService;
 
   constructor(
     @Inject(PosService) private readonly posService: PosService,
@@ -80,7 +80,9 @@ export class PosController {
     @Query('text') rawText: string | undefined,
     @Res() res: Response,
   ) {
-    const service = this.ttsVoiceService ?? PosController.fallbackTtsVoiceService;
+    const service =
+      this.ttsVoiceService ??
+      (PosController.fallbackTtsVoiceService ??= new TtsVoiceService());
     const audioBuffer = await service.synthesize(rawText);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'public, max-age=86400');

@@ -47,26 +47,41 @@ export class TtsVoiceService {
   private readonly logger = new Logger(TtsVoiceService.name);
   private readonly ramCache = new Map<string, Buffer>();
   private readonly inFlight = new Map<string, Promise<Buffer>>();
-  private readonly maxRamCache: number;
-  private readonly maxDiskCacheFiles: number;
-  private readonly upstreamTimeoutMs: number;
-  private readonly maxUpstreamAttempts: number;
-  private readonly retryDelayMs: number;
-  private readonly fetchFn: typeof fetch;
+  private maxRamCache = DEFAULT_MAX_RAM_CACHE;
+  private maxDiskCacheFiles = DEFAULT_MAX_DISK_CACHE_FILES;
+  private upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS;
+  private maxUpstreamAttempts = DEFAULT_MAX_UPSTREAM_ATTEMPTS;
+  private retryDelayMs = process.env.NODE_ENV === 'test' ? 0 : DEFAULT_RETRY_DELAY_MS;
+  private fetchFn: typeof fetch = (input, init) => globalThis.fetch(input, init);
   private cacheDir: string | null;
   private diskWriteDisabled = false;
   private diskWarned = false;
 
-  constructor(options?: TtsVoiceServiceOptions) {
-    const rawDir = (options?.cacheDir ?? process.env.FNB_TTS_CACHE_DIR ?? '').trim();
+  constructor() {
+    const rawDir = (process.env.FNB_TTS_CACHE_DIR ?? '').trim();
     this.cacheDir = rawDir || null;
-    this.maxRamCache = options?.maxRamCache ?? DEFAULT_MAX_RAM_CACHE;
-    this.maxDiskCacheFiles = options?.maxDiskCacheFiles ?? DEFAULT_MAX_DISK_CACHE_FILES;
-    this.upstreamTimeoutMs = options?.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
-    this.maxUpstreamAttempts = Math.max(1, options?.maxUpstreamAttempts ?? DEFAULT_MAX_UPSTREAM_ATTEMPTS);
-    this.retryDelayMs =
-      options?.retryDelayMs ?? (process.env.NODE_ENV === 'test' ? 0 : DEFAULT_RETRY_DELAY_MS);
-    this.fetchFn = options?.fetchFn ?? ((input, init) => globalThis.fetch(input, init));
+  }
+
+  static createForTests(options: TtsVoiceServiceOptions): TtsVoiceService {
+    return new TtsVoiceService().configureForTests(options);
+  }
+
+  configureForTests(options: TtsVoiceServiceOptions): this {
+    if (options.cacheDir !== undefined) {
+      const rawDir = options.cacheDir.trim();
+      this.cacheDir = rawDir || null;
+      this.diskWriteDisabled = false;
+      this.diskWarned = false;
+    }
+    if (options.maxRamCache !== undefined) this.maxRamCache = options.maxRamCache;
+    if (options.maxDiskCacheFiles !== undefined) this.maxDiskCacheFiles = options.maxDiskCacheFiles;
+    if (options.upstreamTimeoutMs !== undefined) this.upstreamTimeoutMs = options.upstreamTimeoutMs;
+    if (options.maxUpstreamAttempts !== undefined) {
+      this.maxUpstreamAttempts = Math.max(1, options.maxUpstreamAttempts);
+    }
+    if (options.retryDelayMs !== undefined) this.retryDelayMs = options.retryDelayMs;
+    if (options.fetchFn !== undefined) this.fetchFn = options.fetchFn;
+    return this;
   }
 
   clearCacheForTests(): void {
