@@ -363,6 +363,9 @@ async function resetDemoOperations(tx: Prisma.TransactionClient): Promise<void> 
   await tx.takeawaySequence.deleteMany({});
   await tx.auditLog.deleteMany({});
   await tx.workSchedule.deleteMany({});
+  await tx.salaryAdvance.deleteMany({});
+  await tx.errorEvent.deleteMany({});
+  await tx.errorIssue.deleteMany({});
   await tx.inventoryImport.deleteMany({});
   await tx.cashDrawerSettlement.deleteMany({});
   await tx.orderItem.deleteMany({});

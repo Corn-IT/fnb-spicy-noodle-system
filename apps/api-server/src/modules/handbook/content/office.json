@@ -8,7 +8,7 @@
       {
         "title": "Vào Tổng quan và chọn kỳ",
         "paragraphs": [
-          "Mở Tổng quan từ sidebar hoặc Trung tâm Quản lý trên POS cảm ứng. Tài khoản cần quyền xem Tổng quan. Quyền xem lợi nhuận và quyền với các phân hệ liên quan quyết định số liệu chi tiết có thể thấy.",
+          "Mở Tổng quan (/dashboard) từ sidebar hoặc Trung tâm Quản lý (/pos/touch/dashboard) trên POS cảm ứng. Tài khoản cần quyền xem Tổng quan. Quyền xem lợi nhuận và quyền với các phân hệ liên quan quyết định số liệu chi tiết có thể thấy.",
           "Các kỳ Hôm nay, Hôm qua, 7 ngày, Tháng này và Tuỳ chọn thay đổi phạm vi báo cáo. Khi chọn Tuỳ chọn, kiểm tra Từ ngày và Đến ngày trước khi so với dữ liệu ở màn khác.",
           "Các cảnh báo và Nhật ký Hệ thống gần đây hỗ trợ mở đúng việc cần xử lý. Một dòng nhật ký có thể mở chi tiết sự kiện khi tài khoản được phép."
         ],
@@ -834,6 +834,47 @@
             ]
           }
         }
+      },
+      {
+        "title": "Xoá hoặc ẩn món khỏi thực đơn",
+        "paragraphs": [
+          "Tài khoản có quyền xoá món thấy nút xoá trên từng dòng tại Quản trị Thực đơn (/menu và /pos/touch/menu). Bấm xoá để mở hộp thoại xác nhận trước khi thực thi.",
+          "Với món chưa từng phát sinh đơn hàng, hệ thống xoá hẳn khỏi thực đơn. Nếu món đã xuất hiện trong lịch sử hoá đơn, hệ thống tự động ẩn mềm (tắt bán, không làm sai lệch chứng từ cũ) và hiển thị cảnh báo để nhân viên đối chiếu."
+        ],
+        "access": [
+          "menu.view",
+          "menu.delete"
+        ],
+        "images": [
+          {
+            "file": "guide-b-menu-delete.webp",
+            "darkFile": "guide-b-menu-delete-dark.webp",
+            "alt": "Hộp thoại xác nhận xoá món khỏi thực đơn trên máy tính",
+            "caption": "Kiểm tra đúng tên món trước khi xác nhận xoá hoặc ẩn mềm."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-menu-delete.webp",
+                "darkFile": "guide-m-menu-delete-dark.webp",
+                "alt": "Hộp thoại xác nhận xoá món trên điện thoại",
+                "caption": "Xác nhận xoá món chưa dùng hoặc ẩn mềm món đã có lịch sử đơn."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-menu-delete.webp",
+                "darkFile": "guide-t-menu-delete-dark.webp",
+                "alt": "Hộp thoại xác nhận xoá món trong POS cảm ứng",
+                "caption": "Thao tác xoá/ẩn món an toàn trực tiếp từ /pos/touch/menu."
+              }
+            ]
+          }
+        }
       }
     ]
   },
@@ -846,7 +887,7 @@
       {
         "title": "Vào danh sách và đọc trạng thái",
         "paragraphs": [
-          "Mở Mã giảm giá từ sidebar hoặc Trung tâm Quản lý. Có quyền xem mới mở được màn. Các quyền tạo, cập nhật và xóa điều khiển thao tác tương ứng.",
+          "Mở Mã giảm giá (/discounts) từ sidebar hoặc Trung tâm Quản lý (/pos/touch/discounts). Có quyền xem mới mở được màn. Các quyền tạo, cập nhật và xóa điều khiển thao tác tương ứng.",
           "Đang chạy là mã có thể được xét. Đang tắt, Chờ mở, Hết hạn, Hết lượt và Đã lưu trữ giúp xác định vì sao mã vắng trên quầy. Một mã Đang chạy vẫn cần khớp đơn cụ thể."
         ],
         "access": [
@@ -1061,6 +1102,47 @@
                 "darkFile": "guide-pos-touch-discount-min-warning-dark.webp",
                 "alt": "Cảnh báo điều kiện mã trong POS cảm ứng",
                 "caption": "Hiện thông báo khi đơn chưa đủ giá trị áp dụng mã."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Xoá hoặc lưu trữ mã giảm giá",
+        "paragraphs": [
+          "Tài khoản có quyền xoá mã mở hộp thoại xác nhận ngay trên dòng tương ứng tại /discounts hoặc /pos/touch/discounts.",
+          "Mã chưa từng áp dụng cho đơn nào sẽ được xoá hẳn. Với mã đã phát sinh lượt dùng trên hoá đơn cũ, hệ thống chuyển sang Lưu trữ để ngừng nhận đơn mới mà vẫn bảo toàn dữ liệu đối soát lịch sử."
+        ],
+        "access": [
+          "discounts.view",
+          "discounts.delete"
+        ],
+        "images": [
+          {
+            "file": "guide-b-discount-delete.webp",
+            "darkFile": "guide-b-discount-delete-dark.webp",
+            "alt": "Hộp thoại xác nhận xoá hoặc lưu trữ mã giảm giá trên máy tính",
+            "caption": "Hệ thống tự phân biệt xoá hẳn mã chưa dùng và lưu trữ mã đã phát sinh đơn."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-discount-delete.webp",
+                "darkFile": "guide-m-discount-delete-dark.webp",
+                "alt": "Hộp thoại xoá hoặc lưu trữ mã giảm giá trên điện thoại",
+                "caption": "Kiểm tra số lượt đã dùng trước khi xác nhận xoá hoặc lưu trữ."
+              }
+            ]
+          },
+          "touch": {
+            "images": [
+              {
+                "file": "guide-t-discount-delete.webp",
+                "darkFile": "guide-t-discount-delete-dark.webp",
+                "alt": "Hộp thoại xoá hoặc lưu trữ mã giảm giá trong POS cảm ứng",
+                "caption": "Thao tác xoá/lưu trữ trực tiếp tại /pos/touch/discounts."
               }
             ]
           }
@@ -1449,7 +1531,7 @@
       {
         "title": "Lọc sổ nhập hàng",
         "paragraphs": [
-          "Mở Nhập hàng Kho từ sidebar hoặc Trung tâm Quản lý. Tài khoản xem tra cứu và lọc theo kỳ, nguyên liệu, từ khóa hoặc nguồn tiền. Tài khoản tạo, sửa hoặc xóa mới thấy các thao tác tương ứng.",
+          "Mở Nhập hàng Kho (/inventory) từ sidebar hoặc Trung tâm Quản lý (/pos/touch/inventory). Tài khoản xem tra cứu và lọc theo kỳ, nguyên liệu, từ khóa hoặc nguồn tiền. Tài khoản tạo, sửa hoặc xóa mới thấy các thao tác tương ứng.",
           "Đối chiếu Ngày nhập kho, Nhà cung cấp, ĐVT, Đơn giá (đ), Số lượng, nguồn tiền và ghi chú. Tổng tiền của từng dòng được tính từ đơn giá và số lượng."
         ],
         "access": [
@@ -2090,7 +2172,7 @@
       {
         "title": "Xem số liệu và trạng thái",
         "paragraphs": [
-          "Mở Mã QR thanh toán từ sidebar hoặc Trung tâm Quản lý. Xem, thêm, sửa và xóa có quyền riêng.",
+          "Mở Mã QR thanh toán (/payment-qr) từ sidebar hoặc Trung tâm Quản lý (/pos/touch/payment-qr). Xem, thêm, sửa và xóa có quyền riêng.",
           "Các thẻ Hôm nay, Tháng này, Năm nay cho biết tiền chuyển khoản đã thu tương ứng từng kỳ. Đang dùng hoặc Dự phòng giúp nhận ra vai trò của tài khoản đang bật. Đầy hạn mức hoặc Đang tắt cần đọc cùng hạn mức và kỳ đang xét."
         ],
         "access": [
@@ -2646,7 +2728,7 @@
       {
         "title": "Chọn tuần và đọc bảng",
         "paragraphs": [
-          "Mở Bảng tính ngày công. Trên máy tính, hàng là ca và cột là ngày. Trên điện thoại, dùng Ma trận hoặc Theo ngày. Tuần trước, Tuần hiện tại, Tuần sau thay đổi tuần theo dõi, nên kiểm tra dải ngày trước khi sửa.",
+          "Mở Bảng tính ngày công (/schedules). Trên máy tính, hàng là ca và cột là ngày. Trên điện thoại, dùng Ma trận hoặc Theo ngày. Tuần trước, Tuần hiện tại, Tuần sau thay đổi tuần theo dõi, nên kiểm tra dải ngày trước khi sửa.",
           "Tài khoản chỉ có quyền xem đọc được lịch. Quyền tạo, cập nhật và xóa phân biệt các thay đổi được phép lưu. Chức năng sao chép và xuất Excel có quyền tương ứng."
         ],
         "access": [
@@ -3021,7 +3103,7 @@
       {
         "title": "Chọn đúng kỳ và đọc bảng",
         "paragraphs": [
-          "Mở Bảng tính lương. Chọn Tháng hoặc Từ ngày và Đến ngày rồi tìm nhân viên theo tên. Kiểm tra các cột Ca làm, Full ca, Giờ lẻ, Tổng lương, Đã ứng, Thực lĩnh, Ghi chú và phần tổng quỹ lương / đã ứng / còn phải chi cuối bảng."
+          "Mở Bảng tính lương (/payroll). Chọn Tháng hoặc Từ ngày và Đến ngày rồi tìm nhân viên theo tên. Kiểm tra các cột Ca làm, Full ca, Giờ lẻ, Tổng lương, Đã ứng, Thực lĩnh, Ghi chú và phần tổng quỹ lương / đã ứng / còn phải chi cuối bảng."
         ],
         "access": [
           "payroll.view"
@@ -3154,7 +3236,6 @@
         "title": "Sửa dữ liệu lương của một người",
         "paragraphs": [
           "Mở thao tác trên đúng dòng khi có quyền cập nhật. So công lấy từ lịch với số ghi đè theo kỳ, dùng đơn giá riêng hoặc lương cơ bản riêng khi đã có căn cứ. Nhập khoản điều chỉnh và ghi chú rõ lý do (hiển thị ở cột Ghi chú trên cả Bảng, Thẻ điện thoại và file Excel).",
-          "Để ghi nhận ứng lương, bấm nút Ứng lương (hoặc bấm trực tiếp vào số tiền cột Đã ứng) để mở sổ phiếu ứng theo từng đợt gồm Ngày ứng, Số tiền, Hình thức chi (Chuyển khoản / Tiền mặt) và Ghi chú. Ứng lương ghi nhận độc lập trên Bảng lương, không trừ vào tiền két Kết ca; cột Thực lĩnh tự trừ số đã ứng và cảnh báo nếu vượt lương tạm tính. Người chỉ có quyền xem vẫn bấm Xem ứng để tra cứu lịch sử.",
           "Lưu bảng lương và lọc lại cùng khoảng ngày để kiểm người và số tiền."
         ],
         "access": [
@@ -3188,6 +3269,48 @@
                 "file": "guide-b-payroll-edit.webp",
                 "darkFile": "guide-b-payroll-edit-dark.webp",
                 "alt": "Sửa lương cá nhân trên Bản đầy đủ",
+                "caption": "Thực hiện trên Bản đầy đủ.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Theo dõi và ghi nhận ứng lương",
+        "paragraphs": [
+          "Người chỉ có quyền xem bấm nút Xem ứng (hoặc bấm trực tiếp vào số tiền cột Đã ứng) để tra cứu lịch sử các đợt ứng của nhân viên trong kỳ lọc.",
+          "Người có quyền cập nhật bảng lương bấm nút Ứng lương để thêm, sửa hoặc xoá phiếu ứng theo từng đợt gồm Ngày ứng, Số tiền, Hình thức chi (Chuyển khoản / Tiền mặt) và Ghi chú. Ứng lương ghi nhận độc lập trên Bảng lương, không trừ vào tiền két Kết ca; cột Thực lĩnh tự trừ số đã ứng và hiện cảnh báo không chặn lưu nếu tổng ứng vượt lương tạm tính."
+        ],
+        "access": [
+          "payroll.view"
+        ],
+        "images": [
+          {
+            "file": "guide-b-payroll-advances.webp",
+            "darkFile": "guide-b-payroll-advances-dark.webp",
+            "alt": "Hộp thoại sổ phiếu ứng lương nhân viên trên máy tính",
+            "caption": "Theo dõi Tổng lương, Đã ứng, Thực lĩnh còn lại và lịch sử từng đợt ứng."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-payroll-advances.webp",
+                "darkFile": "guide-m-payroll-advances-dark.webp",
+                "alt": "Hộp thoại ứng lương nhân viên trên điện thoại",
+                "caption": "Ghi nhận hoặc tra cứu từng đợt ứng (Chuyển khoản / Tiền mặt) ngay trên điện thoại."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Bảng tính lương và sổ ứng lương chỉ có trên giao diện POS thường (Bản đầy đủ trên trình duyệt), không mở trực tiếp trong POS cảm ứng.",
+            "images": [
+              {
+                "file": "guide-b-payroll-advances.webp",
+                "darkFile": "guide-b-payroll-advances-dark.webp",
+                "alt": "Sổ ứng lương nhân viên trên Bản đầy đủ",
                 "caption": "Thực hiện trên Bản đầy đủ.",
                 "sourceSurface": "desktop-wide"
               }
@@ -3248,7 +3371,7 @@
       {
         "title": "Chọn đúng danh mục",
         "paragraphs": [
-          "Mở Quản trị Master Data. Các thẻ có Danh mục Thực đơn, Chức vụ, Chuyên môn, Nguyên liệu, Đơn vị tính và Nhà cung cấp. Trạm bếp có công cụ quản lý từ Thực đơn. Chọn đúng thẻ trước khi thêm tên để các bộ chọn ở màn nghiệp vụ tra được mục đó.",
+          "Mở Quản trị Master Data (/master-data). Các thẻ có Danh mục Thực đơn, Chức vụ, Chuyên môn, Nguyên liệu, Đơn vị tính và Nhà cung cấp. Trạm bếp có công cụ quản lý từ Thực đơn. Chọn đúng thẻ trước khi thêm tên để các bộ chọn ở màn nghiệp vụ tra được mục đó.",
           "Tài khoản cần quyền xem để vào màn quản trị. Quyền tạo, cập nhật và xóa áp theo thao tác. Các bộ chọn trong phân hệ nghiệp vụ vẫn phục vụ người dùng có phiên phù hợp."
         ],
         "access": [
@@ -3483,7 +3606,7 @@
       {
         "title": "Xem danh sách tài khoản",
         "paragraphs": [
-          "Mở Phân quyền Hệ thống để tra Tên đăng nhập, Họ tên nhân viên và Trạng thái. Tìm đúng tài khoản theo tên hoặc nhân sự liên kết."
+          "Mở Phân quyền Hệ thống (/rbac) để tra Tên đăng nhập, Họ tên nhân viên và Trạng thái. Tìm đúng tài khoản theo tên hoặc nhân sự liên kết."
         ],
         "access": [
           "rbac.view"
@@ -3771,6 +3894,139 @@
     ]
   },
   {
+    "id": "system-errors",
+    "kind": "module",
+    "title": "Nhật ký Sự cố Production",
+    "summary": "Theo dõi lỗi API 5xx/4xx, crash trình duyệt POS/QR, giải thích tiếng Việt dễ hiểu và xử lý sự cố từ liên kết Telegram tại /system-errors (chỉ Super Admin).",
+    "sections": [
+      {
+        "title": "Theo dõi bảng sự cố và bộ lọc nhanh",
+        "paragraphs": [
+          "Mở Nhật ký Sự cố Production (/system-errors) từ thanh bên trái (chỉ hiện với tài khoản Super Admin). Bốn thẻ tổng hợp ở đầu trang gồm Nhóm đang mở, Nghiêm trọng (5xx/Crash), Sự kiện 24h qua và Đã đánh dấu sửa.",
+          "Dùng 8 nút lọc nhanh theo phân loại (Tất cả, Cần chú ý, Khách QR, Lỗi hệ thống, Bảo mật, Nghiệp vụ POS, Realtime & Mạng, In ấn) kết hợp bộ lọc trạng thái, nguồn (API, WEB POS, WEB QR, PROCESS), mức độ (FATAL, ERROR, WARNING) và ô tìm kiếm theo Request ID, route, thông báo lỗi hoặc nhân viên."
+        ],
+        "access": "superAdmin",
+        "images": [
+          {
+            "file": "guide-a-system-errors-list.webp",
+            "darkFile": "guide-a-system-errors-list-dark.webp",
+            "alt": "Trang Nhật ký Sự cố Production trên máy tính",
+            "caption": "Theo dõi 4 thẻ KPI, 8 bộ lọc nhanh và danh sách nhóm sự cố kèm giải thích dễ hiểu."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-system-errors-list.webp",
+                "darkFile": "guide-m-system-errors-list-dark.webp",
+                "alt": "Danh sách Nhật ký Sự cố Production trên điện thoại",
+                "caption": "Xem nhanh thẻ tổng hợp và lọc nhóm sự cố đang mở trên điện thoại."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Nhật ký Sự cố Production (/system-errors) chỉ có trên giao diện POS thường (Bản đầy đủ trên trình duyệt) và chỉ dành cho Super Admin.",
+            "images": [
+              {
+                "file": "guide-a-system-errors-list.webp",
+                "darkFile": "guide-a-system-errors-list-dark.webp",
+                "alt": "Nhật ký Sự cố Production trên Bản đầy đủ",
+                "caption": "Mở Bản đầy đủ bằng tài khoản Super Admin để rà soát sự cố.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Đọc ngăn chi tiết và truy vết hành trình lỗi",
+        "paragraphs": [
+          "Bấm vào một dòng hoặc nút Chi tiết (hoặc mở liên kết sâu ?id=... / ?issueId=... từ cảnh báo Telegram) để xem ngăn chi tiết. Phần đầu hiển thị Giải thích dễ hiểu, Tác động & Gợi ý xử lý, bộ chọn Mẫu sự kiện gần nhất và thẻ Ghi chú từ nhân viên nếu có.",
+          "Các khối phía dưới lần lượt gồm 1. Ngữ cảnh sự cố (Event ID, Request ID có nút sao chép, người thao tác hoặc bàn QR, thiết bị, phiên bản Build), 2. Hành trình trước khi lỗi, 3. Request Payload (Đã che dữ liệu nhạy cảm) và 4. Stack Trace. Dữ liệu chi tiết sự cố được lưu trữ trong 30 ngày."
+        ],
+        "access": "superAdmin",
+        "images": [
+          {
+            "file": "guide-b-system-errors-detail.webp",
+            "darkFile": "guide-b-system-errors-detail-dark.webp",
+            "alt": "Ngăn chi tiết sự cố với giải thích và hành trình lỗi trên máy tính",
+            "caption": "Đối chiếu Request ID, ghi chú nhân viên, breadcrumbs và stack trace trước khi xử lý."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-system-errors-detail.webp",
+                "darkFile": "guide-m-system-errors-detail-dark.webp",
+                "alt": "Ngăn chi tiết sự cố trên điện thoại",
+                "caption": "Đọc nhanh giải thích dễ hiểu và các thông tin truy vết ngay trên màn hình hẹp."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Nhật ký Sự cố Production (/system-errors) chỉ có trên giao diện POS thường (Bản đầy đủ trên trình duyệt) và chỉ dành cho Super Admin.",
+            "images": [
+              {
+                "file": "guide-b-system-errors-detail.webp",
+                "darkFile": "guide-b-system-errors-detail-dark.webp",
+                "alt": "Ngăn chi tiết sự cố trên Bản đầy đủ",
+                "caption": "Thực hiện trên Bản đầy đủ.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "title": "Đánh dấu xử lý từng sự cố hoặc hàng loạt",
+        "paragraphs": [
+          "Trong ngăn chi tiết, nhập Ghi chú xử lý (tuỳ chọn) rồi chọn Đánh dấu Đã sửa (RESOLVED), Bỏ qua (IGNORED) hoặc Mở lại (OPEN) tuỳ trạng thái hiện tại của nhóm sự cố.",
+          "Trên bảng chính, tích chọn nhiều dòng hoặc bấm Chọn tất cả để hiện thanh thao tác hàng loạt gồm Đánh dấu Đã sửa, Bỏ qua hàng loạt và Bỏ chọn. Danh sách tự làm mới và giữ đúng bộ lọc đang xem."
+        ],
+        "access": "superAdmin",
+        "images": [
+          {
+            "file": "guide-b-system-errors-bulk.webp",
+            "darkFile": "guide-b-system-errors-bulk-dark.webp",
+            "alt": "Thanh thao tác hàng loạt trên Nhật ký Sự cố Production máy tính",
+            "caption": "Chọn nhiều nhóm sự cố để đánh dấu Đã sửa hoặc Bỏ qua cùng lúc."
+          }
+        ],
+        "variants": {
+          "desktop-narrow": {
+            "images": [
+              {
+                "file": "guide-m-system-errors-bulk.webp",
+                "darkFile": "guide-m-system-errors-bulk-dark.webp",
+                "alt": "Thanh thao tác hàng loạt trên điện thoại",
+                "caption": "Đóng nhanh nhiều cảnh báo trùng hoặc đã xử lý ngay trên điện thoại."
+              }
+            ]
+          },
+          "touch": {
+            "availabilityNote": "Nhật ký Sự cố Production (/system-errors) chỉ có trên giao diện POS thường (Bản đầy đủ trên trình duyệt) và chỉ dành cho Super Admin.",
+            "images": [
+              {
+                "file": "guide-b-system-errors-bulk.webp",
+                "darkFile": "guide-b-system-errors-bulk-dark.webp",
+                "alt": "Thao tác hàng loạt trên Bản đầy đủ",
+                "caption": "Thực hiện trên Bản đầy đủ.",
+                "sourceSurface": "desktop-wide"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "related": [
+      "rbac",
+      "audit-and-export",
+      "store-settings"
+    ]
+  },
+  {
     "id": "store-settings",
     "kind": "module",
     "title": "Cài đặt Cửa hàng",
@@ -3789,8 +4045,8 @@
           {
             "file": "guide-a-settings-tabs-view.webp",
             "darkFile": "guide-a-settings-tabs-view-dark.webp",
-            "alt": "Thanh 6 thẻ Cài đặt Cửa hàng trên máy tính",
-            "caption": "Nhóm cấu hình từ thông tin quán, giao diện, QR tới thông báo."
+            "alt": "Thanh 7 thẻ Cài đặt Cửa hàng trên máy tính",
+            "caption": "Nhóm cấu hình gồm Thông tin quán, Logo & Favicon, Giao diện, Trang khách QR, Phiếu in, Menu & Tiêu đề trang và Thông báo."
           }
         ],
         "variants": {
@@ -3810,7 +4066,7 @@
                 "file": "guide-t-settings-tabs.webp",
                 "darkFile": "guide-t-settings-tabs-dark.webp",
                 "alt": "Cài đặt Cửa hàng trong POS cảm ứng",
-                "caption": "Truy cập đầy đủ 6 thẻ từ /pos/touch/settings."
+                "caption": "Truy cập đầy đủ 7 thẻ từ /pos/touch/settings."
               }
             ]
           }
@@ -3937,7 +4193,7 @@
       {
         "title": "Phiếu in, Menu & Tiêu đề trang, Thông báo",
         "paragraphs": [
-          "Phiếu in có các mẫu tạm tính, thanh toán, tách bếp, hủy món và đổi bàn. Chọn mẫu, chỉnh tiêu đề, cỡ chữ hoặc các khối cần hiện (kể cả công tắc Phương thức thanh toán độc lập trên Hoá đơn thanh toán), sau đó xem trước. Địa chỉ và số điện thoại được gộp trên một dòng ngăn cách bởi dấu |; thời gian hiển thị In/Out cùng ngày gọn một dòng và tách hai dòng In trên Out khi qua ngày.",
+          "Phiếu in có các mẫu tạm tính, thanh toán, tách bếp, hủy món và đổi bàn. Chọn mẫu, chỉnh tiêu đề, cỡ chữ hoặc các khối cần hiện (kể cả công tắc Phương thức thanh toán độc lập trên Hoá đơn thanh toán), sau đó xem trước. Địa chỉ và số điện thoại được gộp trên một dòng ngăn cách bởi dấu |; thời gian hiển thị Vào/Ra cùng ngày gọn một dòng (Vào: HH:mm:ss - Ra: HH:mm:ss - DD/MM/YYYY) và tách hai dòng Vào trên Ra dưới khi qua ngày.",
           "Menu & Tiêu đề trang dùng để đổi nhãn và thứ tự. Kiểm cả sidebar và các màn liên quan sau lưu. Thông báo dùng để chỉnh nội dung và các tùy chọn giọng nói hoặc nhắc đơn theo cấu hình. Khi thay biến trong mẫu tin, dùng kiểm tra hợp lệ trước khi lưu.",
           "Trong Thông tin quán, Bật Trợ lý AI Lona trên Web POS điều khiển cả nút mở Lona và phím Ctrl+J. Khi chỉnh AI Local hoặc AI Gemini, thử lại bằng tài khoản nhân viên có quyền phù hợp. Nếu một máy vẫn hiện màu hay nhãn cũ, kiểm cài đặt cá nhân và tải lại màn hình trước khi sửa cấu hình quán lần nữa."
         ],
@@ -4066,7 +4322,8 @@
         "title": "Đăng nhập và hiểu thông báo phiên",
         "paragraphs": [
           "Mở POS và điền Tên đăng nhập, Mật khẩu, rồi bấm Đăng nhập Quầy POS. Nếu tài khoản đã bật xác thực hai bước, nhập Mã xác thực 6 chữ số từ ứng dụng hoặc dùng Mã dự phòng khi cần.",
-          "Mỗi tài khoản chỉ có một phiên hoạt động. Khi hộp thoại báo tài khoản đang dùng ở thiết bị khác, chọn Huỷ, giữ nguyên máy kia nếu chưa sẵn sàng chuyển. Việc xác nhận đăng nhập trên máy này sẽ đóng phiên máy kia."
+          "Mỗi tài khoản chỉ có một phiên hoạt động. Khi hộp thoại báo tài khoản đang dùng ở thiết bị khác, chọn Huỷ, giữ nguyên máy kia nếu chưa sẵn sàng chuyển. Việc xác nhận đăng nhập trên máy này sẽ đóng phiên máy kia.",
+          "Khi phiên tự động hết hạn theo thời lượng an toàn (SESSION_TIMEOUT), hệ thống đưa về màn đăng nhập để nhân viên vào ca lại. Khi góc màn hình hiện thông báo \"Hệ thống đã có phiên bản mới\", bấm tải lại trang để đồng bộ bản cập nhật mới nhất."
         ],
         "images": [
           {
@@ -4103,7 +4360,7 @@
       {
         "title": "Hồ sơ, tài khoản ngân hàng và quyền",
         "paragraphs": [
-          "Hồ sơ Cá nhân có Thông tin Cá nhân & Liên hệ, Tài khoản Ngân hàng Nhận lương, Phiên đăng nhập & Quyền hạn của tôi và Đổi mật khẩu. Đọc tên, chức vụ, số điện thoại và địa chỉ của đúng hồ sơ. Dữ liệu nhận lương thuộc hồ sơ cá nhân.",
+          "Hồ sơ Cá nhân (/profile) có Thông tin Cá nhân & Liên hệ, Tài khoản Ngân hàng Nhận lương, Phiên đăng nhập & Quyền hạn của tôi và Đổi mật khẩu. Đọc tên, chức vụ, số điện thoại và địa chỉ của đúng hồ sơ. Dữ liệu nhận lương thuộc hồ sơ cá nhân.",
           "Dùng Chọn ảnh đại diện mới nếu cần thay ảnh. Các định dạng PNG, JPEG, WebP được hỗ trợ. Căn ảnh trong hộp thoại, thu phóng để vừa khung rồi áp dụng. Kiểm ảnh mới ở hồ sơ sau thao tác.",
           "Mục Phiên đăng nhập & Quyền hạn của tôi cho biết tài khoản và phạm vi hiện có. Khi thiếu quyền, báo quản lý với tên màn, thao tác và thời điểm phát sinh."
         ],
@@ -5498,7 +5755,7 @@
         "title": "Điều chỉnh và lưu kết quả lương",
         "paragraphs": [
           "Trước khi ghi đè dữ liệu, đối chiếu quy tắc tính công tại quán với lịch đã lưu. Khi cần điều chỉnh, ghi lý do để người duyệt lần lại.",
-          "Kiểm số ghi đè, lương riêng và thưởng hoặc điều chỉnh. Lưu rồi đối chiếu lại tổng thực nhận."
+          "Kiểm số ghi đè, lương riêng, thưởng hoặc điều chỉnh và cột Ghi chú. Đối chiếu thêm các cột Đã ứng và Thực lĩnh (mở sổ ứng lương khi cần rà soát từng đợt ứng). Lưu rồi đối chiếu lại tổng thực lĩnh trước khi chốt."
         ],
         "access": [
           "payroll.view",

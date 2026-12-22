@@ -1,12 +1,18 @@
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   IMG_DIR,
+  REPO_ROOT,
   extractRoutesFromArticles,
+  globToRegExp,
   loadCatalogArticles,
   loadManifest,
+  loadRbacPermissionNames,
   loadRouterPaths,
+  loadWebFeatureNames,
   matchRegisteredRoute,
   requireApi,
 } from './lib/paths.mjs';
@@ -177,11 +183,169 @@ export async function runIntegrityCheck() {
     errors.push(`Referenced image count ${referenced.size} != manifest expectedCounts.imageFiles ${manifest.expectedCounts.imageFiles}`);
   }
 
-  // 6. Route Integrity Cross-Check against router.tsx
+  // 6. Route Integrity Cross-Check against router.tsx (bidirectional)
   const contentRoutes = extractRoutesFromArticles(articles);
   const routeMismatches = contentRoutes.filter((r) => !matchRegisteredRoute(r, registeredRoutes));
   for (const r of routeMismatches) {
     errors.push(`Route referenced in handbook content not registered in router.tsx: ${r}`);
+  }
+  const ignoredRoutes = manifest.ignoredRoutes ?? [];
+  const ignoredRouteSet = new Set(ignoredRoutes);
+  for (const ir of ignoredRoutes) {
+    if (!registeredRoutes.includes(ir)) {
+      errors.push(`manifest.ignoredRoutes entry "${ir}" is not registered in router.tsx`);
+    }
+    if (contentRoutes.some((cr) => matchRegisteredRoute(cr, [ir]))) {
+      errors.push(`manifest.ignoredRoutes entry "${ir}" is already referenced in handbook content (remove from ignoredRoutes)`);
+    }
+  }
+  for (const reg of registeredRoutes) {
+    if (ignoredRouteSet.has(reg)) continue;
+    const isCovered = contentRoutes.some((cr) => matchRegisteredRoute(cr, [reg]));
+    if (!isCovered) {
+      errors.push(`Registered route "${reg}" in router.tsx is neither documented in handbook nor listed in manifest.ignoredRoutes`);
+    }
+  }
+
+  // 7. Web feature-folder coverage & dead-glob detection
+  const ignoredFeatures = new Set(manifest.ignoredFeatures ?? []);
+  const webFeatures = loadWebFeatureNames();
+  const allGlobs = Object.entries(manifest.modules).flatMap(([modName, mod]) =>
+    mod.paths.map((pattern) => ({ modName, pattern, re: globToRegExp(pattern) })),
+  );
+  for (const feat of webFeatures) {
+    if (ignoredFeatures.has(feat)) continue;
+    const prefix = `apps/web-app/src/features/${feat}/`;
+    const matched = allGlobs.some(({ pattern }) => pattern.startsWith(prefix));
+    if (!matched) {
+      errors.push(`Web feature folder "apps/web-app/src/features/${feat}" is not covered by any manifest.modules.*.paths glob (or manifest.ignoredFeatures)`);
+    }
+  }
+  const repoFiles = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' })
+    .split(/\r?\n/)
+    .filter(Boolean);
+  for (const { modName, pattern, re } of allGlobs) {
+    if (!repoFiles.some((f) => re.test(f))) {
+      errors.push(`Dead glob in manifest.modules.${modName}.paths: "${pattern}" matches 0 tracked files`);
+    }
+  }
+
+  // 8. Full RBAC permission accounting
+  const validPerms = new Set(loadRbacPermissionNames());
+  const usedPerms = new Set();
+  const collectAccess = (access, ctx) => {
+    if (!access) return;
+    if (typeof access === 'string') {
+      if (!['staff', 'superAdmin', 'lona'].includes(access)) {
+        errors.push(`Invalid string access "${access}" at ${ctx}`);
+      }
+      return;
+    }
+    if (!Array.isArray(access) || access.length === 0) {
+      errors.push(`Invalid empty access rule at ${ctx}`);
+      return;
+    }
+    const items = Array.isArray(access[0]) ? access.flat() : access;
+    for (const p of items) {
+      if (!validPerms.has(p)) {
+        errors.push(`Unknown RBAC permission "${p}" at ${ctx}`);
+      } else {
+        usedPerms.add(p);
+      }
+    }
+  };
+  for (const article of articles) {
+    for (const section of article.sections) {
+      collectAccess(section.access, `${article.id}#${section.title}`);
+      for (const im of section.images ?? []) {
+        if (im.access) collectAccess(im.access, `${article.id}#${section.title} image:${im.file}`);
+      }
+      for (const [sf, variant] of Object.entries(section.variants ?? {})) {
+        for (const im of variant?.images ?? []) {
+          if (im.access) collectAccess(im.access, `${article.id}#${section.title} [${sf}] image:${im.file}`);
+        }
+      }
+    }
+  }
+  const allowlist = manifest.unusedPermissionsAllowlist ?? {};
+  for (const perm of validPerms) {
+    if (usedPerms.has(perm)) continue;
+    const reason = allowlist[perm];
+    if (typeof reason !== 'string' || reason.trim().length === 0) {
+      errors.push(`RBAC permission "${perm}" is not referenced in handbook content and has no reason in manifest.unusedPermissionsAllowlist`);
+    }
+  }
+  for (const [perm, reason] of Object.entries(allowlist)) {
+    if (!validPerms.has(perm)) {
+      errors.push(`manifest.unusedPermissionsAllowlist entry "${perm}" does not exist in defaultUserPermissions`);
+    } else if (usedPerms.has(perm)) {
+      errors.push(`manifest.unusedPermissionsAllowlist entry "${perm}" is now used in handbook content (remove from allowlist)`);
+    }
+    if (typeof reason !== 'string' || reason.trim().length === 0) {
+      errors.push(`manifest.unusedPermissionsAllowlist entry "${perm}" must include a non-empty reason`);
+    }
+  }
+
+  // 9. Byte-level SHA-256 rbacAliases parity (when both files exist)
+  const sha256File = (filePath) =>
+    crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+  for (const [dst, src] of manifest.rbacAliases) {
+    for (const suffix of ['', '-dark']) {
+      const dstFile = dst.replace(/\.webp$/, `${suffix}.webp`);
+      const srcFile = src.replace(/\.webp$/, `${suffix}.webp`);
+      const dstPath = path.join(IMG_DIR, dstFile);
+      const srcPath = path.join(IMG_DIR, srcFile);
+      if (fs.existsSync(dstPath) && fs.existsSync(srcPath)) {
+        if (sha256File(dstPath) !== sha256File(srcPath)) {
+          errors.push(`RBAC alias byte mismatch: ${dstFile} != ${srcFile}`);
+        }
+      }
+    }
+  }
+
+  // 10. Catalog structural integrity (unique IDs, valid related links, unique anchors, -dark pairing)
+  const seenArticleIds = new Set();
+  for (const article of articles) {
+    if (seenArticleIds.has(article.id)) {
+      errors.push(`Duplicate article ID in catalog: "${article.id}"`);
+    }
+    seenArticleIds.add(article.id);
+    for (const target of article.related ?? []) {
+      if (target === article.id) {
+        errors.push(`Article "${article.id}" references itself in related`);
+      } else if (!articleIds.has(target)) {
+        errors.push(`Article "${article.id}" references unknown related article "${target}"`);
+      }
+    }
+    const seenAnchors = new Set();
+    for (const section of article.sections) {
+      if (section.anchor) {
+        if (seenAnchors.has(section.anchor)) {
+          errors.push(`Duplicate anchor "${section.anchor}" in article "${article.id}"`);
+        }
+        seenAnchors.add(section.anchor);
+      }
+      const imgGroups = [
+        section.images ?? [],
+        ...SURFACES.map((sf) => section.variants?.[sf]?.images ?? []),
+      ];
+      for (const grp of imgGroups) {
+        for (const im of grp) {
+          if (!im.darkFile || im.darkFile !== im.file.replace(/\.webp$/, '-dark.webp')) {
+            errors.push(`Inconsistent light/dark pairing on "${im.file}" -> "${im.darkFile ?? '(none)'}" (${article.id}#${section.title})`);
+          }
+        }
+      }
+    }
+  }
+
+  // 11. Security hygiene: forbidden internal terms must never appear in handbook content
+  const forbiddenTerms = manifest.forbiddenTerms ?? [];
+  const rawContent = `${JSON.stringify(pos)}\n${JSON.stringify(office)}`.toLowerCase();
+  for (const term of forbiddenTerms) {
+    if (rawContent.includes(term.toLowerCase())) {
+      errors.push(`Forbidden internal term "${term}" found in handbook content`);
+    }
   }
 
   return {

@@ -1,11 +1,38 @@
 {
   "schemaVersion": 1,
-  "lastSyncedCommit": "90d0e082566d68a918d93371dcb3f77c31fe7d77",
+  "lastSyncedCommit": "5570a115399927f5681f01161d3d662150f2c0bc",
   "expectedCounts": {
-    "articles": 31,
-    "sections": 184,
-    "imageFiles": 1034
+    "articles": 32,
+    "sections": 190,
+    "imageFiles": 1062
   },
+  "ignoredRoutes": [
+    "/",
+    "/handbook",
+    "/handbook/:articleId",
+    "/login",
+    "/q",
+    "/q/:token",
+    "/qr",
+    "/qr/:token"
+  ],
+  "ignoredFeatures": [
+    "__tests__",
+    "handbook"
+  ],
+  "unusedPermissionsAllowlist": {
+    "pos.delete": "Schema-compat field from ModulePermissionsSchema; open-order void uses pos.update and draft deletion uses pos.deleteDrafts.",
+    "rbac.create": "Restricted exclusively to SuperAdminGuard in iam.controller.ts; documented under access: 'superAdmin'.",
+    "rbac.update": "Restricted exclusively to SuperAdminGuard in iam.controller.ts; documented under access: 'superAdmin'.",
+    "rbac.resetPassword": "Restricted exclusively to SuperAdminGuard in iam.controller.ts; documented under access: 'superAdmin'."
+  },
+  "forbiddenTerms": [
+    "isSystemAccount",
+    "provision-system-account",
+    "system-account-exception",
+    "silent system account",
+    "tài khoản hệ thống ẩn"
+  ],
   "rbacAliases": [
     [
       "guide-a-invoice-export-control.webp",
@@ -495,6 +522,21 @@
       "articles": [
         "rbac",
         "audit-and-export"
+      ],
+      "surfaces": [
+        "desktop",
+        "mobile"
+      ],
+      "mutatesDb": false
+    },
+    "system-errors": {
+      "paths": [
+        "apps/web-app/src/features/system-errors/**",
+        "apps/api-server/src/modules/system-errors/**",
+        "packages/shared/src/schemas/system-error*"
+      ],
+      "articles": [
+        "system-errors"
       ],
       "surfaces": [
         "desktop",
