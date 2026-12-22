@@ -25,6 +25,7 @@ const DESKTOP_MAIN_MODULES = [
   'payroll',
   'master-data',
   'rbac',
+  'system-errors',
   'lona',
   'pos-printer',
   'pos',
@@ -397,6 +398,14 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
       await page.goto(`${BASE_URL}/menu`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(350);
       await rec.shotFullPair(page, 'guide-a-menu-stock-toggle');
+
+      const delProdBtn = page.locator('[data-testid^="delete-product-btn-"]:visible').first();
+      if (await delProdBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await delProdBtn.click();
+        await page.getByTestId('delete-product-dialog').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-b-menu-delete');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('discounts')) {
@@ -422,6 +431,14 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
       await scrollDialogBody(page, 0.75);
       await rec.shotFullPair(page, 'guide-a-discount-create-fields');
       await page.keyboard.press('Escape');
+
+      const delDiscBtn = page.locator('[data-testid^="delete-discount-"]:visible').first();
+      if (await delDiscBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await delDiscBtn.click();
+        await page.getByTestId('confirm-delete-discount-btn').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-b-discount-delete');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('invoices')) {
@@ -673,6 +690,17 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
         await rec.shotFullPair(page, 'guide-b-payroll-edit');
         await page.keyboard.press('Escape');
       }
+
+      const advBtn = fx.payrollAdvanceEmployeeId
+        ? page.locator(`[data-testid="open-advances-btn-${fx.payrollAdvanceEmployeeId}"]:visible`).first()
+        : page.locator('[data-testid^="open-advances-btn-"]:visible').first();
+      if (await advBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await advBtn.click();
+        await page.getByTestId('salary-advance-dialog').waitFor({ state: 'visible', timeout: 5000 });
+        await page.waitForTimeout(300);
+        await rec.shotFullPair(page, 'guide-b-payroll-advances');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('master-data')) {
@@ -729,6 +757,32 @@ export async function runDesktopCaptures({ browser, selectedModules, fixtures: f
         await sessHistBtn.click();
         await page.getByTestId('user-session-history-dialog').waitFor({ state: 'visible', timeout: 5000 });
         await rec.shotFullPair(page, 'guide-b-rbac-sessions');
+        await page.keyboard.press('Escape');
+      }
+    }
+
+    if (wants('system-errors')) {
+      await page.goto(`${BASE_URL}/system-errors`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(450);
+      await rec.shotFullPair(page, 'guide-a-system-errors-list');
+
+      const selectAll = page.getByTestId('system-errors-select-all');
+      if (await selectAll.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await selectAll.click();
+        await page.getByTestId('system-errors-bulk-bar').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-b-system-errors-bulk');
+        await page.getByTestId('system-errors-bulk-clear').click();
+        await page.waitForTimeout(150);
+      }
+
+      const viewErrBtn = fx.systemErrorPosIssueId
+        ? page.locator(`[data-testid="system-error-view-${fx.systemErrorPosIssueId}"]:visible`).first()
+        : page.locator('[data-testid^="system-error-view-"]:visible').first();
+      if (await viewErrBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await viewErrBtn.click();
+        await page.getByTestId('system-error-detail-drawer').waitFor({ state: 'visible', timeout: 5000 });
+        await page.waitForTimeout(350);
+        await rec.shotFullPair(page, 'guide-b-system-errors-detail');
         await page.keyboard.press('Escape');
       }
     }

@@ -326,45 +326,60 @@ export async function seedFixtures() {
         data: { note: 'Đã cập nhật lịch thử việc & hồ sơ ca tối' },
       });
     }
-    const timeSlots = Array.isArray(schedWeek?.cells) ? [...new Set(schedWeek.cells.map((c) => c.timeSlot))] : [];
-    if (schedWeek?.weekStartDate && emps.length > 0 && timeSlots.length > 0) {
+    // Always seed all 14 cells (7 days x Full-time / Part-time) even on a fresh DB
+    let seededEmp1Id = null;
+    let seededEmp3Id = null;
+    if (schedWeek?.weekStartDate && emps.length > 0) {
       const e1 = emps[0];
       const e2 = emps[1] || emps[0];
-      const slot1 = timeSlots[0];
-      const slot2 = timeSlots[1] || timeSlots[0];
-      const updatedCells = schedWeek.cells.map((c) => {
-        if (c.timeSlot === slot1 && c.dayOfWeek <= 4 && (!c.employeeIds || c.employeeIds.length === 0)) {
-          return {
-            dayOfWeek: c.dayOfWeek,
-            timeSlot: c.timeSlot,
-            employeeIds: [e1.id],
-            attendances: [{ employeeId: e1.id, mode: 'FULL_SHIFT' }],
-          };
+      const e3 = emps[2] || emps[0];
+      const e4 = emps[3] || e2;
+      seededEmp1Id = e1.id;
+      seededEmp3Id = e3.id !== e1.id ? e3.id : null;
+      const updatedCells = [];
+      for (let dayOfWeek = 0; dayOfWeek < 7; dayOfWeek++) {
+        // Full-time row
+        if (dayOfWeek <= 3) {
+          const ftIds = [...new Set([e1.id, e2.id, e3.id])];
+          updatedCells.push({
+            dayOfWeek,
+            timeSlot: 'Full-time',
+            employeeIds: ftIds,
+            attendances: ftIds.map((id) => ({ employeeId: id, mode: 'FULL_SHIFT' })),
+          });
+        } else if (dayOfWeek === 4) {
+          const ftIds = [...new Set([e1.id, e2.id])];
+          updatedCells.push({
+            dayOfWeek,
+            timeSlot: 'Full-time',
+            employeeIds: ftIds,
+            attendances: ftIds.map((id) => ({ employeeId: id, mode: 'FULL_SHIFT' })),
+          });
+        } else {
+          updatedCells.push({ dayOfWeek, timeSlot: 'Full-time', employeeIds: [], attendances: [] });
         }
-        if (c.timeSlot === slot2 && c.dayOfWeek <= 4 && (!c.employeeIds || c.employeeIds.length === 0) && slot2 !== slot1) {
-          return {
-            dayOfWeek: c.dayOfWeek,
-            timeSlot: c.timeSlot,
-            employeeIds: [e2.id],
-            attendances: [{ employeeId: e2.id, mode: 'CUSTOM_HOURS', startTime: '17:00', endTime: '21:30' }],
-          };
+
+        // Part-time row (multi-segment shifts on Mon–Fri)
+        if (dayOfWeek <= 4) {
+          updatedCells.push({
+            dayOfWeek,
+            timeSlot: 'Part-time',
+            employeeIds: [e4.id],
+            attendances: [
+              {
+                employeeId: e4.id,
+                mode: 'CUSTOM_HOURS',
+                segments: [
+                  { startTime: '09:00', endTime: '12:00' },
+                  { startTime: '17:00', endTime: '21:30' },
+                ],
+              },
+            ],
+          });
+        } else {
+          updatedCells.push({ dayOfWeek, timeSlot: 'Part-time', employeeIds: [], attendances: [] });
         }
-        return {
-          dayOfWeek: c.dayOfWeek,
-          timeSlot: c.timeSlot,
-          employeeIds: c.employeeIds || [],
-          ...(Array.isArray(c.attendances) && c.attendances.length > 0
-            ? {
-                attendances: c.attendances.map((a) => ({
-                  employeeId: a.employeeId,
-                  ...(a.mode ? { mode: a.mode } : {}),
-                  ...(a.startTime ? { startTime: a.startTime } : {}),
-                  ...(a.endTime ? { endTime: a.endTime } : {}),
-                })),
-              }
-            : {}),
-        };
-      });
+      }
       await mustJson(
         await ctx.request.put('/api/v1/schedules/bulk-save', {
           headers: superH,
@@ -572,8 +587,195 @@ export async function seedFixtures() {
       'qr queued order Ban 12',
     );
 
+    // Seed payroll bonus/note & salary advances (full current Vietnam month)
+    const vnYearMonth = today.slice(0, 7);
+    const [vnY, vnM] = vnYearMonth.split('-').map(Number);
+    const lastDayNum = new Date(Date.UTC(vnY, vnM, 0)).getUTCDate();
+    const monthStart = `${vnYearMonth}-01`;
+    const monthEnd = `${vnYearMonth}-${String(lastDayNum).padStart(2, '0')}`;
+    const payrollRes = await mustJson(
+      await ctx.request.get(`/api/v1/payroll?fromDate=${monthStart}&toDate=${monthEnd}`, {
+        headers: superH,
+      }),
+      'get payroll summary for advances fixture',
+    );
+    const payrollItems = payrollRes.items || [];
+    const primaryPayrollEmp =
+      (seededEmp1Id ? payrollItems.find((p) => p.employeeId === seededEmp1Id) : null) ?? payrollItems[0];
+    const payrollAdvanceEmployeeId = primaryPayrollEmp?.employeeId ?? null;
+    if (payrollAdvanceEmployeeId !== null) {
+      await mustJson(
+        await ctx.request.put(`/api/v1/payroll/employees/${payrollAdvanceEmployeeId}`, {
+          headers: superH,
+          data: {
+            fromDate: monthStart,
+            toDate: monthEnd,
+            shiftType: 'FULL_TIME',
+            useCustomRate: false,
+            bonusOrAdjustment: 200000,
+            note: 'Thưởng chuyên cần & hỗ trợ mở ca',
+          },
+        }),
+        'seed payroll bonus and note',
+      );
+      await mustJson(
+        await ctx.request.post(`/api/v1/payroll/employees/${payrollAdvanceEmployeeId}/advances`, {
+          headers: superH,
+          data: {
+            advanceDate: monthStart,
+            amount: 500000,
+            paymentMethod: 'TRANSFER',
+            note: 'Ứng lương đợt 1 giữa tháng',
+          },
+        }),
+        'seed salary advance transfer',
+      );
+      await mustJson(
+        await ctx.request.post(`/api/v1/payroll/employees/${payrollAdvanceEmployeeId}/advances`, {
+          headers: superH,
+          data: {
+            advanceDate: today,
+            amount: 300000,
+            paymentMethod: 'CASH',
+            note: 'Ứng tiền mặt đột xuất',
+          },
+        }),
+        'seed salary advance cash',
+      );
+    }
+
+    // Seed an over-salary advance on employee #3 to demonstrate the red "Vượt lương" badge
+    const overPayrollEmp =
+      (seededEmp3Id ? payrollItems.find((p) => p.employeeId === seededEmp3Id) : null) ??
+      payrollItems.find((p) => p.employeeId !== payrollAdvanceEmployeeId && Number(p.totalSalary ?? 0) > 0);
+    if (overPayrollEmp?.employeeId) {
+      await mustJson(
+        await ctx.request.post(`/api/v1/payroll/employees/${overPayrollEmp.employeeId}/advances`, {
+          headers: superH,
+          data: {
+            advanceDate: today,
+            amount: 1200000,
+            paymentMethod: 'TRANSFER',
+            note: 'Ứng trước chi phí cá nhân',
+          },
+        }),
+        'seed over-salary advance demo',
+      );
+    }
+
+    // Helper to resolve persisted issueId via 200-only list endpoint (avoids logging fake 404 errors)
+    const waitForIssueId = async (eventId) => {
+      if (!eventId) return null;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const res = await ctx.request.get('/api/v1/system-errors?status=ALL&limit=50', {
+          headers: superH,
+        });
+        if (res.ok()) {
+          const data = await res.json();
+          const hit = (data?.items || []).find((item) => item.lastEventId === eventId);
+          if (hit?.id) return hit.id;
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return null;
+    };
+
+    // Seed system error events using realistic relative pageUrl paths (matching error-telemetry.ts)
+    const errNowIso = new Date().toISOString();
+    const posErrRes = await mustJson(
+      await ctx.request.post('/api/v1/telemetry/client-errors', {
+        headers: superH,
+        data: {
+          kind: 'RUNTIME_CRASH',
+          errorName: 'TypeError',
+          errorMessage: 'Không thể đọc trạng thái thanh toán bàn khi tải lại đơn (mẫu minh hoạ)',
+          stackTrace: 'TypeError: Cannot read properties of undefined (reading \'status\')\n    at OrderSummaryPanel (src/features/pos-counter/components/order-summary-panel.tsx:142:18)',
+          pageUrl: '/pos',
+          statusCode: 500,
+          errorCode: 'POS_CHECKOUT_SYNC_ERROR',
+          browser: 'Chrome 131',
+          deviceType: 'desktop',
+          buildVersion: '2026.12.22-demo',
+          breadcrumbs: [
+            { at: errNowIso, type: 'NAV', label: 'Mở màn hình /pos' },
+            { at: errNowIso, type: 'CLICK', label: 'Chọn Bàn 07 -> Thanh toán' },
+            { at: errNowIso, type: 'API', label: 'POST /api/v1/pos/orders/checkout', meta: '500' },
+          ],
+        },
+      }),
+      'seed system error pos',
+    );
+    const systemErrorPosIssueId =
+      posErrRes?.issueId ?? (await waitForIssueId(posErrRes?.eventId));
+    if (posErrRes?.eventId && systemErrorPosIssueId) {
+      await mustJson(
+        await ctx.request.post('/api/v1/telemetry/error-notes', {
+          headers: superH,
+          data: {
+            eventId: posErrRes.eventId,
+            note: 'Bấm thanh toán khi mạng quán chập chờn, nhờ kiểm tra giúp.',
+          },
+        }),
+        'seed system error staff note',
+      );
+    }
+
+    await mustJson(
+      await ctx.request.post('/api/v1/telemetry/client-errors', {
+        data: {
+          kind: 'NETWORK_ERROR',
+          errorName: 'NetworkError',
+          errorMessage: 'Kết nối gửi đơn gọi món QR tạm gián đoạn (mẫu minh hoạ)',
+          pageUrl: `/q/${tQr.qrToken}`,
+          qrTableName: tQr.name,
+          browser: 'Safari Mobile',
+          deviceType: 'mobile',
+          buildVersion: '2026.12.22-demo',
+          breadcrumbs: [
+            { at: errNowIso, type: 'NAV', label: `Quét QR ${tQr.name}` },
+            { at: errNowIso, type: 'CLICK', label: 'Gửi gọi món' },
+          ],
+        },
+      }),
+      'seed system error qr',
+    );
+
+    const invErrRes = await mustJson(
+      await ctx.request.post('/api/v1/telemetry/client-errors', {
+        headers: superH,
+        data: {
+          kind: 'GATEWAY_ERROR',
+          errorName: 'HttpError',
+          errorMessage: 'Tải danh sách hoá đơn gặp phản hồi 502 tạm thời (mẫu minh hoạ)',
+          pageUrl: '/invoices',
+          statusCode: 502,
+          errorCode: 'GATEWAY_TIMEOUT',
+          browser: 'Chrome 131',
+          deviceType: 'desktop',
+          buildVersion: '2026.12.22-demo',
+        },
+      }),
+      'seed system error invoices',
+    );
+    const invIssueId = invErrRes?.issueId ?? (await waitForIssueId(invErrRes?.eventId));
+    if (invIssueId) {
+      await mustJson(
+        await ctx.request.patch(`/api/v1/system-errors/${invIssueId}/status`, {
+          headers: superH,
+          data: {
+            status: 'RESOLVED',
+            resolvedNote: 'Đã kiểm tra và xác nhận bản vá ổn định.',
+          },
+        }),
+        'resolve seeded invoices system error',
+      );
+    }
+
     const out = {
       today,
+      payrollAdvanceEmployeeId,
+      systemErrorPosIssueId,
+      systemErrorPosEventId: posErrRes?.eventId ?? null,
       products: {
         withModId: withMod.id,
         withModName: withMod.name,

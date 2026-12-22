@@ -11,6 +11,8 @@ export const MANIFEST_PATH = path.join(SCRIPTS_HANDBOOK_DIR, 'manifest.json');
 export const CONTENT_DIR = path.join(REPO_ROOT, 'apps/api-server/src/modules/handbook/content');
 export const IMG_DIR = path.join(CONTENT_DIR, 'images');
 export const ROUTER_PATH = path.join(REPO_ROOT, 'apps/web-app/src/router.tsx');
+export const WEB_FEATURES_DIR = path.join(REPO_ROOT, 'apps/web-app/src/features');
+export const RBAC_SCHEMA_PATH = path.join(REPO_ROOT, 'packages/shared/src/schemas/rbac.schema.ts');
 
 export const OUT_DIR = path.join(REPO_ROOT, 'handbook-sync-out');
 export const BEFORE_DIR = path.join(OUT_DIR, 'before');
@@ -83,7 +85,7 @@ export function loadRouterPaths(routerFile = ROUTER_PATH) {
 }
 
 export const IN_APP_ROUTE_REGEX =
-  /(?<![a-zA-Z0-9._:])\/(?:pos|dashboard|menu|discounts|invoices|inventory|cashflow|payment-qr|employees|schedules|payroll|master-data|rbac|settings|profile|handbook|login|q|qr)(?:\/[a-z0-9:_-]+)*/g;
+  /(?<![a-zA-Z0-9._:])\/(?:pos|dashboard|menu|discounts|invoices|inventory|cashflow|payment-qr|employees|schedules|payroll|master-data|rbac|settings|profile|system-errors|handbook|login|q|qr)(?:\/[a-z0-9:_-]+)*/g;
 
 export function extractRoutesFromArticles(articles) {
   const found = new Set();
@@ -113,4 +115,51 @@ export function matchRegisteredRoute(route, registeredPatterns) {
     if (ok) return true;
   }
   return false;
+}
+
+export function globToRegExp(pattern) {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '__DOUBLE_STAR__')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\?/g, '.')
+    .replace(/__DOUBLE_STAR__/g, '.*');
+  return new RegExp(`^${escaped}$`);
+}
+
+export function loadWebFeatureNames(featuresDir = WEB_FEATURES_DIR) {
+  return fs
+    .readdirSync(featuresDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export function loadRbacPermissionNames() {
+  try {
+    const shared = requireApi('@fnb/shared');
+    if (shared?.defaultUserPermissions) {
+      return Object.entries(shared.defaultUserPermissions)
+        .flatMap(([mod, actions]) => Object.keys(actions).map((act) => `${mod}.${act}`))
+        .sort();
+    }
+  } catch {
+    // Fallback to parsing packages/shared/src/schemas/rbac.schema.ts directly
+  }
+  const src = fs.readFileSync(RBAC_SCHEMA_PATH, 'utf8');
+  const start = src.indexOf('export const defaultUserPermissions');
+  if (start === -1) {
+    throw new Error(`Could not locate defaultUserPermissions in ${RBAC_SCHEMA_PATH}`);
+  }
+  const blockStart = src.indexOf('{', start);
+  const blockEnd = src.indexOf('};', blockStart);
+  const block = src.slice(blockStart + 1, blockEnd);
+  const perms = [];
+  for (const m of block.matchAll(/([a-zA-Z0-9_]+)\s*:\s*\{([^}]+)\}/g)) {
+    const mod = m[1];
+    for (const a of m[2].matchAll(/([a-zA-Z0-9_]+)\s*:/g)) {
+      perms.push(`${mod}.${a[1]}`);
+    }
+  }
+  return perms.sort();
 }

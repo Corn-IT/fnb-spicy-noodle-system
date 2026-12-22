@@ -1391,7 +1391,7 @@
       {
         "title": "Khi bàn đang có khách khác hoặc vừa được giải phóng để thu tại quầy",
         "paragraphs": [
-          "Trong khung thời gian tự gộp đơn nhóm QR do quán cấu hình (mặc định 15 phút kể từ khi đơn SEATED đầu tiên được tạo, đặt 0 để tắt) khi bàn chưa in tạm tính và chưa giữ sau thanh toán, bạn bè đi chung quét cùng mã QR của bàn sẽ thấy banner gợi ý giờ gửi trước đó (không lộ món/tiền) và tự động gộp vào cùng đơn bàn khi bấm gửi thay vì bị tách nhầm sang hàng chờ. Ngoài khung thời gian hoặc sau khi in tạm tính/giữ bàn, khi bàn vật lý vẫn đang mở (hoặc đang giữ bàn sau thanh toán) mà vị khách khác quét QR cùng mã bàn để gửi món, màn điện thoại không tự trộn món vào hoá đơn trước mà mở bảng chọn Nhóm tôi đã gọi món trước đó / Tôi đi cùng bàn đã thanh toán (ở đầu) hoặc Tôi là khách mới (đưa đơn mới vào hàng chờ riêng của bàn), kèm hộp thoại xác nhận lại để tránh bấm nhầm. Khách cũng có thể bấm Bạn đã đặt món tại bàn này trước đó phải không? -> Xem món đã gọi ở chế độ xem trước rồi mới xác nhận gắn vào đơn bàn.",
+          "Trong khung thời gian tự gộp đơn nhóm QR do quán cấu hình (mặc định 15 phút kể từ khi đơn đang phục vụ tại bàn đầu tiên được tạo, đặt 0 để tắt) khi bàn chưa in tạm tính và chưa giữ sau thanh toán, bạn bè đi chung quét cùng mã QR của bàn sẽ thấy banner gợi ý giờ gửi trước đó (không lộ món/tiền) và tự động gộp vào cùng đơn bàn khi bấm gửi thay vì bị tách nhầm sang hàng chờ. Ngoài khung thời gian hoặc sau khi in tạm tính/giữ bàn, khi bàn vật lý vẫn đang mở (hoặc đang giữ bàn sau thanh toán) mà vị khách khác quét QR cùng mã bàn để gửi món, màn điện thoại không tự trộn món vào hoá đơn trước mà mở bảng chọn Nhóm tôi đã gọi món trước đó / Tôi đi cùng bàn đã thanh toán (ở đầu) hoặc Tôi là khách mới (đưa đơn mới vào hàng chờ riêng của bàn), kèm hộp thoại xác nhận lại để tránh bấm nhầm. Khách cũng có thể bấm Bạn đã đặt món tại bàn này trước đó phải không? -> Xem món đã gọi ở chế độ xem trước rồi mới xác nhận gắn vào đơn bàn.",
           "Ở chiều ngược lại, khi thu ngân đã giải phóng bàn để giữ đơn cũ chờ thu tại quầy, màn điện thoại của khách cũ tự khoá chỉnh sửa kèm thẻ Đơn đang chờ thanh toán tại quầy và nút Gọi đơn mới cho lượt sau; khi bàn ở trạng thái thanh toán trước & giữ bàn, máy đang giữ phiên thấy phiếu đã trả kèm banner Đang giữ bàn và vẫn gọi thêm được lượt món mới thành hoá đơn liên kết."
         ],
         "images": [
@@ -1465,8 +1465,8 @@
               {
                 "file": "guide-t-printer-heading.webp",
                 "darkFile": "guide-t-printer-heading-dark.webp",
-                "alt": "Trang Máy in thiết bị trong POS cảm ứng",
-                "caption": "Cấu hình khổ giấy, driver và kiểm kết nối máy in."
+                "alt": "Trang Máy in thiết bị trong POS cảm ứng (/pos/touch/printer)",
+                "caption": "Cấu hình khổ giấy, driver và kiểm kết nối máy in ngay tại /pos/touch/printer."
               }
             ]
           }
@@ -3296,7 +3296,7 @@
         "title": "3. Khách mới quét QR khi bàn đang phục vụ",
         "paragraphs": [
           "Khi bàn đang trong khung tự gộp nhóm QR (mặc định 15 phút đầu, chưa in tạm tính và chưa giữ bàn), thiết bị bạn đi cùng gửi thêm sẽ tự gộp chung một đơn (vẫn bảo toàn giấu danh sách món trước lúc gửi cho máy lạ). Khi đã hết khung thời gian hoặc bàn vừa thanh toán giữ bàn, nếu khách mới ngồi vào bàn mà hoá đơn nhóm trước chưa kịp bấm giải phóng hoặc vẫn đang giữ bàn, máy khách quét QR không bao giờ thấy danh sách món của khách trước và không tự trộn giỏ.",
-          "Lúc gửi món ngoài khung tự gộp, trang QR tự mở bảng chọn kèm hộp thoại xác nhận chống bấm nhầm: người đi cùng nhóm đang ngồi chọn Nhóm tôi đã gọi món trước đó / Tôi đi cùng bàn đã thanh toán (được đưa lên đầu, khi thiết lập bàn cho phép); khách mới chọn Tôi là khách mới để xếp đơn vào hàng chờ riêng (QUEUED) của bàn."
+          "Lúc gửi món ngoài khung tự gộp, trang QR tự mở bảng chọn kèm hộp thoại xác nhận chống bấm nhầm: người đi cùng nhóm đang ngồi chọn Nhóm tôi đã gọi món trước đó / Tôi đi cùng bàn đã thanh toán (được đưa lên đầu, khi thiết lập bàn cho phép); khách mới chọn Tôi là khách mới để xếp đơn vào hàng chờ riêng của bàn."
         ],
         "images": [
           {
@@ -3379,7 +3379,7 @@
       {
         "title": "5. Cảnh báo khi kết ca còn đơn chưa thu tiền",
         "paragraphs": [
-          "Vì các đơn tách bàn chờ thanh toán tại quầy chưa chốt Paid nên chưa được cộng vào tiền két thực tế hay doanh thu ca. Trang Kết ca (/cashflow và /pos/touch/cashflow) tự động bật thẻ cảnh báo liệt kê từng đơn còn treo kèm nút Mở POS thu ngay.",
+          "Vì các đơn tách bàn chờ thanh toán tại quầy chưa thanh toán nên chưa được cộng vào tiền két thực tế hay doanh thu ca. Trang Kết ca (/cashflow và /pos/touch/cashflow) tự động bật thẻ cảnh báo liệt kê từng đơn còn treo kèm nút Mở POS thu ngay.",
           "Khi vẫn cần chốt ca bàn giao, thu ngân phải rà kỹ danh sách và tích xác nhận Tôi hiểu các đơn trên chưa tính vào kết ca trước khi nút Xác nhận kết ca được mở khoá."
         ],
         "images": [

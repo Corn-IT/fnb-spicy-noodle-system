@@ -3,7 +3,7 @@ import {
   type SalaryAdvance,
   type SalaryAdvancePaymentMethod,
 } from '@fnb/shared';
-import { AlertTriangle, Banknote, Landmark, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Banknote, Landmark, Pencil, Trash2, X } from 'lucide-react';
 import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -66,6 +66,7 @@ export function SalaryAdvanceDialog({
   onClose,
 }: SalaryAdvanceDialogProps) {
   const { notify } = useAppMessages();
+  const formId = React.useId();
 
   const [advanceDate, setAdvanceDate] = React.useState<string>(() =>
     getDefaultAdvanceDate(fromDate, toDate),
@@ -257,6 +258,7 @@ export function SalaryAdvanceDialog({
             {/* Form */}
             {canUpdate ? (
               <form
+                id={formId}
                 onSubmit={(e) => void handleSubmit(e)}
                 className="space-y-3 rounded-lg border bg-card p-3"
                 data-testid="salary-advance-form"
@@ -351,19 +353,6 @@ export function SalaryAdvanceDialog({
                     data-testid="advance-note-input"
                     className="min-h-10 sm:min-h-9"
                   />
-                </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={isSubmitting}
-                    data-testid="submit-advance-btn"
-                    className="min-h-10 sm:min-h-9 gap-1.5"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{editingAdvance ? 'Lưu thay đổi' : 'Ghi nhận ứng lương'}</span>
-                  </Button>
                 </div>
               </form>
             ) : (
@@ -510,6 +499,17 @@ export function SalaryAdvanceDialog({
           >
             Đóng
           </Button>
+          {row && canUpdate ? (
+            <Button
+              type="submit"
+              form={formId}
+              disabled={isSubmitting}
+              data-testid="submit-advance-btn"
+              className="min-h-10 sm:min-h-9"
+            >
+              {editingAdvance ? 'Lưu thay đổi' : 'Ghi nhận ứng lương'}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

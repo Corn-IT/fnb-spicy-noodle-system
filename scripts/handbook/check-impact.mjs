@@ -2,17 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REPO_ROOT, loadManifest } from './lib/paths.mjs';
-
-function globToRegExp(pattern) {
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*\*/g, '__DOUBLE_STAR__')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\?/g, '.')
-    .replace(/__DOUBLE_STAR__/g, '.*');
-  return new RegExp(`^${escaped}$`);
-}
+import { REPO_ROOT, globToRegExp, loadManifest } from './lib/paths.mjs';
 
 function git(args) {
   return execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();

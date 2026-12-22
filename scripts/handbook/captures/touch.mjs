@@ -249,6 +249,14 @@ export async function runTouchCaptures({ browser, selectedModules, fixtures: fx,
       }
       await page.keyboard.press('Escape');
 
+      const delProdBtn = page.locator('[data-testid^="delete-product-btn-"]:visible').first();
+      if (await delProdBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await delProdBtn.click();
+        await page.getByTestId('delete-product-dialog').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-t-menu-delete');
+        await page.keyboard.press('Escape');
+      }
+
       // Touch Stock Status (/pos/touch/stock-status + POS card)
       await page.goto(`${BASE_URL}/pos/touch/stock-status`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(400);
@@ -297,6 +305,14 @@ export async function runTouchCaptures({ browser, selectedModules, fixtures: fx,
       await scrollDialogBody(page, 0.72);
       await rec.shotFullPair(page, 'guide-t-discount-create-fields');
       await page.keyboard.press('Escape');
+
+      const delDiscBtn = page.locator('[data-testid^="delete-discount-"]:visible').first();
+      if (await delDiscBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await delDiscBtn.click();
+        await page.getByTestId('confirm-delete-discount-btn').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-t-discount-delete');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('invoices')) {

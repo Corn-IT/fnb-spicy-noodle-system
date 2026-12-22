@@ -24,6 +24,7 @@ const MOBILE_MAIN_MODULES = [
   'payroll',
   'master-data',
   'rbac',
+  'system-errors',
   'store-settings',
   'pos-printer',
   'pos',
@@ -247,6 +248,14 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
         await rec.shotFullPair(page, 'guide-m-menu-preview');
       }
       await page.keyboard.press('Escape');
+
+      const delProdBtn = page.locator('[data-testid^="delete-product-btn-"]:visible').first();
+      if (await delProdBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await delProdBtn.click();
+        await page.getByTestId('delete-product-dialog').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-m-menu-delete');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('discounts')) {
@@ -270,6 +279,14 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
       await scrollDialogBody(page, 0.72);
       await rec.shotFullPair(page, 'guide-m-discount-create-fields');
       await page.keyboard.press('Escape');
+
+      const delDiscBtn = page.locator('[data-testid^="delete-discount-"]:visible').first();
+      if (await delDiscBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await delDiscBtn.click();
+        await page.getByTestId('confirm-delete-discount-btn').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-m-discount-delete');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('invoices')) {
@@ -532,6 +549,17 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
         await rec.shotFullPair(page, 'guide-m-payroll-edit');
         await page.keyboard.press('Escape');
       }
+
+      const advBtn = fx.payrollAdvanceEmployeeId
+        ? page.locator(`[data-testid="open-advances-btn-${fx.payrollAdvanceEmployeeId}"]:visible`).first()
+        : page.locator('[data-testid^="open-advances-btn-"]:visible').first();
+      if (await advBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await advBtn.click();
+        await page.getByTestId('salary-advance-dialog').waitFor({ state: 'visible', timeout: 5000 });
+        await page.waitForTimeout(300);
+        await rec.shotFullPair(page, 'guide-m-payroll-advances');
+        await page.keyboard.press('Escape');
+      }
     }
 
     if (wants('master-data')) {
@@ -582,6 +610,32 @@ export async function runMobileCaptures({ browser, selectedModules, fixtures: fx
         await sessBtn.click();
         await page.getByTestId('user-session-history-dialog').waitFor({ state: 'visible', timeout: 5000 });
         await rec.shotFullPair(page, 'guide-m-rbac-sessions');
+        await page.keyboard.press('Escape');
+      }
+    }
+
+    if (wants('system-errors')) {
+      await page.goto(`${BASE_URL}/system-errors`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(450);
+      await rec.shotFullPair(page, 'guide-m-system-errors-list');
+
+      const selectAllBtn = page.getByTestId('system-errors-select-all-btn');
+      if (await selectAllBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await selectAllBtn.click();
+        await page.getByTestId('system-errors-bulk-bar').waitFor({ state: 'visible', timeout: 5000 });
+        await rec.shotFullPair(page, 'guide-m-system-errors-bulk');
+        await page.getByTestId('system-errors-bulk-clear').click();
+        await page.waitForTimeout(150);
+      }
+
+      const viewErrBtn = fx.systemErrorPosIssueId
+        ? page.locator(`[data-testid="system-error-view-${fx.systemErrorPosIssueId}"]:visible`).first()
+        : page.locator('[data-testid^="system-error-view-"]:visible').first();
+      if (await viewErrBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await viewErrBtn.click();
+        await page.getByTestId('system-error-detail-drawer').waitFor({ state: 'visible', timeout: 5000 });
+        await page.waitForTimeout(350);
+        await rec.shotFullPair(page, 'guide-m-system-errors-detail');
         await page.keyboard.press('Escape');
       }
     }

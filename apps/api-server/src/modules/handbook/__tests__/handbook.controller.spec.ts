@@ -100,6 +100,12 @@ const accounts = [
   { isSuperAdmin: false, permissions: permissions({ pos: { view: true, checkout: true } }) },
   { isSuperAdmin: false, permissions: permissions({ dashboard: { view: true }, employees: { view: true }, rbac: { view: true } }) },
   { isSuperAdmin: false, permissions: permissions({ paymentQr: { view: true, update: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ payroll: { view: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ payroll: { view: true, update: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ discounts: { view: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ discounts: { view: true, delete: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ menu: { view: true } }) },
+  { isSuperAdmin: false, permissions: permissions({ menu: { view: true, delete: true } }) },
 ];
 
 const session = (id: number) => `session-${id}`;
@@ -465,7 +471,7 @@ describe('Handbook staff access', () => {
 
     const registeredRoutes = extractRegisteredRoutes(routerSource);
     const routeRegex =
-      /(?<![A-Za-z0-9_.:/-])\/(?:pos(?:\/(?:touch(?:\/[a-z0-9:-]+)?|printer))?|dashboard|menu|discounts|invoices|inventory|cashflow|payment-qr|employees|schedules|payroll|master-data|rbac|settings|profile|handbook|login|q\/:token)\b/g;
+      /(?<![A-Za-z0-9_.:/-])\/(?:pos(?:\/(?:touch(?:\/[a-z0-9:-]+)?|printer))?|dashboard|menu|discounts|invoices|inventory|cashflow|payment-qr|employees|schedules|payroll|master-data|rbac|settings|profile|system-errors|handbook|login|q\/:token)\b/g;
     const mentionedRoutes = new Set<string>();
     for (const article of articles) {
       for (const hit of `${article.summary} ${article.intro ?? ''}`.matchAll(routeRegex)) {
@@ -481,6 +487,84 @@ describe('Handbook staff access', () => {
     expect(mentionedRoutes.size).toBeGreaterThan(0);
     for (const route of mentionedRoutes) {
       expect(matchRegisteredRoute(route, registeredRoutes), `Missing route in router.tsx: ${route}`).toBe(true);
+    }
+  });
+
+  it('restricts system-errors article and all its images exclusively to Super Admin', async () => {
+    const superArticles = await list(2);
+    const staffArticles = await list(8);
+    expect(superArticles.some(({ id }) => id === 'system-errors')).toBe(true);
+    expect(staffArticles.some(({ id }) => id === 'system-errors')).toBe(false);
+
+    for (const file of [
+      'guide-a-system-errors-list.webp',
+      'guide-a-system-errors-list-dark.webp',
+      'guide-m-system-errors-list.webp',
+      'guide-m-system-errors-list-dark.webp',
+      'guide-b-system-errors-detail.webp',
+      'guide-b-system-errors-detail-dark.webp',
+      'guide-m-system-errors-detail.webp',
+      'guide-m-system-errors-detail-dark.webp',
+      'guide-b-system-errors-bulk.webp',
+      'guide-b-system-errors-bulk-dark.webp',
+      'guide-m-system-errors-bulk.webp',
+      'guide-m-system-errors-bulk-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 2), `superAdmin ${file}`).toBe(200);
+      expect(await imageStatus(file, 8), `staff ${file}`).toBe(403);
+      expect(await imageStatus(file, 1), `no-perm ${file}`).toBe(403);
+    }
+  });
+
+  it('separates payroll advances read-only guidance from payroll editing and enforces discounts/menu delete gates', async () => {
+    const payrollView = (await list(10)).find(({ id }) => id === 'payroll');
+    const payrollEdit = (await list(11)).find(({ id }) => id === 'payroll');
+    expect(payrollView?.sections.some(({ title }) => /ứng lương/i.test(title))).toBe(true);
+    expect(payrollView?.sections.some(({ title }) => /Sửa dữ liệu lương/i.test(title))).toBe(false);
+    expect(payrollEdit?.sections.some(({ title }) => /Sửa dữ liệu lương/i.test(title))).toBe(true);
+
+    for (const file of [
+      'guide-b-payroll-advances.webp',
+      'guide-b-payroll-advances-dark.webp',
+      'guide-m-payroll-advances.webp',
+      'guide-m-payroll-advances-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 10), `payroll.view ${file}`).toBe(200);
+      expect(await imageStatus(file, 1), `no-perm ${file}`).toBe(403);
+    }
+    expect(await imageStatus('guide-b-payroll-edit.webp', 10)).toBe(403);
+    expect(await imageStatus('guide-b-payroll-edit.webp', 11)).toBe(200);
+
+    const discView = (await list(12)).find(({ id }) => id === 'discounts');
+    const discDel = (await list(13)).find(({ id }) => id === 'discounts');
+    expect(discView?.sections.some(({ title }) => /Xoá hoặc lưu trữ/i.test(title))).toBe(false);
+    expect(discDel?.sections.some(({ title }) => /Xoá hoặc lưu trữ/i.test(title))).toBe(true);
+    for (const file of [
+      'guide-b-discount-delete.webp',
+      'guide-b-discount-delete-dark.webp',
+      'guide-m-discount-delete.webp',
+      'guide-m-discount-delete-dark.webp',
+      'guide-t-discount-delete.webp',
+      'guide-t-discount-delete-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 12), `discounts.view ${file}`).toBe(403);
+      expect(await imageStatus(file, 13), `discounts.delete ${file}`).toBe(200);
+    }
+
+    const menuView = (await list(14)).find(({ id }) => id === 'menu');
+    const menuDel = (await list(15)).find(({ id }) => id === 'menu');
+    expect(menuView?.sections.some(({ title }) => /Xoá hoặc ẩn món/i.test(title))).toBe(false);
+    expect(menuDel?.sections.some(({ title }) => /Xoá hoặc ẩn món/i.test(title))).toBe(true);
+    for (const file of [
+      'guide-b-menu-delete.webp',
+      'guide-b-menu-delete-dark.webp',
+      'guide-m-menu-delete.webp',
+      'guide-m-menu-delete-dark.webp',
+      'guide-t-menu-delete.webp',
+      'guide-t-menu-delete-dark.webp',
+    ]) {
+      expect(await imageStatus(file, 14), `menu.view ${file}`).toBe(403);
+      expect(await imageStatus(file, 15), `menu.delete ${file}`).toBe(200);
     }
   });
 });
