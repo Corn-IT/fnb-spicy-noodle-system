@@ -267,6 +267,15 @@ describe('Wave 6 — PayrollPage (EC-HR-02 Deleted Badge, Config Formula & Emplo
     await waitFor(() => expect(screen.getByTestId('salary-advance-dialog')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('advance-item-77')).toBeInTheDocument());
 
+    // Submit button sits in DialogFooter right after "Đóng" without a plus icon prefix
+    const submitBtn = screen.getByTestId('submit-advance-btn');
+    const closeBtn = screen.getByRole('button', { name: /^Đóng$/ });
+    expect(submitBtn).toHaveTextContent('Ghi nhận ứng lương');
+    expect(submitBtn.querySelector('svg')).toBeNull();
+    expect(screen.getByTestId('salary-advance-form').contains(submitBtn)).toBe(false);
+    expect(closeBtn.parentElement).toBe(submitBtn.parentElement);
+    expect(closeBtn.nextElementSibling).toBe(submitBtn);
+
     // Add amount exceeding remaining salary -> shows non-blocking warning
     fireEvent.change(screen.getByTestId('advance-amount-input'), { target: { value: '4000000' } });
     fireEvent.click(screen.getByTestId('advance-method-cash'));
@@ -313,6 +322,7 @@ describe('Wave 6 — PayrollPage (EC-HR-02 Deleted Badge, Config Formula & Emplo
     });
     await waitFor(() => {
       expect(screen.queryByTestId('salary-advance-form')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('submit-advance-btn')).not.toBeInTheDocument();
       expect(screen.queryByTestId('edit-advance-btn-77')).not.toBeInTheDocument();
       expect(screen.getByTestId('advance-item-77')).toBeInTheDocument();
     });
