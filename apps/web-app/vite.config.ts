@@ -36,6 +36,8 @@ export default defineConfig({
     },
   },
   build: {
+    target: ['chrome71', 'edge79', 'firefox78', 'safari12.1', 'ios12.2'],
+    cssTarget: ['chrome71', 'edge79', 'firefox78', 'safari12.1', 'ios12.2'],
     rolldownOptions: {
       output: {
         codeSplitting: {

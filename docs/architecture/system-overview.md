@@ -42,7 +42,7 @@ Các hàm shared còn tính giảm giá, xác định món thay thế và địn
 
 ## Bên trong ứng dụng web
 
-Lúc khởi động, `AppProvider` lồng các lớp theo thứ tự Query → đồng bộ phiên giữa các tab → cấu hình cửa hàng → theme → socket → in nhiệt. Do đó, khi cùng một lỗi xuất hiện trên desktop và touch, có thể tra các provider chung trước khi lần vào từng trang. [AppProvider](../../apps/web-app/src/providers/app-provider.tsx)
+Lúc khởi động, `index.html` nạp tuần tự `theme-init.js` và `boot-guard.js` (thuần ES5, CSP `script-src 'self'`), hiển thị vỏ chờ tải trong `#root` kèm `<noscript>`, rồi chạy `bootstrap.ts` (`browser-polyfills.ts` → `z.config({ jitless: true })` → `installChunkLoadAutoRecovery()` → dynamic `import('./main')`). `AppProvider` lồng các lớp dùng chung theo thứ tự Query → đồng bộ phiên giữa các tab → cấu hình cửa hàng → theme → socket; còn `ThermalPrintProvider` được bọc cùng `AppShell` trong `StaffShellLayout` (lazy-loaded) để khách quét QR `/q/:token`, `/qr/:token` không tải trước mã in nhiệt hay Touch Shell. Ngưỡng trình duyệt mục tiêu được khoá bằng Vite `build.target`/`cssTarget` và cổng AST `check:compat`: **iOS 12.2+ (Safari 12.1+), Android Chrome/WebView 71+, Firefox 78+, Edge 79+, Samsung Internet 11+, Opera 58+ / Mobile 50+, Cốc Cốc, Brave, Zalo, HeyTapBrowser, MIUI**. [AppProvider](../../apps/web-app/src/providers/app-provider.tsx) · [StaffShellLayout](../../apps/web-app/src/components/layout/staff-shell-layout.tsx) · [boot-guard.js](../../apps/web-app/public/boot-guard.js) · [browser-polyfills.ts](../../apps/web-app/src/lib/browser-polyfills.ts)
 
 | Nhu cầu | Thành phần chịu trách nhiệm | Khi chẩn đoán |
 |---|---|---|

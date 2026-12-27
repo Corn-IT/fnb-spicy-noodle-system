@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "build:compat": "node -e \"import('node:child_process').then(({execFileSync})=>execFileSync(process.platform==='win32'?'pnpm.cmd':'pnpm',['build'],{stdio:'inherit',env:{...process.env,VITE_API_BASE_URL:'',VITE_SOCKET_URL:''}}))\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "test:coverage": "vitest run --coverage --passWithNoTests",
+    "check:compat": "node scripts/verify-browser-compat-build.mjs",
     "e2e": "playwright test",
+    "e2e:compat": "pnpm build:compat && pnpm check:compat && playwright test -c playwright.compat.config.ts",
     "e2e:mock": "playwright test --grep-invert @real",
     "e2e:real": "playwright test --grep @real",
     "e2e:update": "playwright test --update-snapshots",
@@ -58,5 +61,17 @@
   },
   "optionalDependencies": {
     "@rolldown/binding-win32-x64-msvc": "^1.3.0"
-  }
+  },
+  "browserslist": [
+    "chrome >= 71",
+    "and_chr >= 71",
+    "firefox >= 78",
+    "and_ff >= 78",
+    "safari >= 12.1",
+    "ios_saf >= 12.2",
+    "edge >= 79",
+    "samsung >= 11",
+    "opera >= 58",
+    "op_mob >= 50"
+  ]
 }

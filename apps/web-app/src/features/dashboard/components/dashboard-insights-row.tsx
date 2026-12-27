@@ -16,6 +16,7 @@ import { useTouchAwareNavigate } from '@/components/touch-shell';
 import { useAuthStore } from '@/stores/auth.store';
 
 import { Badge } from '@/components/ui/badge';
+import { safeStructuredClone } from '@/lib/browser-polyfills';
 import { cn } from '@/utils/cn';
 import { formatVnd } from '@/utils/currency';
 
@@ -524,7 +525,7 @@ export function DashboardInsightsRow({ data }: DashboardInsightsRowProps) {
                     type="button"
                     onClick={(event) => {
                       auditTriggerRef.current = event.currentTarget;
-                      setSelectedAuditItem(structuredClone(log));
+                      setSelectedAuditItem(safeStructuredClone(log));
                     }}
                     className="group flex min-h-11 w-full items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >

@@ -2,7 +2,7 @@ import plugin from 'tailwindcss/plugin';
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ['class'],
+  darkMode: ['variant', '.dark &'],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
@@ -69,7 +69,7 @@ export default {
     // `touch-ui:` chỉ áp dụng khi màn POS cảm ứng đang mở (gắn `data-pos-touch` lên <html>),
     // nên cả dialog/popover portal ra <body> cũng được phóng to vùng chạm.
     plugin(({ addVariant }) => {
-      addVariant('touch-ui', ':is([data-pos-touch] &)');
+      addVariant('touch-ui', '[data-pos-touch] &');
     }),
   ],
 };

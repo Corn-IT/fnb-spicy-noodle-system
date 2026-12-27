@@ -1,5 +1,6 @@
-import { z } from 'zod';
+import './lib/zod-init';
+import './lib/browser-polyfills';
 
-// Configure Zod before evaluating the application modules that parse schemas at import time.
-z.config({ jitless: true });
-void import('./main');
+import { bootstrapApplication } from '@/lib/bootstrap-runner';
+
+void bootstrapApplication(() => import('./main'));

@@ -8,6 +8,7 @@ import {
   type SubmitErrorNoteResponse,
 } from '@fnb/shared';
 
+import { detectBrowserLabel } from '@/lib/browser-detection';
 import { env } from '@/config/env';
 import { detectCurrentAppEntryHash, isAutoReloadPending } from '@/lib/app-version-sync';
 import { getBreadcrumbs } from '@/lib/error-breadcrumbs';
@@ -54,11 +55,6 @@ function sanitizePageUrl(raw?: string): string {
     (typeof window !== 'undefined' ? window.location.pathname : '/');
   const pathOnly = source.split('?')[0]?.trim() || '/';
   return pathOnly.replace(/^(\/(?:q|qr))\/[^/]+/i, '$1/[REDACTED]').slice(0, 512);
-}
-
-function detectBrowserLabel(): string {
-  if (typeof navigator === 'undefined') return 'Unknown';
-  return (navigator.userAgent ?? '').match(/(?:Edg|Chrome|Firefox|Safari|Version)\/[\d.]+/)?.[0]?.slice(0, 64) ?? 'Unknown';
 }
 
 function detectDeviceType(): string {

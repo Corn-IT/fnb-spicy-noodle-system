@@ -34,6 +34,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { detectBrowserLabel } from '@/lib/browser-detection';
 import {
   buildErrorSignatureKey,
   getReportedEventId,
@@ -231,8 +232,7 @@ export function SystemErrorView({
   };
 
   const errorClass = safeErrorClass(error);
-  const browser = typeof navigator === 'undefined' ? 'Unknown' :
-    navigator.userAgent.match(/(?:Edg|Chrome|Firefox|Version)\/[\d.]+/)?.[0] ?? 'Unknown';
+  const browser = detectBrowserLabel();
   const entryAsset = typeof document === 'undefined' ? undefined : Array.from(document.scripts).map((script) => {
     try {
       const url = new URL(script.src, window.location.href);

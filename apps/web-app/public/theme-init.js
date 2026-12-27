@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- ES5 script requires catch bindings */
 (function () {
   try {
     var root = document.documentElement;
@@ -11,7 +12,7 @@
     try {
       var rawStore = window.localStorage.getItem('store_settings_cache');
       if (rawStore) storeSettings = JSON.parse(rawStore);
-    } catch {
+    } catch (_e) {
       // Ignore invalid cached JSON
     }
 
@@ -20,7 +21,7 @@
       var guestPref = null;
       try {
         guestPref = window.localStorage.getItem('fnb-qr-guest-theme');
-      } catch {
+      } catch (_e) {
         // Ignore storage errors
       }
       if (guestPref === 'light' || guestPref === 'dark' || guestPref === 'system') {
@@ -42,7 +43,7 @@
           var parsedUi = JSON.parse(rawUi);
           uiState = parsedUi && parsedUi.state ? parsedUi.state : parsedUi;
         }
-      } catch {
+      } catch (_e) {
         // Ignore invalid local UI preferences
       }
 
@@ -70,7 +71,7 @@
     if (metaTheme) {
       metaTheme.setAttribute('content', mode === 'dark' ? '#181513' : '#F3F0EA');
     }
-  } catch {
+  } catch (_e) {
     // Ignore storage/matchMedia errors before React mount
   }
 })();

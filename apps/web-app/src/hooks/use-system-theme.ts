@@ -68,10 +68,14 @@ export function useDeviceThemeIcon(): {
     for (const mq of [mobileQuery, tabletQuery]) {
       if (typeof mq.addEventListener === 'function') {
         mq.addEventListener('change', update);
-        cleanups.push(() => mq.removeEventListener('change', update));
+        cleanups.push(() => {
+          if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', update);
+        });
       } else if (typeof mq.addListener === 'function') {
         mq.addListener(update);
-        cleanups.push(() => mq.removeListener(update));
+        cleanups.push(() => {
+          if (typeof mq.removeListener === 'function') mq.removeListener(update);
+        });
       }
     }
     return () => {
@@ -98,10 +102,21 @@ export function useSystemTheme(): ResolvedThemeMode {
     handleChange();
     if (typeof media.addEventListener === 'function') {
       media.addEventListener('change', handleChange);
-      return () => media.removeEventListener('change', handleChange);
+      return () => {
+        if (typeof media.removeEventListener === 'function') {
+          media.removeEventListener('change', handleChange);
+        }
+      };
     }
-    media.addListener(handleChange);
-    return () => media.removeListener(handleChange);
+    if (typeof media.addListener === 'function') {
+      media.addListener(handleChange);
+      return () => {
+        if (typeof media.removeListener === 'function') {
+          media.removeListener(handleChange);
+        }
+      };
+    }
+    return undefined;
   }, []);
 
   return systemMode;

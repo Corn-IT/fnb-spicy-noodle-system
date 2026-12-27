@@ -12,6 +12,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { safeStructuredClone } from '@/lib/browser-polyfills';
 import { useAuthStore } from '@/stores/auth.store';
 
 import {
@@ -40,7 +41,7 @@ export function PermissionsDrawer({ open, onOpenChange, user }: PermissionsDrawe
 
   React.useEffect(() => {
     if (open && user) {
-      setDraft(structuredClone(user.permissions));
+      setDraft(safeStructuredClone(user.permissions));
     }
   }, [open, user]);
 
