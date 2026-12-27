@@ -71,6 +71,9 @@ jobs:
       - name: Build all packages & apps
         run: pnpm -r build
 
+      - name: Verify browser compatibility & QR boot isolation
+        run: pnpm --filter @fnb/web-app check:compat
+
       - name: Audit production dependencies (high/critical)
         run: pnpm audit --prod --audit-level=high
 
