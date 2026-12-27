@@ -25,6 +25,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { apiClient } from '@/lib/api-client';
+import { safeStructuredClone } from '@/lib/browser-polyfills';
 import { useCommitSearch } from '@/lib/use-commit-search';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/utils/cn';
@@ -354,7 +355,7 @@ export function AuditHistoryDrawer({
                             <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs touch-ui:h-11"
                               onClick={(event) => {
                                 detailTriggerRef.current = event.currentTarget;
-                                setSelectedEntry(structuredClone(item));
+                                setSelectedEntry(safeStructuredClone(item));
                               }}>Xem chi tiết</Button>
                           </div>
                         </td>

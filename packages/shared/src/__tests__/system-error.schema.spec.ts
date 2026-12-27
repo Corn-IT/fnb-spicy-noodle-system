@@ -204,6 +204,13 @@ describe('system-error.schema', () => {
       }),
     ).toBe(true);
 
+    expect(
+      isIgnorableClientNoiseError({
+        message: 'Uncaught ReferenceError: isReCreate is not defined',
+        stackTrace: 'ReferenceError: isReCreate is not defined\n    at <anonymous>:1:2',
+      }),
+    ).toBe(true);
+
     expect(isIgnorableClientNoiseError({ message: "Can't find variable: WeixinJSBridge" })).toBe(true);
     expect(isIgnorableClientNoiseError({ message: 'window.__gCrWeb.autofill is undefined' })).toBe(true);
     expect(isIgnorableClientNoiseError({ message: 'webkit.messageHandlers.bridge missing' })).toBe(true);

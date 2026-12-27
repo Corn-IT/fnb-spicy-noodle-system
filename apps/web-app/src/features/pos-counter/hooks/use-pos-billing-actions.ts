@@ -21,6 +21,7 @@ import {
 } from '@/components/print-slips';
 import { useAppMessages } from '@/hooks/use-app-messages';
 import { ApiClientError } from '@/lib/api-client';
+import { generateClientUuid } from '@/lib/browser-polyfills';
 import {
   posQueryKeys,
   useApplyPosDiscountMutation,
@@ -417,9 +418,9 @@ export function usePosBillingActions({
     if (printerConfig.driver === 'BROWSER') {
       if (!printerConfig.localBridgeEnabled) return undefined;
       if (!validateLocalBridgeReady(printerConfig, localBridgeToken).ok) return undefined;
-      return { driver: 'LOCAL_BRIDGE', requestId: crypto.randomUUID() };
+      return { driver: 'LOCAL_BRIDGE', requestId: generateClientUuid() };
     }
-    return { driver: printerConfig.driver, requestId: crypto.randomUUID() };
+    return { driver: printerConfig.driver, requestId: generateClientUuid() };
   };
 
   const openCheckoutDrawer = (orderId: number, granted?: boolean) => {

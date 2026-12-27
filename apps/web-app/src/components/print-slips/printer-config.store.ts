@@ -14,7 +14,9 @@ import {
   type ThermalPrinterDriver,
 } from '@fnb/shared';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
+
+import { createSafeZustandStorage } from '@/lib/safe-storage';
 
 export const THERMAL_PRINTER_CONFIG_STORAGE_KEY = 'fnb-thermal-printer-device-config' as const;
 export const MAX_DEVICE_LABEL_LENGTH = 80;
@@ -333,7 +335,7 @@ export const useThermalPrinterConfigStore = create<ThermalPrinterConfigState>()(
     }),
     {
       name: THERMAL_PRINTER_CONFIG_STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createSafeZustandStorage(),
       partialize: (state) => ({
         config: state.config,
         deviceLabel: state.deviceLabel,

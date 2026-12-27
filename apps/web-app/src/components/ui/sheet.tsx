@@ -418,9 +418,9 @@ export const SheetContent = React.forwardRef<
             className={cn(
               'fixed z-50 flex flex-col bg-background shadow-2xl transition ease-in-out',
               flush ? 'gap-0 overflow-hidden p-0' : 'gap-4 p-4 sm:p-6',
-              side === 'right' && 'inset-y-0 right-0 h-full h-dvh w-full max-w-lg border-l',
+              side === 'right' && 'inset-y-0 right-0 w-full max-w-lg border-l',
               side === 'right' && flush && 'sm:rounded-l-2xl',
-              side === 'left' && 'inset-y-0 left-0 h-full h-dvh w-full max-w-lg border-r',
+              side === 'left' && 'inset-y-0 left-0 w-full max-w-lg border-r',
               side === 'top' && 'inset-x-0 top-0 border-b',
               side === 'bottom' && 'inset-x-0 bottom-0 border-t animate-sheet-slide-up',
               className,

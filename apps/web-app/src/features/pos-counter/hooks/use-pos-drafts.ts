@@ -6,6 +6,7 @@ import {
 import * as React from 'react';
 
 import { useAppMessages } from '@/hooks/use-app-messages';
+import { generateClientUuid } from '@/lib/browser-polyfills';
 import {
   computeOrderModifiersPayload,
   hydrateModifierSelectionFromExisting,
@@ -374,9 +375,7 @@ export function usePosDrafts({
         const persisted = await persistCurrentDraft();
         saved = { id: persisted.id, revision: persisted.revision };
       }
-      const idempotencyKey = draftSubmitKeyRef.current ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
+      const idempotencyKey = draftSubmitKeyRef.current ?? generateClientUuid();
       draftSubmitKeyRef.current = idempotencyKey;
       const response = await submitDraftMutation.mutateAsync({
         id: saved.id,

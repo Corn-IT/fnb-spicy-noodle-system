@@ -1,12 +1,13 @@
 import { defaultUserPermissions, type UserPermissions } from '@fnb/shared';
 
 import { Checkbox } from '@/components/ui/checkbox';
+import { safeStructuredClone } from '@/lib/browser-polyfills';
 import { RBAC_MODULE_CONFIGS, type RbacModuleConfig } from '@/utils/permission-catalog';
 
 export { RBAC_MODULE_CONFIGS, type RbacModuleConfig };
 
 export function cloneDefaultPermissions(): UserPermissions {
-  return structuredClone(defaultUserPermissions);
+  return safeStructuredClone(defaultUserPermissions);
 }
 
 export function buildCashierPresetPermissions(): UserPermissions {

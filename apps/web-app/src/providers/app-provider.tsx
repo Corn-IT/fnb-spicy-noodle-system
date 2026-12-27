@@ -1,7 +1,6 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 
-import { ThermalPrintProvider } from '@/components/print-slips';
 import { Toaster } from '@/components/ui/toast';
 import { isGuestQrPath } from '@/hooks/use-display-scale';
 import { bootstrapAuthSession } from '@/lib/api-client';
@@ -74,10 +73,8 @@ export function AppProvider({ children, queryClient }: AppProviderProps) {
         <StoreSettingsProvider>
           <ThemeProvider>
             <SocketProvider>
-              <ThermalPrintProvider>
-                {children}
-                <Toaster />
-              </ThermalPrintProvider>
+              {children}
+              <Toaster />
             </SocketProvider>
           </ThemeProvider>
         </StoreSettingsProvider>

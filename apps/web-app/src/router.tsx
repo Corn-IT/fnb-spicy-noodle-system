@@ -6,10 +6,8 @@ import {
   NotFoundPage,
   RootRouteErrorElement,
 } from '@/components/error-display';
-import { AppShell } from '@/components/layout/app-shell';
 import { RbacRouteGuard } from '@/components/layout/rbac-route-guard';
 import { DelayedPageFallback } from '@/components/loading';
-import { TouchShellLayout } from '@/components/touch-shell';
 import { HANDBOOK_PATH } from '@/lib/app-navigation';
 import { resolvePosHomePath } from '@/lib/pos-device-mode';
 import {
@@ -40,6 +38,12 @@ import {
 } from '@/lib/route-prefetch';
 
 const LazyLoginPage = React.lazy(loadLoginPage);
+const LazyStaffShellLayout = React.lazy(() =>
+  import('@/components/layout/staff-shell-layout').then((m) => ({ default: m.StaffShellLayout })),
+);
+const LazyTouchShellLayout = React.lazy(() =>
+  import('@/components/touch-shell').then((m) => ({ default: m.TouchShellLayout })),
+);
 const LazyProfilePage = React.lazy(loadProfilePage);
 const LazyHandbookPage = React.lazy(loadHandbookPage);
 const LazyQrOrderPage = React.lazy(loadQrOrderPage);
@@ -133,7 +137,11 @@ export const appRoutes: RouteObject[] = [
     errorElement: <RootRouteErrorElement />,
     element: (
       <RbacRouteGuard>
-        <AppShell />
+        <React.Suspense
+          fallback={<DelayedPageFallback variant="pos" label="Đang tải giao diện POS..." />}
+        >
+          <LazyStaffShellLayout />
+        </React.Suspense>
       </RbacRouteGuard>
     ),
     children: [
@@ -191,7 +199,11 @@ export const appRoutes: RouteObject[] = [
             path: 'pos/touch',
             element: (
               <RbacRouteGuard module="pos">
-                <TouchShellLayout />
+                <React.Suspense
+                  fallback={<DelayedPageFallback variant="pos" label="Đang tải POS cảm ứng..." />}
+                >
+                  <LazyTouchShellLayout />
+                </React.Suspense>
               </RbacRouteGuard>
             ),
             children: [

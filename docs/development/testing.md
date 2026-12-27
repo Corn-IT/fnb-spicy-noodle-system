@@ -71,7 +71,16 @@ FNB_SWEEP_ACCESS=1 FNB_SWEEP_WIDTHS=280-282 FNB_SWEEP_HEIGHTS=240-242 FNB_SWEEP_
 pnpm --filter @fnb/web-app exec playwright test \
   device-handoff-responsive.spec.ts zalo-ios-pwa-responsive.spec.ts browser-toolbar-responsive.spec.ts \
   --project chromium-desktop --project webkit-mobile
+
+# Cổng kiểm tương thích đa trình duyệt trên bản build production + CSP/Cache-Control y hệt Caddyfile
+pnpm --filter @fnb/web-app build:compat
+pnpm --filter @fnb/web-app check:compat
+pnpm --filter @fnb/web-app exec playwright test -c playwright.compat.config.ts
+# Hoặc chạy trọn gói:
+pnpm --filter @fnb/web-app e2e:compat
 ```
+
+`check:compat` ([verify-browser-compat-build.mjs](../../apps/web-app/scripts/verify-browser-compat-build.mjs)) quét AST JS (`dist/assets/*.js`), ES5 thuần (`public/theme-init.js`, `public/boot-guard.js`), CSS (`dist/assets/*.css`), CSP/noscript/boot-guard trong `dist/index.html`, cô lập luồng QR không nạp `print-slips`/`touch-shell`, quy tắc `Caddyfile` và API runtime chưa bọc phòng thủ trong `src/`. Cấu hình [playwright.compat.config.ts](../../apps/web-app/playwright.compat.config.ts) chạy 17 ca happy/negative/edge (`51` test trên 3 bộ máy: `chromium-mobile`, `webkit-mobile`, `firefox-mobile-viewport`) phục vụ từ `dist/` (build qua `build:compat` với `VITE_API_BASE_URL=""` và `VITE_SOCKET_URL=""` y hệt `Dockerfile.caddy`) bằng [serve-dist-with-csp.mjs](../../apps/web-app/scripts/serve-dist-with-csp.mjs).
 
 Bộ Playwright bao phủ đường dẫn QR bàn và mang về, trình duyệt nhúng hạn chế API, vùng bàn phím, tablet, quyền thông báo, đăng ký/hủy Push và xử lý thông báo trong service worker. Dùng hồ sơ Android Emulator hoặc iOS Simulator để xác minh bàn phím, xoay màn hình, chuyển ứng dụng và cài PWA trên hệ điều hành tương ứng. Ghi riêng việc nhận Push qua APNs, quét Zalo chính thức, mạng quán, máy in và két trên thiết bị thực. [Báo cáo nghiệm thu](../qa/responsive-acceptance-2026-12/README.md) · [Checklist thực địa](../qa/preprod-e2e-2026-12/HARDWARE-UAT-CHECKLIST.md).
 

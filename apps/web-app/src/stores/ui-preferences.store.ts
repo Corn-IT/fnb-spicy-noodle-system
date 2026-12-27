@@ -1,8 +1,9 @@
 import type { UserThemeCustomization } from '@fnb/shared';
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { readSystemThemeMode } from '@/hooks/use-system-theme';
+import { createSafeZustandStorage } from '@/lib/safe-storage';
 import { setQrVoiceAlertEnabled } from '@/lib/voice-alert-preference';
 
 export const UI_PREFERENCES_STORAGE_KEY = 'fnb-ui-preferences' as const;
@@ -210,7 +211,7 @@ export const useUiPreferencesStore = create<UiPreferencesState>()(
     }),
     {
       name: UI_PREFERENCES_STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createSafeZustandStorage(),
       partialize: (state) => ({
         theme: state.theme,
         hasExplicitTheme: state.hasExplicitTheme,

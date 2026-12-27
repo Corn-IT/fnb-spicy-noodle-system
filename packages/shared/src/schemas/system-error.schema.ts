@@ -255,6 +255,7 @@ const EXTENSION_FRAME_PREFIXES = [
 const THIRD_PARTY_WEBVIEW_MARKERS = [
   'zalojsv2',
   'zalojavascriptinterface',
+  'isrecreate is not defined',
   'weixinjsbridge',
   'fb_xd_fragment',
   'webkit.messagehandlers',
