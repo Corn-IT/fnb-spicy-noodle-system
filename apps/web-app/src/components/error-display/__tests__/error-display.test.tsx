@@ -23,6 +23,8 @@ import {
 import { RbacRouteGuard } from '@/components/layout/rbac-route-guard';
 import { LoginPage } from '@/features/profile';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import * as appVersionSync from '@/lib/app-version-sync';
+import * as errorTelemetry from '@/lib/error-telemetry';
 import { QueryProvider, queryClient } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
 import { useToastStore } from '@/components/ui/toast';
@@ -421,6 +423,76 @@ describe('System Error Display & Recovery Suite', () => {
           t.description?.includes('vẫn được giữ nguyên'),
       ),
     ).toBe(true);
+  });
+
+  it('forces version check with resurface, reports DATA_VALIDATION_ERROR telemetry, adds 8s reload toast action for ZodError, and does not double-report NETWORK_ERROR', () => {
+    const checkSpy = vi
+      .spyOn(appVersionSync, 'checkForNewAppVersion')
+      .mockResolvedValue({ hasUpdate: true, remoteHash: 'index-v2.js' });
+    const navSpy = vi
+      .spyOn(appVersionSync, 'performAppNavigation')
+      .mockImplementation(() => undefined);
+    const telemetrySpy = vi
+      .spyOn(errorTelemetry, 'reportClientError')
+      .mockResolvedValue('evt-1');
+
+    const onError = queryClient.getQueryCache().config.onError;
+    const baseNow = Date.now() + 20_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(baseNow);
+
+    try {
+      // 1. ZodError with stale data -> forces version check + telemetry + toast with 8s duration & reload action
+      const zodResult = z.object({ id: z.number() }).strict().safeParse({ id: 1, futureKey: true });
+      expect(zodResult.success).toBe(false);
+      if (zodResult.success) return;
+
+      queryClient.setQueryData(['pos', 'tables'], { tables: [] });
+      const tablesQuery = queryClient.getQueryCache().find({ queryKey: ['pos', 'tables'] });
+      onError?.(zodResult.error, tablesQuery as never);
+
+      expect(checkSpy).toHaveBeenCalledWith({ force: true, resurfaceBanner: true });
+      expect(telemetrySpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'RUNTIME_CRASH',
+          errorCode: 'DATA_VALIDATION_ERROR',
+          errorMessage: expect.stringContaining('[query: ["pos","tables"]]'),
+        }),
+      );
+
+      const schemaToast = useToastStore
+        .getState()
+        .toasts.find((t) => t.action?.label === 'Tải lại trang');
+      expect(schemaToast).toBeDefined();
+      expect(schemaToast?.duration).toBe(8_000);
+      schemaToast?.action?.onClick();
+      expect(navSpy).toHaveBeenCalledTimes(1);
+
+      // 2. ZodError WITHOUT stale data -> still checks version & sends telemetry (no toast)
+      checkSpy.mockClear();
+      telemetrySpy.mockClear();
+      const emptyQuery = { queryKey: ['menu', 'products'], state: { data: undefined } };
+      onError?.(zodResult.error, emptyQuery as never);
+      expect(checkSpy).toHaveBeenCalledWith({ force: true, resurfaceBanner: true });
+      expect(telemetrySpy).toHaveBeenCalledTimes(1);
+
+      // 3. NETWORK_ERROR / 500 -> does NOT trigger version check or duplicate telemetry
+      checkSpy.mockClear();
+      telemetrySpy.mockClear();
+      const netErr = new ApiClientError({
+        statusCode: 408,
+        error: 'Request Timeout',
+        code: 'NETWORK_ERROR',
+        message: 'Timeout',
+      });
+      onError?.(netErr, tablesQuery as never);
+      expect(checkSpy).not.toHaveBeenCalled();
+      expect(telemetrySpy).not.toHaveBeenCalled();
+    } finally {
+      nowSpy.mockRestore();
+      checkSpy.mockRestore();
+      navSpy.mockRestore();
+      telemetrySpy.mockRestore();
+    }
   });
 
   it('covers SystemErrorView icon variants, fieldErrors, navigation callbacks, and RootRouteErrorElement staff/guest routes', async () => {

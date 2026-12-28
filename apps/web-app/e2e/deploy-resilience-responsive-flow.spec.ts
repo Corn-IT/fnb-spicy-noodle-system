@@ -237,13 +237,8 @@ test.describe('Deploy Resilience, Version Sync & VPN Offline Recovery (E2E Flow)
 
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-app-content="true"]')).toBeVisible();
-    await expect(page.getByTestId('app-update-available-banner')).not.toBeVisible();
 
-    // Trigger foreground visibilitychange -> fetches /index.html and reveals persistent update banner
-    await page.evaluate(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-
+    // Update banner should automatically surface on route mount when /index.html serves index-v2.js
     const banner = page.getByTestId('app-update-available-banner');
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('Hệ thống đã có phiên bản mới');
@@ -295,5 +290,83 @@ test.describe('Deploy Resilience, Version Sync & VPN Offline Recovery (E2E Flow)
     const navReloadPromise = page.waitForEvent('load');
     await page.getByTestId('app-update-reload-btn').click();
     await navReloadPromise;
+  });
+
+  test('re-surfaces dismissed update banner, offers reload action toast, and reports DATA_VALIDATION_ERROR telemetry on background query schema mismatch', async ({
+    page,
+  }) => {
+    await injectEntryScriptHash(page, 'index-v1.js');
+    const telemetryPayloads: Array<Record<string, unknown>> = [];
+    let corruptTablesResponse = false;
+
+    await page.route('**/index.html', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><head><script type="module" crossorigin src="/assets/index-v2.js"></script></head><body><div id="root"></div></body></html>',
+      });
+    });
+
+    await setupMockApi(page, { authenticated: true });
+    await page.route('**/api/v1/telemetry/client-errors', async (route) => {
+      try {
+        telemetryPayloads.push(JSON.parse(route.request().postData() || '{}') as Record<string, unknown>);
+      } catch {
+        telemetryPayloads.push({});
+      }
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ accepted: true, eventId: 'evt-schema-1', issueId: 'iss-schema-1' }),
+      });
+    });
+    await page.route('**/api/v1/pos/tables', async (route) => {
+      if (corruptTablesResponse) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: '<!doctype html><html><body>Stale gateway HTML</body></html>',
+        });
+      }
+      return route.fallback();
+    });
+
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-app-content="true"]')).toBeVisible();
+
+    // Detect update via visibilitychange, then dismiss it with "Để sau"
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const banner = page.getByTestId('app-update-available-banner');
+    await expect(banner).toBeVisible();
+    await page.getByTestId('app-update-dismiss-btn').click();
+    await expect(banner).not.toBeVisible();
+
+    // Trigger a background refetch returning malformed HTML (DATA_VALIDATION_ERROR)
+    corruptTablesResponse = true;
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    // 1. Blue update banner MUST re-surface immediately despite prior dismissal
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+
+    // 2. Destructive toast displays "Tải lại trang" action button without horizontal overflow
+    const actionBtn = page.getByTestId('toast-action-btn');
+    await expect(actionBtn).toBeVisible({ timeout: 10_000 });
+    await expect(actionBtn).toHaveText('Tải lại trang');
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    );
+    expect(overflow).toBe(false);
+
+    // 3. Telemetry reported DATA_VALIDATION_ERROR
+    await expect
+      .poll(
+        () => telemetryPayloads.some((p) => p.errorCode === 'DATA_VALIDATION_ERROR'),
+        { timeout: 10_000 },
+      )
+      .toBe(true);
   });
 });

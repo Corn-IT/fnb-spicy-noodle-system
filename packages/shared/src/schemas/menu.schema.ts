@@ -190,25 +190,25 @@ export const UpdateProductSchema = ProductBaseSchema.partial().extend({
 });
 export type UpdateProductInput = z.infer<typeof UpdateProductSchema>;
 
-export const ProductSchema = z.object({
+export const ProductSchema = stripStrictForResponse(z.object({
   id: IdSchema,
   ...ProductFields,
   isHidden: z.boolean().optional(),
   modifierGroups: z.array(ModifierGroupSchema),
   comboItems: z.array(ComboItemSchema),
-}).strict().refine(comboCompositionIsValid, {
+}).strict()).refine(comboCompositionIsValid, {
   message: 'Sản phẩm COMBO phải có thành phần và món thường không được có món thành phần',
   path: ['comboItems'],
 });
 export type Product = z.infer<typeof ProductSchema>;
 
-export const DiningTableSchema = z.object({
+export const DiningTableSchema = stripStrictForResponse(z.object({
   id: IdSchema,
   name: z.string().trim().min(1),
   qrToken: QrTokenSchema,
   status: TableStatusSchema,
   activeOrderId: IdSchema.nullable(),
-}).strict();
+}).strict());
 export type DiningTable = z.infer<typeof DiningTableSchema>;
 
 export const PublicMenuStationSchema = z.object({

@@ -26,17 +26,17 @@ export const PositiveLimitAmountSchema = MoneyAmountSchema.refine(
   'Hạn mức phải lớn hơn 0',
 );
 
-export const PaymentAccountBriefSchema = z.object({
+export const PaymentAccountBriefSchema = stripStrictForResponse(z.object({
   id: IdSchema,
   label: z.string().trim().min(1).max(64),
   bankCode: VietQrBankCodeSchema,
   bankName: z.string().trim().min(1).max(128),
   accountNo: z.string().trim().min(1).max(32),
   accountName: z.string().trim().min(1).max(128),
-}).strict();
+}).strict());
 export type PaymentAccountBrief = z.infer<typeof PaymentAccountBriefSchema>;
 
-export const PaymentAccountSchema = z.object({
+export const PaymentAccountSchema = stripStrictForResponse(z.object({
   id: IdSchema,
   label: z.string().trim().min(1).max(64),
   bankCode: VietQrBankCodeSchema,
@@ -56,7 +56,7 @@ export const PaymentAccountSchema = z.object({
   orderCount: z.number().int().nonnegative(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
-}).strict();
+}).strict());
 export type PaymentAccount = z.infer<typeof PaymentAccountSchema>;
 
 export function findPaymentQrLimitHierarchyViolation(limits: {

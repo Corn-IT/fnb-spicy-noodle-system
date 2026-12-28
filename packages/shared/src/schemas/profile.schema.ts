@@ -198,12 +198,12 @@ export const StartMfaSetupSchema = z.object({
 }).strict();
 export type StartMfaSetupInput = z.infer<typeof StartMfaSetupSchema>;
 
-export const MfaSetupSchema = z.object({
+export const MfaSetupSchema = stripStrictForResponse(z.object({
   challenge: z.string().length(64),
   setupKey: z.string().regex(/^[A-Z2-7]{32}$/),
   otpAuthUri: z.string().startsWith('otpauth://totp/'),
   expiresAt: IsoDateTimeSchema,
-});
+}));
 export type MfaSetup = z.infer<typeof MfaSetupSchema>;
 
 export const ConfirmMfaSetupSchema = z.object({

@@ -4,7 +4,8 @@ export const CHUNK_RELOAD_STORAGE_KEY = 'fnb:chunk-auto-reload-at';
 export const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
 export const AUTO_RELOAD_RESET_MS = 8_000;
 export const VERSION_CHECK_THROTTLE_MS = 60_000;
-export const DEFAULT_VERSION_CHECK_TIMEOUT_MS = 1_200;
+export const VERSION_CHECK_INTERVAL_MS = 5 * 60_000;
+export const DEFAULT_VERSION_CHECK_TIMEOUT_MS = 3_000;
 
 const ENTRY_HASH_PATH_REGEX = /\/assets\/((?:index|main)-[\w-]+\.js)(?:[?#]|$)/i;
 const ENTRY_HASH_HTML_REGEX = /<script\b[^>]*\bsrc=["'][^"']*\/assets\/((?:index|main)-[\w-]+\.js)(?:[?#][^"']*)?["']/i;
@@ -18,7 +19,11 @@ let chunkAutoRecoveryInstalled = false;
 let testEntryHashOverride: string | null | undefined = undefined;
 let customReloadHandler: ((targetUrl?: string) => void) | null = null;
 
-const updateListeners = new Set<(remoteHash: string) => void>();
+export interface AppUpdateAvailableMeta {
+  resurface?: boolean;
+}
+
+const updateListeners = new Set<(remoteHash: string, meta?: AppUpdateAvailableMeta) => void>();
 
 export interface AppVersionCheckResult {
   hasUpdate: boolean;
@@ -64,7 +69,7 @@ export function getDetectedRemoteAppHash(): string | null {
 }
 
 export function subscribeAppUpdateAvailable(
-  listener: (remoteHash: string) => void,
+  listener: (remoteHash: string, meta?: AppUpdateAvailableMeta) => void,
 ): () => void {
   updateListeners.add(listener);
   return () => {
@@ -72,10 +77,10 @@ export function subscribeAppUpdateAvailable(
   };
 }
 
-function notifyUpdateListeners(remoteHash: string): void {
+function notifyUpdateListeners(remoteHash: string, meta?: AppUpdateAvailableMeta): void {
   for (const listener of updateListeners) {
     try {
-      listener(remoteHash);
+      listener(remoteHash, meta);
     } catch {
       // Ignore subscriber errors
     }
@@ -188,6 +193,7 @@ export function reloadWithCooldown(targetUrl?: string): boolean {
 export async function checkForNewAppVersion(options?: {
   timeoutMs?: number;
   force?: boolean;
+  resurfaceBanner?: boolean;
   fetchFn?: typeof fetch;
 }): Promise<AppVersionCheckResult> {
   if (typeof window === 'undefined') {
@@ -201,8 +207,12 @@ export async function checkForNewAppVersion(options?: {
 
   const now = Date.now();
   if (!options?.force && lastVersionCheckAt > 0 && now - lastVersionCheckAt < VERSION_CHECK_THROTTLE_MS) {
+    const hasUpdate = Boolean(detectedRemoteHash && detectedRemoteHash !== currentHash);
+    if (hasUpdate && options?.resurfaceBanner && detectedRemoteHash) {
+      notifyUpdateListeners(detectedRemoteHash, { resurface: true });
+    }
     return {
-      hasUpdate: Boolean(detectedRemoteHash && detectedRemoteHash !== currentHash),
+      hasUpdate,
       remoteHash: detectedRemoteHash,
     };
   }
@@ -237,7 +247,10 @@ export async function checkForNewAppVersion(options?: {
       return { hasUpdate: false, remoteHash: null };
     }
     detectedRemoteHash = remoteHash;
-    notifyUpdateListeners(remoteHash);
+    notifyUpdateListeners(
+      remoteHash,
+      options?.resurfaceBanner ? { resurface: true } : undefined,
+    );
     return { hasUpdate: true, remoteHash };
   } catch {
     return { hasUpdate: false, remoteHash: null };
