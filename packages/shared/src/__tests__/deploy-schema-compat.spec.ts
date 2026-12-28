@@ -409,4 +409,155 @@ describe('Deploy forward-compatibility: strict Requests vs strip-tolerant Respon
       }).success,
     ).toBe(true);
   });
+
+  it('strips unknown future keys on ProductSchema (keeping combo refine), DiningTableSchema, PaymentAccountSchema, and MfaSetupSchema while keeping writes strict', () => {
+    const productRes = contracts.ProductSchema.safeParse({
+      id: 10,
+      name: 'Mì Cay Sườn Sụn',
+      subtitle: null,
+      categoryId: 1,
+      categoryName: 'Mì Cay',
+      price: 45000,
+      station: 'BEP_NAU',
+      isAvailable: true,
+      isHidden: false,
+      imageUrl: null,
+      sortOrder: 1,
+      futureProductField: 'ignore-me',
+      modifierGroups: [
+        {
+          id: 1,
+          name: 'Cấp độ cay',
+          isRequired: true,
+          maxSelect: 1,
+          futureGroupField: true,
+          modifiers: [
+            {
+              id: 11,
+              name: 'Cấp 1',
+              extraPrice: 0,
+              futureModifierField: 99,
+            },
+          ],
+        },
+      ],
+      comboItems: [],
+    });
+    expect(productRes.success).toBe(true);
+    if (productRes.success) {
+      expect((productRes.data as Record<string, unknown>).futureProductField).toBeUndefined();
+      expect((productRes.data.modifierGroups[0] as Record<string, unknown>).futureGroupField).toBeUndefined();
+      expect((productRes.data.modifierGroups[0]!.modifiers[0] as Record<string, unknown>).futureModifierField).toBeUndefined();
+    }
+
+    // Business refine MUST still reject COMBO with empty comboItems
+    expect(
+      contracts.ProductSchema.safeParse({
+        id: 11,
+        name: 'Combo Lỗi',
+        price: 99000,
+        station: 'COMBO',
+        modifierGroups: [],
+        comboItems: [],
+      }).success,
+    ).toBe(false);
+
+    // Product write schemas stay strict
+    expect(
+      contracts.CreateProductSchema.safeParse({
+        name: 'Mì mới',
+        price: 45000,
+        station: 'BEP_NAU',
+        unknownWriteKey: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      contracts.UpdateProductSchema.safeParse({
+        name: 'Mì sửa',
+        unknownWriteKey: true,
+      }).success,
+    ).toBe(false);
+
+    // DiningTableSchema accepts future keys
+    expect(
+      contracts.DiningTableSchema.safeParse({
+        id: 1,
+        name: 'Bàn 01',
+        qrToken: '11111111-1111-4111-8111-111111111111',
+        status: 'AVAILABLE',
+        activeOrderId: null,
+        futureTableFlag: true,
+      }).success,
+    ).toBe(true);
+
+    // PaymentAccountBriefSchema & PaymentAccountSchema accept future keys while write stays strict
+    expect(
+      contracts.PaymentAccountBriefSchema.safeParse({
+        id: 1,
+        label: 'VCB',
+        bankCode: 'VCB',
+        bankName: 'Vietcombank',
+        accountNo: '0123456789',
+        accountName: 'TRAN VAN HUNG',
+        futureBriefFlag: 1,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.PaymentAccountSchema.safeParse({
+        id: 1,
+        label: 'VCB',
+        bankCode: 'VCB',
+        bankName: 'Vietcombank',
+        accountNo: '0123456789',
+        accountName: 'TRAN VAN HUNG',
+        priority: 1,
+        isActive: true,
+        dailyLimit: null,
+        monthlyLimit: null,
+        yearlyLimit: null,
+        usedDay: 0,
+        usedMonth: 0,
+        usedYear: 0,
+        status: 'AVAILABLE',
+        hasOrders: false,
+        orderCount: 0,
+        createdAt: '2026-12-28T00:00:00.000Z',
+        updatedAt: '2026-12-28T00:00:00.000Z',
+        futurePaymentField: 'ok',
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.CreatePaymentAccountRequestSchema.safeParse({
+        label: 'VCB',
+        bankCode: 'VCB',
+        bankName: 'Vietcombank',
+        accountNo: '0123456789',
+        accountName: 'TRAN VAN HUNG',
+        priority: 1,
+        isActive: true,
+        dailyLimit: null,
+        monthlyLimit: null,
+        yearlyLimit: null,
+        unknownKey: true,
+      }).success,
+    ).toBe(false);
+
+    // MfaSetupSchema accepts future keys while StartMfaSetupSchema stays strict
+    expect(
+      contracts.MfaSetupSchema.safeParse({
+        challenge: 'a'.repeat(64),
+        setupKey: 'A'.repeat(32),
+        otpAuthUri: 'otpauth://totp/FnB:admin?secret=' + 'A'.repeat(32),
+        expiresAt: '2026-12-28T01:00:00.000Z',
+        futureMfaField: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      contracts.StartMfaSetupSchema.safeParse({
+        currentPassword: 'Password@123',
+        replace: false,
+        unknownKey: true,
+      }).success,
+    ).toBe(false);
+  });
 });

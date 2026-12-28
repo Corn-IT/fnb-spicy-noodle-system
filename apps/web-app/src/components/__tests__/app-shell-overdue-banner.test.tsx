@@ -773,12 +773,30 @@ describe('AppShell global QR overdue warning banner & reminder monitor', () => {
     fireEvent.click(screen.getByTestId('app-update-dismiss-btn'));
     expect(screen.queryByTestId('app-update-available-banner')).not.toBeInTheDocument();
 
-    // When an even newer v3 deploys and user returns to tab after 60s throttle -> banner re-appears
+    // Forced resurface (triggered by background ZodError / DATA_VALIDATION_ERROR) re-shows banner for v2
+    const { checkForNewAppVersion } = await import('@/lib/app-version-sync');
+    await act(async () => {
+      await checkForNewAppVersion({ force: true, resurfaceBanner: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('app-update-available-banner')).toBeInTheDocument();
+
+    // Dismiss again, then advance 5 minutes (periodic foreground check) -> banner stays dismissed for SAME v2
+    fireEvent.click(screen.getByTestId('app-update-dismiss-btn'));
+    expect(screen.queryByTestId('app-update-available-banner')).not.toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(5 * 60_000 + 100);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('app-update-available-banner')).not.toBeInTheDocument();
+
+    // When an even newer v3 deploys and the 5-minute periodic foreground interval fires -> banner re-appears
     servedHtml = '<script type="module" src="/assets/index-v3.js"></script>';
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     await act(async () => {
-      vi.advanceTimersByTime(65_000);
-      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(5 * 60_000 + 100);
       await Promise.resolve();
       await Promise.resolve();
     });

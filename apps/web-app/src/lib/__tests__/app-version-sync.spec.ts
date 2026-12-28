@@ -4,6 +4,7 @@ import {
   CHUNK_RELOAD_COOLDOWN_MS,
   CHUNK_RELOAD_STORAGE_KEY,
   checkForNewAppVersion,
+  DEFAULT_VERSION_CHECK_TIMEOUT_MS,
   detectCurrentAppEntryHash,
   extractAppEntryHashFromHtml,
   installChunkLoadAutoRecovery,
@@ -14,6 +15,7 @@ import {
   setAppReloadHandlerForTests,
   setCurrentAppEntryHashForTests,
   subscribeAppUpdateAvailable,
+  VERSION_CHECK_INTERVAL_MS,
   VERSION_CHECK_THROTTLE_MS,
 } from '@/lib/app-version-sync';
 import {
@@ -80,10 +82,17 @@ describe('app-version-sync & chunk-load recovery', () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
 
+    expect(DEFAULT_VERSION_CHECK_TIMEOUT_MS).toBe(3_000);
+    expect(VERSION_CHECK_INTERVAL_MS).toBe(5 * 60_000);
+
     // Production entry hash set
     setCurrentAppEntryHashForTests('index-v1.js');
     const notified: string[] = [];
-    const unsubscribe = subscribeAppUpdateAvailable((h) => notified.push(h));
+    const resurfaceFlags: boolean[] = [];
+    const unsubscribe = subscribeAppUpdateAvailable((h, meta) => {
+      notified.push(h);
+      resurfaceFlags.push(Boolean(meta?.resurface));
+    });
 
     // VPN false-offline (navigator.onLine = false) STILL checks /index.html; real offline fetch failure fails safely
     Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
@@ -135,6 +144,23 @@ describe('app-version-sync & chunk-load recovery', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(callCountBeforeThrottle);
 
+    // Resurface flag re-notifies subscriber even when remoteHash was already known / throttled
+    await expect(checkForNewAppVersion({ resurfaceBanner: true, fetchFn: fetchMock as never })).resolves.toEqual({
+      hasUpdate: true,
+      remoteHash: 'index-v2.js',
+    });
+    expect(resurfaceFlags[resurfaceFlags.length - 1]).toBe(true);
+
+    // Forced check with resurfaceBanner also passes { resurface: true }
+    fetchMock.mockResolvedValueOnce(
+      new Response('<script type="module" src="/assets/index-v2.js"></script>', { status: 200 }),
+    );
+    await expect(
+      checkForNewAppVersion({ force: true, resurfaceBanner: true, fetchFn: fetchMock as never }),
+    ).resolves.toEqual({ hasUpdate: true, remoteHash: 'index-v2.js' });
+    expect(fetchMock).toHaveBeenCalledTimes(callCountBeforeThrottle + 1);
+    expect(resurfaceFlags[resurfaceFlags.length - 1]).toBe(true);
+
     // After 60s throttle expires, fetches fresh index.html and detects v3
     vi.advanceTimersByTime(VERSION_CHECK_THROTTLE_MS + 100);
     fetchMock.mockResolvedValueOnce(
@@ -144,7 +170,7 @@ describe('app-version-sync & chunk-load recovery', () => {
       hasUpdate: true,
       remoteHash: 'index-v3.js',
     });
-    expect(notified).toEqual(['index-v2.js', 'index-v3.js']);
+    expect(notified).toEqual(['index-v2.js', 'index-v2.js', 'index-v2.js', 'index-v3.js']);
     unsubscribe();
   });
 

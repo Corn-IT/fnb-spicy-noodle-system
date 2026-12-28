@@ -36,6 +36,7 @@ import {
   getDetectedRemoteAppHash,
   performAppNavigation,
   subscribeAppUpdateAvailable,
+  VERSION_CHECK_INTERVAL_MS,
 } from '@/lib/app-version-sync';
 import { fetchPosTableGrid, POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-grid-query';
 import {
@@ -295,9 +296,21 @@ export function AppShell() {
     const unsubscribeReachable = subscribeServerReachable(() => {
       setIsBrowserOnline(true);
     });
-    const unsubscribeUpdate = subscribeAppUpdateAvailable((remoteHash) => {
+    const unsubscribeUpdate = subscribeAppUpdateAvailable((remoteHash, meta) => {
       setAvailableUpdateHash(remoteHash);
+      if (meta?.resurface) {
+        setDismissedUpdateHash(null);
+      }
     });
+
+    const versionInterval = window.setInterval(() => {
+      if (
+        (typeof document === 'undefined' || document.visibilityState === 'visible') &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        void checkForNewAppVersion();
+      }
+    }, VERSION_CHECK_INTERVAL_MS);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -305,6 +318,7 @@ export function AppShell() {
       document.addEventListener('visibilitychange', handleAppVisibility);
     }
     return () => {
+      window.clearInterval(versionInterval);
       unsubscribeReachable();
       unsubscribeUpdate();
       window.removeEventListener('online', handleOnline);
@@ -350,6 +364,7 @@ export function AppShell() {
 
   React.useEffect(() => {
     clearPendingNavigation();
+    void checkForNewAppVersion();
   }, [location.pathname]);
 
   React.useEffect(() => {
@@ -620,8 +635,7 @@ export function AppShell() {
         <MobileAudioActivationBanner compact={isPosTouchRoute} />
         {availableUpdateHash &&
         availableUpdateHash !== dismissedUpdateHash &&
-        isBrowserOnline &&
-        !isSocketDisconnected ? (
+        isBrowserOnline ? (
           <div
             role="status"
             aria-live="polite"
