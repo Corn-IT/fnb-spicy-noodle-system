@@ -72,6 +72,23 @@ describe('Handbook image placement and surface variants', () => {
 
     const searchable = collectHandbookArticleSearchFields(parsed[0]!, HandbookSurface.DESKTOP_WIDE).join(' ');
     expect(searchable).toContain('Thanh toán tách món');
+
+    const withParagraphVariant = HandbookArticlesSchema.parse([{
+      ...article({}, {
+        touch: {
+          paragraphs: ['Đoạn riêng cảm ứng.'],
+          steps: ['Bước cảm ứng.'],
+          availabilityNote: 'Ghi chú biến thể.',
+        },
+      })[0]!,
+    }]);
+    withParagraphVariant[0]!.sections[0]!.availabilityNote = 'Ghi chú chung.';
+    const searchAll = collectHandbookArticleSearchFields(withParagraphVariant[0]!, HandbookSurface.DESKTOP_WIDE).join(' ');
+    expect(searchAll).toContain('Đoạn riêng cảm ứng.');
+    expect(searchAll).toContain('Ghi chú chung.');
+    expect(searchAll).toContain('Ghi chú biến thể.');
+    expect(resolveHandbookSection({ ...withParagraphVariant[0]!.sections[0]!, variants: undefined }, HandbookSurface.TOUCH).hasVariant).toBe(false);
+    expect(collectHandbookArticleSearchFields(parsed[0]!).join(' ')).toContain('Tách thanh toán');
   });
 
   it('rejects variant images pointing to a step outside the variant steps', () => {

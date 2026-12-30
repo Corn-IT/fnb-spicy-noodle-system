@@ -304,9 +304,16 @@ export function TouchTableBoard({
         ? `${baseBadge} • Khách mới (+1)`
         : 'Khách mới (+1)'
       : baseBadge;
-    const secondaryBadge = heldPaidOrder
-      ? `Đã TT trước ${formatMoney(heldPaidOrder.totalAmount)} đ`
-      : null;
+    const showUnprintedBadge =
+      table.status === 'OCCUPIED' &&
+      !alert.isOverdue &&
+      !hasAddon &&
+      Boolean(order?.hasUnprintedItems);
+    const secondaryParts = [
+      ...(heldPaidOrder ? [`Đã TT trước ${formatMoney(heldPaidOrder.totalAmount)} đ`] : []),
+      ...(showUnprintedBadge ? ['Chưa tách bếp'] : []),
+    ];
+    const secondaryBadge = secondaryParts.length > 0 ? secondaryParts.join(' · ') : null;
 
     return (
       <TouchBoardCard

@@ -30,7 +30,9 @@ import {
   businessDay,
   findHeldPaidOrderForTable,
   findQueuedOrderForTable,
+  hasDiscountedSplitOrderInTx,
   lockOrderSequence,
+  mergeOrderNotes,
   nextOrderCode,
   releaseHeldPaidOrderInTx,
 } from './helpers/pos-shared.helper';
@@ -58,6 +60,7 @@ export interface TableTransferAuditSnapshot {
   sourceRemainingTotalAmount?: number | null;
   movedItemsSummary?: string[];
   provisionalInvalidated?: boolean;
+  targetPromotedFromPending?: boolean;
 }
 
 function extractModifierLabels(snapshot: unknown): string[] {
@@ -124,6 +127,8 @@ export class TableTransferService {
         reason: 'MOVED' | 'MERGED' | 'QUEUED_PROMOTED';
         availableForNewGuest: boolean;
       };
+      releasedHeldOrderId?: number;
+      targetPromotedFromPending?: boolean;
       secondRedirect: {
         orderId: number;
         fromTable: string;
@@ -613,6 +618,7 @@ export class TableTransferService {
         throw this.conflict(ErrorCodes.POS_CONCURRENT_MODIFICATION, 'Bàn nguồn không còn trỏ tới đơn này, vui lòng tải lại sơ đồ bàn');
       }
 
+      let releasedHeldOrderId: number | undefined;
       const promoteSourceTableQueuedOrRelease = async (reason: 'MOVED' | 'MERGED', preserveHeld = false) => {
         if (!sourceTable || isSourceDetached) return undefined;
         if (!preserveHeld) {
@@ -622,6 +628,7 @@ export class TableTransferService {
               throw new RetryWithLockedOrders([heldToRelease.id]);
             }
             await releaseHeldPaidOrderInTx(tx, heldToRelease.id, _userId ?? null, new Date());
+            releasedHeldOrderId = heldToRelease.id;
           }
         }
         const queuedNext = await findQueuedOrderForTable(tx, sourceTable.id, source.id);
@@ -1004,6 +1011,9 @@ export class TableTransferService {
       let targetOrderCodeForAudit: string | null = null;
       let targetTotalBeforeAudit: number | null = null;
       let targetTotalAfterAudit: number | null = null;
+      let mergedTargetOrderIdForResponse: number | undefined;
+      let mergedProvisionalInvalidated = false;
+      let targetPromotedFromPending = false;
       let sourceAvailabilityEvent:
         | { tableId: number; reason: 'MOVED' | 'MERGED' | 'QUEUED_PROMOTED'; availableForNewGuest: boolean }
         | undefined;
@@ -1087,30 +1097,107 @@ export class TableTransferService {
         });
         await releaseDraftsForOccupiedTable(tx, targetTable.id);
       } else if (parsed.action === 'MERGE') {
-        if (targetTable.status !== 'OCCUPIED' || targetOrderId === null) {
+        const targetHeld = await findHeldPaidOrderForTable(tx, targetTable.id);
+        if (targetHeld) {
+          throw this.conflict(
+            ErrorCodes.POS_TABLE_HOLD_ACTION_NOT_ALLOWED,
+            'Không thể gộp vào bàn đang giữ cho khách đã thanh toán',
+          );
+        }
+        if (!['OCCUPIED', 'PENDING'].includes(targetTable.status) || targetOrderId === null) {
           throw this.conflict(ErrorCodes.POS_TABLE_NOT_OCCUPIED, 'Bàn đích chưa có khách');
         }
         const targetOrder = await tx.order.findUnique({ where: { id: targetOrderId } });
         if (!targetOrder || !activeStatuses.includes(targetOrder.status) || targetOrder.tableId !== targetTable.id) {
           throw this.conflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn đích không còn mở');
         }
+        if (
+          await hasDiscountedSplitOrderInTx(
+            tx,
+            targetOrder.id,
+            (targetOrder as { discountSnapshot?: unknown }).discountSnapshot ?? null,
+            (targetOrder as { createdAt?: Date | null }).createdAt ?? null,
+          )
+        ) {
+          throw this.conflict(
+            ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT,
+            'Không thể gộp vào đơn đã tách thanh toán kèm giảm giá',
+          );
+        }
         targetOrderCodeForAudit = targetOrder.orderCode;
         targetTotalBeforeAudit = toMoneyNumber((targetOrder as { totalAmount?: unknown }).totalAmount);
+        mergedTargetOrderIdForResponse = targetOrder.id;
+        targetPromotedFromPending = targetOrder.status === 'PENDING' || targetTable.status === 'PENDING';
         const targetQrGrants = mergeTableQrGrants(targetOrder.qrTransferGrants, sourceQrGrants);
-        await tx.orderItem.updateMany({
-          where: { orderId: source.id },
-          data: {
-            orderId: targetOrder.id,
-            ...(source.orderType === 'TAKEAWAY' ? { isTakeaway: false } : {}),
-          },
-        });
-        const canRecomputeItems = typeof (tx.orderItem as { findMany?: unknown })?.findMany === 'function';
-        if (canRecomputeItems) {
+        const canQueryItems = typeof (tx.orderItem as { findMany?: unknown })?.findMany === 'function';
+        const targetItems = canQueryItems
+          ? await tx.orderItem.findMany({
+              where: { orderId: targetOrder.id },
+              select: { kitchenStatus: true, batchNo: true },
+            })
+          : [];
+        const sourceItems = source.items ?? [];
+        const sourceNewItemIds = sourceItems
+          .filter((item) => item.kitchenStatus === 'NEW')
+          .map((item) => item.id);
+        const sourceNonNewItems = sourceItems.filter((item) => item.kitchenStatus !== 'NEW');
+        const hasAnyPrintedOrCancelled =
+          targetItems.some((item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === 'CANCELLED') ||
+          sourceNonNewItems.some((item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === 'CANCELLED');
+        const maxExistingBatch = Math.max(
+          1,
+          ...targetItems.map((item) => Number(item.batchNo ?? 1)),
+          ...sourceNonNewItems.map((item) => Number(item.batchNo ?? 1)),
+        );
+        const mergedNewBatchNo = hasAnyPrintedOrCancelled ? Math.max(2, maxExistingBatch + 1) : 1;
+        const takeawayReset = source.orderType === 'TAKEAWAY' ? { isTakeaway: false } : {};
+
+        if (sourceNonNewItems.length > 0) {
+          await tx.orderItem.updateMany({
+            where: { orderId: source.id, kitchenStatus: { not: 'NEW' } },
+            data: {
+              orderId: targetOrder.id,
+              ...takeawayReset,
+            },
+          });
+        }
+        if (sourceNewItemIds.length > 0) {
+          await tx.orderItem.updateMany({
+            where: { orderId: source.id, kitchenStatus: 'NEW' },
+            data: {
+              orderId: targetOrder.id,
+              batchNo: mergedNewBatchNo,
+              itemSource: 'POS_COUNTER',
+              ...takeawayReset,
+            },
+          });
+        }
+
+        mergedProvisionalInvalidated =
+          targetOrder.provisionalPrintedAt !== null && targetOrder.provisionalPrintedAt !== undefined;
+        const mergedNote = mergeOrderNotes(
+          (targetOrder as { note?: string | null }).note ?? null,
+          (source as { note?: string | null }).note ?? null,
+          sourceLabel,
+        );
+        const mergeLogEntry = {
+          ...logEntry,
+          ...(sourceNewItemIds.length > 0 ? { mergedNewItemIds: sourceNewItemIds } : {}),
+        };
+        const targetPatch: Record<string, unknown> = {
+          tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, mergeLogEntry),
+          qrTransferGrants: targetQrGrants,
+          ...(targetPromotedFromPending ? { status: 'SERVING' } : {}),
+          ...(mergedProvisionalInvalidated ? { provisionalPrintedAt: null } : {}),
+          ...(mergedNote !== ((targetOrder as { note?: string | null }).note ?? null) ? { note: mergedNote } : {}),
+        };
+
+        if (canQueryItems) {
           const recomputedTarget = await recomputeOrderTotals(
             tx,
             targetOrder.id,
             (targetOrder as { discountSnapshot?: unknown }).discountSnapshot ?? null,
-            { tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry), qrTransferGrants: targetQrGrants },
+            targetPatch as Prisma.OrderUpdateInput,
           );
           targetTotalAfterAudit = recomputedTarget.totalAmount;
           await tx.order.update({
@@ -1136,8 +1223,7 @@ export class TableTransferService {
             where: { id: targetOrder.id },
             data: {
               totalAmount: addedTotal,
-              tableTransferLogs: this.appendLog(targetOrder.tableTransferLogs, logEntry),
-              qrTransferGrants: targetQrGrants,
+              ...(targetPatch as Prisma.OrderUpdateInput),
             },
           });
           await tx.order.update({
@@ -1149,6 +1235,12 @@ export class TableTransferService {
               tableTransferLogs: this.appendLog(source.tableTransferLogs, logEntry),
               qrTransferGrants: sourceQrGrants,
             },
+          });
+        }
+        if (targetPromotedFromPending) {
+          await tx.diningTable.update({
+            where: { id: targetTable.id },
+            data: { status: 'OCCUPIED', activeOrderId: targetOrder.id },
           });
         }
         sourceAvailabilityEvent = await promoteSourceTableQueuedOrRelease('MERGED');
@@ -1283,6 +1375,8 @@ export class TableTransferService {
           action: parsed.action,
           sourceTableId: sourceTable?.id ?? null,
           targetTableId: targetTable.id,
+          ...(mergedTargetOrderIdForResponse !== undefined ? { targetOrderId: mergedTargetOrderIdForResponse } : {}),
+          ...(mergedProvisionalInvalidated ? { provisionalInvalidated: true } : {}),
           requireKitchenNoticePrint: kitchenTransferSlip !== undefined,
           kitchenTransferSlip,
         }),
@@ -1299,6 +1393,8 @@ export class TableTransferService {
         guestSessionToken,
         tableIds: [isSourceDetached ? null : (sourceTable?.id ?? null), targetTable.id].filter((id): id is number => id !== null),
         sourceAvailabilityEvent,
+        releasedHeldOrderId,
+        targetPromotedFromPending,
         secondRedirect,
         auditSnapshot: {
           action: parsed.action,
@@ -1313,6 +1409,8 @@ export class TableTransferService {
           targetTotalBefore: targetTotalBeforeAudit,
           targetTotalAfter: targetTotalAfterAudit,
           affectedStations,
+          ...(mergedProvisionalInvalidated ? { provisionalInvalidated: true } : {}),
+          ...(targetPromotedFromPending ? { targetPromotedFromPending: true } : {}),
         } satisfies TableTransferAuditSnapshot,
       };
       });
@@ -1332,6 +1430,19 @@ export class TableTransferService {
 
     auditCollector?.(result.auditSnapshot);
 
+    if (result.releasedHeldOrderId !== undefined) {
+      this.gateway.emitOrderStatusUpdated?.(result.releasedHeldOrderId, {
+        status: 'PAID',
+        tableHoldStatus: 'RELEASED',
+        message: 'Bàn giữ đã được giải phóng',
+      });
+    }
+    if (result.targetPromotedFromPending) {
+      this.gateway.emitOrderStatusUpdated?.(result.redirectedOrderId, {
+        status: 'SERVING',
+        message: 'Đơn đã được xác nhận qua thao tác gộp bàn',
+      });
+    }
     if (result.sourceAvailabilityEvent) {
       this.gateway.emitTableAvailabilityChanged?.({
         ...result.sourceAvailabilityEvent,

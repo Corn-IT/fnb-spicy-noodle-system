@@ -230,6 +230,19 @@ describe('Wave 4 — InvoicesPage, InvoiceDualFilterBar, Detail Modal, Void & Re
           batchNo: 2,
           kitchenStatus: 'CANCELLED',
         },
+        {
+          id: 13,
+          productId: 3,
+          name: 'Trà Đào',
+          quantity: 1,
+          unitPrice: 25000,
+          lineTotal: 25000,
+          modifiers: [],
+          pricedModifiers: [],
+          itemNote: null,
+          batchNo: 2,
+          kitchenStatus: 'NEW',
+        },
       ],
     };
 
@@ -259,6 +272,9 @@ describe('Wave 4 — InvoicesPage, InvoiceDualFilterBar, Detail Modal, Void & Re
     expect(screen.getByTestId('invoice-detail-pending-banner')).toBeInTheDocument();
     expect(screen.getByText(/Khách đổi bàn rộng/)).toBeInTheDocument();
     expect(screen.getByText('ĐÃ HUỶ')).toBeInTheDocument();
+    expect(screen.getByTestId('invoice-item-kitchen-status-11')).toHaveTextContent('Đã in bếp');
+    expect(screen.getByTestId('invoice-item-kitchen-status-12')).toHaveTextContent('ĐÃ HUỶ');
+    expect(screen.getByTestId('invoice-item-kitchen-status-13')).toHaveTextContent('Chưa tách bếp');
     expect(screen.queryByTestId('reprint-invoice-btn')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('close-invoice-detail-btn'));

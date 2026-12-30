@@ -676,8 +676,28 @@ export function usePosBillingActions({
         });
       }
       setTableActionOpen(false);
-      if (result.action === TableActionType.MERGE && mergedTargetOrderId) {
-        setSelectedOrderId(mergedTargetOrderId);
+      if (result.action === TableActionType.MERGE) {
+        clearAddonBadge(selectedOrderId);
+        const targetOrderId = result.targetOrderId ?? mergedTargetOrderId;
+        if (targetOrderId) {
+          setSelectedOrderId(targetOrderId);
+        }
+        if (result.provisionalInvalidated) {
+          notify(
+            result.requireKitchenNoticePrint
+              ? 'pos.tableAction.successPrinted'
+              : 'pos.tableAction.successSynced',
+            {
+              variant: 'warning',
+              duration: 7000,
+              vars: {
+                actionText:
+                  'gộp (Phiếu tạm tính bàn đích đã huỷ hiệu lực — vui lòng in lại.)',
+              },
+            },
+          );
+          return;
+        }
       }
       if (result.action === TableActionType.SPLIT_TO_TABLE) {
         const targetName =

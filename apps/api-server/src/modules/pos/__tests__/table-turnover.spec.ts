@@ -799,6 +799,15 @@ describe('Table Turnover 2-Layer Solution — Comprehensive Happy & Non-Happy Su
       ]);
 
       const merged = await mergeQueuedOrderIntoTableHelper(h.deps, 102, 3);
+      expect(h.tx.orderItem.updateMany).toHaveBeenCalledWith({
+        where: { orderId: 102, kitchenStatus: { not: 'CANCELLED' } },
+        data: {
+          orderId: 101,
+          batchNo: 1,
+          kitchenStatus: 'NEW',
+          itemSource: 'POS_COUNTER',
+        },
+      });
       expect(merged).toMatchObject({
         mergedOrderId: 102,
         targetOrderId: 101,
@@ -1261,6 +1270,101 @@ describe('Table Turnover 2-Layer Solution — Comprehensive Happy & Non-Happy Su
     await expect(mergeQueuedOrderIntoTableHelper(h.deps, 102, 3)).rejects.toMatchObject({
       response: { code: ErrorCodes.POS_TABLE_NOT_OCCUPIED },
     });
+
+    h.tx.order.findUnique
+      .mockResolvedValueOnce({
+        id: 102, orderCode: 'HD-102', orderType: 'DINE_IN', tableId: 10, status: 'PENDING', tableSeatState: 'QUEUED',
+        table: { id: 10, name: 'Bàn 10', activeOrderId: 101 }, items: [],
+      })
+      .mockResolvedValueOnce({
+        id: 102, orderCode: 'HD-102', orderType: 'DINE_IN', tableId: 10, status: 'PENDING', tableSeatState: 'QUEUED',
+        table: { id: 10, name: 'Bàn 10', activeOrderId: 101 }, items: [],
+      })
+      .mockResolvedValueOnce({
+        id: 101,
+        orderCode: 'HD-101',
+        orderType: 'DINE_IN',
+        tableId: 10,
+        status: 'SERVING',
+        tableSeatState: 'SEATED',
+        discountSnapshot: {
+          kind: 'CODE', discountId: 1, name: 'VIP', code: 'VIP', valueType: 'FIXED', value: 10000, maxDiscountAmount: null, scope: 'ORDER',
+          targetCategoryIds: [], targetProductIds: [], minOrderAmount: null, appliedAt: '2026-12-30T00:00:00.000Z', appliedBy: 1, reason: null,
+          hasDiscountedSplit: true,
+        },
+        items: [],
+      });
+    await expect(mergeQueuedOrderIntoTableHelper(h.deps, 102, 3)).rejects.toMatchObject({
+      response: { code: ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT },
+    });
+
+    const earliest = new Date('2026-12-30T05:00:00.000Z');
+    h.prisma.diningTable.findMany.mockResolvedValueOnce([
+      {
+        id: 11,
+        name: 'Bàn 11',
+        status: 'OCCUPIED',
+        activeOrderId: 201,
+        activeOrder: {
+          id: 201,
+          orderCode: 'HD-201',
+          orderType: 'DINE_IN',
+          tableId: 11,
+          takeawayNumber: null,
+          status: 'SERVING',
+          totalAmount: new Prisma.Decimal('80000.00'),
+          createdAt: earliest,
+          discountSnapshot: null,
+          items: [],
+        },
+      },
+      {
+        id: 12,
+        name: 'Bàn 12',
+        status: 'OCCUPIED',
+        activeOrderId: 202,
+        activeOrder: {
+          id: 202,
+          orderCode: 'HD-202',
+          orderType: 'DINE_IN',
+          tableId: 12,
+          takeawayNumber: null,
+          status: 'SERVING',
+          totalAmount: new Prisma.Decimal('90000.00'),
+          createdAt: new Date('2026-12-30T06:00:00.000Z'),
+          discountSnapshot: {
+            kind: 'CODE', discountId: 1, name: 'VIP', code: 'VIP', valueType: 'FIXED', value: 10000, maxDiscountAmount: null, scope: 'ORDER',
+            targetCategoryIds: [], targetProductIds: [], minOrderAmount: null, appliedAt: '2026-12-30T00:00:00.000Z', appliedBy: 1, reason: null,
+            hasDiscountedSplit: true,
+          },
+          items: [],
+        },
+      },
+    ]);
+    h.prisma.order.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          discountSnapshot: {
+            kind: 'CODE', discountId: 2, name: 'KM', code: 'KM', valueType: 'FIXED', value: 5000, maxDiscountAmount: null, scope: 'ORDER',
+            targetCategoryIds: [], targetProductIds: [], minOrderAmount: null, appliedAt: '2026-12-30T00:00:00.000Z', appliedBy: 1, reason: null,
+            splitRootOrderId: 201,
+          },
+        },
+      ]);
+    const gridWithDiscountSplit = await getTableGridHelper(h.deps);
+    expect(gridWithDiscountSplit.tables[0]?.activeOrder?.hasDiscountedSplit).toBe(true);
+    expect(gridWithDiscountSplit.tables[1]?.activeOrder?.hasDiscountedSplit).toBe(true);
+    expect(h.prisma.order.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'PAID',
+          paidAt: { gte: earliest },
+          discountAmount: { gt: 0 },
+          OR: [{ discountSnapshot: { path: ['splitRootOrderId'], equals: 201 } }],
+        }),
+      }),
+    );
 
     const sample: Pick<UserPermissions, 'pos'> = {
       pos: { view: true, create: false, update: false, delete: false, splitKitchen: false, tableAction: false, checkout: true, viewDrafts: false, deleteDrafts: false },

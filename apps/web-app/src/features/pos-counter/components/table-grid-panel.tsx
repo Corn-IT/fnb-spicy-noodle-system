@@ -458,6 +458,13 @@ export function TableGridPanel({
                   <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                     Gọi thêm
                   </Badge>
+                ) : table.status === 'OCCUPIED' && !isHeldOnlyTable && table.activeOrder?.hasUnprintedItems ? (
+                  <Badge
+                    data-testid={`table-unprinted-badge-${table.id}`}
+                    className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                  >
+                    Chưa tách bếp
+                  </Badge>
                 ) : null}
 
                 <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs min-w-0">
@@ -707,6 +714,13 @@ export function TableGridPanel({
                   ) : hasAddon ? (
                     <Badge className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap">
                       Gọi thêm
+                    </Badge>
+                  ) : order.status === 'SERVING' && order.hasUnprintedItems ? (
+                    <Badge
+                      data-testid={`takeaway-unprinted-badge-${order.orderId}`}
+                      className="mt-1 bg-amber-700 text-[9px] sm:text-[10px] text-white px-1.5 py-0.5 justify-center shrink-0 whitespace-nowrap"
+                    >
+                      Chưa tách bếp
                     </Badge>
                   ) : null}
 

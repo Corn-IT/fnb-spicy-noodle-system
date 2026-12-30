@@ -304,10 +304,26 @@ export function InvoiceDetailModal({
                           <div className="font-semibold text-foreground">
                             {item.quantity}x {item.name}{' '}
                             {item.kitchenStatus === 'CANCELLED' ? (
-                              <Badge variant="destructive" className="ml-1">
+                              <Badge
+                                data-testid={`invoice-item-kitchen-status-${item.id}`}
+                                variant="destructive"
+                                className="ml-1"
+                              >
                                 ĐÃ HUỶ
                               </Badge>
-                            ) : null}
+                            ) : (
+                              <Badge
+                                data-testid={`invoice-item-kitchen-status-${item.id}`}
+                                variant={item.kitchenStatus === 'PRINTED' ? 'secondary' : 'outline'}
+                                className={
+                                  item.kitchenStatus === 'PRINTED'
+                                    ? 'ml-1 px-1.5 py-0 text-[10px] bg-emerald-600/15 text-emerald-700 border-emerald-600/30 dark:text-emerald-300'
+                                    : 'ml-1 px-1.5 py-0 text-[10px] bg-amber-500/15 text-amber-800 border-amber-500/40 dark:text-amber-300'
+                                }
+                              >
+                                {item.kitchenStatus === 'PRINTED' ? 'Đã in bếp' : 'Chưa tách bếp'}
+                              </Badge>
+                            )}
                           </div>
                           {item.modifiers.length > 0 ? (
                             <div className="text-muted-foreground">

@@ -28,7 +28,6 @@ import {
 } from '@/components/touch-shell';
 import { ThemeSwitcherPopover } from '@/components/theme';
 import { Button } from '@/components/ui/button';
-import { useAppMessages } from '@/hooks/use-app-messages';
 import { useFoodWallpaper } from '@/hooks/use-food-wallpaper';
 import { useFullscreen } from '@/hooks/use-fullscreen';
 import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
@@ -36,6 +35,7 @@ import { POS_DEFAULT_PATH, usePosDeviceMode } from '@/lib/pos-device-mode';
 import { useAiAssistantStore } from '@/stores/ai-assistant.store';
 import { cn } from '@/utils/cn';
 import { PosWorkspaceDialogs } from '../components/pos-workspace-dialogs';
+import { useClosedElsewhereGuard } from '../hooks/use-closed-elsewhere-guard';
 import { usePosWorkspace } from '../hooks/use-pos-workspace';
 import { useQrVoiceToggle } from '../hooks/use-qr-voice-toggle';
 import { formatClockTime, useNowTick } from './elapsed-time';
@@ -49,12 +49,6 @@ import { TOO_NARROW_QUERY, useMediaQuery } from './use-media-query';
 import { useTouchUiRoot } from './use-touch-ui-root';
 
 type TouchScreen = 'tables' | 'order';
-
-const CLOSED_ORDER_ACTION: Partial<Record<string, string>> = {
-  PAID: 'được thanh toán',
-  VOIDED: 'bị huỷ',
-  MERGED: 'được gộp sang bàn khác',
-};
 
 /**
  * Quầy POS cho màn hình cảm ứng (máy POS Android chạy Chrome), chạy toàn màn hình kiểu trình chiếu.
@@ -124,42 +118,16 @@ export function PosTouchPage() {
 
   // Đơn đang mở bị đóng ở máy khác (thu ngân khác thanh toán / huỷ / gộp bàn): báo rõ rồi quay về
   // sơ đồ bàn, tránh để thu ngân đứng trên một hoá đơn đã đóng với các nút bị khoá không lý do.
-  const { notify } = useAppMessages();
-  const openedOrder = workspace.currentOrder;
-  React.useEffect(() => {
-    if (screen !== 'order' || !openedOrder || selectedOrderId !== openedOrder.orderId) return;
-    const isWaitingPickup =
-      openedOrder.orderType === 'TAKEAWAY' &&
-      openedOrder.status === 'PAID' &&
-      openedOrder.takeawayPickupStatus === 'WAITING_PICKUP';
-    const isDineInHolding =
-      openedOrder.orderType === 'DINE_IN' &&
-      openedOrder.status === 'PAID' &&
-      openedOrder.tableHoldStatus === 'HOLDING';
-    if (isWaitingPickup || isDineInHolding) return;
-    const action =
-      openedOrder.status === 'PAID' && openedOrder.takeawayPickupStatus === 'HANDED_OVER'
-        ? 'được bàn giao cho khách'
-        : openedOrder.status === 'PAID' && openedOrder.tableHoldStatus === 'RELEASED'
-          ? 'được giải phóng khỏi bàn'
-          : CLOSED_ORDER_ACTION[openedOrder.status];
-    if (!action || workspace.isOrderClosedLocally(openedOrder.orderId)) return;
-    notify('pos.order.closedElsewhere', {
-      variant: 'warning',
-      vars: { tableLabel: openedOrder.tableLabel ?? openedOrder.orderCode, action },
-      duration: 5000,
-    });
-    workspace.actions.clearSelection();
-    setScreen('tables');
-    // Chỉ phản ứng khi trạng thái đơn đổi; actions/notify ổn định theo phiên.
-  }, [
-    screen,
-    openedOrder?.orderId,
-    openedOrder?.status,
-    openedOrder?.takeawayPickupStatus,
-    openedOrder?.tableHoldStatus,
+  useClosedElsewhereGuard({
+    enabled: screen === 'order',
     selectedOrderId,
-  ]);
+    openedOrder: workspace.currentOrder,
+    isOrderClosedLocally: workspace.isOrderClosedLocally,
+    onClosedElsewhere: () => {
+      workspace.actions.clearSelection();
+      setScreen('tables');
+    },
+  });
 
   // Đơn vừa thanh toán / huỷ / bị hệ thống huỷ → tự quay về sơ đồ bàn.
   React.useEffect(() => {

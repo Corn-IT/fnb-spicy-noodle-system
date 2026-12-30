@@ -667,9 +667,17 @@ export function useTableActionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: executePosTableAction,
-    onSuccess: async () => {
+    onSuccess: async (data) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: posQueryKeys.all }),
+        ...(data.targetOrderId
+          ? [
+              queryClient.invalidateQueries({
+                queryKey: posQueryKeys.orderDetail(data.targetOrderId),
+                refetchType: 'all',
+              }),
+            ]
+          : []),
         queryClient.invalidateQueries({ queryKey: ['invoices'] }),
       ]);
     },

@@ -29,6 +29,7 @@ import {
   type CreatePosDraftRequest,
   type CreatePosOrderInput,
   type CreateQrOrderInput,
+  type KitchenStation,
   type PatchOrderItemsInput,
   type ProvisionalBillRequest,
   type QrOrderResponse,
@@ -485,7 +486,7 @@ export class PosService {
       prevDiscount: number;
       prevTotal: number;
       discountLabel: string | null;
-      kitchenCancellationSlips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }>;
+      kitchenCancellationSlips: Array<{ station: KitchenStation; tableLabel: string; itemName: string; quantity: number }>;
     };
     try {
       result = await this.prisma.$transaction(async (tx) => {
@@ -525,7 +526,7 @@ export class PosService {
         const slipLabel = tableLabel ?? `Đơn #${current.orderCode}`;
         const allActiveItems = (current.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
         const printedItems = allActiveItems.filter((item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === undefined);
-        const kitchenCancellationSlips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }> = [];
+        const kitchenCancellationSlips: Array<{ station: KitchenStation; tableLabel: string; itemName: string; quantity: number }> = [];
         for (const printedItem of printedItems) {
           const itemSlips = await this.cancellationSlips(tx, printedItem, slipLabel);
           kitchenCancellationSlips.push(...itemSlips);
@@ -717,7 +718,7 @@ export class PosService {
       if (!order) throw new NotFoundException({ message: 'Không tìm thấy đơn hàng' });
       if (!['PENDING', 'SERVING'].includes(order.status)) throw this.conflict('POS_ORDER_NOT_ACTIVE', 'Đơn hàng không còn mở để sửa món');
 
-      const slips: Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }> = [];
+      const slips: Array<{ station: KitchenStation; tableLabel: string; itemName: string; quantity: number }> = [];
       const itemsById = new Map((order.items ?? []).map((item) => [item.id, item]));
       const changedIds = new Set<number>();
       const tableLabel = order.table?.name ?? formatOrderTakeawayLabel(order.takeawayNumber, order.takeawayLabelFormat);
@@ -1037,6 +1038,18 @@ export class PosService {
         if (transferSnap?.sourceDiscountCode) {
           addChange(changes, 'Giảm giá đơn nguồn', transferSnap.sourceDiscountCode, 'Đã gỡ khi gộp bàn', {
             group: 'Gộp bàn & Đơn',
+          });
+        }
+        if (transferSnap?.targetPromotedFromPending) {
+          addChange(changes, `Trạng thái ${toLabel}`, 'Chờ duyệt (QR)', 'Đang phục vụ (tự xác nhận khi gộp)', {
+            group: 'Gộp bàn & Đơn',
+            kind: 'status',
+          });
+        }
+        if (res.provisionalInvalidated) {
+          addChange(changes, 'Phiếu tạm tính bàn đích', 'Đã in', 'Đã huỷ hiệu lực — cần in lại', {
+            group: 'Gộp bàn & Đơn',
+            kind: 'status',
           });
         }
       } else if (input.action === 'SPLIT_TO_TABLE') {

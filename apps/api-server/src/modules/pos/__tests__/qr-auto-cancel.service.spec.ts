@@ -154,6 +154,15 @@ describe('QrAutoCancelService (12-minute auto-cancel & row-lock safety)', () => 
 
     expect(events).toEqual([]);
     expect(h.tx.order.update).not.toHaveBeenCalled();
+    expect(h.prisma.orderItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          kitchenStatus: 'NEW',
+          itemSource: 'QR_CODE',
+          batchNo: { gte: 2 },
+        }),
+      }),
+    );
     expect(h.tx.diningTable.update).not.toHaveBeenCalled();
     expect(h.gateway.emitQrAutoCancelled).not.toHaveBeenCalled();
   });
@@ -195,6 +204,15 @@ describe('QrAutoCancelService (12-minute auto-cancel & row-lock safety)', () => 
       cancelledItemCount: 2,
       autoCancelMinutes: 12,
     });
+    expect(h.prisma.orderItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          kitchenStatus: 'NEW',
+          itemSource: 'QR_CODE',
+          batchNo: { gte: 2 },
+        }),
+      }),
+    );
     expect(h.tx.diningTable.update).not.toHaveBeenCalled();
     expect(h.tx.orderItem.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: [88] }, kitchenStatus: 'NEW' },

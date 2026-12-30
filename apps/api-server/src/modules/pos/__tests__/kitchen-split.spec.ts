@@ -1,5 +1,7 @@
 import { ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cancellationSlips } from '../helpers/pos-shared.helper';
 import { KitchenSplitService } from '../kitchen-split.service';
 
 function createHarness(order: Record<string, unknown>) {
@@ -22,6 +24,8 @@ function createHarness(order: Record<string, unknown>) {
   };
   let transactionCommitted = false;
   const prisma = {
+    order: { findUnique: tx.order.findUnique },
+    comboItem: { findMany: tx.comboItem.findMany },
     $transaction: vi.fn(async (operation: (client: typeof tx) => Promise<unknown>) => {
       const result = await operation(tx);
       transactionCommitted = true;
@@ -670,5 +674,129 @@ describe('KitchenSplitService', () => {
       items: [],
     });
     await expect(paidDineInHarness.service.splitKitchen(76)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('splits >= 4 dynamic physical BEP_* stations including COMBO decomposition without Zod rollback', async () => {
+    const harness = createHarness({
+      id: 80,
+      orderCode: 'HD-80',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 1,
+      tableTransferLogs: [],
+      items: [
+        { id: 1, productId: 11, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 11, name: 'Mì bò', station: 'BEP_NAU' } },
+        { id: 2, productId: 12, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 12, name: 'Khoai chiên', station: 'BEP_CHIEN' } },
+        { id: 3, productId: 13, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 13, name: 'Trà đào', station: 'PHA_CHE' } },
+        { id: 4, productId: 14, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 14, name: 'Combo Lẩu', station: 'COMBO' } },
+      ],
+    });
+    harness.tx.comboItem.findMany.mockResolvedValue([
+      { parentProductId: 14, childProductId: 24, quantity: 1, childProduct: { id: 24, name: 'Lẩu Kim Chi', station: 'BEP_LAU' } },
+    ]);
+
+    const res = await harness.service.splitKitchen(80);
+    expect(res.tickets.map((t) => t.station)).toEqual(['BEP_NAU', 'BEP_CHIEN', 'PHA_CHE', 'BEP_LAU']);
+  });
+
+  it('scopes MERGE transferNotice strictly to mergedNewItemIds on splitKitchen & reprintKitchen and handles legacy/corrupt logs', async () => {
+    const logs = [
+      'corrupt-entry',
+      { action: 'MERGE', fromTable: 'Bàn 02', toTable: 'Bàn 01', mergedNewItemIds: [201] },
+    ];
+    // Split containing merged item 201 -> shows MERGE notice
+    const hMatch = createHarness({
+      id: 81,
+      orderCode: 'HD-81',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 1,
+      tableTransferLogs: logs,
+      items: [{ id: 201, productId: 11, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 11, name: 'Mì', station: 'BEP_NAU' } }],
+    });
+    const resMatch = await hMatch.service.splitKitchen(81);
+    expect(resMatch.tickets[0]?.transferNotice).toBe('[GHI CHÚ GỘP BÀN: Gộp từ Bàn 02 vào Bàn 01]');
+
+    // Subsequent add-on round (item 301) -> must NOT repeat MERGE notice
+    const hLater = createHarness({
+      id: 81,
+      orderCode: 'HD-81',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 1,
+      tableTransferLogs: logs,
+      items: [{ id: 301, productId: 11, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 11, name: 'Mì', station: 'BEP_NAU' } }],
+    });
+    const resLater = await hLater.service.splitKitchen(81);
+    expect(resLater.tickets[0]?.transferNotice).toBeUndefined();
+
+    // Reprint containing only item 101 -> omits MERGE notice
+    const hReprint = createHarness({
+      id: 81,
+      orderCode: 'HD-81',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 1,
+      tableTransferLogs: logs,
+      items: [{ id: 101, productId: 11, quantity: 1, batchNo: 1, kitchenStatus: 'PRINTED', modifiersSnapshot: [], itemNote: null, product: { id: 11, name: 'Mì', station: 'BEP_NAU' } }],
+    });
+    const resReprint = await hReprint.service.reprintKitchen(81, { batchNo: 1 });
+    expect(resReprint.tickets[0]?.transferNotice).toBeUndefined();
+
+    // Legacy MERGE log without mergedNewItemIds -> fallback shows MERGE notice
+    const hLegacy = createHarness({
+      id: 82,
+      orderCode: 'HD-82',
+      orderType: 'DINE_IN',
+      status: 'SERVING',
+      tableId: 1,
+      tableTransferLogs: [{ action: 'MERGE', fromTable: 'Bàn 03', toTable: 'Bàn 01' }],
+      items: [{ id: 401, productId: 11, quantity: 1, kitchenStatus: 'NEW', modifiersSnapshot: [], itemNote: null, product: { id: 11, name: 'Mì', station: 'BEP_NAU' } }],
+    });
+    const resLegacy = await hLegacy.service.splitKitchen(82);
+    expect(resLegacy.tickets[0]?.transferNotice).toBe('[GHI CHÚ GỘP BÀN: Gộp từ Bàn 03 vào Bàn 01]');
+  });
+
+  it('rejects splitKitchen on a MERGED order and supports dynamic BEP_* in cancellationSlips', async () => {
+    const mergedHarness = createHarness({ id: 83, orderCode: 'HD-83', status: 'MERGED', tableId: 1, items: [] });
+    await expect(mergedHarness.service.splitKitchen(83)).rejects.toMatchObject({
+      response: { code: 'POS_ORDER_NOT_ACTIVE' },
+    });
+
+    const tx = { comboItem: { findMany: vi.fn().mockResolvedValue([]) } };
+    const dynamicSlips = await cancellationSlips(
+      tx as never,
+      {
+        id: 1,
+        productId: 10,
+        quantity: 2,
+        unitPrice: new Prisma.Decimal('50000.00'),
+        modifiersSnapshot: [],
+        itemNote: null,
+        batchNo: 1,
+        kitchenStatus: 'PRINTED',
+        product: { id: 10, name: 'Lẩu', station: 'BEP_LAU' },
+      },
+      'Bàn 01',
+    );
+    expect(dynamicSlips).toEqual([{ station: 'BEP_LAU', tableLabel: 'Bàn 01', itemName: 'Lẩu', quantity: 2 }]);
+
+    await expect(
+      cancellationSlips(
+        tx as never,
+        {
+          id: 2,
+          productId: 11,
+          quantity: 1,
+          unitPrice: new Prisma.Decimal('50000.00'),
+          modifiersSnapshot: [],
+          itemNote: null,
+          batchNo: 1,
+          kitchenStatus: 'PRINTED',
+          product: { id: 11, name: 'Lỗi', station: 'INVALID_STATION' },
+        },
+        'Bàn 01',
+      ),
+    ).rejects.toMatchObject({ response: { code: 'POS_ORDER_NOT_ACTIVE' } });
   });
 });

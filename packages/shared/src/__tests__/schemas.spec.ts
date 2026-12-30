@@ -495,9 +495,45 @@ describe('@fnb/shared contracts', () => {
       }],
     }).success).toBe(true);
     expect(contracts.SplitKitchenResponseSchema.safeParse({ tickets: [{ station: 'COMBO', stationTitle: 'Combo', logoType: 'DRINK_CUP', items: [{ name: 'Mì', qty: 1, modifiers: [], note: '' }] }] }).success).toBe(false);
+    // >= 4 dynamic physical BEP_* stations must be accepted (no .max(3) cap)
+    expect(contracts.SplitKitchenResponseSchema.safeParse({
+      batchNo: 1,
+      tickets: ['BEP_NAU', 'BEP_CHIEN', 'PHA_CHE', 'BEP_LAU'].map((station) => ({
+        station,
+        stationTitle: station,
+        logoType: 'CHEF_HAT_NOODLE',
+        batchNo: 1,
+        items: [{ name: 'Món test', qty: 1, modifiers: [], note: '' }],
+      })),
+    }).success).toBe(true);
+    expect(contracts.SplitKitchenResponseSchema.safeParse({
+      tickets: [{ station: 'bep_lau', stationTitle: 'Invalid', logoType: 'CHEF_HAT_NOODLE', items: [{ name: 'Mì', qty: 1, modifiers: [], note: '' }] }],
+    }).success).toBe(false);
+    expect(contracts.SplitKitchenResponseSchema.safeParse({
+      tickets: [{ station: 'INVALID', stationTitle: 'Invalid', logoType: 'CHEF_HAT_NOODLE', items: [{ name: 'Mì', qty: 1, modifiers: [], note: '' }] }],
+    }).success).toBe(false);
+    expect(contracts.TableActionRequestSchema.safeParse({ action: 'MERGE', targetTableId: 2, reason: 'Gộp bàn' }).success).toBe(true);
+    expect(contracts.TableActionRequestSchema.safeParse({ action: 'MERGE', reason: 'Thiếu bàn đích' }).success).toBe(false);
+    expect(contracts.TableActionRequestSchema.safeParse({ action: 'MERGE', targetTableId: 0, reason: 'Gộp bàn' }).success).toBe(false);
+    expect(contracts.TableActionRequestSchema.safeParse({ action: 'MERGE', targetTableId: 2, reason: '   ' }).success).toBe(false);
+    expect(contracts.TableActionRequestSchema.safeParse({ action: 'MERGE', targetTableId: 2, reason: 'Gộp', items: [{ orderItemId: 1, quantity: 1 }] }).success).toBe(false);
     expect(contracts.TableActionRequestSchema.safeParse({ action: 'MOVE', targetTableId: 2, reason: 'Customer request' }).success).toBe(true);
     expect(contracts.TableActionRequestSchema.safeParse({ action: 'MOVE', targetTableId: 0, reason: ' ' }).success).toBe(false);
     expect(contracts.TableActionResponseSchema.safeParse({ action: 'MOVE', sourceTableId: 1, targetTableId: 2, requireKitchenNoticePrint: false }).success).toBe(true);
+    expect(contracts.TableActionResponseSchema.safeParse({
+      action: 'MERGE', sourceTableId: 1, targetTableId: 2, targetOrderId: 99, provisionalInvalidated: true, requireKitchenNoticePrint: false,
+    }).success).toBe(true);
+    expect(contracts.TableActionResponseSchema.safeParse({
+      action: 'MERGE', sourceTableId: 1, targetTableId: 2, targetOrderId: 0, requireKitchenNoticePrint: false,
+    }).success).toBe(false);
+    expect(contracts.PosOrderSummarySchema.safeParse({
+      orderId: 99, orderCode: 'HD-99', orderType: 'DINE_IN', tableId: 2, tableLabel: 'Bàn 02', takeawayNumber: null,
+      status: 'SERVING', totalAmount: 100000, createdAt: '2026-11-08T08:00:00.000Z', hasDiscountedSplit: true,
+    }).success).toBe(true);
+    expect(contracts.PosOrderSummarySchema.safeParse({
+      orderId: 99, orderCode: 'HD-99', orderType: 'DINE_IN', tableId: 2, tableLabel: 'Bàn 02', takeawayNumber: null,
+      status: 'SERVING', totalAmount: 100000, createdAt: '2026-11-08T08:00:00.000Z', hasDiscountedSplit: 'yes',
+    }).success).toBe(false);
     expect(contracts.TableActionResponseSchema.safeParse({
       action: 'MOVE', sourceTableId: 1, targetTableId: 2, requireKitchenNoticePrint: true,
       kitchenTransferSlip: { orderCode: 'HD-20261107-0001', fromLabel: 'Bàn 01', toLabel: 'Bàn 07', affectedStations: ['BEP_NAU'] },
@@ -1615,5 +1651,48 @@ describe('@fnb/shared contracts', () => {
     });
     expect(parsedSummary.items[0]?.netSalary).toBe(-200000);
     expect(parsedSummary.summary.totalNetSalary).toBe(-200000);
+  });
+
+  it('covers PosOrderCreationResponseSchema, isTrustedWebPushEndpoint, and NewPasswordSchema branches', () => {
+    const baseCreated = {
+      orderId: 1,
+      orderCode: 'HD-20261230-0001',
+      tableLabel: 'Bàn 01',
+      status: 'SERVING',
+      totalAmount: 50000,
+    };
+    expect(contracts.PosOrderCreationResponseSchema.safeParse({
+      ...baseCreated, orderType: 'TAKEAWAY', tableId: null, takeawayNumber: 1,
+    }).success).toBe(true);
+    expect(contracts.PosOrderCreationResponseSchema.safeParse({
+      ...baseCreated, orderType: 'TAKEAWAY', tableId: 1, takeawayNumber: 1,
+    }).success).toBe(false);
+    expect(contracts.PosOrderCreationResponseSchema.safeParse({
+      ...baseCreated, orderType: 'DINE_IN', tableId: 1, takeawayNumber: null,
+    }).success).toBe(true);
+    expect(contracts.PosOrderCreationResponseSchema.safeParse({
+      ...baseCreated, orderType: 'DINE_IN', tableId: 1, takeawayNumber: 1,
+    }).success).toBe(false);
+
+    expect(contracts.isTrustedWebPushEndpoint('not-a-url')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('http://fcm.googleapis.com/fcm/send/abc')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com:8443/fcm/send/abc')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://user:pass@fcm.googleapis.com/fcm/send/abc')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com/fcm/send/abc#frag')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com/wp/abc')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://fcm.googleapis.com/other/abc')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/abc')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://updates.push.services.mozilla.com/invalid/abc')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://web.push.apple.com/token123')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://web.push.apple.com/a/b')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://wns2-sg2p.notify.windows.com/w/')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://wns2-sg2p.notify.windows.com/?token=abc')).toBe(true);
+    expect(contracts.isTrustedWebPushEndpoint('https://wns2-sg2p.notify.windows.com/')).toBe(false);
+    expect(contracts.isTrustedWebPushEndpoint('https://evil.example.com/push')).toBe(false);
+
+    expect(contracts.NewPasswordSchema.safeParse('\uD800' + 'a'.repeat(15)).success).toBe(false);
+    expect(contracts.NewPasswordSchema.safeParse('short').success).toBe(false);
+    expect(contracts.NewPasswordSchema.safeParse('ValidPassword!16').success).toBe(true);
   });
 });

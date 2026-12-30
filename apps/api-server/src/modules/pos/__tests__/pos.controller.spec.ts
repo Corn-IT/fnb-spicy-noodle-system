@@ -625,4 +625,61 @@ describe('POS and invoice HTTP routes', () => {
       cashierRecord.permissions = previous;
     }
   });
+
+  it('enforces RBAC (401/403), validation (422), and response forwarding (targetOrderId, provisionalInvalidated) on MERGE table-action', async () => {
+    const previous = cashierRecord.permissions;
+    const validPayload = JSON.stringify({
+      action: 'MERGE',
+      targetTableId: 7,
+      reason: 'Gộp bàn B vào bàn A',
+    });
+    try {
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: validPayload,
+      })).status).toBe(401);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, update: true, tableAction: false } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: validPayload,
+      })).status).toBe(403);
+
+      cashierRecord.permissions = UserPermissionsSchema.parse({ pos: { view: true, tableAction: true } });
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'MERGE', reason: 'Thiếu bàn đích' }),
+      })).status).toBe(422);
+      expect((await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'MERGE', targetTableId: 7, reason: 'Gộp', items: [{ orderItemId: 1, quantity: 1 }] }),
+      })).status).toBe(422);
+
+      posService.tableAction.mockResolvedValueOnce({
+        action: 'MERGE',
+        sourceTableId: 2,
+        targetTableId: 7,
+        targetOrderId: 99,
+        provisionalInvalidated: true,
+        requireKitchenNoticePrint: false,
+      } as never);
+      const okRes = await fetch(`${baseUrl}/api/v1/pos/orders/43/table-action`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer cashier-token', 'content-type': 'application/json' },
+        body: validPayload,
+      });
+      expect(okRes.status).toBe(201);
+      await expect(okRes.json()).resolves.toMatchObject({
+        action: 'MERGE',
+        targetOrderId: 99,
+        provisionalInvalidated: true,
+      });
+    } finally {
+      cashierRecord.permissions = previous;
+    }
+  });
 });

@@ -103,6 +103,8 @@ describe('SplitOrderItemsDialog', () => {
     );
 
     expect(screen.getByText(/Tách đơn In Tạm Tính — Bàn 04/)).toBeInTheDocument();
+    expect(screen.getByTestId('split-item-kitchen-status-101')).toHaveTextContent('Đã in bếp');
+    expect(screen.getByTestId('split-item-kitchen-status-102')).toHaveTextContent('Chưa tách bếp');
     expect(screen.queryByTestId('split-item-row-103')).not.toBeInTheDocument();
     expect(screen.getByTestId('confirm-split-provisional-btn')).toBeDisabled();
 
