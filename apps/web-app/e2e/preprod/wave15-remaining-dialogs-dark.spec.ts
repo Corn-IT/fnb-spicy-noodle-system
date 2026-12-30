@@ -167,6 +167,7 @@ async function seedWave15DialogsState(browser: Browser): Promise<{
 }
 
 test.describe('Wave 15A — Audit 17 Remaining Overlays (WCAG AA + Responsive)', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('15A: Audit all 17 dialogs, drawers and sheets in light and dark modes, including short viewports', async ({
     browser,
     page,

@@ -504,7 +504,7 @@ test('guest routes and app fallbacks keep their intended home or error at minimu
   await page.setViewportSize({ width: 280, height: 240 });
   await installFixture(page, '/q', 100);
   for (const path of ['/q', '/q/extra/path', '/qr', '/qr/extra/path']) {
-    await page.goto(path);
+    if (path !== '/q') await page.goto(path);
     const missing = page.getByTestId('not-found-page');
     await expect(missing).toHaveAttribute('data-error-key', '404');
     await missing.getByTestId('error-tech-details-toggle').click();
@@ -517,6 +517,7 @@ test('guest routes and app fallbacks keep their intended home or error at minimu
   await expect(page.getByTestId('touch-too-narrow')).toBeVisible();
   await page.setViewportSize({ width: 768, height: 640 });
   await expect(page).toHaveURL(/\/pos\/touch$/);
+  await expect(page.getByTestId('pos-touch-screen')).toBeVisible();
   await page.setViewportSize({ width: 280, height: 240 });
   await page.goto('/section-for-responsive-qa-missing');
   await expect(page.getByTestId('not-found-page')).toHaveAttribute('data-error-key', '404');

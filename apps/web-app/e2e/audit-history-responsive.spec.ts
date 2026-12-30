@@ -117,8 +117,8 @@ async function mockAudit(page: Page) {
   return requests;
 }
 
-async function openHistory(page: Page, targetPath: string) {
-  await page.goto(targetPath);
+async function openHistory(page: Page, targetPath: string, skipGoto = false) {
+  if (!skipGoto) await page.goto(targetPath);
   await page.getByRole('button', { name: /^Lịch sử(?: thao tác| giảm giá| xoay vòng QR)?$/ }).click();
   await expect(page.getByRole('button', { name: 'Xem chi tiết' })).toBeVisible();
 }
@@ -434,12 +434,13 @@ test('Dashboard recent audit logs open Chi tiết thao tác modal with v2 and le
 test('Touch shell history remains reachable', async ({ page }) => {
   await setupMockApi(page);
   await mockAudit(page);
-  if (page.viewportSize()!.width < 768) {
+  const isNarrow = page.viewportSize()!.width < 768;
+  if (isNarrow) {
     await page.goto('/pos/touch/menu');
     await expect(page.getByText('Màn POS cảm ứng dành cho màn hình ngang (từ 768px)')).toBeVisible();
     await page.setViewportSize({ width: 1180, height: 820 });
   }
-  await openHistory(page, '/pos/touch/menu');
+  await openHistory(page, '/pos/touch/menu', isNarrow);
   await page.getByRole('button', { name: 'Xem chi tiết' }).click();
   const detail = page.getByRole('dialog', { name: 'Chi tiết thao tác', exact: true });
   await expect(detail).toContainText('Giá trị Trước khi sửa');

@@ -134,6 +134,7 @@ async function waitForPrintSlipReady(page: Page, slipLabel: string): Promise<voi
 }
 
 test.describe('Wave 15B — Resilience, @media print 6 Slips, Real .xlsx Parse, Keyboard A11y & Rate Limit 429', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('15B-1: Network Offline Banner, Socket Reconnect Catch-Up & Double-Submit Guard', async ({
     browser,
     context,

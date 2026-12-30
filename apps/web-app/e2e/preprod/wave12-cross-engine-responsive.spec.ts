@@ -19,6 +19,7 @@ async function getFirstQrPathFromUi(page: import('@playwright/test').Page): Prom
 }
 
 test.describe('Wave 12 Cross-Engine Responsive Closure (Chromium Android + WebKit iOS/iPad)', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('12D: Guest QR, Touch POS Dark Mode, Popover & Dialogs pass Rules 1–16 on active engine (WebKit / Chromium)', async ({
     page,
   }, testInfo) => {

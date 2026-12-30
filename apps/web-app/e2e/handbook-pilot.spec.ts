@@ -1084,11 +1084,17 @@ test('verifies core POS flows and all management module screens & permissions ac
     await page.getByTestId(`table-card-${tableA.id}`).click();
     await page.getByTestId('btn-table-action').click();
     await transferDialog.getByTestId('table-action-type-TO_TAKEAWAY').click();
+    const toTakeawayWait = page.waitForResponse(
+      (res) => res.url().includes('/table-action') && res.request().method() === 'POST',
+    );
     await transferDialog.getByTestId('confirm-table-action-btn').click();
+    const toTakeawayRes = await toTakeawayWait;
+    expect(toTakeawayRes.ok()).toBeTruthy();
+    const convertedOrderId = Number(/\/pos\/orders\/(\d+)\/table-action/.exec(toTakeawayRes.url())![1]);
     await expect(transferDialog).toBeHidden();
     await page.getByTestId('pos-tab-tables').click();
     await expect(page.getByTestId(`table-card-${tableA.id}`)).toContainText('Bàn trống');
-    await page.locator('[data-testid^="takeaway-card-"]').first().click();
+    await page.getByTestId(`takeaway-card-${convertedOrderId}`).click();
     await page.getByTestId('btn-checkout').click();
     await page.getByTestId('checkout-option-all').click();
     await page.getByTestId('checkout-confirm-noprint-btn').click();

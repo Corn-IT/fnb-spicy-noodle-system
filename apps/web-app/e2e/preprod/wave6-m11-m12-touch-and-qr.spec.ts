@@ -40,6 +40,7 @@ async function tapTouchProductAndConfirm(
 }
 
 test.describe('Wave 6 — M11 POS Touch Shell (13 Routes) & M12 Customer QR Self-Order Real-Stack E2E', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test.setTimeout(300_000);
 
   test('M11: POS Touch Shell — Narrow <768px Guard, 4 Board Tabs, TouchOrderScreen, Hub, Layout Dialog, All 13 Routes Audit & RBAC', async ({

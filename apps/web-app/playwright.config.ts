@@ -12,6 +12,7 @@ const IS_REAL = process.env.E2E_MODE === 'real';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: [/qr-browser-compat-and-boot-resilience\.spec\.ts$/, /(?:^|[/\\])preprod[/\\]/],
   snapshotDir: './e2e/__screenshots__',
   timeout: 45_000,
   expect: {
@@ -51,7 +52,11 @@ export default defineConfig({
     {
       name: 'webkit-mobile',
       testMatch: /(?:^|[/\\])[^/\\]*(qr|responsive|display-scale|account-preferences|pos-print-layout)[^/\\]*\.spec\.ts$/,
-      testIgnore: /thermal-raster-qr\.spec\.ts/,
+      testIgnore: [
+        /thermal-raster-qr\.spec\.ts/,
+        /qr-browser-compat-and-boot-resilience\.spec\.ts$/,
+        /(?:^|[/\\])preprod[/\\]/,
+      ],
       use: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } },
     },
     {

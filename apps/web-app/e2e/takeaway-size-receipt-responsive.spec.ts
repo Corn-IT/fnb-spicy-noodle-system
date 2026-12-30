@@ -383,7 +383,7 @@ test.describe('4 New Features E2E & Full-Size Responsive Verification', () => {
     await page.goto('/pos', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('table-card-1').click();
 
-    // LiveInvoicePanel shows segmented buttons immediately for 2nd+ batch
+    // LiveInvoicePanel shows segmented buttons immediately for 2nd+ batch and syncs NEW item 1002
     await expect(page.getByTestId('invoice-addon-mode-dine-in')).toBeVisible();
     await expect(page.getByTestId('invoice-addon-mode-takeaway')).toBeVisible();
     await page.getByTestId('invoice-addon-mode-takeaway').click();
@@ -391,6 +391,11 @@ test.describe('4 New Features E2E & Full-Size Responsive Verification', () => {
       'aria-pressed',
       'true',
     );
+    await expect.poll(() => patchPayloads.length).toBe(1);
+    expect(patchPayloads[0]).toEqual({
+      updates: [{ orderItemId: 1002, isTakeaway: true }],
+    });
+    patchPayloads.length = 0;
 
     // Switching to Menu tab also shows synchronized segmented buttons in PosMenuPanel
     await page.getByTestId('pos-tab-menu').click();

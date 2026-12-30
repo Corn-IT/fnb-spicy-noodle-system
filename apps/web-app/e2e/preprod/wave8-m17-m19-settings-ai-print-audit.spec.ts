@@ -11,6 +11,7 @@ import {
 } from '../utils/real-stack-helpers';
 
 test.describe('Wave 8 — M17 Settings (7 Tabs), M18 AI Lona & M19 Thermal/Drawer + 13-Module Audit History Real-Stack E2E', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('M17: Store Settings (/settings 7 Tabs) — General, Assets, Theme/Scale, QR Customizer, Receipt Slips + jsQR, Nav, Messages, ErrorGallery, 409 Conflict & Realtime Socket', async ({
     browser,
     page,

@@ -221,6 +221,38 @@ describe('TouchShellLayout & TouchBottomNav', () => {
     expect(screen.getByTestId('touch-bottom-nav')).toBeInTheDocument();
   });
 
+  it('refetches via fetchPosTableGrid instead of overwriting cache with null on remount + invalidate', async () => {
+    const gridData: PosTableGridResponse = {
+      tables: [
+        { id: 1, name: 'Bàn 01', status: 'PENDING', activeOrderId: 10, activeOrder: null },
+      ],
+      takeaways: [],
+    };
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue(gridData);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(POS_TABLE_GRID_QUERY_KEY, gridData);
+
+    renderTouchShell(TOUCH_PATHS.POS, queryClient);
+    expect(screen.getByTestId('touch-bottom-nav-qr-badge')).toHaveTextContent('1');
+
+    fireEvent.click(screen.getByTestId('enter-order-btn'));
+    expect(screen.queryByTestId('touch-bottom-nav')).not.toBeInTheDocument();
+
+    const invalidatePromise = queryClient.invalidateQueries({
+      queryKey: POS_TABLE_GRID_QUERY_KEY,
+      refetchType: 'all',
+    });
+    fireEvent.click(screen.getByTestId('leave-order-btn'));
+    await invalidatePromise;
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/pos/tables', expect.any(Object));
+      expect(queryClient.getQueryData(POS_TABLE_GRID_QUERY_KEY)).toEqual(gridData);
+    });
+    expect(screen.getByTestId('touch-bottom-nav-qr-badge')).toHaveTextContent('1');
+    getSpy.mockRestore();
+  });
+
   it('navigates to matching desktop route when tapping exit desktop on a touch subpage', async () => {
     renderTouchShell(TOUCH_PATHS.INVOICES);
     expect(screen.getByTestId('touch-subpage-header')).toBeInTheDocument();
