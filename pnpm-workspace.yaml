@@ -12,4 +12,4 @@ overrides:
   cross-spawn: ^7.1.0
   engine.io: ^6.6.12
   multer: ^2.5.0
-  'ws@8': 8.23.1
+  'ws@8': 8.23.4
