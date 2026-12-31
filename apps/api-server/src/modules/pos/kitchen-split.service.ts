@@ -99,14 +99,26 @@ function snapshotBaseUnitPrice(unitPrice: Prisma.Decimal | number | undefined, m
   return Number(base.toFixed(2));
 }
 
-function latestTransferNotice(value: Prisma.JsonValue | undefined): string | undefined {
+function latestTransferNotice(
+  value: Prisma.JsonValue | undefined,
+  currentItemIds?: ReadonlyArray<number>,
+): string | undefined {
   if (!Array.isArray(value)) return undefined;
+  const currentIdSet = currentItemIds ? new Set(currentItemIds) : null;
   for (let index = value.length - 1; index >= 0; index -= 1) {
     const entry = value[index];
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    if (typeof entry.fromTable === 'string' && typeof entry.toTable === 'string') {
-      return `[GHI CHÚ ĐỔI BÀN: Chuyển từ ${entry.fromTable} sang ${entry.toTable}]`;
+    if (typeof entry.fromTable !== 'string' || typeof entry.toTable !== 'string') continue;
+    if (entry.action === 'MERGE') {
+      if (Array.isArray(entry.mergedNewItemIds)) {
+        const mergedIds = entry.mergedNewItemIds.filter((id): id is number => typeof id === 'number');
+        if (!currentIdSet || !mergedIds.some((id) => currentIdSet.has(id))) {
+          continue;
+        }
+      }
+      return `[GHI CHÚ GỘP BÀN: Gộp từ ${entry.fromTable} vào ${entry.toTable}]`;
     }
+    return `[GHI CHÚ ĐỔI BÀN: Chuyển từ ${entry.fromTable} sang ${entry.toTable}]`;
   }
   return undefined;
 }
@@ -196,7 +208,10 @@ export async function splitNewOrderItemsInTx(
     data: { kitchenStatus: 'PRINTED', batchNo },
   });
 
-  const transferNotice = latestTransferNotice(order.tableTransferLogs);
+  const transferNotice = latestTransferNotice(
+    order.tableTransferLogs,
+    order.items.map((item) => item.id),
+  );
   const response = SplitKitchenResponseSchema.parse({
     batchNo,
     tickets: [...tickets.entries()].map(([station, items]) => {
@@ -499,7 +514,10 @@ export class KitchenSplitService {
 
     const targetBatchNo = options?.batchNo ?? order.items[0]?.batchNo ?? 1;
     const reprintLabel = '*** BẢN SAO - IN LẠI ***';
-    const transferNotice = latestTransferNotice(order.tableTransferLogs);
+    const transferNotice = latestTransferNotice(
+    order.tableTransferLogs,
+    order.items.map((item) => item.id),
+  );
 
     const response = SplitKitchenResponseSchema.parse({
       batchNo: targetBatchNo,

@@ -353,6 +353,7 @@ async function seedWave17InlineDialogsState(browser: Browser): Promise<{
 }
 
 test.describe('Wave 17A — Inline Dialogs, CommandPalette & Popover Audit', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('17A: Audit 20 inline overlays in light and dark modes, including the 280 × 240 viewport', async ({
     browser,
     page,

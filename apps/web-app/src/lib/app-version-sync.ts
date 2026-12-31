@@ -6,6 +6,7 @@ export const AUTO_RELOAD_RESET_MS = 8_000;
 export const VERSION_CHECK_THROTTLE_MS = 60_000;
 export const VERSION_CHECK_INTERVAL_MS = 5 * 60_000;
 export const DEFAULT_VERSION_CHECK_TIMEOUT_MS = 3_000;
+export const BEFOREUNLOAD_RESET_MS = 2_000;
 
 const ENTRY_HASH_PATH_REGEX = /\/assets\/((?:index|main)-[\w-]+\.js)(?:[?#]|$)/i;
 const ENTRY_HASH_HTML_REGEX = /<script\b[^>]*\bsrc=["'][^"']*\/assets\/((?:index|main)-[\w-]+\.js)(?:[?#][^"']*)?["']/i;
@@ -14,10 +15,62 @@ let lastVersionCheckAt = 0;
 let detectedRemoteHash: string | null = null;
 let autoReloadPending = false;
 let autoReloadResetTimer: ReturnType<typeof setTimeout> | null = null;
+let pageUnloading = false;
+let pageUnloadResetTimer: ReturnType<typeof setTimeout> | null = null;
+let pageUnloadListenersAttached = false;
 let inMemoryLastReloadAt = 0;
 let chunkAutoRecoveryInstalled = false;
 let testEntryHashOverride: string | null | undefined = undefined;
 let customReloadHandler: ((targetUrl?: string) => void) | null = null;
+
+function clearPageUnloadResetTimer(): void {
+  if (pageUnloadResetTimer !== null) {
+    clearTimeout(pageUnloadResetTimer);
+    pageUnloadResetTimer = null;
+  }
+}
+
+function handlePageBeforeUnload(): void {
+  pageUnloading = true;
+  clearPageUnloadResetTimer();
+  pageUnloadResetTimer = setTimeout(() => {
+    pageUnloading = false;
+    pageUnloadResetTimer = null;
+  }, BEFOREUNLOAD_RESET_MS);
+  if (
+    typeof pageUnloadResetTimer === 'object' &&
+    pageUnloadResetTimer !== null &&
+    'unref' in pageUnloadResetTimer
+  ) {
+    (pageUnloadResetTimer as { unref: () => void }).unref();
+  }
+}
+
+function handlePageHide(): void {
+  clearPageUnloadResetTimer();
+  pageUnloading = true;
+}
+
+function handlePageShow(): void {
+  clearPageUnloadResetTimer();
+  pageUnloading = false;
+}
+
+function ensurePageUnloadTracking(): void {
+  if (pageUnloadListenersAttached || typeof window === 'undefined') {
+    return;
+  }
+  pageUnloadListenersAttached = true;
+  window.addEventListener('beforeunload', handlePageBeforeUnload);
+  window.addEventListener('pagehide', handlePageHide);
+  window.addEventListener('pageshow', handlePageShow);
+}
+
+ensurePageUnloadTracking();
+
+export function isPageUnloading(): boolean {
+  return pageUnloading;
+}
 
 export interface AppUpdateAvailableMeta {
   resurface?: boolean;
@@ -48,6 +101,9 @@ export function resetAppVersionSyncForTests(): void {
     clearTimeout(autoReloadResetTimer);
     autoReloadResetTimer = null;
   }
+  pageUnloading = false;
+  clearPageUnloadResetTimer();
+  ensurePageUnloadTracking();
   inMemoryLastReloadAt = 0;
   chunkAutoRecoveryInstalled = false;
   testEntryHashOverride = undefined;
@@ -165,6 +221,9 @@ export function performAppNavigation(targetUrl?: string): void {
  * `sessionStorage` + in-memory cooldown so broken chunks never cause an infinite reload loop.
  */
 export function reloadWithCooldown(targetUrl?: string): boolean {
+  if (isPageUnloading()) {
+    return false;
+  }
   const now = Date.now();
   const lastReloadAt = readStoredReloadTimestamp();
   if (lastReloadAt > 0 && now - lastReloadAt < CHUNK_RELOAD_COOLDOWN_MS) {
@@ -266,12 +325,17 @@ export async function checkForNewAppVersion(options?: {
  * right after a deploy reload cleanly once instead of flashing `CHUNK_LOAD_ERROR`.
  */
 export function installChunkLoadAutoRecovery(): () => void {
+  ensurePageUnloadTracking();
   if (typeof window === 'undefined' || chunkAutoRecoveryInstalled) {
     return () => undefined;
   }
   chunkAutoRecoveryInstalled = true;
 
   const handlePreloadError = (event: Event) => {
+    if (isPageUnloading()) {
+      event.preventDefault();
+      return;
+    }
     const payload = (event as CustomEvent<unknown>)?.detail;
     const msg =
       payload instanceof Error

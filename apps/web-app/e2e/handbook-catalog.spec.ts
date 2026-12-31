@@ -324,7 +324,11 @@ test('enforces 4-role RBAC (unauth/partial/operational/superadmin) and live revo
     const managerCatalogRes = await managerCtx.request.get('/api/v1/handbook', { headers: managerHeaders });
     expect(managerCatalogRes.status()).toBe(200);
     const managerCatalog = (await managerCatalogRes.json()) as HandbookArticle[];
-    expect(managerCatalog.length).toBe(expectedArticleCount);
+    const expectedOperationalArticleCount = sources.filter((a) =>
+      a.sections.some((s) => s.access !== 'superAdmin'),
+    ).length;
+    expect(managerCatalog.length).toBe(expectedOperationalArticleCount);
+    expect(managerCatalog.some((a) => a.id === 'system-errors')).toBe(false);
     const managerRbac = managerCatalog.find((a) => a.id === 'rbac');
     expect(managerRbac?.sections).toHaveLength(1);
     expect(managerCatalog.some((a) => a.id === 'payroll')).toBe(true);

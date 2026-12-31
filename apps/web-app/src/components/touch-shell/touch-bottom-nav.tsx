@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-grid-query';
+import { fetchPosTableGrid, POS_TABLE_GRID_QUERY_KEY } from '@/lib/pos-table-grid-query';
 import { prefetchRouteChunk, prefetchRouteData } from '@/lib/route-prefetch';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useAuthStore } from '@/stores/auth.store';
@@ -27,10 +27,11 @@ export function TouchBottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Đăng ký đọc cache sơ đồ bàn dùng chung với AppShell (không gửi thêm request riêng).
-  const tableGridCache = useQuery<PosTableGridResponse | null>({
+  // Đăng ký đọc cache sơ đồ bàn dùng chung với AppShell (không gửi thêm request riêng khi mount;
+  // nếu invalidateQueries kích hoạt refetch đúng lúc remount thì dùng fetcher thật thay vì ghi đè null).
+  const tableGridCache = useQuery<PosTableGridResponse>({
     queryKey: POS_TABLE_GRID_QUERY_KEY,
-    queryFn: () => null,
+    queryFn: fetchPosTableGrid,
     enabled: false,
   });
 

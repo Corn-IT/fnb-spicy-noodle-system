@@ -5,18 +5,6 @@ import { PASSWORD } from './capture-helpers.mjs';
 import { REPO_ROOT } from './paths.mjs';
 import { seedFixtures } from './seed-fixtures.mjs';
 
-const DB_NAME = process.env.HANDBOOK_SYNC_DB || 'fnb_handbook_sync_tmp';
-const PG_HOST = process.env.HANDBOOK_PG_HOST || '127.0.0.1';
-const PG_PORT = process.env.HANDBOOK_PG_PORT || '5432';
-const PG_USER = process.env.HANDBOOK_PG_USER || process.env.USER || 'postgres';
-const API_PORT = process.env.HANDBOOK_API_PORT || '3014';
-const WEB_PORT = process.env.HANDBOOK_WEB_PORT || '5174';
-const DATABASE_URL = `postgresql://${PG_USER}@${PG_HOST}:${PG_PORT}/${DB_NAME}?schema=public`;
-
-function pgArgs(extra = []) {
-  return ['-h', PG_HOST, '-p', PG_PORT, '-U', PG_USER, ...extra];
-}
-
 function killGroup(child) {
   if (!child?.pid) return;
   try {
@@ -45,7 +33,18 @@ async function waitForReady(url, children, timeoutMs = 45_000) {
   throw new Error(`Timed out waiting for ${url} after ${timeoutMs}ms`);
 }
 
-export function createEphemeralStack() {
+export function createEphemeralStack(options = {}) {
+  const DB_NAME = options.dbName || process.env.HANDBOOK_SYNC_DB || 'fnb_handbook_sync_tmp';
+  const PG_HOST = options.pgHost || process.env.HANDBOOK_PG_HOST || '127.0.0.1';
+  const PG_PORT = String(options.pgPort || process.env.HANDBOOK_PG_PORT || '5432');
+  const PG_USER = options.pgUser || process.env.HANDBOOK_PG_USER || process.env.USER || 'postgres';
+  const API_PORT = String(options.apiPort || process.env.HANDBOOK_API_PORT || '3014');
+  const WEB_PORT = String(options.webPort || process.env.HANDBOOK_WEB_PORT || '5174');
+  const enableMfa = options.enableMfa ?? process.env.HANDBOOK_ENABLE_MFA === '1';
+  const webMode = options.webMode === 'preview' ? 'preview' : 'dev';
+  const DATABASE_URL = `postgresql://${PG_USER}@${PG_HOST}:${PG_PORT}/${DB_NAME}?schema=public`;
+  const pgArgs = (extra = []) => ['-h', PG_HOST, '-p', PG_PORT, '-U', PG_USER, ...extra];
+
   const apiDir = path.join(REPO_ROOT, 'apps/api-server');
   const webDir = path.join(REPO_ROOT, 'apps/web-app');
   let apiProc = null;
@@ -144,6 +143,9 @@ export function createEphemeralStack() {
         FNB_JWT_SECRET: jwtSecret,
         CORS_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
         FNB_CORS_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
+        ...(enableMfa
+          ? { FNB_MFA_ENCRYPTION_KEY: process.env.FNB_MFA_ENCRYPTION_KEY || 'a'.repeat(64) }
+          : {}),
         FNB_VIETQR_BANK_ID: '970422',
         FNB_VIETQR_ACCOUNT_NO: '0123456789',
         FNB_VIETQR_ACCOUNT_NAME: 'MI CAY SON BAO',
@@ -151,15 +153,23 @@ export function createEphemeralStack() {
     });
     apiProc.stderr.on('data', (chunk) => apiErr.push(chunk.toString()));
 
-    webProc = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', WEB_PORT, '--strictPort'], {
+    const webArgs =
+      webMode === 'preview'
+        ? ['vite', 'preview', '--host', '127.0.0.1', '--port', WEB_PORT, '--strictPort']
+        : ['vite', '--host', '127.0.0.1', '--port', WEB_PORT, '--strictPort'];
+    webProc = spawn('npx', webArgs, {
       cwd: webDir,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
         VITE_DEV_PROXY_TARGET: `http://127.0.0.1:${API_PORT}`,
-        VITE_API_BASE_URL: `http://127.0.0.1:${WEB_PORT}`,
-        VITE_SOCKET_URL: `http://127.0.0.1:${WEB_PORT}/pos`,
+        ...(webMode === 'dev'
+          ? {
+              VITE_API_BASE_URL: `http://127.0.0.1:${WEB_PORT}`,
+              VITE_SOCKET_URL: `http://127.0.0.1:${WEB_PORT}/pos`,
+            }
+          : {}),
       },
     });
     webProc.stderr.on('data', (chunk) => webErr.push(chunk.toString()));
@@ -185,7 +195,7 @@ export function createEphemeralStack() {
     return seedAndStabilizeFixtures();
   }
 
-  return { dbName: DB_NAME, start, seedAndStabilizeFixtures, resetAndSeedFixtures, stop };
+  return { dbName: DB_NAME, databaseUrl: DATABASE_URL, apiPort: API_PORT, webPort: WEB_PORT, start, seedAndStabilizeFixtures, resetAndSeedFixtures, stop };
 }
 
 export async function seedExistingStack() {

@@ -42,15 +42,17 @@ import { mergeTableQrGrants, signTableGuestSessionToken } from '../../../common/
 import { getOrCreateTakeawayQrToken, getTakeawayQrToken, rotateTakeawayQrToken } from '../../../common/security/takeaway-qr.util';
 import { generateUniqueTableQrToken } from '../../../common/utils/qr-token.util';
 import { formatOrderTakeawayLabel } from '../../../common/utils/takeaway-format.util';
-import { recomputeOrderTotals } from '../order-totals.helper';
+import { extractDiscountSnapshot, hasDiscountedSplit, recomputeOrderTotals } from '../order-totals.helper';
 import { releaseDraftsForOccupiedTable } from './pos-drafts.helper';
 import {
   RetryWithLockedOrders,
   ensureQueuedOrderLockedForLeave,
   findHeldPaidOrderForTable,
   findQueuedOrderForTable,
+  hasDiscountedSplitOrderInTx,
   lockOrders,
   lockTables,
+  mergeOrderNotes,
   orderSummary,
   parseRequest,
   posConflict,
@@ -84,6 +86,7 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
             tableSeatState: true,
             tableReleasedAt: true,
             provisionalPrintedAt: true,
+            discountSnapshot: true,
             status: true,
             subtotalAmount: true,
             discountAmount: true,
@@ -167,6 +170,44 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
       return aTime - bTime || a.id - b.id;
     });
 
+  const candidateOrders = tables
+    .map((table) => table.activeOrder)
+    .filter(
+      (order): order is NonNullable<typeof order> =>
+        Boolean(order) &&
+        !hasDiscountedSplit((order as { discountSnapshot?: unknown }).discountSnapshot),
+    );
+  const candidateOrderIds = candidateOrders
+    .map((order) => order.id)
+    .filter((id): id is number => typeof id === 'number');
+  const activeOrderIdSet = new Set(candidateOrderIds);
+  const discountedSplitRootIds = new Set<number>();
+  if (candidateOrderIds.length > 0 && typeof (deps.prisma.order as { findMany?: unknown })?.findMany === 'function') {
+    const validTimes = candidateOrders
+      .map((order) => (order.createdAt instanceof Date ? order.createdAt.getTime() : NaN))
+      .filter((ms) => Number.isFinite(ms));
+    const earliestCreatedAt = validTimes.length > 0
+      ? new Date(Math.min(...validTimes))
+      : businessDayStart;
+    const splitChildren = await deps.prisma.order.findMany({
+      where: {
+        status: 'PAID',
+        paidAt: { gte: earliestCreatedAt },
+        discountAmount: { gt: 0 },
+        OR: candidateOrderIds.map((id) => ({
+          discountSnapshot: { path: ['splitRootOrderId'], equals: id },
+        })),
+      },
+      select: { discountSnapshot: true },
+    });
+    for (const child of Array.isArray(splitChildren) ? splitChildren : []) {
+      const rootId = extractDiscountSnapshot((child as { discountSnapshot?: unknown }).discountSnapshot)?.splitRootOrderId;
+      if (typeof rootId === 'number' && activeOrderIdSet.has(rootId)) {
+        discountedSplitRootIds.add(rootId);
+      }
+    }
+  }
+
   return PosTableGridResponseSchema.parse({
     tables: tables.map((table) => {
       const rawQrToken = (table as { qrToken?: unknown }).qrToken;
@@ -181,7 +222,14 @@ export async function getTableGridHelper(deps: PosRuntimeDeps, includePushAlertS
         ...(validQrToken ? { qrToken: validQrToken } : {}),
         status: table.status,
         activeOrderId: table.activeOrderId,
-        activeOrder: table.activeOrder ? orderSummary(table.activeOrder as unknown as OrderRow, table.name, includePushAlertState) : null,
+        activeOrder: table.activeOrder
+          ? orderSummary(
+              table.activeOrder as unknown as OrderRow,
+              table.name,
+              includePushAlertState,
+              discountedSplitRootIds.has(table.activeOrder.id),
+            )
+          : null,
         ...(queuedRow ? { queuedOrder: orderSummary(queuedRow, table.name, includePushAlertState) } : {}),
         ...(heldPaidOrder ? { heldPaidOrder } : {}),
       };
@@ -1233,7 +1281,7 @@ export async function mergeQueuedOrderIntoTableHelper(
 
       const targetOrder = await tx.order.findUnique({
         where: { id: targetOrderId },
-        include: { items: { select: { batchNo: true } } },
+        include: { items: { select: { batchNo: true, kitchenStatus: true } } },
       });
       if (
         !targetOrder ||
@@ -1243,13 +1291,30 @@ export async function mergeQueuedOrderIntoTableHelper(
       ) {
         throw posConflict(ErrorCodes.POS_ORDER_NOT_ACTIVE, 'Đơn chính trên bàn không còn mở để gộp');
       }
+      if (
+        await hasDiscountedSplitOrderInTx(
+          tx,
+          targetOrder.id,
+          (targetOrder as { discountSnapshot?: unknown }).discountSnapshot ?? null,
+          (targetOrder as { createdAt?: Date | null }).createdAt ?? null,
+        )
+      ) {
+        throw posConflict(
+          ErrorCodes.POS_DISCOUNT_LOCKED_AFTER_SPLIT,
+          'Không thể gộp vào đơn đã tách thanh toán kèm giảm giá',
+        );
+      }
 
       const targetTotalBefore = toMoneyNumber(targetOrder.totalAmount);
-      const maxTargetBatch = (targetOrder.items ?? []).reduce(
+      const targetItems = targetOrder.items ?? [];
+      const targetHasPrintedOrCancelled = targetItems.some(
+        (item) => item.kitchenStatus === 'PRINTED' || item.kitchenStatus === 'CANCELLED',
+      );
+      const maxTargetBatch = targetItems.reduce(
         (max, item) => Math.max(max, Number(item.batchNo ?? 1)),
         1,
       );
-      const nextAddonBatchNo = Math.max(2, maxTargetBatch + 1);
+      const mergedBatchNo = targetHasPrintedOrCancelled ? Math.max(2, maxTargetBatch + 1) : 1;
       const queuedItems = (queuedOrder.items ?? []).filter((item) => item.kitchenStatus !== 'CANCELLED');
 
       if (typeof (tx.orderItem as { updateMany?: unknown })?.updateMany === 'function') {
@@ -1257,9 +1322,9 @@ export async function mergeQueuedOrderIntoTableHelper(
           where: { orderId: queuedOrder.id, kitchenStatus: { not: 'CANCELLED' } },
           data: {
             orderId: targetOrder.id,
-            batchNo: nextAddonBatchNo,
+            batchNo: mergedBatchNo,
             kitchenStatus: 'NEW',
-            itemSource: 'QR_CODE',
+            itemSource: 'POS_COUNTER',
           },
         });
       }
@@ -1267,11 +1332,22 @@ export async function mergeQueuedOrderIntoTableHelper(
       const mergedGrants = mergeTableQrGrants(targetOrder.qrTransferGrants, queuedOrder.qrTransferGrants, [
         { tableId: queuedOrder.table.id, qrRevision: queuedOrder.table.qrRevision ?? 1 },
       ]);
+      const provisionalInvalidated =
+        targetOrder.provisionalPrintedAt !== null && targetOrder.provisionalPrintedAt !== undefined;
+      const mergedNote = mergeOrderNotes(
+        (targetOrder as { note?: string | null }).note ?? null,
+        (queuedOrder as { note?: string | null }).note ?? null,
+        'Khách mới',
+      );
       const recomputed = await recomputeOrderTotals(
         tx,
         targetOrder.id,
         (targetOrder as { discountSnapshot?: unknown }).discountSnapshot ?? null,
-        { qrTransferGrants: mergedGrants },
+        {
+          qrTransferGrants: mergedGrants,
+          ...(provisionalInvalidated ? { provisionalPrintedAt: null } : {}),
+          ...(mergedNote !== ((targetOrder as { note?: string | null }).note ?? null) ? { note: mergedNote } : {}),
+        },
       );
 
       await tx.order.update({

@@ -73,6 +73,7 @@ async function navigateSpa(page: Page, targetRoute: string): Promise<void> {
 }
 
 test.describe('Wave 11 — Binary Uploads, Untouched UI Dialogs/Sheets, Cron Auto-Cancel, Web Push & Lona Edge', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('11A: Binary uploads (/profile AvatarCropDialog, /settings Logo & Favicon, /menu Export -> Real .xlsx Import)', async ({
     page,
   }, testInfo) => {

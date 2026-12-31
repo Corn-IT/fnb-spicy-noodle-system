@@ -227,7 +227,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
               variant={voiceEnabled ? 'default' : 'outline'}
               data-testid="mobile-alerts-voice-toggle"
               onClick={toggleVoice}
-              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold"
+              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold transition-opacity"
             >
               {voiceEnabled ? 'Đang bật' : 'Đã tắt'}
             </Button>
@@ -248,7 +248,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
                 onClick={() => {
                   void activateAudioNow({ playTestChime: true, storeName: settings.storeName });
                 }}
-                className="h-10 2xl:h-7 shrink-0 px-2.5 text-[11px] font-semibold"
+                className="h-10 2xl:h-7 shrink-0 px-2.5 text-[11px] font-semibold transition-opacity"
               >
                 {needsAudioTap ? 'Kích hoạt ngay' : 'Thử tiếng'}
               </Button>
@@ -284,7 +284,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
               onClick={() => {
                 void toggleKeepAlive();
               }}
-              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold"
+              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold transition-opacity"
             >
               {keepAliveEnabled ? 'Bật' : 'Tắt'}
             </Button>
@@ -333,7 +333,7 @@ export function MobileAlertControlButton({ className }: { className?: string }) 
               onClick={() => {
                 void togglePush();
               }}
-              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold"
+              className="h-10 2xl:h-7 shrink-0 px-2.5 text-xs font-semibold transition-opacity"
             >
               {pushBusy ? 'Đang xử lý...' : pushSubscribed ? 'Đang bật' : 'Bật Push'}
             </Button>

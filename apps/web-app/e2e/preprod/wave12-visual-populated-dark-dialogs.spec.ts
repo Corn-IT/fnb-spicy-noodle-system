@@ -169,6 +169,7 @@ async function seedPopulatedOperationalState(browser: Browser): Promise<{
 }
 
 test.describe('Wave 12 — Populated Tables 39 Viewports, Dark Touch POS, Open Dialogs Matrix & Rules 15–16', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   let seeded: Awaited<ReturnType<typeof seedPopulatedOperationalState>> | null = null;
 
   test.beforeAll(async ({ browser }) => {

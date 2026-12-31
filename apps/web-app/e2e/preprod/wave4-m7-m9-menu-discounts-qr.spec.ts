@@ -8,6 +8,7 @@ import {
 } from '../utils/real-stack-helpers';
 
 test.describe('Wave 4 — M7 Menu, M8 Discounts & M9 Payment QR Real-Stack E2E', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test.setTimeout(240_000);
 
   test('M7: Menu — Stations, Categories, 3-Level Product + Substitution + COMBO, Stock Sync Realtime, Export/Import RBAC', async ({

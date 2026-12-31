@@ -10,7 +10,7 @@ import * as React from 'react';
 import { z } from 'zod';
 
 import { apiClient } from '@/lib/api-client';
-import { reloadWithCooldown, isAutoReloadPending } from '@/lib/app-version-sync';
+import { isAutoReloadPending, isPageUnloading, reloadWithCooldown } from '@/lib/app-version-sync';
 import { HANDBOOK_PATH } from '@/lib/app-navigation';
 import { queryClient } from '@/providers/query-provider';
 import { useAuthStore } from '@/stores/auth.store';
@@ -34,7 +34,7 @@ export function createMemoizedLoader<TModule extends Record<string, unknown>>(
       cachedPromise = importer()
         .then((mod) => {
           if (!mod || typeof mod !== 'object') {
-            if (isAutoReloadPending()) {
+            if (isAutoReloadPending() || isPageUnloading()) {
               return new Promise<never>(() => undefined);
             }
             throw new Error('Failed to fetch dynamically imported module');
@@ -42,6 +42,9 @@ export function createMemoizedLoader<TModule extends Record<string, unknown>>(
           return { default: pick(mod) };
         })
         .catch((err) => {
+          if (isPageUnloading()) {
+            return new Promise<never>(() => undefined);
+          }
           const msg = err instanceof Error ? err.message : String(err ?? '');
           if (!isBackgroundInvocation && isChunkLoadErrorMessage(msg) && reloadWithCooldown()) {
             return new Promise<never>(() => undefined);

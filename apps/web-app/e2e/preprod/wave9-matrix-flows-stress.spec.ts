@@ -26,6 +26,7 @@ async function navigateSpa(page: import('@playwright/test').Page, route: string)
 }
 
 test.describe('Wave 9 — Full 39-Viewport Responsive Matrix, 12x4 Display Scales, Cross-Module Flows A-D & Concurrency Stress', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('Layer 1: 39-Viewport Responsive Matrix (320px-3840px Phone/Tablet/Desktop x Light/Dark) across Internal, Touch & Guest QR Routes', async ({
     browser,
     page,

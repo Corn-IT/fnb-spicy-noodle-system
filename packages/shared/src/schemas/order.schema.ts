@@ -257,6 +257,7 @@ export const PosOrderSummarySchema = z.object({
   paidAt: IsoDateTimeSchema.nullable().optional(),
   handedOverAt: IsoDateTimeSchema.nullable().optional(),
   hasUnprintedItems: z.boolean().optional(),
+  hasDiscountedSplit: z.boolean().optional(),
   status: OrderStatusSchema,
   subtotalAmount: MoneyAmountSchema.optional(),
   discountAmount: MoneyAmountSchema.optional(),
@@ -507,7 +508,7 @@ export const SplitKitchenRequestSchema = z.object({
 export type SplitKitchenRequest = z.infer<typeof SplitKitchenRequestSchema>;
 
 export const SplitKitchenResponseSchema = stripStrictForResponse(z.object({
-  tickets: z.array(KitchenTicketSchema).max(3),
+  tickets: z.array(KitchenTicketSchema),
   batchNo: z.number().int().positive().nullable().optional(),
   isAddonBatch: z.boolean().optional(),
   message: z.string().optional(),
@@ -593,6 +594,7 @@ export const TableActionResponseSchema = stripStrictForResponse(z.object({
   action: TableActionTypeSchema,
   sourceTableId: IdSchema.nullable(),
   targetTableId: IdSchema.nullable(),
+  targetOrderId: IdSchema.optional(),
   takeawayNumber: IdSchema.nullable().optional(),
   takeawayLabelFormat: TakeawayLabelFormatSchema.nullable().optional(),
   requireKitchenNoticePrint: z.boolean(),

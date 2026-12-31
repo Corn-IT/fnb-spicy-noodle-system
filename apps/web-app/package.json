@@ -16,6 +16,7 @@
     "e2e:compat": "pnpm build:compat && pnpm check:compat && playwright test -c playwright.compat.config.ts",
     "e2e:mock": "playwright test --grep-invert @real",
     "e2e:real": "playwright test --grep @real",
+    "e2e:preprod": "playwright test -c playwright.preprod.config.ts",
     "e2e:update": "playwright test --update-snapshots",
     "e2e:local-chrome": "playwright test -c playwright.local-chrome.config.ts"
   },

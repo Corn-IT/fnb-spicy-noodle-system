@@ -41,4 +41,16 @@ describe('@fnb/shared order-split helpers', () => {
       ]),
     ).toBe(true);
   });
+
+  it('handles nullish/non-finite/negative quantities safely', () => {
+    expect(countActiveOrderUnits(null)).toBe(0);
+    expect(countActiveOrderUnits(undefined)).toBe(0);
+    expect(
+      countActiveOrderUnits([
+        { quantity: Number.NaN, kitchenStatus: 'NEW' },
+        { quantity: -2, kitchenStatus: 'PRINTED' },
+        { quantity: 2.9, kitchenStatus: 'NEW' },
+      ]),
+    ).toBe(2);
+  });
 });

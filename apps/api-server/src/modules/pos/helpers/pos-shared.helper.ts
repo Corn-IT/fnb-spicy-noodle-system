@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import {
   ErrorCodes,
+  KitchenStationSchema,
   MAX_MODIFIER_QUANTITY,
   OrderDetailResponseSchema,
   PosOrderCreationResponseSchema,
@@ -23,6 +24,7 @@ import {
   normalizeModifierQuantity,
   parseAllowedSubstituteNamesFromJson,
   type CreateOrderItemInput,
+  type KitchenStation,
   type QrNoteGuardProductLike,
   type QrNoteGuardSettings,
 } from '@fnb/shared';
@@ -40,6 +42,7 @@ import { PaymentQrService } from '../../payment-qr/payment-qr.service';
 import {
   computeTotalsFromRows,
   extractDiscountSnapshot,
+  hasDiscountedSplit,
 } from '../order-totals.helper';
 import { WebPushService } from '../web-push.service';
 
@@ -151,7 +154,39 @@ export interface PosRuntimeDeps {
   getDiscountSvc: () => DiscountsService;
 }
 
-export const physicalStations = new Set(['BEP_NAU', 'BEP_CHIEN', 'PHA_CHE']);
+export async function hasDiscountedSplitOrderInTx(
+  tx: Prisma.TransactionClient,
+  orderId: number,
+  discountSnapshot: unknown,
+  orderCreatedAt?: Date | null,
+): Promise<boolean> {
+  if (hasDiscountedSplit(discountSnapshot)) return true;
+  if (typeof (tx.order as { count?: unknown })?.count !== 'function') return false;
+  const count = await tx.order.count({
+    where: {
+      status: 'PAID',
+      ...(orderCreatedAt instanceof Date && Number.isFinite(orderCreatedAt.getTime())
+        ? { paidAt: { gte: orderCreatedAt } }
+        : {}),
+      discountAmount: { gt: 0 },
+      discountSnapshot: { path: ['splitRootOrderId'], equals: orderId },
+    },
+  });
+  return count > 0;
+}
+
+export function mergeOrderNotes(
+  targetNote: string | null | undefined,
+  sourceNote: string | null | undefined,
+  sourceLabel: string,
+): string | null {
+  const trimmedSource = sourceNote?.trim() ?? '';
+  if (!trimmedSource) return targetNote ?? null;
+  const line = `[Từ ${sourceLabel}]: ${trimmedSource}`;
+  const trimmedTarget = targetNote?.trim() ?? '';
+  if (trimmedTarget.includes(line)) return targetNote ?? null;
+  return trimmedTarget ? `${trimmedTarget}\n${line}` : line;
+}
 
 export class RetryQrOrderWithActiveSession extends Error {
   constructor(
@@ -502,7 +537,12 @@ export function createdOrderResponse(order: OrderRow, tableLabel: string | null)
   });
 }
 
-export function orderSummary(order: OrderRow, tableLabel: string | null, includePushAlertState = false) {
+export function orderSummary(
+  order: OrderRow,
+  tableLabel: string | null,
+  includePushAlertState = false,
+  hasDiscountedSplitChild = false,
+) {
   const takeawayLabelFormat = order.orderType === 'TAKEAWAY'
     ? (normalizeTakeawayLabelFormat(order.takeawayLabelFormat) ?? 'NUMBER')
     : null;
@@ -576,6 +616,9 @@ export function orderSummary(order: OrderRow, tableLabel: string | null, include
     ...(order.status === 'PAID' && order.paidAt ? { paidAt: order.paidAt.toISOString() } : {}),
     ...(order.handedOverAt ? { handedOverAt: order.handedOverAt.toISOString() } : {}),
     ...(hasUnprintedItems ? { hasUnprintedItems: true } : {}),
+    ...(hasDiscountedSplit(order.discountSnapshot) || hasDiscountedSplitChild
+      ? { hasDiscountedSplit: true }
+      : {}),
     status: order.status,
     subtotalAmount: order.subtotalAmount !== undefined ? order.subtotalAmount.toNumber() : order.totalAmount.toNumber(),
     discountAmount: order.discountAmount !== undefined ? order.discountAmount.toNumber() : 0,
@@ -663,7 +706,7 @@ export async function cancellationSlips(
   tx: Prisma.TransactionClient,
   item: NonNullable<OrderRow['items']>[number],
   tableLabel: string,
-): Promise<Array<{ station: 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE'; tableLabel: string; itemName: string; quantity: number }>> {
+): Promise<Array<{ station: KitchenStation; tableLabel: string; itemName: string; quantity: number }>> {
   const components = item.product.station === 'COMBO'
     ? item.product.comboParents ?? await tx.comboItem.findMany({
       where: { parentProductId: item.productId },
@@ -671,14 +714,15 @@ export async function cancellationSlips(
     })
     : [];
   if (item.product.station !== 'COMBO') {
-    if (!physicalStations.has(item.product.station)) throw posConflict('POS_ORDER_NOT_ACTIVE', 'Món bếp chưa được gán trạm hợp lệ');
-    return [{ station: item.product.station as 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE', tableLabel, itemName: item.product.name, quantity: item.quantity }];
+    const parsedStation = KitchenStationSchema.safeParse(item.product.station);
+    if (!parsedStation.success) throw posConflict('POS_ORDER_NOT_ACTIVE', 'Món bếp chưa được gán trạm hợp lệ');
+    return [{ station: parsedStation.data, tableLabel, itemName: item.product.name, quantity: item.quantity }];
   }
   return components.flatMap((part) => {
-    const station = part.childProduct?.station;
-    if (!station || !physicalStations.has(station)) return [];
+    const parsedStation = KitchenStationSchema.safeParse(part.childProduct?.station);
+    if (!parsedStation.success) return [];
     return [{
-      station: station as 'BEP_NAU' | 'BEP_CHIEN' | 'PHA_CHE',
+      station: parsedStation.data,
       tableLabel,
       itemName: part.childProduct?.name ?? item.product.name,
       quantity: item.quantity * part.quantity,

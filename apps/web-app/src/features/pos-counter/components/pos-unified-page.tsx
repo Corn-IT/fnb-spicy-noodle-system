@@ -12,6 +12,7 @@ import { transitionBetweenPosModes } from '@/components/touch-shell';
 import { POS_TOUCH_PATH } from '@/lib/pos-device-mode';
 import { prefetchRouteChunk } from '@/lib/route-prefetch';
 import { cn } from '@/utils/cn';
+import { useClosedElsewhereGuard } from '../hooks/use-closed-elsewhere-guard';
 import { usePosWorkspace } from '../hooks/use-pos-workspace';
 import { LiveInvoicePanel } from './live-invoice-panel';
 import { PosMenuPanel } from './pos-menu-panel';
@@ -109,6 +110,19 @@ export function PosUnifiedPage() {
   }, [hasAnyActiveOrder, gridData, currentOrder?.orderId, currentOrder?.status]);
 
   // Deep-link từ Web Push Notification (`/pos?orderId=42`) -> tự mở đúng bàn/hoá đơn để xác nhận ngay.
+  useClosedElsewhereGuard({
+    enabled: selectedOrderId !== null,
+    selectedOrderId,
+    openedOrder: currentOrder,
+    isOrderClosedLocally: workspace.isOrderClosedLocally,
+    onClosedElsewhere: () => {
+      actions.clearSelection();
+      if (posTab === 'invoice') {
+        setPosTab('tables');
+      }
+    },
+  });
+
   const deepLinkOrderIdParam = searchParams.get('orderId');
   React.useEffect(() => {
     if (!deepLinkOrderIdParam || !gridData) return;

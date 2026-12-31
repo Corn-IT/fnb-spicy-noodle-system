@@ -1053,8 +1053,13 @@ describe('POS & Invoice Discount Integration (Story 18)', () => {
         delete: vi.fn(async () => ({})),
       },
       orderItem: {
-        updateMany: vi.fn(async (args: { where: { orderId: number }; data: { orderId: number } }) => {
-          mergedItems = mergedItems.map((it) => (it.orderId === args.where.orderId ? { ...it, orderId: args.data.orderId } : it));
+        updateMany: vi.fn(async (args: { where: { orderId: number; kitchenStatus?: string | { not: string } }; data: { orderId: number } }) => {
+          mergedItems = mergedItems.map((it) => {
+            if (it.orderId !== args.where.orderId) return it;
+            if (typeof args.where.kitchenStatus === 'string' && it.kitchenStatus !== args.where.kitchenStatus) return it;
+            if (args.where.kitchenStatus && typeof args.where.kitchenStatus === 'object' && 'not' in args.where.kitchenStatus && it.kitchenStatus === args.where.kitchenStatus.not) return it;
+            return { ...it, orderId: args.data.orderId };
+          });
         }),
         findMany: vi.fn(async (args: { where: { orderId: number } }) => mergedItems.filter((it) => it.orderId === args.where.orderId)),
       },

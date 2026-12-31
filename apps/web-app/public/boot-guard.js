@@ -23,6 +23,34 @@
   var reloadAttempts = 0;
   var reloadScheduled = false;
   var watchdogTimer = null;
+  var pageUnloading = false;
+  var pageUnloadResetTimer = null;
+
+  function clearPageUnloadResetTimer() {
+    if (pageUnloadResetTimer !== null) {
+      clearTimeout(pageUnloadResetTimer);
+      pageUnloadResetTimer = null;
+    }
+  }
+
+  function onBeforeUnload() {
+    pageUnloading = true;
+    clearPageUnloadResetTimer();
+    pageUnloadResetTimer = setTimeout(function () {
+      pageUnloading = false;
+      pageUnloadResetTimer = null;
+    }, 2000);
+  }
+
+  function onPageHide() {
+    clearPageUnloadResetTimer();
+    pageUnloading = true;
+  }
+
+  function onPageShow() {
+    clearPageUnloadResetTimer();
+    pageUnloading = false;
+  }
 
   function safePathname() {
     try {
@@ -232,8 +260,8 @@
   }
 
   function attemptSingleReload() {
-    if (reloadScheduled) {
-      return true;
+    if (pageUnloading || reloadScheduled) {
+      return reloadScheduled;
     }
     var now = Date.now();
     var last = readLastReloadTimestamp();
@@ -494,7 +522,7 @@
   }
 
   function reportFailure(kind, detail, allowReload) {
-    if (mounted) return false;
+    if (mounted || pageUnloading) return false;
     var normalizedKind = kind === 'CHUNK_LOAD_ERROR' ? 'CHUNK_LOAD_ERROR' : kind || 'RUNTIME_CRASH';
     var message = String(detail || normalizedKind);
     if (allowReload !== false && (normalizedKind === 'CHUNK_LOAD_ERROR' || isChunkMessage(message))) {
@@ -509,18 +537,22 @@
   function markMounted() {
     mounted = true;
     clearWatchdog();
+    clearPageUnloadResetTimer();
     stripReloadParamFromUrl();
     try {
       window.removeEventListener('error', onWindowError, true);
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
       window.removeEventListener('vite:preloadError', onPreloadError);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
     } catch (_e) {
       // Ignore listener removal errors
     }
   }
 
   function onWindowError(event) {
-    if (mounted) return;
+    if (mounted || pageUnloading) return;
     try {
       var target = event && event.target;
       if (target && target !== window && target.tagName) {
@@ -546,7 +578,7 @@
   }
 
   function onUnhandledRejection(event) {
-    if (mounted) return;
+    if (mounted || pageUnloading) return;
     try {
       var reason = event ? event.reason : null;
       var msg = reason && reason.message ? String(reason.message) : String(reason || '');
@@ -560,6 +592,12 @@
 
   function onPreloadError(event) {
     if (mounted) return;
+    if (pageUnloading) {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      return;
+    }
     try {
       var payload = event && event.payload;
       var msg = payload && payload.message ? String(payload.message) : 'Vite preload failed';
@@ -592,6 +630,9 @@
     window.addEventListener('error', onWindowError, true);
     window.addEventListener('unhandledrejection', onUnhandledRejection);
     window.addEventListener('vite:preloadError', onPreloadError);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
   } catch (_e) {
     // Ignore listener registration errors
   }

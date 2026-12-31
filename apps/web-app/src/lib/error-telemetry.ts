@@ -10,7 +10,11 @@ import {
 
 import { detectBrowserLabel } from '@/lib/browser-detection';
 import { env } from '@/config/env';
-import { detectCurrentAppEntryHash, isAutoReloadPending } from '@/lib/app-version-sync';
+import {
+  detectCurrentAppEntryHash,
+  isAutoReloadPending,
+  isPageUnloading,
+} from '@/lib/app-version-sync';
 import { getBreadcrumbs } from '@/lib/error-breadcrumbs';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -127,7 +131,7 @@ export async function reportClientError(input: ClientErrorReportInput): Promise<
   if (import.meta.env?.MODE === 'test' && !telemetryEnabledInTest) {
     return undefined;
   }
-  if (isAutoReloadPending()) {
+  if (isAutoReloadPending() || isPageUnloading()) {
     return undefined;
   }
   if (useAuthStore.getState().user?.isSystemAccount) {

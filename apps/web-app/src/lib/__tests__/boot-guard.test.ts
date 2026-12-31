@@ -332,4 +332,35 @@ describe('public/boot-guard.js (ES5 pre-React watchdog & recovery)', () => {
     const body = JSON.parse(String(sendSpy.mock.calls[0]?.[0] ?? '{}'));
     expect(body.pageUrl).toBe('/q/[REDACTED]');
   });
+
+  it('ignores vite:preloadError and chunk errors during beforeunload/pagehide without reloading or showing fallback', () => {
+    const reloadSpy = vi.fn();
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true });
+    loadBootGuard({
+      pathname: '/pos',
+      reloadSpy,
+      fetchSpy,
+    });
+
+    window.dispatchEvent(new Event('beforeunload'));
+    const preloadEv = new Event('vite:preloadError', { cancelable: true }) as Event & { payload?: Error };
+    preloadEv.payload = new Error('Failed to fetch dynamically imported module: /assets/pos.js');
+    window.dispatchEvent(preloadEv);
+    expect(preloadEv.defaultPrevented).toBe(true);
+
+    window.dispatchEvent(new ErrorEvent('error', { message: 'Importing a module script failed.' }));
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(window.__fnbBootGuard?.hasFallback?.()).toBe(false);
+    expect(document.querySelector('[data-testid="boot-guard-fallback"]')).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Cancelled beforeunload / pageshow re-enables recovery
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new ErrorEvent('error', { message: 'Importing a module script failed.' }));
+    expect(reloadSpy).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event('pageshow'));
+    window.dispatchEvent(new ErrorEvent('error', { message: 'Importing a module script failed.' }));
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
 });

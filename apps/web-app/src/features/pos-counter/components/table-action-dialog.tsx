@@ -111,7 +111,12 @@ export function TableActionDialog({
       return t.status === 'AVAILABLE' && t.activeOrderId === null && !isTargetHeld && !hasTargetQueued;
     }
     if (action === TableActionType.MERGE) {
-      return t.status === 'OCCUPIED' && t.activeOrderId !== null && !isTargetHeld;
+      return (
+        (t.status === 'OCCUPIED' || t.status === 'PENDING') &&
+        t.activeOrderId !== null &&
+        !isTargetHeld &&
+        !t.activeOrder?.hasDiscountedSplit
+      );
     }
     if (action === TableActionType.SWAP) {
       return t.status === 'OCCUPIED' && t.activeOrderId !== null && !isTargetHeld && !hasTargetQueued;
@@ -211,7 +216,7 @@ export function TableActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="table-action-dialog" className="flex max-h-[88dvh] flex-col overflow-hidden">
+      <DialogContent data-testid="table-action-dialog" className="flex max-h-[90dvh] flex-col overflow-hidden [@media(max-height:500px)]:overflow-y-auto">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {isHeldPaidOrder ? `Đổi bàn giữ (${order.tableLabel})` : dialogCopy.title}
@@ -223,7 +228,7 @@ export function TableActionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-2 pr-1">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-2 pr-1 [@media(max-height:500px)]:flex-none [@media(max-height:500px)]:overflow-visible">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {availableActions.map((item) => {
               const disabledSplit =
@@ -377,13 +382,18 @@ export function TableActionDialog({
                       data-testid={`target-table-${t.id}`}
                       onClick={() => setTargetTableId(t.id)}
                       className={cn(
-                        'flex items-center justify-center text-center rounded-lg border p-2 text-xs font-bold transition active:scale-95 touch-ui:min-h-12 touch-ui:text-base',
+                        'flex flex-col items-center justify-center text-center rounded-lg border p-2 text-xs font-bold transition active:scale-95 touch-ui:min-h-12 touch-ui:text-base',
                         targetTableId === t.id
                           ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                           : 'border-border bg-card hover:bg-muted',
                       )}
                     >
-                      {t.name}
+                      <span>{t.name}</span>
+                      {action === TableActionType.MERGE && t.status === 'PENDING' ? (
+                        <span className="mt-0.5 text-[10px] font-medium leading-tight opacity-85">
+                          (QR chờ duyệt · tự xác nhận khi gộp)
+                        </span>
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -406,7 +416,7 @@ export function TableActionDialog({
               id="table-action-reason"
               data-testid="table-action-reason-input"
               className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm touch-ui:text-base"
-              rows={2}
+              rows={3}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}

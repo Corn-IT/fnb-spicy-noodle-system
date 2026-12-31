@@ -8,6 +8,7 @@ import {
 import { Check, CreditCard, Minus, Plus, QrCode, Split } from 'lucide-react';
 import * as React from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import {
@@ -323,11 +324,23 @@ export function SplitOrderItemsDialog({
                     {isChecked ? <Check className="h-3 w-3 stroke-[3]" /> : null}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-sm text-foreground">
-                      {item.name}{' '}
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-sm text-foreground">
+                      <span>{item.name}</span>
                       <span className="text-xs font-normal text-muted-foreground">
                         (Gốc: {item.quantity})
                       </span>
+                      <Badge
+                        data-testid={`split-item-kitchen-status-${item.id}`}
+                        variant={item.kitchenStatus === 'PRINTED' ? 'secondary' : 'outline'}
+                        className={cn(
+                          'px-1.5 py-0 text-[10px] font-semibold whitespace-nowrap',
+                          item.kitchenStatus === 'PRINTED'
+                            ? 'bg-emerald-600/15 text-emerald-700 border-emerald-600/30 dark:text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-800 border-amber-500/40 dark:text-amber-300',
+                        )}
+                      >
+                        {item.kitchenStatus === 'PRINTED' ? 'Đã in bếp' : 'Chưa tách bếp'}
+                      </Badge>
                     </div>
                     {item.modifiers.length > 0 ? (
                       <p className="text-xs text-muted-foreground">

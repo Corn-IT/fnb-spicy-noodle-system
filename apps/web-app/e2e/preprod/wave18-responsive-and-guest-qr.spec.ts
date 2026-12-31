@@ -170,6 +170,7 @@ async function seedWave18State(browser: Browser): Promise<{
 }
 
 test.describe('Wave 18 — Mobile/Tablet Cards, Sticky Opacity & Guest QR Full UX Audit', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test.setTimeout(240_000);
   let state!: Awaited<ReturnType<typeof seedWave18State>>;
 

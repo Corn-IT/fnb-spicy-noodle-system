@@ -27,6 +27,7 @@ function getMondayOffset(weeksOffset: number): { monday: string; sunday: string 
 }
 
 test.describe('Wave 3 — M5 Schedules & M6 Payroll Real-Stack E2E', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test.setTimeout(180_000);
 
   test('M5: Schedules — Matrix 7xca, FULL_SHIFT + CUSTOM_HOURS overnight, (Đã nghỉ), copy prev week, 3-layer guard, export, RBAC & mobile day view', async ({

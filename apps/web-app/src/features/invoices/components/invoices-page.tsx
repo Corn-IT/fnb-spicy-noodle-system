@@ -273,7 +273,7 @@ export function InvoicesPage() {
                 toggleColumnSort('orderCode');
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1 -mx-1 py-0.5 uppercase tracking-wide transition hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'inline-flex min-h-10 items-center gap-1 rounded px-1 -mx-1 py-1.5 2xl:min-h-0 2xl:py-0.5 uppercase tracking-wide transition hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 active ? 'text-accent-text font-bold' : 'text-muted-foreground',
               )}
               title="Sắp xếp theo Mã hoá đơn"
@@ -331,7 +331,7 @@ export function InvoicesPage() {
                 toggleColumnSort('paidAt');
               }}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1 -mx-1 py-0.5 uppercase tracking-wide transition hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'inline-flex min-h-10 items-center gap-1 rounded px-1 -mx-1 py-1.5 2xl:min-h-0 2xl:py-0.5 uppercase tracking-wide transition hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 active ? 'text-accent-text font-bold' : 'text-muted-foreground',
               )}
               title="Sắp xếp theo Thời điểm thanh toán"

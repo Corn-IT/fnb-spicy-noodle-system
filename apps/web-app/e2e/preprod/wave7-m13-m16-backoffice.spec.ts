@@ -8,6 +8,7 @@ import {
 } from '../utils/real-stack-helpers';
 
 test.describe('Wave 7 — M13 Invoices, M14 Inventory, M15 Cashflow & M16 Dashboard Real-Stack E2E', () => {
+  test.skip(process.env.E2E_REAL_ISOLATED !== '1', 'Requires isolated real stack (E2E_REAL_ISOLATED=1)');
   test('M14: Inventory (/inventory) — Multi-line CASH_DRAWER/EXTERNAL, MDM Auto-Create Combobox, Same-Day Edit, Soft Delete, Export & RBAC', async ({
     browser,
     page,
