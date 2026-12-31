@@ -392,7 +392,7 @@ export function PayrollPage() {
               type="button"
               data-testid={`payroll-advances-cell-${r.employeeId}`}
               onClick={() => setAdvancesEmployeeId(r.employeeId)}
-              className="group inline-flex min-h-6 flex-col items-start justify-center rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group inline-flex min-h-10 min-w-10 2xl:min-h-6 2xl:min-w-0 flex-col items-start justify-center rounded-md px-2 py-1 2xl:px-1 2xl:py-0.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span
                 className={
