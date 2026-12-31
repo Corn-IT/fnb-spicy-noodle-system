@@ -774,5 +774,26 @@ describe('Mobile 3-Layer Order Alert System', () => {
 
       unmount();
     });
+
+    it('uses transition-opacity on variant-toggling buttons to prevent mid-transition contrast dips', async () => {
+      stubUserAgent(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+        5,
+      );
+      render(<MobileAlertControlButton />);
+      fireEvent.pointerDown(screen.getByTestId('mobile-alerts-menu-trigger'));
+      fireEvent.click(screen.getByTestId('mobile-alerts-menu-trigger'));
+
+      for (const testId of [
+        'mobile-alerts-test-unlock-btn',
+        'mobile-alerts-voice-toggle',
+        'mobile-alerts-keepalive-toggle',
+        'mobile-alerts-push-toggle',
+      ]) {
+        const btn = await screen.findByTestId(testId);
+        expect(btn).toHaveClass('transition-opacity');
+        expect(btn).not.toHaveClass('transition-all');
+      }
+    });
   });
 });
