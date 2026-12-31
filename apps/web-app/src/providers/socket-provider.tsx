@@ -9,6 +9,7 @@ import * as React from 'react';
 import { type Socket } from 'socket.io-client';
 
 import { toast } from '@/components/ui/toast';
+import { isPageUnloading } from '@/lib/app-version-sync';
 import { apiClient, getJwtExpirationMs, getJwtSessionId, refreshAccessToken } from '@/lib/api-client';
 import { connectPosSocket, disconnectPosSocket, type SocketAuthMode } from '@/lib/socket-client';
 import { type AuthNoticeReason, useAuthStore } from '@/stores/auth.store';
@@ -142,7 +143,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
     const revision = useAuthStore.getState().sessionRevision;
     const ownsSession = () => !disposed && useAuthStore.getState().sessionRevision === revision && useAuthStore.getState().user?.id === userId;
     const reconcile = () => {
-      if (!ownsSession()) return;
+      if (!ownsSession() || isPageUnloading()) return;
       for (const prefix of [
         'store-settings',
         'store-messages',
@@ -180,7 +181,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
     };
     const handleConnectError = (err: Error) => {
       setIsConnected(false);
-      if (!useAuthStore.getState().user) return;
+      if (!useAuthStore.getState().user || isPageUnloading()) return;
       const now = Date.now();
       const token = useAuthStore.getState().accessToken;
       const expMs = getJwtExpirationMs(token);
@@ -198,7 +199,7 @@ export function SocketProvider({ children }: SocketProviderProps) {
     };
 
     const recoverConnection = () => {
-      if (!ownsSession()) return;
+      if (!ownsSession() || isPageUnloading()) return;
       reconcile();
       const token = useAuthStore.getState().accessToken;
       const expMs = getJwtExpirationMs(token);

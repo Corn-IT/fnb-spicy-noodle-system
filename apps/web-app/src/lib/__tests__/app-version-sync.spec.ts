@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  BEFOREUNLOAD_RESET_MS,
   CHUNK_RELOAD_COOLDOWN_MS,
   CHUNK_RELOAD_STORAGE_KEY,
   checkForNewAppVersion,
@@ -9,6 +10,7 @@ import {
   extractAppEntryHashFromHtml,
   installChunkLoadAutoRecovery,
   isAutoReloadPending,
+  isPageUnloading,
   performAppNavigation,
   reloadWithCooldown,
   resetAppVersionSyncForTests,
@@ -292,6 +294,49 @@ describe('app-version-sync & chunk-load recovery', () => {
     } finally {
       getSpy.mockRestore();
       setSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips reloadWithCooldown and vite:preloadError while page is unloading, resets on cancelled beforeunload or pageshow', () => {
+    vi.useFakeTimers();
+    const navMock = vi.fn();
+    setAppReloadHandlerForTests(navMock);
+    const uninstall = installChunkLoadAutoRecovery();
+
+    try {
+      window.dispatchEvent(new Event('beforeunload'));
+      expect(isPageUnloading()).toBe(true);
+      expect(reloadWithCooldown('/pos')).toBe(false);
+      expect(navMock).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY)).toBeNull();
+
+      const preloadEv = new CustomEvent('vite:preloadError', {
+        cancelable: true,
+        detail: new Error('Failed to fetch dynamically imported module: /assets/pos.js'),
+      });
+      window.dispatchEvent(preloadEv);
+      expect(preloadEv.defaultPrevented).toBe(true);
+      expect(navMock).not.toHaveBeenCalled();
+
+      // Cancelled beforeunload prompt resets after BEFOREUNLOAD_RESET_MS
+      vi.advanceTimersByTime(BEFOREUNLOAD_RESET_MS);
+      expect(isPageUnloading()).toBe(false);
+
+      // pagehide stays unloading past BEFOREUNLOAD_RESET_MS until pageshow (bfcache restore)
+      window.dispatchEvent(new Event('pagehide'));
+      expect(isPageUnloading()).toBe(true);
+      vi.advanceTimersByTime(BEFOREUNLOAD_RESET_MS + 1000);
+      expect(isPageUnloading()).toBe(true);
+      expect(reloadWithCooldown('/pos')).toBe(false);
+      expect(navMock).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event('pageshow'));
+      expect(isPageUnloading()).toBe(false);
+      expect(reloadWithCooldown('/pos')).toBe(true);
+      expect(navMock).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
       vi.useRealTimers();
     }
   });

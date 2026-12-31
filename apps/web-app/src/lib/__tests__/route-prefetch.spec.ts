@@ -343,4 +343,41 @@ describe('route-prefetch', () => {
 
     resetAppVersionSyncForTests();
   });
+
+  it('keeps dynamic import promise pending without triggering reload or throwing during page unload', async () => {
+    resetAppVersionSyncForTests();
+    const navMock = vi.fn();
+    setAppReloadHandlerForTests(navMock);
+
+    window.dispatchEvent(new Event('beforeunload'));
+    const unloadingLoader = createMemoizedLoader(
+      async () => {
+        throw new Error('Failed to fetch dynamically imported module: /assets/pos-counter.js');
+      },
+      () => stubComponent,
+    );
+    const unloadOutcome = await Promise.race([
+      unloadingLoader().then(() => 'resolved', () => 'rejected'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 30)),
+    ]);
+    expect(unloadOutcome).toBe('pending');
+    expect(navMock).not.toHaveBeenCalled();
+
+    // After pageshow, chunk failures trigger normal single reload recovery
+    window.dispatchEvent(new Event('pageshow'));
+    const recoveredLoader = createMemoizedLoader(
+      async () => {
+        throw new Error('Failed to fetch dynamically imported module: /assets/pos-counter.js');
+      },
+      () => stubComponent,
+    );
+    const postShowOutcome = await Promise.race([
+      recoveredLoader().then(() => 'resolved', () => 'rejected'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 30)),
+    ]);
+    expect(postShowOutcome).toBe('pending');
+    expect(navMock).toHaveBeenCalledTimes(1);
+
+    resetAppVersionSyncForTests();
+  });
 });

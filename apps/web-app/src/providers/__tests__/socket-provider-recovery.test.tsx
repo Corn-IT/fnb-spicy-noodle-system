@@ -194,4 +194,53 @@ describe('SocketProvider 24/7 Mobile Token Auto-Refresh & Wake Recovery (BUG-1)'
       expect(connectPosSpy).toHaveBeenCalledTimes(2);
     });
   });
+
+  it('skips queryClient.invalidateQueries on socket connect during page unload and resumes after pageshow', () => {
+    const initialToken = makeJwtWithExp(900);
+    useAuthStore.getState().setAccessToken(initialToken);
+
+    const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+    const fakeSocket = {
+      connected: false,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)!.add(cb);
+      }),
+      off: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
+        listeners.get(event)?.delete(cb);
+      }),
+    };
+
+    vi.spyOn(socketClientModule, 'connectPosSocket').mockReturnValue(fakeSocket as never);
+    vi.spyOn(socketClientModule, 'disconnectPosSocket').mockImplementation(() => undefined);
+
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SocketProvider>
+          <div>child</div>
+        </SocketProvider>
+      </QueryClientProvider>,
+    );
+
+    try {
+      act(() => {
+        window.dispatchEvent(new Event('pagehide'));
+        for (const cb of listeners.get('connect') ?? []) cb();
+      });
+      expect(invalidate).not.toHaveBeenCalled();
+
+      act(() => {
+        window.dispatchEvent(new Event('pageshow'));
+        for (const cb of listeners.get('connect') ?? []) cb();
+      });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['store-settings'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['store-messages'] });
+    } finally {
+      window.dispatchEvent(new Event('pageshow'));
+    }
+  });
 });
